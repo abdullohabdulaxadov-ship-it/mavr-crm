@@ -1,0 +1,37 @@
+services:
+  - type: web
+    name: mavriyat
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: LEADS_WEBHOOK_SECRET
+        generateValue: true
+      # Eskiz ma'lumotlari Render dashboarddagi Environment bo'limida
+      # qo'lda kiritiladi. Ular repository yoki render.yaml ichida saqlanmaydi.
+      - key: ESKIZ_EMAIL
+        sync: false
+      - key: ESKIZ_PASSWORD
+        sync: false
+      - key: ESKIZ_SENDER_NICKNAME
+        value: "4546"
+      - key: META_APP_ID
+        sync: false
+      - key: META_APP_SECRET
+        sync: false
+      - key: META_PAGE_ID
+        sync: false
+      - key: META_PAGE_ACCESS_TOKEN
+        sync: false
+      - key: META_WEBHOOK_VERIFY_TOKEN
+        generateValue: true
+      - key: META_RUSSIAN_FORM_IDS
+        sync: false
+      - key: META_ENGLISH_FORM_IDS
+        sync: false

@@ -1,0 +1,31 @@
+{
+  "name": "mavriyat-crm",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test:schools": "node --test scripts/schools.test.cjs",
+    "test:school-finance": "node --test scripts/school-finance.test.cjs scripts/school-finance-api.test.cjs scripts/school-finance-projection.test.cjs scripts/school-finance-ui.test.cjs scripts/school-finance-controller.test.cjs",
+    "test:school-finance:db": "node --test scripts/school-finance-db.test.cjs",
+    "test:security-runtime": "node --test scripts/security-runtime.test.cjs",
+    "dev": "node server/index.js",
+    "start": "node server/index.js",
+    "share": "node scripts/tunnel.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.22.3",
+    "express-rate-limit": "^8.5.2",
+    "helmet": "^8.2.0",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^2.4.0",
+    "pdfkit": "^0.19.1",
+    "pg": "^8.22.0",
+    "web-push": "^3.6.7"
+  },
+  "description": "Mavriyat.uz — onlayn maktab boshqaruv paneli (CRM)"
+}

@@ -1,0 +1,202 @@
+// 7-vazifa: «Guruhlar» moduli API (services/studyGroups.js).
+// Ko'rish: admin, ROP, boshliq, sotuv menejeri (hammasi, faqat ko'radi), ustoz (faqat o'z guruhlari).
+// Guruh, a'zolik va sozlamalarni o'zgartirish: admin, ROP, boshliq (Administrator / Boshqaruvchi tokenda admin).
+// Izoh, guruh eslatmasi va vazifa (eslatma) yozish: ko'ra oladigan barcha rollar (ustoz — o'z guruhida).
+const express = require('express');
+const { authRequired } = require('../middleware/auth');
+const { clientVersionRequired } = require('../services/clientVersion');
+const sg = require('../services/studyGroups');
+const { pool } = require('../db');
+const payroll = require('../services/studyPayroll').createService({ pool, groups: sg });
+const parents = require('../services/studyParents').createService({ pool });
+const tg = require('../services/telegramApi');
+
+const router = express.Router();
+
+const VIEW_ROLES = ['admin', 'rop', 'boshliq', 'sales_manager', 'teacher'];
+const MANAGE_ROLES = ['admin', 'rop', 'boshliq'];
+
+const allow = (roles, error) => (req, res, next) => (roles.includes(req.user?.role) ? next() : res.status(403).json({ error }));
+const view = allow(VIEW_ROLES, "Guruhlar bo'limiga ruxsat yo'q");
+const manage = allow(MANAGE_ROLES, "Guruhlarni faqat admin yoki ROP o'zgartira oladi");
+
+// Tarixga login emas, xodimning ismi yoziladi (tokenda ism yo'q) — so'rov davomida bir marta o'qiladi
+async function withActor(req, res, next) {
+    let name = '';
+    try {
+        const { rows } = await pool.query('SELECT name FROM users WHERE id = $1', [req.user?.id]);
+        name = rows[0]?.name || '';
+    } catch { /* ism topilmasa login yoziladi */ }
+    req.actorName = String(name || req.user?.name || req.user?.email || '').slice(0, 120);
+    next();
+}
+const actorName = req => req.actorName || String(req.user?.email || '').slice(0, 120);
+
+function fail(res, err, where) {
+    if (err.status) return res.status(err.status).json({ error: err.message, ...(err.code ? { code: err.code } : {}), ...(err.capacity ? { capacity: err.capacity, count: err.count } : {}) });
+    console.error(where, err);
+    res.status(500).json({ error: "Guruhlar bo'limida xatolik" });
+}
+
+const handle = (where, fn) => async (req, res) => {
+    try {
+        res.json(await fn(req));
+    } catch (err) {
+        fail(res, err, where);
+    }
+};
+
+router.use(authRequired, withActor);
+
+router.get('/', view, handle('GET /api/groups', req => sg.listGroups(req.user)));
+
+router.get('/settings', view, handle('GET /api/groups/settings', async () => ({ settings: await sg.getSettings() })));
+router.put('/settings', manage, clientVersionRequired,
+    handle('PUT /api/groups/settings', async req => ({ ok: true, settings: await sg.saveSettings(req.body?.settings, actorName(req)) })));
+
+// 2-bosqich: xavf ostidagi o'quvchilar (CRM bildirishnomasi) — ROP / admin / boshliq / ustoz
+router.get('/alerts', allow(sg.MARK_ROLES, "Ruxsat yo'q"), handle('GET /api/groups/alerts', req => sg.getAlerts(req.user)));
+
+// 3-bosqich: barcha o'quvchilar balansi («Qarzdorlar», ro'yxatlar) — hisoblar avval yetib olinadi
+router.get('/balances', view, handle('GET /api/groups/balances', req => sg.getBalances(req.user)));
+
+// 4-bosqich: ustozlar dars soatlari (admin/ROP — hammasi, ustoz — o'zi), kunlik ish (sinov/qo'lda), modme importi
+router.get('/teachers-report', allow(sg.MARK_ROLES, "Ruxsat yo'q"), handle('GET /api/groups/teachers-report', req => sg.teachersReport(String(req.query.month || ''), req.user)));
+router.get('/payroll/config', handle('GET /api/groups/payroll/config', req => {
+    req.res.set('Cache-Control', 'private, no-store');
+    return payroll.config(req.user);
+}));
+router.post('/payroll/rules', clientVersionRequired, handle('POST /api/groups/payroll/rules', req => payroll.save(req.body || {}, req.user, actorName(req))));
+router.post('/payroll/rules/retire', clientVersionRequired, handle('POST payroll rule retirement', req => payroll.retire(req.body || {}, req.user, actorName(req))));
+router.get('/payroll/preview',handle('GET payroll confirmation preview',req=>{
+    req.res.set('Cache-Control','private, no-store');
+    return payroll.preview(String(req.query.groupId||''),String(req.query.month||''),req.user);
+}));
+router.post('/payroll/confirm',clientVersionRequired,handle('POST payroll confirmation',req=>payroll.confirm(req.body||{},req.user,actorName(req))));
+router.post('/payroll/refund-review',clientVersionRequired,handle('POST payroll refund review',req=>payroll.resolveReview(req.body||{},req.user,actorName(req))));
+router.get('/payroll/report', handle('GET /api/groups/payroll/report', req => {
+    req.res.set('Cache-Control', 'private, no-store');
+    return payroll.report(String(req.query.month || ''), req.user);
+}));
+router.get('/deliveries', handle('GET group deliveries', req => {
+    req.res.set('Cache-Control','private, no-store');
+    return sg.deliveryQueue(req.user);
+}));
+router.post('/deliveries/resolve',clientVersionRequired,handle('POST group delivery resolution',req=>sg.resolveDelivery(req.body||{},req.user,actorName(req))));
+router.post('/run-daily', manage, clientVersionRequired, handle('POST /api/groups/run-daily', () => sg.runDailyJobs({ force: true })));
+router.post('/import', manage, clientVersionRequired,
+    handle('POST /api/groups/import', async req => ({ ok: true, ...(await sg.importFromModme(req.body?.rows, actorName(req))) })));
+
+router.post('/members/bulk-transfer', manage, clientVersionRequired,
+    handle('POST /api/groups/members/bulk-transfer', req => sg.bulkTransferMembers(req.body || {}, req.user, actorName(req))));
+
+router.post('/', manage, clientVersionRequired,
+    handle('POST /api/groups', async req => ({ ok: true, ...(await sg.saveGroup({ input: req.body?.group, actor: actorName(req), force: Boolean(req.body?.force) })) })));
+
+router.get('/:id', view, handle('GET /api/groups/:id', req => sg.getGroupDetail(req.params.id, req.user)));
+
+router.put('/:id', manage, clientVersionRequired,
+    handle('PUT /api/groups/:id', async req => ({ ok: true, ...(await sg.saveGroup({ id: req.params.id, input: req.body?.group, actor: actorName(req), force: Boolean(req.body?.force) })) })));
+
+router.delete('/:id', manage, clientVersionRequired,
+    handle('DELETE /api/groups/:id', async req => ({ ok: true, ...(await sg.deleteGroup(req.params.id, actorName(req))) })));
+
+// Mahkamlash — har bir foydalanuvchining o'z ro'yxati uchun
+router.post('/:id/pin', view, clientVersionRequired, handle('POST /api/groups/:id/pin', async req => {
+    await sg.groupAccessForUser(req.params.id, req.user);
+    return { ok: true, group: await sg.togglePin(req.params.id, req.user.id) };
+}));
+
+router.post('/:id/members', manage, clientVersionRequired,
+    handle('POST /api/groups/:id/members', async req => ({ ok: true, ...(await sg.addMember(req.params.id, req.body || {}, actorName(req))) })));
+
+// 3-bosqich: to'lovlar va chegirmalar (umumiy «/:action» marshrutidan oldin turishi shart)
+router.get('/:id/members/:mid/ledger', view, handle('GET /api/groups/:id/members/:mid/ledger', req => sg.getMemberLedger(req.params.id, req.params.mid, req.user)));
+router.post('/:id/members/:mid/payments', manage, clientVersionRequired,
+    handle('POST /api/groups/:id/members/:mid/payments', async req => ({ ok: true, ...(await sg.recordPayment(req.params.id, req.params.mid, req.body || {}, actorName(req))) })));
+router.post('/:id/members/:mid/discounts', manage, clientVersionRequired,
+    handle('POST /api/groups/:id/members/:mid/discounts', async req => ({ ok: true, ...(await sg.setDiscount(req.params.id, req.params.mid, req.body || {}, actorName(req))) })));
+router.delete('/:id/members/:mid/discounts/:did', manage, clientVersionRequired,
+    handle('DELETE /api/groups/:id/members/:mid/discounts/:did', async req => ({ ok: true, ...(await sg.removeDiscount(req.params.id, req.params.mid, req.params.did, actorName(req))) })));
+router.patch('/:id/members/:mid/contact', manage, clientVersionRequired,
+    handle('PATCH /api/groups/:id/members/:mid/contact', async req => ({ ok: true, ...(await sg.setParentContact(req.params.id, req.params.mid, req.body || {}, actorName(req))) })));
+
+const parentAdmin = allow(['admin', 'boshliq'], 'Ota-ona ulanishini faqat admin boshqaradi');
+async function parentStudent(req) {
+    await sg.groupAccessForUser(req.params.id, req.user);
+    const { rows } = await pool.query('SELECT student_id FROM study_group_members WHERE id=$1 AND group_id=$2', [req.params.mid, req.params.id]);
+    if (!rows[0]) throw Object.assign(new Error('A’zolik topilmadi'), { status: 404 });
+    return rows[0].student_id;
+}
+router.get('/:id/members/:mid/parent-link', parentAdmin, handle('GET parent link', async req => {
+    req.res.set('Cache-Control', 'private, no-store');
+    return parents.status(await parentStudent(req), req.user);
+}));
+router.post('/:id/members/:mid/parent-invite', parentAdmin, clientVersionRequired, handle('POST parent invite', async req => {
+    req.res.set('Cache-Control', 'private, no-store');
+    const studentId = await parentStudent(req);
+    if (!tg.isConfigured()) throw Object.assign(new Error('Telegram bot sozlanmagan'), { status: 409 });
+    const bot = await tg.getMe();
+    if (!/^[A-Za-z0-9_]{5,32}$/.test(bot?.username || '')) throw Object.assign(new Error('Bot username aniqlanmadi'), { status: 502 });
+    const invite = await parents.issue(studentId, req.user, actorName(req));
+    return { url: `https://t.me/${bot.username}?start=parent_${invite.token}`, expiresAt: invite.expiresAt };
+}));
+router.delete('/:id/members/:mid/parent-link', parentAdmin, clientVersionRequired, handle('DELETE parent link', async req => parents.revoke(await parentStudent(req), req.user, actorName(req))));
+router.post('/:id/ledger/:eid/void', manage, clientVersionRequired,
+    handle('POST /api/groups/:id/ledger/:eid/void', async req => ({ ok: true, ...(await sg.voidEntry(req.params.id, req.params.eid, req.body?.reason, actorName(req))) })));
+
+const memberAction = {
+    remove: (req) => sg.removeMember(req.params.id, req.params.mid, req.body || {}, actorName(req)),
+    freeze: (req) => sg.freezeMember(req.params.id, req.params.mid, req.body || {}, actorName(req)),
+    unfreeze: (req) => sg.unfreezeMember(req.params.id, req.params.mid, actorName(req), { force: Boolean(req.body?.force) }),
+    transfer: (req) => sg.transferMember(req.params.id, req.params.mid, req.body || {}, actorName(req)),
+};
+router.post('/:id/members/:mid/:action', manage, clientVersionRequired, handle('POST /api/groups/:id/members/:mid/:action', async req => {
+    const fn = memberAction[req.params.action];
+    if (!fn) {
+        const err = new Error("Noma'lum amal");
+        err.status = 404;
+        throw err;
+    }
+    return { ok: true, ...(await fn(req)) };
+}));
+
+// 2-bosqich: davomat — ko'rish: guruhni ko'ra oladiganlar; belgilash: admin / ROP / boshliq va guruh ustozi
+router.get('/:id/attendance', view, handle('GET /api/groups/:id/attendance', req => sg.getAttendance(req.params.id, String(req.query.month || ''), req.user)));
+const mark = allow(sg.MARK_ROLES, "Davomatni faqat ustoz, admin yoki ROP belgilaydi");
+router.put('/:id/attendance', mark, clientVersionRequired,
+    handle('PUT /api/groups/:id/attendance', async req => ({ ok: true, ...(await sg.markAttendance(req.params.id, req.body || {}, req.user, actorName(req))) })));
+router.post('/:id/attendance/all-present', mark, clientVersionRequired,
+    handle('POST /api/groups/:id/attendance/all-present', async req => ({ ok: true, ...(await sg.markAllPresent(req.params.id, req.body || {}, req.user, actorName(req))) })));
+
+// 4-bosqich: baholash, imtihonlar, materiallar — ko'rish: guruhni ko'ra oladiganlar; yozish: admin / ROP / boshliq va ustoz
+router.get('/:id/grades', view, handle('GET /api/groups/:id/grades', req => sg.getGrades(req.params.id, String(req.query.month || ''), req.user)));
+router.put('/:id/grades', mark, clientVersionRequired,
+    handle('PUT /api/groups/:id/grades', async req => ({ ok: true, ...(await sg.setGrade(req.params.id, req.body || {}, req.user, actorName(req))) })));
+router.get('/:id/exams', view, handle('GET /api/groups/:id/exams', req => sg.listExams(req.params.id, req.user)));
+router.post('/:id/exams', mark, clientVersionRequired,
+    handle('POST /api/groups/:id/exams', async req => ({ ok: true, ...(await sg.createExam(req.params.id, req.body || {}, req.user, actorName(req))) })));
+router.put('/:id/exams/:eid/results', mark, clientVersionRequired,
+    handle('PUT /api/groups/:id/exams/:eid/results', async req => ({ ok: true, ...(await sg.saveExamResults(req.params.id, req.params.eid, req.body || {}, req.user, actorName(req))) })));
+router.delete('/:id/exams/:eid', manage, clientVersionRequired,
+    handle('DELETE /api/groups/:id/exams/:eid', async req => ({ ok: true, ...(await sg.deleteExam(req.params.id, req.params.eid, actorName(req))) })));
+router.get('/:id/materials', view, handle('GET /api/groups/:id/materials', req => sg.listMaterials(req.params.id, req.user)));
+router.post('/:id/materials', mark, clientVersionRequired,
+    handle('POST /api/groups/:id/materials', async req => ({ ok: true, ...(await sg.addMaterial(req.params.id, req.body || {}, req.user, actorName(req))) })));
+router.delete('/:id/materials/:matId', mark, clientVersionRequired,
+    handle('DELETE /api/groups/:id/materials/:matId', async req => ({ ok: true, ...(await sg.deleteMaterial(req.params.id, req.params.matId, req.user, actorName(req))) })));
+
+router.post('/:id/notes', view, clientVersionRequired, handle('POST /api/groups/:id/notes', async req => {
+    await sg.groupAccessForUser(req.params.id, req.user);
+    return { ok: true, event: await sg.addNote(req.params.id, req.body || {}, actorName(req)) };
+}));
+
+router.patch('/:id/tasks/:eid', view, clientVersionRequired, handle('PATCH /api/groups/:id/tasks/:eid', async req => {
+    await sg.groupAccessForUser(req.params.id, req.user);
+    return { ok: true, event: await sg.setTaskDone(req.params.id, req.params.eid, req.body?.done, actorName(req)) };
+}));
+
+// 4-bosqich: kunlik ish — hisoblarni yetib olish va (yoqilgan bo'lsa) ota-onaga to'lov eslatmasi
+sg.startStudyScheduler();
+
+module.exports = router;

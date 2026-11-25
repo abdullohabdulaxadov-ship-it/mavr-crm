@@ -1,0 +1,189 @@
+// Telegram bot (@Mavroy_bot) — CRM ichidagi ko'p rolli bot.
+//
+//   POST /api/bot/webhook            — Telegram yangilanishlari (JWT'siz, secret_token bilan)
+//   GET  /api/bot/status             — ulanish holati: token, webhook, bog'langanlar soni
+//   POST /api/bot/webhook-setup      — webhook manzilini o'rnatish (admin bosadi)
+//   POST /api/bot/webhook-remove     — webhook'ni o'chirish (bot xabar qabul qilmay qo'yadi)
+//   GET  /api/bot/settings           — sozlamalar
+//   PUT  /api/bot/settings           — sozlamalarni saqlash
+//   GET  /api/bot/users              — botga bog'langan odamlar
+//   DELETE /api/bot/users/:telegramId— bog'lanishni uzish
+//   GET  /api/bot/groups             — bot qo'shilgan guruhlar
+//
+// Boshqaruv qismini faqat admin va boshliq ko'radi. Webhook'ning o'zi JWT talab qilmaydi —
+// u Telegram'dan keladi va `X-Telegram-Bot-Api-Secret-Token` sarlavhasi bilan tekshiriladi.
+
+const express = require('express');
+const { authRequired } = require('../middleware/auth');
+const tg = require('../services/telegramApi');
+const ident = require('../services/botIdentity');
+const { getBotSettings, saveBotSettings } = require('../services/botSettings');
+const { localNow: clocksterNow } = require('../services/clockster');
+const { handleUpdate } = require('../services/botHandlers');
+const scheduler = require('../services/botScheduler');
+
+const router = express.Router();          // boshqaruv (JWT)
+const webhookRouter = express.Router();   // Telegram (JWT'siz)
+
+const BOT_ADMIN_ROLES = new Set(['admin', 'boshliq']);
+function botAdminAccess(req, res, next) {
+    // 5-vazifa: bot sozlamalari xodimlar ro'yxati va intizom (jarima) qoidalarini o'z ichiga oladi — HR ishi
+    if (req.user?.realRole === 'administrator') return res.status(403).json({ error: "Bot sozlamalariga ruxsat yo'q" });
+    if (BOT_ADMIN_ROLES.has(req.user?.role)) return next();
+    return res.status(403).json({ error: "Bot sozlamalariga ruxsat yo'q" });
+}
+
+// ── Telegram webhook ────────────────────────────────────────────────────────
+// Telegram javobni tez kutadi va kechiksa qayta yuboradi, shuning uchun darhol 200 qaytariladi,
+// yangilanish esa fonda ishlanadi. Xatolar faqat logga tushadi (aks holda Telegram bir sutka
+// davomida qayta-qayta yuboraveradi).
+webhookRouter.post('/webhook', (req, res) => {
+    if (!tg.isConfigured()) return res.sendStatus(503);
+    if (!tg.verifyWebhookRequest(req.headers['x-telegram-bot-api-secret-token'])) {
+        console.warn('[bot] RAD: webhook secret_token mos kelmadi');
+        return res.sendStatus(401);
+    }
+    res.sendStatus(200);
+    const update = req.body;
+    setImmediate(() => { handleUpdate(update).catch(err => console.error('[bot] update xatosi:', err.message)); });
+});
+
+// ── Boshqaruv ───────────────────────────────────────────────────────────────
+router.use(authRequired, botAdminAccess);
+
+router.get('/status', async (req, res) => {
+    try {
+        const settings = await getBotSettings();
+        const users = await ident.listBotUsers();
+        const groups = await ident.listGroups();
+        const byRole = {};
+        for (const u of users) if (u.active) byRole[u.role] = (byRole[u.role] || 0) + 1;
+
+        const out = {
+            configured: tg.isConfigured(),
+            webhookSecretSet: Boolean(tg.config().webhookSecret),
+            settings,
+            counts: { users: users.length, active: users.filter(u => u.active).length, byRole, groups: groups.filter(g => g.active).length },
+            scheduler: scheduler.getSchedulerStatus(),
+            bot: null,
+            webhook: null,
+            error: '',
+        };
+        if (out.configured) {
+            try {
+                out.bot = await tg.getMe();
+                const info = await tg.getWebhookInfo();
+                out.webhook = {
+                    url: info.url || '', pending: info.pending_update_count || 0,
+                    lastError: info.last_error_message || '', lastErrorAt: info.last_error_date || 0,
+                    maxConnections: info.max_connections || 0,
+                };
+            } catch (err) {
+                out.error = err.message;
+            }
+        }
+        res.json(out);
+    } catch (err) {
+        console.error('GET /api/bot/status', err);
+        res.status(500).json({ error: 'Bot holatini olishda xatolik' });
+    }
+});
+
+router.post('/webhook-setup', async (req, res) => {
+    try {
+        if (!tg.isConfigured()) return res.status(409).json({ error: 'TELEGRAM_BOT_TOKEN sozlanmagan (.env)' });
+        const secret = tg.config().webhookSecret;
+        if (!secret) return res.status(409).json({ error: 'TELEGRAM_BOT_WEBHOOK_SECRET sozlanmagan (.env)' });
+        const base = String(req.body?.baseUrl || '').trim().replace(/\/+$/, '');
+        if (!/^https:\/\/[\w.-]+(:\d+)?$/.test(base)) return res.status(400).json({ error: "Manzil https:// bilan boshlanishi kerak" });
+        const url = `${base}/api/bot/webhook`;
+        await tg.setWebhook(url, secret);
+        const info = await tg.getWebhookInfo();
+        res.json({ ok: true, url, webhook: { url: info.url || '', pending: info.pending_update_count || 0 } });
+    } catch (err) {
+        res.status(502).json({ error: err.message });
+    }
+});
+
+router.post('/webhook-remove', async (req, res) => {
+    try {
+        await tg.deleteWebhook();
+        res.json({ ok: true });
+    } catch (err) {
+        res.status(502).json({ error: err.message });
+    }
+});
+
+// Avtomatik xabarlarni hozir tekshirib ko'rish (sinov va qo'lda ishga tushirish uchun).
+// `at` — «HH:MM» (o'sha vaqt kelgandek), `only` — bitta ish nomi, `force` — sozlamadagi
+// «enabled» o'chiq bo'lsa ham ishlatish.
+router.post('/run-jobs', async (req, res) => {
+    try {
+        const at = String(req.body?.at || '').trim();
+        const m = /^(\d{1,2}):(\d{2})$/.exec(at);
+        const now = m ? { date: String(req.body?.date || '') || clocksterNow().date, minutes: Number(m[1]) * 60 + Number(m[2]) } : undefined;
+        const result = await scheduler.runTick({ now, only: req.body?.only || '', force: Boolean(req.body?.force) });
+        res.json(result);
+    } catch (err) {
+        console.error('POST /api/bot/run-jobs', err);
+        res.status(500).json({ error: 'Ishlarni bajarishda xatolik' });
+    }
+});
+
+router.get('/settings', async (req, res) => {
+    try {
+        res.json({ settings: await getBotSettings() });
+    } catch (err) {
+        console.error('GET /api/bot/settings', err);
+        res.status(500).json({ error: 'Sozlamalarni olishda xatolik' });
+    }
+});
+
+router.put('/settings', async (req, res) => {
+    try {
+        const settings = await saveBotSettings(req.body?.settings, req.user?.email || req.user?.id || '');
+        res.json({ settings });
+    } catch (err) {
+        console.error('PUT /api/bot/settings', err);
+        res.status(500).json({ error: 'Sozlamalarni saqlashda xatolik' });
+    }
+});
+
+router.get('/users', async (req, res) => {
+    try {
+        const users = await ident.listBotUsers();
+        res.json({
+            users: users.map(u => ({
+                telegramId: String(u.telegram_id), chatId: String(u.chat_id), phone: u.phone, role: u.role,
+                roleLabel: ident.BOT_ROLE_LABELS[u.role] || u.role, kind: u.kind, name: u.name,
+                username: u.username, employeeId: u.employee_id, studentId: u.student_id,
+                active: u.active, blocked: u.blocked, linkedAt: u.linked_at, lastSeenAt: u.last_seen_at,
+            })),
+        });
+    } catch (err) {
+        console.error('GET /api/bot/users', err);
+        res.status(500).json({ error: "Ro'yxatni olishda xatolik" });
+    }
+});
+
+router.delete('/users/:telegramId', async (req, res) => {
+    try {
+        await ident.unlinkBotUser(req.params.telegramId);
+        res.json({ ok: true });
+    } catch (err) {
+        console.error('DELETE /api/bot/users', err);
+        res.status(500).json({ error: "Bog'lanishni uzishda xatolik" });
+    }
+});
+
+router.get('/groups', async (req, res) => {
+    try {
+        const groups = await ident.listGroups();
+        res.json({ groups: groups.map(g => ({ chatId: String(g.chat_id), title: g.title, active: g.active, addedAt: g.added_at })) });
+    } catch (err) {
+        console.error('GET /api/bot/groups', err);
+        res.status(500).json({ error: "Guruhlarni olishda xatolik" });
+    }
+});
+
+module.exports = { router, webhookRouter };

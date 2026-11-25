@@ -1,0 +1,1778 @@
+<!DOCTYPE html>
+<html lang="uz">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Mavriyat.uz — Admin Panel</title>
+    <link rel="icon" href="images/mavr-icon.png" type="image/png">
+    <link rel="apple-touch-icon" href="images/mavr-icon.png">
+    <script src="js/theme.js"></script>
+    <link rel="stylesheet" href="css/styles.css?v=20261026-task10-6">
+    <link rel="stylesheet" href="css/schoolFinance.css?v=20261019-finance1">
+    <link rel="stylesheet" href="css/studentProfile.css?v=20261024-task9-release1">
+    <link rel="stylesheet" href="css/salaryPayroll.css?v=20261027-task11-1">
+</head>
+
+<body>
+    <div class="app-shell">
+        <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
+        <!-- Sidebar -->
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-brand">
+                <img src="images/mavr-logo.png" alt="Mavr" class="brand-logo">
+                <button type="button" class="icon-btn sidebar-close" id="sidebarClose" aria-label="Menyuni yopish">
+                    <svg viewBox="0 0 24 24">
+                        <path d="M18 6L6 18M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+            <nav class="sidebar-menu" id="sidebarMenu">
+                <a href="#" class="menu-item active" data-tab="dashboard">
+                    <svg viewBox="0 0 24 24">
+                        <path d="M3 9.5L12 3l9 6.5V20a1 1 0 01-1 1H4a1 1 0 01-1-1V9.5z" />
+                        <path d="M9 21V12h6v9" />
+                    </svg>
+                    <span class="label">Bosh sahifa</span>
+                </a>
+
+                <a href="#" class="menu-item" data-tab="sales">
+                    <svg viewBox="0 0 24 24">
+                        <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
+                    </svg>
+                    <span class="label">Sotuv bo'limi</span>
+                </a>
+
+                <a href="#" class="menu-item" data-tab="marketing">
+                    <svg viewBox="0 0 24 24">
+                        <path d="M3 3v18h18" />
+                        <path d="M7 16l4-5 4 3 6-8" />
+                    </svg>
+                    <span class="label">Marketing bo'limi</span>
+                </a>
+
+                <a href="#" class="menu-item" data-tab="guruhlar">
+                    <svg viewBox="0 0 24 24">
+                        <circle cx="9" cy="8" r="3.2" />
+                        <path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5" />
+                        <circle cx="17" cy="9" r="2.4" />
+                        <path d="M15.6 14.3c2.5.1 4.3 1.7 4.9 4.7" />
+                    </svg>
+                    <span class="label">Guruhlar</span>
+                </a>
+
+                <a href="#" class="menu-item" data-tab="students">
+                    <svg viewBox="0 0 24 24">
+                        <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+                        <path d="M6 12v5c0 1.1 2.7 3 6 3s6-1.9 6-3v-5" />
+                    </svg>
+                    <span class="label">O'quvchilar</span>
+                </a>
+
+                <a href="#" class="menu-item" data-tab="timetable">
+                    <svg viewBox="0 0 24 24">
+                        <rect x="3" y="4" width="18" height="18" rx="2" />
+                        <path d="M16 2v4M8 2v4M3 10h18" />
+                    </svg>
+                    <span class="label">Dars jadvali</span>
+                </a>
+
+                <a href="#" class="menu-item" data-tab="teachers-section" id="menuItemAkademik">
+                    <svg viewBox="0 0 24 24">
+                        <path d="M4 19.5A2.5 2.5 0 016.5 17H20" />
+                        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z" />
+                    </svg>
+                    <span class="label">Akademik bo'lim</span>
+                </a>
+
+                <a href="#" class="menu-item" id="menuItemMoliya" data-tab="finance">
+                    <svg viewBox="0 0 24 24">
+                        <path d="M12 1v22M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6" />
+                    </svg>
+                    <span class="label">Moliya</span>
+                </a>
+
+                <a href="#" class="menu-item" data-tab="hr">
+                    <svg viewBox="0 0 24 24">
+                        <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
+                        <circle cx="9" cy="7" r="4" />
+                        <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
+                    </svg>
+                    <span class="label">HR Bo'limi</span>
+                </a>
+
+                <a href="#" class="menu-item" data-tab="analitika">
+                    <svg viewBox="0 0 24 24">
+                        <path d="M18 20V10M12 20V4M6 20v-6" />
+                    </svg>
+                    <span class="label">Analitika</span>
+                </a>
+
+                <a href="#" class="menu-item" data-tab="student-app">
+                    <svg viewBox="0 0 24 24">
+                        <rect x="5" y="2" width="14" height="20" rx="2" />
+                        <path d="M12 18h.01" />
+                    </svg>
+                    <span class="label">Mobil ilova</span>
+                </a>
+
+                <a href="#" class="menu-item" data-tab="guides">
+                    <svg viewBox="0 0 24 24">
+                        <path d="M4 19.5A2.5 2.5 0 016.5 17H20" />
+                        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z" />
+                    </svg>
+                    <span class="label">Yo'riqnomalar</span>
+                </a>
+            </nav>
+            <div class="sidebar-footer">
+                <div class="menu-group" id="settingsLangGroup">
+                    <button type="button" class="menu-group-toggle" id="settingsToggle" data-open-tab="settings" aria-expanded="false">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="3" />
+                            <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" />
+                        </svg>
+                        <span class="label">Sozlamalar</span>
+                    </button>
+                    <div class="menu-subitems">
+                        <div class="settings-sidebar-section" aria-label="Til sozlamalari">
+                            <button type="button" class="menu-sub-item settings-language-toggle" aria-expanded="false">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9S14.5 18.5 12 21c-2.5-2.5-3.5-5.5-3.5-9S9.5 5.5 12 3"/></svg>
+                                <span>Til</span><span class="settings-language-chevron" aria-hidden="true">&#8964;</span>
+                            </button>
+                            <div class="settings-language-options" hidden>
+                        <button type="button" class="menu-sub-item lang-sidebar-btn" data-lang="uz">
+                            <img src="images/flags/uz.svg" alt="UZ" class="menu-flag">
+                            O'zbekcha
+                        </button>
+                        <button type="button" class="menu-sub-item lang-sidebar-btn" data-lang="ru">
+                            <img src="images/flags/ru.svg" alt="RU" class="menu-flag">
+                            Русский
+                        </button>
+                        <button type="button" class="menu-sub-item lang-sidebar-btn" data-lang="en">
+                            <img src="images/flags/gb.svg" alt="EN" class="menu-flag">
+                            English
+                        </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main -->
+        <div class="main-area">
+            <header class="top-header">
+                <button type="button" class="icon-btn sidebar-toggle" id="sidebarToggle" aria-label="Menyu"
+                    aria-expanded="false" aria-controls="sidebar">
+                    <svg viewBox="0 0 24 24">
+                        <path d="M4 6h16M4 12h16M4 18h16" />
+                    </svg>
+                </button>
+                <div class="search-box">
+                    <svg viewBox="0 0 24 24">
+                        <circle cx="11" cy="11" r="8" />
+                        <path d="M21 21l-4.35-4.35" />
+                    </svg>
+                    <input type="text" placeholder="Qidirish.." id="globalSearch" autocomplete="off" name="global-search-not-a-login-field">
+                </div>
+                <div class="header-actions">
+                    <div class="live-badge"><span class="live-dot"></span> Live</div>
+                    <button class="icon-btn" id="themeToggle" type="button" title="Tungi rejim">
+                        <svg viewBox="0 0 24 24">
+                            <path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
+                        </svg>
+                    </button>
+                    <button class="icon-btn" id="communicationToggle" type="button" title="Muloqot" aria-label="Muloqot">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z" />
+                        </svg>
+                    </button>
+                    <div class="notif-wrap">
+                        <button class="icon-btn" id="notifToggle" type="button" title="Bildirishnomalar">
+                            <svg viewBox="0 0 24 24">
+                                <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0" />
+                            </svg>
+                            <span class="notif-badge" id="notifBadge" style="display:none">0</span>
+                        </button>
+                        <div class="notif-panel" id="notifPanel">
+                            <div class="notif-panel-header">
+                                <h4>Bildirishnomalar</h4>
+                                <button type="button" class="notif-mark-all" id="notifMarkAll">Barchasini
+                                    o'qildi</button>
+                            </div>
+                            <div class="notif-list" id="notifList"></div>
+                        </div>
+                    </div>
+                    <div class="user-avatar" id="userAvatar" title="Profil"></div>
+                </div>
+            </header>
+
+            <div class="content-layout">
+                <div class="content-main">
+                    <!-- Bosh sahifa -->
+                    <section id="tab-dashboard" class="tab-content active">
+                        <!-- 30-vazifa: 3 ta rangli slayddan iborat karusel banner, har 6
+                             soniyada avtomatik almashadi (initWelcomeBannerCarousel). -->
+                        <div class="welcome-banner" id="welcomeBanner">
+                            <div class="welcome-banner-inner active" data-banner-slide="0">
+                                <div class="welcome-text">
+                                    <h2 id="welcomeName">Xush kelibsiz!</h2>
+                                    <p>Mavriyat onlayn maktabiga xush kelibsiz. Bugungi darslar va statistikani kuzating.
+                                    </p>
+                                    <a href="#" class="welcome-link" data-goto="timetable">DARS JADVALIGA O'TISH →</a>
+                                </div>
+                                <div class="banner-emoji">📖</div>
+                            </div>
+                            <div class="welcome-banner-inner" data-banner-slide="1">
+                                <div class="welcome-text">
+                                    <h2>Sotuv jarayonini kuzating</h2>
+                                    <p>Yangi lidlar, sinov darslari va yopilgan sotuvlar holatini shu yerdan boshqaring.
+                                    </p>
+                                    <a href="#" class="welcome-link" id="bannerSalesLink">SOTUV BO'LIMIGA O'TISH →</a>
+                                </div>
+                                <div class="banner-emoji">📊</div>
+                            </div>
+                            <div class="welcome-banner-inner" data-banner-slide="2">
+                                <div class="welcome-text">
+                                    <h2>Maoshingizni kuzating</h2>
+                                    <p>Oylik maosh hisobotingizni istalgan vaqtda shu yerdan ko'rishingiz mumkin.
+                                    </p>
+                                    <a href="#" class="welcome-link" id="bannerSalaryLink">MENING MAOSHIMGA O'TISH →</a>
+                                </div>
+                                <div class="banner-emoji">💰</div>
+                            </div>
+                            <div class="banner-dots" id="bannerDots">
+                                <span class="active" data-banner-dot="0"></span><span data-banner-dot="1"></span><span data-banner-dot="2"></span>
+                            </div>
+                        </div>
+
+                        <!-- Dashboard KPI va operatsion ko'rsatkichlar -->
+                        <div id="dashboardOverview"></div>
+                    </section>
+
+                    <!-- Timetable -->
+                    <section id="tab-timetable" class="tab-content">
+                        <div class="page-title-bar"
+                            style="display: flex; justify-content: space-between; align-items: flex-start; gap: 16px;">
+                            <div>
+                                <h1 id="timetablePageTitle">Dars jadvali</h1>
+                                <p>Oylik dars jadvali — o'qituvchilar va o'quvchi ID lari. Sotuv bo'limidagi vaqt
+                                    tanlash shu jadval asosida ishlaydi.</p>
+                            </div>
+                            <div class="subject-tabs tt-subject-tabs" id="ttSubjectTabs"
+                                style="padding: 0; margin-top: 4px;">
+                                <button type="button" class="subject-tab active" data-subject="english">
+                                    <img src="images/flags/gb.svg" alt="" class="subject-flag"> Ingliz tili
+                                </button>
+                                <button type="button" class="subject-tab" data-subject="russian">
+                                    <img src="images/flags/ru.svg" alt="" class="subject-flag"> Rus tili
+                                </button>
+                                <button type="button" class="subject-tab" data-subject="pmt">
+                                    <span class="subject-emoji" aria-hidden="true">🎓</span> PMT
+                                </button>
+                            </div>
+                        </div>
+                        <div class="card">
+                            <div class="card-header tt-card-header">
+                                <h3 id="timetableCardTitle">Oylik jadval</h3>
+                                <div class="toolbar tt-toolbar" style="display:flex; gap:8px;">
+                                    <select id="ttTeacher" class="form-control-sm" title="Ustoz">
+                                        <option value="all">Barcha ustozlar</option>
+                                    </select>
+                                    <button class="btn-icon tt-edit-btn" id="btnEditTeacherSchedule"
+                                        title="Ustoz ish jadvalini sozlash">
+                                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" fill="#FFD700" stroke="#B8860B" stroke-width="1.5"/>
+                                            <path d="M15 5l4 4" stroke="#B8860B" stroke-width="1.2"/>
+                                            <path d="M16.5 3.5L20.5 7.5" stroke="#C0C0C0" stroke-width="2"/>
+                                        </svg>
+                                    </button>
+                                    <select id="ttDay" class="form-control-sm" title="Kun" hidden></select>
+                                </div>
+                            </div>
+                            <div class="tt-legend">
+                                <span class="tt-legend-item tt-legend-free">Bo'sh</span>
+                                <span class="tt-legend-item tt-legend-lead">Lid (sotuv)</span>
+                                <span class="tt-legend-item tt-legend-d15">15 daqiqa</span>
+                                <span class="tt-legend-item tt-legend-d30">30 daqiqa</span>
+                                <span class="tt-legend-item tt-legend-d60">60 daqiqa</span>
+                            </div>
+                            <div class="table-responsive tt-grid-wrap" id="timetableContainer"></div>
+                        </div>
+                    </section>
+
+                    <!-- Yordamchi davomat -->
+                    <section id="tab-assistant-attendance" class="tab-content">
+                        <div class="page-title-bar">
+                            <h1>Yordamchi ustoz davomati</h1>
+                            <p>Yordamchi o'qituvchi o'tgan darslarda o'quvchi davomati</p>
+                        </div>
+                        <div class="info-banner">
+                            Yordamchi ustoz o'z darslarida o'quvchi kelishini belgilaydi. KPI maosh hisobi asosiy
+                            davomat bilan bir xil — qancha dars o'tilsa, shuncha pul.
+                        </div>
+                        <div class="card">
+                            <div class="subject-tabs" id="asstAttSubjectTabs">
+                                <button type="button" class="subject-tab active" data-subject="english">
+                                    <img src="images/flags/gb.svg" alt="" class="subject-flag"> Ingliz tili
+                                </button>
+                                <button type="button" class="subject-tab" data-subject="russian">
+                                    <img src="images/flags/ru.svg" alt="" class="subject-flag"> Rus tili
+                                </button>
+                                <button type="button" class="subject-tab" data-subject="pmt">
+                                    <span class="subject-emoji" aria-hidden="true">🎓</span> PMT
+                                </button>
+                            </div>
+                            <div class="card-header">
+                                <h3 id="asstAttTitle">Ingliz tili — oylik davomat</h3>
+                                <div class="toolbar">
+                                    <select id="asstAttTeacher" class="form-control-sm"></select>
+                                    <select id="asstAttPattern" class="form-control-sm">
+                                        <option value="mwf">Dush, Chor, Jum</option>
+                                        <option value="tts">Sesh, Pay, Shan</option>
+                                    </select>
+                                    <select id="asstAttDuration" class="form-control-sm">
+                                        <option value="15">15 daq — 75,000/oy</option>
+                                        <option value="30">30 daq — 150,000/oy</option>
+                                        <option value="60">60 daq — 300,000/oy</option>
+                                    </select>
+                                    <input type="month" id="asstAttMonth" class="form-control-sm">
+                                    <button class="btn-primary-sm" id="addAsstTeacher">+ Ustoz qo'shish</button>
+                                </div>
+                            </div>
+                            <div id="asstAttSummary" class="kpi-summary"></div>
+                            <div class="table-responsive" id="assistantAttendanceContainer"></div>
+                        </div>
+                    </section>
+
+                    <!-- Maosh -->
+                    <section id="tab-salary" class="tab-content">
+                        <div class="page-title-bar">
+                            <h1>Ustozlar maoshi — KPI tizimi</h1>
+                            <p>Davomat bo'yicha: to'liq oy = bazaviy maosh, har bir dars alohida hisoblanadi</p>
+                        </div>
+                        <div class="info-banner info-banner-purple">
+                            <strong>KPI qoidasi:</strong> Platforma kalendarga qarab oy ichida nechta dars bo'lishini
+                            avtomatik hisoblaydi (masalan, 13 ta). Bazaviy maosh (75,000 / 150,000 / 300,000) shu songa
+                            bo'linadi. Qancha dars o'tilsa — shuncha pul. <em>Timetable (probniy) darslari hisobga
+                                olinmaydi.</em>
+                        </div>
+                        <div class="card">
+                            <div class="card-header">
+                                <h3>Oylik KPI hisob-kitobi</h3>
+                                <div class="toolbar">
+                                    <select id="salaryTeacher" class="form-control-sm"></select>
+                                    <input type="month" id="salaryMonth" class="form-control-sm">
+                                </div>
+                            </div>
+                            <div id="salaryMonthInfo" class="kpi-summary"></div>
+                            <div id="salaryContent"></div>
+                        </div>
+                    </section>
+
+                    <!-- O'qituvchilar bo'limi -->
+                    <section id="tab-teachers-section" class="tab-content">
+                        <div class="sales-pinned">
+                            <div class="sales-header-layout">
+                                <nav class="section-nav sales-header-nav" id="teachersSectionNav" aria-label="O'qituvchilar bo'limi">
+                                    <button type="button" class="section-nav-item active" data-teachers-section="attendance">Davomat</button>
+                                    <button type="button" class="section-nav-item" data-teachers-section="trial">Sinov darsi</button>
+                                    <button type="button" class="section-nav-item" data-teachers-section="rating">Reyting</button>
+                                    <button type="button" class="section-nav-item" data-teachers-section="textbook">Darslik</button>
+                                    <button type="button" class="section-nav-item" data-teachers-section="whiteboard">Elektron doska</button>
+                                    <button type="button" class="section-nav-item" data-teachers-section="cabinet">O'quvchini tekshirish</button>
+                                    <button type="button" class="section-nav-item" data-teachers-section="english-groups">Yo'nalish guruhlari</button>
+                                    <button type="button" class="section-nav-item" data-teachers-section="pmt-groups">PMT guruhlari</button>
+                                </nav>
+                                <div class="sales-header-lang" id="teachersLangActions">
+                                    <div class="leads-lang-tabs" id="teachersLangTabs">
+                                        <button type="button" class="subject-tab active" data-teachers-lang="english">
+                                            <img src="images/flags/gb.svg" alt="" class="subject-flag"> Ingliz tili
+                                        </button>
+                                        <button type="button" class="subject-tab" data-teachers-lang="russian">
+                                            <img src="images/flags/ru.svg" alt="" class="subject-flag"> Rus tili
+                                        </button>
+                                        <button type="button" class="subject-tab" data-teachers-lang="pmt">
+                                            <span class="subject-emoji" aria-hidden="true">🎓</span> PMT
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="sales-content-area">
+                            <div class="sales-panel active" data-teachers-panel="attendance" id="tpAttendance">
+                                <div style="padding:20px">
+                                    <div class="info-banner">
+                                        Dars kunlari kalendarga qarab avtomatik belgilanadi (haftasiga 3 kun). <strong>Har bir
+                                            o'quvchi alohida hisoblanadi:</strong> 1 o'quvchidan oyiga max 75,000 so'm (15 daq),
+                                        ko'p o'quvchi = yig'indi. Belgilangan kunda o'quvchi kelgan bo'lsa, o'sha dars uning
+                                        hisobiga qo'shiladi.
+                                    </div>
+                                    <div class="card" style="margin-bottom:16px">
+                                        <div class="card-header"><h3>Namuna o'quvchi (ilova uchun)</h3></div>
+                                        <div style="padding:16px">
+                                            <p class="text-muted" style="margin-bottom:10px;font-size:13px">Mobil ilovaning namoyish profili shu yerda tanlangan o'quvchining haqiqiy davomat va jonli dars baholarini ko'rsatadi.</p>
+                                            <select id="demoStudentSelect" class="form-control-sm"></select>
+                                        </div>
+                                    </div>
+                                    <div class="card">
+                                        <div class="subject-tabs" id="mainAttSubjectTabs">
+                                            <button type="button" class="subject-tab active" data-subject="english">
+                                                <img src="images/flags/gb.svg" alt="" class="subject-flag"> Ingliz tili
+                                            </button>
+                                            <button type="button" class="subject-tab" data-subject="russian">
+                                                <img src="images/flags/ru.svg" alt="" class="subject-flag"> Rus tili
+                                            </button>
+                                            <button type="button" class="subject-tab" data-subject="pmt">
+                                                <span class="subject-emoji" aria-hidden="true">🎓</span> PMT
+                                            </button>
+                                        </div>
+                                        <div class="card-header">
+                                            <h3 id="mainAttTitle">Ingliz tili — oylik davomat</h3>
+                                            <div class="toolbar">
+                                                <select id="mainAttTeacher" class="form-control-sm"></select>
+                                                <select id="mainAttPattern" class="form-control-sm" title="Dars kunlari">
+                                                    <option value="mwf">Dush, Chor, Jum</option>
+                                                    <option value="tts">Sesh, Pay, Shan</option>
+                                                </select>
+                                                <select id="mainAttDuration" class="form-control-sm">
+                                                    <option value="15">15 daq — 75,000/oy</option>
+                                                    <option value="30">30 daq — 150,000/oy</option>
+                                                    <option value="60">60 daq — 300,000/oy</option>
+                                                </select>
+                                                <input type="month" id="mainAttMonth" class="form-control-sm">
+                                            </div>
+                                        </div>
+                                        <div id="mainAttSummary" class="kpi-summary"></div>
+                                        <div class="table-responsive" id="mainAttendanceContainer"></div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="sales-panel" data-teachers-panel="trial" id="tpTrial"></div>
+                            <div class="sales-panel" data-teachers-panel="rating" id="tpRating"></div>
+                            <div class="sales-panel" data-teachers-panel="textbook" id="tpTextbook"></div>
+                            <div class="sales-panel" data-teachers-panel="whiteboard" id="tpWhiteboard"></div>
+                            <div class="sales-panel" data-teachers-panel="english-groups" id="tpEnglishGroups"></div>
+                            <div class="sales-panel" data-teachers-panel="pmt-groups" id="tpPmtGroups"></div>
+                            <div class="sales-panel" data-teachers-panel="cabinet" id="tpCabinet">
+                                <div class="card" style="margin:20px">
+                                    <div class="card-header">
+                                        <h3>Ustoz profili</h3>
+                                        <select id="cabinetTeacher" class="form-control-sm"></select>
+                                    </div>
+                                    <div id="teacherCabinetContent"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Marketing bo'limi -->
+                    <section id="tab-marketing" class="tab-content">
+                        <div class="sales-pinned">
+                            <div class="sales-header-layout">
+                                <nav class="section-nav sales-header-nav" id="marketingSectionNav" aria-label="Marketing bo'limi">
+                                    <button type="button" class="section-nav-item active" data-marketing-section="target">Target Monitoringi</button>
+                                    <button type="button" class="section-nav-item" data-marketing-section="content-plan">Kontent reja</button>
+                                    <button type="button" class="section-nav-item" data-marketing-section="competitors">Raqobatchilar tahlili</button>
+                                    <button type="button" class="section-nav-item" data-marketing-section="marketing-stats">Statistika</button>
+                                    <button type="button" class="section-nav-item" data-marketing-section="sms">SMS rassilka</button>
+                                </nav>
+                                <div class="sales-header-lang" id="marketingLangActions">
+                                    <div class="leads-lang-tabs" id="marketingLangTabs">
+                                        <button type="button" class="subject-tab active" data-marketing-lang="english">
+                                            <img src="images/flags/gb.svg" alt="" class="subject-flag"> Ingliz tili
+                                        </button>
+                                        <button type="button" class="subject-tab" data-marketing-lang="russian">
+                                            <img src="images/flags/ru.svg" alt="" class="subject-flag"> Rus tili
+                                        </button>
+                                        <button type="button" class="subject-tab" data-marketing-lang="pmt">
+                                            <span class="subject-emoji" aria-hidden="true">🎓</span> PMT
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="marketing-panel active" data-marketing-panel="target" id="marketingPanel-target">
+                            <div class="mac-empty" style="padding:60px 0">
+                                <div style="font-size:40px;margin-bottom:12px">🎯</div>
+                                <div style="font-size:16px;font-weight:600;margin-bottom:6px">Target Monitoringi</div>
+                                <div style="font-size:13px;color:var(--text-muted)">Bu bo'lim tez orada to'ldiriladi</div>
+                            </div>
+                        </div>
+                        <div class="marketing-panel" data-marketing-panel="content-plan" id="marketingPanel-content-plan">
+                            <div class="mac-empty" style="padding:60px 0">
+                                <div style="font-size:40px;margin-bottom:12px">📅</div>
+                                <div style="font-size:16px;font-weight:600;margin-bottom:6px">Kontent reja</div>
+                                <div style="font-size:13px;color:var(--text-muted)">Bu bo'lim tez orada to'ldiriladi</div>
+                            </div>
+                        </div>
+                        <div class="marketing-panel" data-marketing-panel="competitors" id="marketingPanel-competitors">
+                            <div class="mac-empty" style="padding:60px 0">
+                                <div style="font-size:40px;margin-bottom:12px">🔍</div>
+                                <div style="font-size:16px;font-weight:600;margin-bottom:6px">Raqobatchilar tahlili</div>
+                                <div style="font-size:13px;color:var(--text-muted)">Bu bo'lim tez orada to'ldiriladi</div>
+                            </div>
+                        </div>
+                        <div class="marketing-panel" data-marketing-panel="marketing-stats" id="marketingPanel-marketing-stats">
+                            <div class="mac-empty" style="padding:60px 0">
+                                <div style="font-size:40px;margin-bottom:12px">📊</div>
+                                <div style="font-size:16px;font-weight:600;margin-bottom:6px">Statistika</div>
+                                <div style="font-size:13px;color:var(--text-muted)">Bu bo'lim tez orada to'ldiriladi</div>
+                            </div>
+                        </div>
+                        <div class="marketing-panel" data-marketing-panel="sms" id="marketingPanel-sms"></div>
+                    </section>
+
+                    <!-- 7-vazifa: Guruhlar boshqaruv moduli -->
+                    <section id="tab-guruhlar" class="tab-content" style="overflow-y:auto">
+                        <div id="groupsRoot"></div>
+                    </section>
+
+                    <!-- O'quvchilar -->
+                    <section id="tab-students" class="tab-content">
+                        <div id="studentRosterRoot" class="student-roster-live" aria-label="O‘quvchilar ro‘yxati"></div>
+                        <div class="sales-pinned">
+                            <div class="sales-header-layout">
+                                <nav class="section-nav sales-header-nav" id="studentsSectionNav" aria-label="O'quvchilar bo'limi">
+                                    <button type="button" class="section-nav-item active" data-students-section="faol">Faol o'quvchilar</button>
+                                    <button type="button" class="section-nav-item" data-students-section="muzlatilgan">Muzlatilganlar</button>
+                                    <button type="button" class="section-nav-item" data-students-section="tark-etgan">Tark etganlar</button>
+                                    <button type="button" class="section-nav-item" data-students-section="tamomlaganlar">Tamomlaganlar</button>
+                                    <button type="button" class="section-nav-item" data-students-section="qarzdorlar">Qarzdorlar</button>
+                                </nav>
+                                <div class="sales-header-lang">
+                                    <div class="leads-lang-tabs" id="studentsSubjectTabs" style="margin:0">
+                                        <button type="button" class="subject-tab active" data-subject="english"><img src="images/flags/gb.svg" alt="" class="subject-flag"> Ingliz tili</button>
+                                        <button type="button" class="subject-tab" data-subject="russian"><img src="images/flags/ru.svg" alt="" class="subject-flag"> Rus tili</button>
+                                        <button type="button" class="subject-tab" data-subject="pmt"><span class="subject-emoji" aria-hidden="true">🎓</span> PMT</button>
+                                        <button type="button" class="subject-tab" data-subject="german"><img src="images/flags/de.svg" alt="" class="subject-flag"> Nemis tili</button>
+                                        <button type="button" class="subject-tab" data-subject="korean"><img src="images/flags/kr.svg" alt="" class="subject-flag"> Koreys tili</button>
+                                        <button type="button" class="subject-tab" data-subject="math"><span class="subject-emoji" aria-hidden="true">🧮</span> Matematika</button>
+                                        <button type="button" class="subject-tab" data-subject="native"><span class="subject-emoji" aria-hidden="true">📚</span> Ona tili</button>
+                                        <button type="button" class="subject-tab" data-subject="homework"><span class="subject-emoji" aria-hidden="true">✏️</span> Vazifaga yordam</button>
+                                        <button type="button" class="subject-tab" data-subject="programming"><span class="subject-emoji" aria-hidden="true">💻</span> Dasturlash</button>
+                                    </div>
+                                </div>
+                                <div class="leads-filters-bar" id="studentsFiltersBar">
+                                    <div class="leads-filter-box leads-filter-box--select">
+                                        <span class="leads-filter-display" id="studentsTeacherFilterDisplay">Ustozlar bo'yicha</span>
+                                        <select id="studentsTeacherFilter" class="leads-filter-select-overlay" aria-label="Ustozlar bo'yicha">
+                                            <option value="all">Barcha ustozlar</option>
+                                        </select>
+                                    </div>
+                                    <div class="leads-filter-box leads-filter-box--select">
+                                        <span class="leads-filter-display" id="studentsManagerFilterDisplay">Sotuv menejerlari bo'yicha</span>
+                                        <select id="studentsManagerFilter" class="leads-filter-select-overlay" aria-label="Sotuv menejerlari bo'yicha">
+                                            <option value="all">Barcha menejerlar</option>
+                                        </select>
+                                    </div>
+                                    <div class="leads-filter-box leads-filter-box--select">
+                                        <span class="leads-filter-display" id="studentsDurationFilterDisplay">Tariflari bo'yicha</span>
+                                        <select id="studentsDurationFilter" class="leads-filter-select-overlay" aria-label="Tariflari bo'yicha">
+                                            <option value="all">Barcha tariflar</option>
+                                            <option value="15">15 daqiqa</option>
+                                            <option value="30">30 daqiqa</option>
+                                            <option value="60">60 daqiqa</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <!-- Faol o'quvchilar -->
+                        <div class="students-panel active" data-students-panel="faol">
+                            <div class="students-toolbar" style="flex-shrink:0;background:var(--surface);border-bottom:1px solid var(--border)">
+                                <div class="students-toolbar-left">
+                                    <div class="students-search-wrap">
+                                        <svg viewBox="0 0 24 24" class="students-search-icon"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="22" y2="22"/></svg>
+                                        <input type="text" id="studentsSearch" class="students-search-input" placeholder="Ism, telefon yoki ID bo'yicha qidirish..." autocomplete="off" name="students-search-not-a-login-field">
+                                    </div>
+                                    <span id="studentsTotalLabel" class="students-total-label"></span>
+                                </div>
+                                <button class="btn-primary-sm" id="addStudentBtn">+ O'quvchi qo'shish</button>
+                            </div>
+                            <div class="table-responsive" style="flex:1;overflow:auto">
+                                <table class="table students-table">
+                                    <thead>
+                                        <tr>
+                                            <th style="width:36px"><input type="checkbox" id="studentsCheckAll" class="student-check-input"></th>
+                                            <th>№</th>
+                                            <th>Ism familiya</th>
+                                            <th>ID</th>
+                                            <th>Telefon</th>
+                                            <th>Yoshi</th>
+                                            <th>Jinsi</th>
+                                            <th>Viloyat</th>
+                                            <th>Dars boshlagan</th>
+                                            <th>Ustozi</th>
+                                            <th>Yordamchi</th>
+                                            <th>Sotuv menejeri</th>
+                                            <th>Kurs tugash</th>
+                                            <th>Darslar</th>
+                                            <th>Baho</th>
+                                            <th>Holati</th>
+                                            <th style="width:60px">Amallar</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="studentsBody"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                        <!-- Muzlatilganlar -->
+                        <div class="students-panel" data-students-panel="muzlatilgan" id="studentsPanel-muzlatilgan" style="overflow-y:auto"></div>
+                        <!-- Tark etganlar -->
+                        <div class="students-panel" data-students-panel="tark-etgan">
+                            <div class="mac-empty" style="padding:80px 0;text-align:center;color:var(--text-muted)">Bu bo'lim tez orada qo'shiladi</div>
+                        </div>
+                        <!-- Tamomlaganlar -->
+                        <div class="students-panel" data-students-panel="tamomlaganlar">
+                            <div class="mac-empty" style="padding:80px 0;text-align:center;color:var(--text-muted)">Bu bo'lim tez orada qo'shiladi</div>
+                        </div>
+                        <!-- Qarzdorlar -->
+                        <div class="students-panel" data-students-panel="qarzdorlar" id="studentsPanel-qarzdorlar" style="overflow-y:auto"></div>
+                    </section>
+
+                    <!-- To'lovlar -->
+                    <section id="tab-payments" class="tab-content">
+                        <div class="page-title-bar">
+                            <h1>Eski to‘lov yozuvlari</h1>
+                        </div>
+                        <div class="card">
+                            <div class="card-header">
+                                <h3>Eski platforma/kitob yozuvlari — faqat ko‘rish</h3>
+                                <button class="btn-primary-sm" id="addPaymentBtn">Talaba kassasida to‘lov qabul qilish</button>
+                            </div>
+                            <p class="text-muted" style="padding:0 20px">Bu jadval yangi guruh kassasini yoki joriy qarzni to‘liq aks ettirmaydi. Eski yozuvlar saqlanadi; yangi to‘lov faqat talabaning tasdiqlanadigan kassa oynasida kiritiladi.</p>
+                            <div class="table-responsive">
+                                <table class="table">
+                                    <thead>
+                                        <tr>
+                                            <th>O'quvchi</th>
+                                            <th>Platforma</th>
+                                            <th>Kitob</th>
+                                            <th>To'lov</th>
+                                            <th>Qarz</th>
+                                            <th>Sana</th>
+                                            <th>Manba</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="paymentsBody"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Sotuv bo'limi -->
+                    <section id="tab-sales" class="tab-content">
+                        <div id="studentTrialFollowupsRoot" class="student-trial-followups" aria-live="polite"></div>
+                        <div class="sales-pinned">
+                            <div class="sales-header-layout">
+                                <nav class="section-nav sales-header-nav" id="salesSectionNav"
+                                    aria-label="Sotuv bo'limi">
+                                    <button type="button" class="section-nav-item active"
+                                        data-sales-section="leads">Lidlar</button>
+                                    <button type="button" class="section-nav-item"
+                                        data-sales-section="book-roadmap">Kitob yetkazish</button>
+                                    <button type="button" class="section-nav-item"
+                                        data-sales-section="rating">Reyting</button>
+                                    <button type="button" class="section-nav-item"
+                                        data-sales-section="sales-stats">Statistika</button>
+                                    <button type="button" class="section-nav-item"
+                                        data-sales-section="scripts">Skriptlar</button>
+                                    <button type="button" class="section-nav-item"
+                                        data-sales-section="sales-plan">Sotuv rejasi</button>
+                                    <button type="button" class="section-nav-item"
+                                        data-sales-section="debtors">Qarzdorlar</button>
+                                    <button type="button" class="section-nav-item"
+                                        data-sales-section="schools">Maktablar</button>
+                                </nav>
+                                <div class="sales-header-lang" id="salesLangActions">
+                                    <div class="leads-lang-tabs" id="leadsLangTabs">
+                                        <button type="button" class="subject-tab active"
+                                            data-lead-lang-filter="english">
+                                            <img src="images/flags/gb.svg" alt="" class="subject-flag"> Ingliz tili
+                                        </button>
+                                        <button type="button" class="subject-tab" data-lead-lang-filter="russian">
+                                            <img src="images/flags/ru.svg" alt="" class="subject-flag"> Rus tili
+                                        </button>
+                                        <button type="button" class="subject-tab" data-lead-lang-filter="pmt">
+                                            <span class="subject-emoji" aria-hidden="true">🎓</span> PMT
+                                        </button>
+                                        <button type="button" class="subject-tab" data-lead-lang-filter="german">
+                                            <img src="images/flags/de.svg" alt="" class="subject-flag"> Nemis tili
+                                        </button>
+                                        <button type="button" class="subject-tab" data-lead-lang-filter="korean">
+                                            <img src="images/flags/kr.svg" alt="" class="subject-flag"> Koreys tili
+                                        </button>
+                                        <button type="button" class="subject-tab" data-lead-lang-filter="math">
+                                            <span class="subject-emoji" aria-hidden="true">🧮</span> Matematika
+                                        </button>
+                                        <button type="button" class="subject-tab" data-lead-lang-filter="native">
+                                            <span class="subject-emoji" aria-hidden="true">📚</span> Ona tili
+                                        </button>
+                                        <button type="button" class="subject-tab" data-lead-lang-filter="homework">
+                                            <span class="subject-emoji" aria-hidden="true">✏️</span> Vazifaga yordam
+                                        </button>
+                                        <button type="button" class="subject-tab" data-lead-lang-filter="programming">
+                                            <span class="subject-emoji" aria-hidden="true">💻</span> Dasturlash
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="leads-filters-bar" id="leadsFiltersBar">
+                                    <div class="leads-filter-box leads-filter-box--select">
+                                        <span class="leads-filter-display" id="leadsManagerFilterDisplay">Sotuv
+                                            menejerlari</span>
+                                        <select id="leadsManagerFilter" class="leads-filter-select-overlay"
+                                            aria-label="Sotuv menejerlari">
+                                            <option value="all">Barcha menejerlar</option>
+                                        </select>
+                                    </div>
+                                    <div class="leads-filter-box leads-filter-box--select" id="leadsDirectionFilterWrap" style="display:none">
+                                        <span class="leads-filter-display" id="leadsDirectionFilterDisplay">Yo'nalishlar</span>
+                                        <select id="leadsDirectionFilter" class="leads-filter-select-overlay"
+                                            aria-label="Yo'nalishlar">
+                                            <option value="all">Barcha yo'nalishlar</option>
+                                        </select>
+                                    </div>
+                                    <div class="leads-filter-box leads-columns-filter-wrap">
+                                        <div class="leads-columns-filter">
+                                            <button type="button" class="leads-filter-trigger"
+                                                id="leadsColumnsFilterBtn" aria-haspopup="true" aria-expanded="false">
+                                                <span class="leads-filter-display" id="leadsColumnsFilterValue">Ustunlar
+                                                    filtri</span>
+                                                <svg viewBox="0 0 24 24" aria-hidden="true">
+                                                    <path d="M6 9l6 6 6-6" />
+                                                </svg>
+                                            </button>
+                                            <div class="leads-columns-dropdown" id="leadsColumnsDropdown" hidden></div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="leads-filters-bar" id="bookRoadmapFiltersBar" hidden>
+                                    <div class="leads-filter-box leads-filter-box--select">
+                                        <span class="leads-filter-display" id="brManagerFilterDisplay">Sotuv menejerlari</span>
+                                        <select id="brManagerFilter" class="leads-filter-select-overlay"
+                                            aria-label="Sotuv menejerlari">
+                                            <option value="all">Barcha menejerlar</option>
+                                        </select>
+                                    </div>
+                                    <div class="leads-filter-box leads-columns-filter-wrap">
+                                        <div class="leads-columns-filter">
+                                            <button type="button" class="leads-filter-trigger"
+                                                id="brColumnsFilterBtn" aria-haspopup="true" aria-expanded="false">
+                                                <span class="leads-filter-display" id="brColumnsFilterValue">Ustunlar filtri</span>
+                                                <svg viewBox="0 0 24 24" aria-hidden="true">
+                                                    <path d="M6 9l6 6 6-6" />
+                                                </svg>
+                                            </button>
+                                            <div class="leads-columns-dropdown" id="brColumnsDropdown" hidden></div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <button type="button" class="btn-primary-sm leads-add-btn" id="addLeadBtn">+ Lid
+                                    qo'shish</button>
+                                <button type="button" class="btn-primary-sm leads-add-btn" id="addBookRoadmapHeaderBtn" hidden>+ Yangi yozuv</button>
+                            </div>
+                        </div>
+
+                        <div class="sales-body">
+                            <div class="sales-panel active" data-sales-panel="leads">
+                                <div class="bulk-actions-bar" id="bulkActionsBar"
+                                    style="display: none; padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; margin-bottom: 16px; align-items: center; gap: 12px;">
+                                    <span id="bulkSelectedCount"
+                                        style="font-weight: 600; font-size: 14px; color: var(--text);">0 ta lid
+                                        tanlandi</span>
+                                    <select id="bulkManagerSelect" class="form-control-sm" style="min-width: 200px;">
+                                        <option value="">— Menejerni tanlang —</option>
+                                    </select>
+                                    <button class="btn-primary-sm" id="bulkAssignBtn">Biriktirish</button>
+                                    <button class="btn-danger-sm" id="bulkDeleteBtn">O'chirish</button>
+                                    <button class="btn-outline-sm" id="bulkCancelBtn"
+                                        style="border:1px solid var(--border); background:var(--surface); padding: 5px 12px; border-radius:6px; cursor:pointer; color: var(--text);">Bekor
+                                        qilish</button>
+                                </div>
+                                <div class="leads-kanban" id="leadsKanban"></div>
+                            </div>
+
+                            <div class="sales-panel" data-sales-panel="book-roadmap">
+                                <div class="leads-kanban" id="bookRoadmapKanban"></div>
+                            </div>
+
+                            <div class="sales-panel" data-sales-panel="rating">
+                                <div class="rating-main-tabs">
+                                    <div class="rating-main-tabs-left">
+                                        <button class="rating-main-tab active" data-rating-main="leaderboard">🏆 Leaderboard</button>
+                                        <button class="rating-main-tab" data-rating-main="bonuslar">🎁 Bonuslar ro'yxati</button>
+                                        <button class="rating-main-tab" data-rating-main="bonus-history">📋 Bonus olganlar</button>
+                                    </div>
+                                    <div style="display:flex;align-items:center;gap:8px">
+                                        <div class="sales-header-lang" id="ratingPeriodFilter" style="margin:0">
+                                            <button class="lang-btn lang-btn--active" data-rating-period="kunlik">Kunlik</button>
+                                            <button class="lang-btn" data-rating-period="haftalik">Haftalik</button>
+                                            <button class="lang-btn" data-rating-period="oylik">Oylik</button>
+                                        </div>
+                                        <button class="btn-primary-sm" id="ratingAddBonusBtn" style="display:none">+ Bonus belgilash</button>
+                                    </div>
+                                </div>
+                                <div id="ratingLeaderboard" class="rating-section"></div>
+                                <div id="ratingBonusList" class="rating-section" style="display:none"></div>
+                                <div id="ratingBonusHistory" class="rating-section" style="display:none"></div>
+                            </div>
+
+                            <div class="sales-panel" data-sales-panel="sales-stats"></div>
+
+                            <div class="sales-panel" data-sales-panel="scripts">
+                                <div id="scriptsListView">
+                                    <div class="page-title-bar">
+                                        <div>
+                                            <h1>Skriptlar</h1>
+                                            <p class="text-muted" style="margin:2px 0 0;font-size:13px">Sotuvchilar uchun kurs ma'lumotlari ensiklopediyasi</p>
+                                        </div>
+                                        <button class="btn-primary-sm" id="addScriptBtn">+ Artikl qo'shish</button>
+                                    </div>
+                                    <div id="scriptsGrid" class="scripts-grid"></div>
+                                </div>
+                                <div id="scriptArticleView" class="script-article-view">
+                                    <div class="script-article-header" id="scriptArticleHeader">
+                                        <button class="sdp-close-btn" id="scriptBackBtn">Orqaga</button>
+                                        <div class="script-article-meta" id="scriptArticleMeta"></div>
+                                        <button class="btn-ghost" id="scriptEditBtn">Tahrirlash</button>
+                                    </div>
+                                    <div class="script-article-body" id="scriptArticleBody"></div>
+                                </div>
+                            </div>
+
+                            <div class="sales-panel" data-sales-panel="sales-plan">
+                                <div class="page-title-bar" style="flex-shrink:0">
+                                    <div>
+                                        <h1>Sotuv rejasi</h1>
+                                        <p class="text-muted" style="margin:2px 0 0;font-size:13px">Lidlar, konversiya va budjet asosida sotuv prognozi kalkulyatori</p>
+                                    </div>
+                                </div>
+                                <div class="section-nav" id="spMainNav" style="margin-bottom:16px;flex-shrink:0">
+                                    <button type="button" class="section-nav-item active" data-sp-main="jamoaviy">Jamoaviy reja</button>
+                                    <button type="button" class="section-nav-item" data-sp-main="individual">Individual reja</button>
+                                </div>
+
+                                <div class="sp-main-panel" data-sp-main-panel="jamoaviy" style="flex-shrink:0">
+                                    <div class="sp-period-tabs" id="spJamoaviyViewToggle" style="margin-bottom:16px;flex-shrink:0">
+                                        <button type="button" class="sp-period-tab active" data-sp-view="plan">Plan</button>
+                                        <button type="button" class="sp-period-tab" data-sp-view="fakt">Fakt</button>
+                                    </div>
+                                    <div id="spPlanView">
+                                        <div class="card sp-params-card">
+                                            <div class="card-header"><h3>Parametrlar</h3></div>
+                                            <div class="sp-params-grid">
+                                                <div class="sp-param">
+                                                    <label for="spManagers">Menejer soni</label>
+                                                    <input type="number" id="spManagers" class="form-control-sm" min="1" step="1">
+                                                </div>
+                                                <div class="sp-param">
+                                                    <label for="spLeadsPerDay">Lid (1 menejerga, kunlik)</label>
+                                                    <input type="number" id="spLeadsPerDay" class="form-control-sm" min="0" step="1">
+                                                </div>
+                                                <div class="sp-param">
+                                                    <label for="spDuration">Muddat (kun)</label>
+                                                    <input type="number" id="spDuration" class="form-control-sm" min="1" step="1">
+                                                </div>
+                                                <div class="sp-param">
+                                                    <label for="spLeadCost">Lid narxi (so'm)</label>
+                                                    <input type="number" id="spLeadCost" class="form-control-sm" min="0" step="500">
+                                                </div>
+                                                <div class="sp-param">
+                                                    <label for="spAvgCheck">O'rtacha chek (so'm)</label>
+                                                    <input type="number" id="spAvgCheck" class="form-control-sm" min="0" step="10000">
+                                                </div>
+                                                <div class="sp-param">
+                                                    <label for="spConvMin">Konversiya — min (%)</label>
+                                                    <input type="number" id="spConvMin" class="form-control-sm" min="0" step="0.1">
+                                                </div>
+                                                <div class="sp-param">
+                                                    <label for="spConvMid">Konversiya — o'rtacha (%)</label>
+                                                    <input type="number" id="spConvMid" class="form-control-sm" min="0" step="0.1">
+                                                </div>
+                                                <div class="sp-param">
+                                                    <label for="spConvMax">Konversiya — zo'r (%)</label>
+                                                    <input type="number" id="spConvMax" class="form-control-sm" min="0" step="0.1">
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="sp-period-tabs" id="spPeriodTabs"></div>
+                                        <div class="sp-plans-grid" id="spPlansGrid"></div>
+                                    </div>
+                                    <div id="spFaktView" style="display:none">
+                                        <div class="sp-plans-grid" id="spFaktGrid"></div>
+                                    </div>
+                                </div>
+
+                                <div class="sp-main-panel" data-sp-main-panel="individual" style="display:none;flex-shrink:0">
+                                    <div class="card" id="spIndManagerPickerWrap" style="padding:14px 16px;margin-bottom:16px">
+                                        <div style="display:flex;align-items:center;gap:10px">
+                                            <label style="font-size:13px;color:var(--text-muted);font-weight:500;white-space:nowrap" for="spIndManagerSelect">Sotuv menejeri:</label>
+                                            <select id="spIndManagerSelect" class="form-control-sm" style="min-width:220px"></select>
+                                        </div>
+                                    </div>
+                                    <div id="spIndEmpty" class="mac-empty" style="padding:60px 0;display:none">
+                                        <div style="font-size:40px;margin-bottom:12px">🧑‍💼</div>
+                                        <div style="font-size:15px;font-weight:600">Sotuv menejeri topilmadi</div>
+                                    </div>
+                                    <div id="spIndContent">
+                                        <div class="card" id="spIndPlanCard"></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="sales-panel" data-sales-panel="debtors" id="salesPanel-debtors" style="overflow-y:auto"></div>
+                            <!-- 6-vazifa: tuman → maktab → sinf kesimida lidlar, konversiya va maktab ma'muriyati -->
+                            <div class="sales-panel" data-sales-panel="schools" id="salesPanel-schools" style="overflow-y:auto"></div>
+                        </div>
+                    </section>
+                    <section id="tab-placeholder" class="tab-content">
+                        <div class="page-title-bar">
+                            <h1 id="placeholderTitle">Bo'lim</h1>
+                        </div>
+                        <div class="card placeholder-card">
+                            <div class="placeholder-icon">🚧</div>
+                            <h3 id="placeholderHeading">Tez orada</h3>
+                            <p class="text-muted">Bu bo'lim hozircha ishlab chiqilmoqda. Keyingi versiyada to'liq
+                                funksionallik qo'shiladi.</p>
+                        </div>
+                    </section>
+
+                    <!-- HR Bo'limi -->
+                    <!-- Moliya bo'limi -->
+                    <section id="tab-finance" class="tab-content">
+                        <div class="sales-pinned">
+                            <div class="sales-header-layout">
+                                <nav class="section-nav sales-header-nav" id="financeSectionNav" aria-label="Moliya Bo'limi">
+                                    <button type="button" class="section-nav-item active" data-finance-section="tolovlar">To'lovlar</button>
+                                    <button type="button" class="section-nav-item" data-finance-section="maoshlar">Maoshlar</button>
+                                    <button type="button" class="section-nav-item" data-finance-section="kpi">KPI</button>
+                                    <button type="button" class="section-nav-item" data-finance-section="cashflow">Cash Flow (eski)</button>
+                                    <button type="button" class="section-nav-item" data-finance-section="moliyaviy-reja">Moliyaviy reja</button>
+                                    <button type="button" class="section-nav-item" data-finance-section="xarajatlar">Xarajatlar</button>
+                                </nav>
+                                <div class="sales-header-lang" id="financeLangFilter">
+                                    <div class="leads-lang-tabs">
+                                        <button type="button" class="subject-tab active" data-finance-lang="english">
+                                            <img src="images/flags/gb.svg" alt="" class="subject-flag"> Ingliz tili
+                                        </button>
+                                        <button type="button" class="subject-tab" data-finance-lang="russian">
+                                            <img src="images/flags/ru.svg" alt="" class="subject-flag"> Rus tili
+                                        </button>
+                                        <button type="button" class="subject-tab" data-finance-lang="pmt">
+                                            <span class="subject-emoji" aria-hidden="true">🎓</span> PMT
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- To'lovlar -->
+                        <div class="finance-panel active" data-finance-panel="tolovlar" id="financePanel-tolovlar">
+                            <div class="mac-empty" style="padding:80px 0">
+                                <div style="font-size:40px;margin-bottom:12px">💳</div>
+                                <div style="font-size:16px;font-weight:600;margin-bottom:6px">To'lovlar</div>
+                                <div style="font-size:13px;color:var(--text-muted)">Bu bo'lim tez orada to'ldiriladi</div>
+                            </div>
+                        </div>
+
+                        <!-- Maoshlar -->
+                        <div class="finance-panel" data-finance-panel="maoshlar" id="financePanel-maoshlar">
+                            <div class="grid-2" style="gap:16px;padding-top:20px">
+                                <div class="card" style="padding:24px">
+                                    <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+                                        <span style="font-size:22px">🧑‍💼</span>
+                                        <h3 style="font-size:15px;font-weight:700;margin:0">Sotuv menejeri</h3>
+                                    </div>
+                                    <div class="finance-lang-content" data-finance-lang-content="english">
+                                        <div class="mac-empty" style="padding:24px 0">
+                                            <div style="font-size:13px;color:var(--text-muted)">Ingliz tili — tez orada to'ldiriladi</div>
+                                        </div>
+                                    </div>
+                                    <div class="finance-lang-content" data-finance-lang-content="russian" style="display:none">
+                                        <div class="mac-empty" style="padding:24px 0">
+                                            <div style="font-size:13px;color:var(--text-muted)">Rus tili — tez orada to'ldiriladi</div>
+                                        </div>
+                                    </div>
+                                    <div class="finance-lang-content" data-finance-lang-content="pmt" style="display:none">
+                                        <div class="mac-empty" style="padding:24px 0">
+                                            <div style="font-size:13px;color:var(--text-muted)">PMT — tez orada to'ldiriladi</div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="card" style="padding:24px">
+                                    <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+                                        <span style="font-size:22px">👩‍🏫</span>
+                                        <h3 style="font-size:15px;font-weight:700;margin:0">Asosiy ustoz</h3>
+                                    </div>
+                                    <div class="finance-lang-content" data-finance-lang-content="english">
+                                        <div class="mac-empty" style="padding:24px 0">
+                                            <div style="font-size:13px;color:var(--text-muted)">Ingliz tili — tez orada to'ldiriladi</div>
+                                        </div>
+                                    </div>
+                                    <div class="finance-lang-content" data-finance-lang-content="russian" style="display:none">
+                                        <div class="mac-empty" style="padding:24px 0">
+                                            <div style="font-size:13px;color:var(--text-muted)">Rus tili — tez orada to'ldiriladi</div>
+                                        </div>
+                                    </div>
+                                    <div class="finance-lang-content" data-finance-lang-content="pmt" style="display:none">
+                                        <div class="mac-empty" style="padding:24px 0">
+                                            <div style="font-size:13px;color:var(--text-muted)">PMT — tez orada to'ldiriladi</div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="card" style="padding:24px">
+                                    <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+                                        <span style="font-size:22px">🧑‍🏫</span>
+                                        <h3 style="font-size:15px;font-weight:700;margin:0">Yordamchi ustoz</h3>
+                                    </div>
+                                    <div class="finance-lang-content" data-finance-lang-content="english">
+                                        <div class="mac-empty" style="padding:24px 0">
+                                            <div style="font-size:13px;color:var(--text-muted)">Ingliz tili — tez orada to'ldiriladi</div>
+                                        </div>
+                                    </div>
+                                    <div class="finance-lang-content" data-finance-lang-content="russian" style="display:none">
+                                        <div class="mac-empty" style="padding:24px 0">
+                                            <div style="font-size:13px;color:var(--text-muted)">Rus tili — tez orada to'ldiriladi</div>
+                                        </div>
+                                    </div>
+                                    <div class="finance-lang-content" data-finance-lang-content="pmt" style="display:none">
+                                        <div class="mac-empty" style="padding:24px 0">
+                                            <div style="font-size:13px;color:var(--text-muted)">PMT — tez orada to'ldiriladi</div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="card" style="padding:24px">
+                                    <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+                                        <span style="font-size:22px">📊</span>
+                                        <h3 style="font-size:15px;font-weight:700;margin:0">ROP</h3>
+                                    </div>
+                                    <div class="finance-lang-content" data-finance-lang-content="english">
+                                        <div class="mac-empty" style="padding:24px 0">
+                                            <div style="font-size:13px;color:var(--text-muted)">Ingliz tili — tez orada to'ldiriladi</div>
+                                        </div>
+                                    </div>
+                                    <div class="finance-lang-content" data-finance-lang-content="russian" style="display:none">
+                                        <div class="mac-empty" style="padding:24px 0">
+                                            <div style="font-size:13px;color:var(--text-muted)">Rus tili — tez orada to'ldiriladi</div>
+                                        </div>
+                                    </div>
+                                    <div class="finance-lang-content" data-finance-lang-content="pmt" style="display:none">
+                                        <div class="mac-empty" style="padding:24px 0">
+                                            <div style="font-size:13px;color:var(--text-muted)">PMT — tez orada to'ldiriladi</div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="card" style="padding:24px">
+                                    <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+                                        <span style="font-size:22px">💼</span>
+                                        <h3 style="font-size:15px;font-weight:700;margin:0">Boshqa maoshlar</h3>
+                                    </div>
+                                    <div class="finance-lang-content" data-finance-lang-content="english">
+                                        <div class="mac-empty" style="padding:24px 0">
+                                            <div style="font-size:13px;color:var(--text-muted)">Ingliz tili — tez orada to'ldiriladi</div>
+                                        </div>
+                                    </div>
+                                    <div class="finance-lang-content" data-finance-lang-content="russian" style="display:none">
+                                        <div class="mac-empty" style="padding:24px 0">
+                                            <div style="font-size:13px;color:var(--text-muted)">Rus tili — tez orada to'ldiriladi</div>
+                                        </div>
+                                    </div>
+                                    <div class="finance-lang-content" data-finance-lang-content="pmt" style="display:none">
+                                        <div class="mac-empty" style="padding:24px 0">
+                                            <div style="font-size:13px;color:var(--text-muted)">PMT — tez orada to'ldiriladi</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- KPI -->
+                        <div class="finance-panel" data-finance-panel="kpi" id="financePanel-kpi">
+                            <div class="grid-2" style="gap:16px;padding-top:20px">
+                                <div class="card" style="padding:24px">
+                                    <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+                                        <span style="font-size:22px">🧑‍💼</span>
+                                        <h3 style="font-size:15px;font-weight:700;margin:0">Sotuv menejeri</h3>
+                                    </div>
+                                    <div class="finance-lang-content" data-finance-lang-content="english">
+                                        <div class="mac-empty" style="padding:24px 0">
+                                            <div style="font-size:13px;color:var(--text-muted)">Ingliz tili — tez orada to'ldiriladi</div>
+                                        </div>
+                                    </div>
+                                    <div class="finance-lang-content" data-finance-lang-content="russian" style="display:none">
+                                        <div class="mac-empty" style="padding:24px 0">
+                                            <div style="font-size:13px;color:var(--text-muted)">Rus tili — tez orada to'ldiriladi</div>
+                                        </div>
+                                    </div>
+                                    <div class="finance-lang-content" data-finance-lang-content="pmt" style="display:none">
+                                        <div class="mac-empty" style="padding:24px 0">
+                                            <div style="font-size:13px;color:var(--text-muted)">PMT — tez orada to'ldiriladi</div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="card" style="padding:24px">
+                                    <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+                                        <span style="font-size:22px">👩‍🏫</span>
+                                        <h3 style="font-size:15px;font-weight:700;margin:0">Asosiy ustoz</h3>
+                                    </div>
+                                    <div class="finance-lang-content" data-finance-lang-content="english">
+                                        <div class="mac-empty" style="padding:24px 0">
+                                            <div style="font-size:13px;color:var(--text-muted)">Ingliz tili — tez orada to'ldiriladi</div>
+                                        </div>
+                                    </div>
+                                    <div class="finance-lang-content" data-finance-lang-content="russian" style="display:none">
+                                        <div class="mac-empty" style="padding:24px 0">
+                                            <div style="font-size:13px;color:var(--text-muted)">Rus tili — tez orada to'ldiriladi</div>
+                                        </div>
+                                    </div>
+                                    <div class="finance-lang-content" data-finance-lang-content="pmt" style="display:none">
+                                        <div class="mac-empty" style="padding:24px 0">
+                                            <div style="font-size:13px;color:var(--text-muted)">PMT — tez orada to'ldiriladi</div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="card" style="padding:24px">
+                                    <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+                                        <span style="font-size:22px">🧑‍🏫</span>
+                                        <h3 style="font-size:15px;font-weight:700;margin:0">Yordamchi ustoz</h3>
+                                    </div>
+                                    <div class="finance-lang-content" data-finance-lang-content="english">
+                                        <div class="mac-empty" style="padding:24px 0">
+                                            <div style="font-size:13px;color:var(--text-muted)">Ingliz tili — tez orada to'ldiriladi</div>
+                                        </div>
+                                    </div>
+                                    <div class="finance-lang-content" data-finance-lang-content="russian" style="display:none">
+                                        <div class="mac-empty" style="padding:24px 0">
+                                            <div style="font-size:13px;color:var(--text-muted)">Rus tili — tez orada to'ldiriladi</div>
+                                        </div>
+                                    </div>
+                                    <div class="finance-lang-content" data-finance-lang-content="pmt" style="display:none">
+                                        <div class="mac-empty" style="padding:24px 0">
+                                            <div style="font-size:13px;color:var(--text-muted)">PMT — tez orada to'ldiriladi</div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="card" style="padding:24px">
+                                    <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+                                        <span style="font-size:22px">📊</span>
+                                        <h3 style="font-size:15px;font-weight:700;margin:0">ROP</h3>
+                                    </div>
+                                    <div class="finance-lang-content" data-finance-lang-content="english">
+                                        <div class="mac-empty" style="padding:24px 0">
+                                            <div style="font-size:13px;color:var(--text-muted)">Ingliz tili — tez orada to'ldiriladi</div>
+                                        </div>
+                                    </div>
+                                    <div class="finance-lang-content" data-finance-lang-content="russian" style="display:none">
+                                        <div class="mac-empty" style="padding:24px 0">
+                                            <div style="font-size:13px;color:var(--text-muted)">Rus tili — tez orada to'ldiriladi</div>
+                                        </div>
+                                    </div>
+                                    <div class="finance-lang-content" data-finance-lang-content="pmt" style="display:none">
+                                        <div class="mac-empty" style="padding:24px 0">
+                                            <div style="font-size:13px;color:var(--text-muted)">PMT — tez orada to'ldiriladi</div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="card" style="padding:24px">
+                                    <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+                                        <span style="font-size:22px">💼</span>
+                                        <h3 style="font-size:15px;font-weight:700;margin:0">Boshqa maoshlar</h3>
+                                    </div>
+                                    <div class="finance-lang-content" data-finance-lang-content="english">
+                                        <div class="mac-empty" style="padding:24px 0">
+                                            <div style="font-size:13px;color:var(--text-muted)">Ingliz tili — tez orada to'ldiriladi</div>
+                                        </div>
+                                    </div>
+                                    <div class="finance-lang-content" data-finance-lang-content="russian" style="display:none">
+                                        <div class="mac-empty" style="padding:24px 0">
+                                            <div style="font-size:13px;color:var(--text-muted)">Rus tili — tez orada to'ldiriladi</div>
+                                        </div>
+                                    </div>
+                                    <div class="finance-lang-content" data-finance-lang-content="pmt" style="display:none">
+                                        <div class="mac-empty" style="padding:24px 0">
+                                            <div style="font-size:13px;color:var(--text-muted)">PMT — tez orada to'ldiriladi</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Cash Flow -->
+                        <div class="finance-panel" data-finance-panel="cashflow" id="financePanel-cashflow">
+                            <div class="cf-wrap">
+                                <div class="cf-toolbar">
+                                    <div>
+                                        <h2 class="cf-title">Eski Cash Flow yozuvlari</h2>
+                                        <p class="text-muted" style="margin:2px 0 0;font-size:13px">Bu jadval va ko‘rsatkichlar yangi guruh kassasini o‘z ichiga olmaydi; markazning to‘liq joriy qoldig‘i emas. Eski sotuv va qaytarim yozuvlari faqat ko‘riladi.</p>
+                                    </div>
+                                    <div class="cf-toolbar-actions">
+                                        <input type="file" id="cfImportInput" accept=".xlsx,.xls" hidden>
+                                        <button type="button" class="btn-ghost" id="cfImportBtn" title="Excel fayldan tranzaksiyalarni import qilish">⬆️ Excel import</button>
+                                        <button type="button" class="btn-ghost" id="cfExportBtn" title="Tranzaksiyalar va P&amp;L hisobotini Excel formatida yuklab olish">⬇️ Excel eksport</button>
+                                        <button type="button" class="btn-ghost" id="cfPrintBtn" title="Hisobotni chop etish yoki PDF sifatida saqlash">🖨️ PDF</button>
+                                        <button type="button" class="btn-primary-sm" id="cfAddTxBtn">+ Tranzaksiya qo'shish</button>
+                                    </div>
+                                </div>
+
+                                <div class="cf-kpi-grid" id="cfKpiGrid"></div>
+
+                                <div class="grid-2 cf-grid-2" style="gap:16px;align-items:stretch">
+                                    <div class="card cf-net-card">
+                                        <div class="cf-net-header">
+                                            <h3>Net Cash Flow</h3>
+                                            <div class="sp-period-tabs" id="cfNetPeriodTabs" style="margin:0">
+                                                <button type="button" class="sp-period-tab active" data-cf-net-period="kunlik">Kunlik</button>
+                                                <button type="button" class="sp-period-tab" data-cf-net-period="haftalik">Haftalik</button>
+                                                <button type="button" class="sp-period-tab" data-cf-net-period="oylik">Oylik</button>
+                                            </div>
+                                        </div>
+                                        <div class="cf-net-body" id="cfNetBody"></div>
+                                    </div>
+                                    <div class="card cf-invest-card" id="cfInvestCard"></div>
+                                </div>
+
+                                <div class="card">
+                                    <div class="card-header"><h3>Oylik P&amp;L (Foyda va zarar)</h3></div>
+                                    <div class="cf-pl-table-wrap">
+                                        <table class="table cf-pl-table" id="cfPlTable"></table>
+                                    </div>
+                                </div>
+
+                                <div class="grid-2 cf-grid-2" style="gap:16px;align-items:stretch">
+                                    <div class="card">
+                                        <div class="card-header"><h3>Kirim / Chiqim dinamikasi</h3></div>
+                                        <div id="cfTrendChart" class="cf-chart-box"></div>
+                                    </div>
+                                    <div class="card">
+                                        <div class="card-header"><h3>Chiqimlar taqsimoti</h3></div>
+                                        <div id="cfDonutChart" class="cf-chart-box"></div>
+                                    </div>
+                                </div>
+
+                                <div class="card">
+                                    <div class="card-header"><h3>Sotuv menejerlari bo'yicha tushumlar</h3></div>
+                                    <div id="cfManagerBars"></div>
+                                </div>
+
+                                <div class="card">
+                                    <div class="cf-tx-toolbar">
+                                        <h3>Tranzaksiyalar</h3>
+                                        <div class="cf-tx-filters">
+                                            <select id="cfFilterType" class="form-control-sm">
+                                                <option value="all">Barchasi</option>
+                                                <option value="kirim">Kirim</option>
+                                                <option value="chiqim">Chiqim</option>
+                                            </select>
+                                            <select id="cfFilterCategory" class="form-control-sm">
+                                                <option value="all">Barcha toifalar</option>
+                                                <option value="sotuv">Sotuv</option>
+                                                <option value="ichki-sotuv">Ichki sotuv</option>
+                                                <option value="investitsiya">Investitsiya</option>
+                                                <option value="operatsion">Operatsion</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div class="cf-tx-table-wrap">
+                                        <table class="table cf-tx-table">
+                                            <thead>
+                                                <tr>
+                                                    <th>Sana</th>
+                                                    <th>Turi</th>
+                                                    <th>Toifa</th>
+                                                    <th>Maqsad</th>
+                                                    <th>Summa</th>
+                                                    <th>To'lov usuli</th>
+                                                    <th>Mas'ul</th>
+                                                    <th>Izoh</th>
+                                                    <th></th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="cfTxTableBody"></tbody>
+                                        </table>
+                                        <div class="mac-empty" id="cfTxEmpty" style="display:none;padding:40px 0">
+                                            <div style="font-size:32px;margin-bottom:8px">🗂️</div>
+                                            <div style="font-size:13px;color:var(--text-muted)">Hozircha tranzaksiyalar yo'q. "+ Tranzaksiya qo'shish" tugmasi orqali birinchisini qo'shing.</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Moliyaviy reja -->
+                        <div class="finance-panel" data-finance-panel="moliyaviy-reja" id="financePanel-moliyaviy-reja">
+                            <div class="mac-empty" style="padding:80px 0">
+                                <div style="font-size:40px;margin-bottom:12px">📋</div>
+                                <div style="font-size:16px;font-weight:600;margin-bottom:6px">Moliyaviy reja</div>
+                                <div style="font-size:13px;color:var(--text-muted)">Bu bo'lim tez orada to'ldiriladi</div>
+                            </div>
+                        </div>
+
+                        <!-- Xarajatlar -->
+                        <div class="finance-panel" data-finance-panel="xarajatlar" id="financePanel-xarajatlar">
+                            <div class="mac-empty" style="padding:80px 0">
+                                <div style="font-size:40px;margin-bottom:12px">💸</div>
+                                <div style="font-size:16px;font-weight:600;margin-bottom:6px">Xarajatlar</div>
+                                <div style="font-size:13px;color:var(--text-muted)">Bu bo'lim tez orada to'ldiriladi</div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section id="tab-hr" class="tab-content">
+                        <div class="sales-pinned">
+                            <div class="sales-header-layout">
+                                <nav class="section-nav sales-header-nav" id="hrSectionNav" aria-label="HR Bo'limi">
+                                    <button type="button" class="section-nav-item active" data-hr-section="xodimlar">Xodimlar</button>
+                                    <button type="button" class="section-nav-item" data-hr-section="shartnomalar">Shartnomalar</button>
+                                    <button type="button" class="section-nav-item" data-hr-section="org-struktura">Org Struktura</button>
+                                    <button type="button" class="section-nav-item" data-hr-section="yoriqnomalar">Yo'riqnomalar</button>
+                                    <button type="button" class="section-nav-item" data-hr-section="vakansiya">Vakansiya</button>
+                                    <button type="button" class="section-nav-item" data-hr-section="davomat">Davomat</button>
+                                    <button type="button" class="section-nav-item" data-hr-section="jarimalar">Jarimalar</button>
+                                    <button type="button" class="section-nav-item" data-hr-section="ruxsatlar">Ruxsatlar</button>
+                                    <button type="button" class="section-nav-item" data-hr-section="academy">Academy</button>
+                                </nav>
+                            </div>
+                        </div>
+
+                        <div class="hr-panel active" data-hr-panel="xodimlar" id="hrPanel-xodimlar">
+                            <div class="card bg-transparent" style="padding:20px; box-shadow:none; background:transparent">
+                                <div class="card-header hr-employees-header"
+                                    style="background:var(--surface); border-radius:var(--radius-lg); padding:20px; box-shadow:var(--shadow-card); margin-bottom:20px; flex-direction:column; align-items:stretch; gap:12px;">
+                                    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+                                        <div class="subject-tabs role-filters" id="hrRoleTabs" style="margin-bottom:0;flex:1;padding:0">
+                                            <button type="button" class="subject-tab active" data-role="all">Barchasi</button>
+                                            <button type="button" class="subject-tab" data-role="rop">ROP</button>
+                                            <button type="button" class="subject-tab" data-role="sotuv-menejeri">Sotuv menejeri</button>
+                                            <button type="button" class="subject-tab" data-role="oqituvchi">O'qituvchi</button>
+                                            <button type="button" class="subject-tab" data-role="yordamchi">Yordamchi o'qituvchi</button>
+                                        </div>
+                                        <button class="btn-primary-sm" id="btnOpenAddEmployee">+ Xodim qo'shish</button>
+                                    </div>
+                                </div>
+                                <div class="employees-grid" id="hrEmployeesGrid"></div>
+                            </div>
+                        </div>
+
+                        <div class="hr-panel" data-hr-panel="shartnomalar" id="hrPanel-shartnomalar">
+                            <div class="mac-empty" style="padding:80px 0">
+                                <div style="font-size:40px;margin-bottom:12px">📄</div>
+                                <div style="font-size:16px;font-weight:600;margin-bottom:6px">Shartnomalar</div>
+                                <div style="font-size:13px;color:var(--text-muted)">Bu bo'lim tez orada to'ldiriladi</div>
+                            </div>
+                        </div>
+
+                        <div class="hr-panel" data-hr-panel="org-struktura" id="hrPanel-org-struktura">
+                            <div class="page-title-bar">
+                                <div>
+                                    <h1>Tashkiliy tuzilma</h1>
+                                    <p class="text-muted" style="margin:2px 0 0;font-size:13px">Kompaniya ierarxiyasi — asosiy rahbardan tortib har bir pozitsiyagacha</p>
+                                </div>
+                                <button class="btn-primary-sm" id="orgAddRootBtn">+ Bo'lim/pozitsiya qo'shish</button>
+                            </div>
+                            <div class="org-chart-wrap" id="orgChartWrap"></div>
+                        </div>
+
+                        <div class="hr-panel" data-hr-panel="yoriqnomalar" id="hrPanel-yoriqnomalar">
+                            <div id="guidesListView">
+                                <div class="page-title-bar">
+                                    <div>
+                                        <h1>Yo'riqnomalar</h1>
+                                        <p class="text-muted" style="margin:2px 0 0;font-size:13px">Lavozimlar bo'yicha qoidalar va jarima yo'riqnomalari</p>
+                                    </div>
+                                    <button class="btn-primary-sm" id="addGuideBtn">+ Yo'riqnoma qo'shish</button>
+                                </div>
+                                <div id="guidesGrid" class="scripts-grid"></div>
+                            </div>
+                            <div id="guideArticleView" class="script-article-view">
+                                <div class="script-article-header" id="guideArticleHeader">
+                                    <button class="sdp-close-btn" id="guideBackBtn">Orqaga</button>
+                                    <div class="script-article-meta" id="guideArticleMeta"></div>
+                                    <button class="btn-ghost" id="guideEditBtn">Tahrirlash</button>
+                                </div>
+                                <div class="script-article-body" id="guideArticleBody"></div>
+                            </div>
+                        </div>
+
+                        <div class="hr-panel" data-hr-panel="vakansiya" id="hrPanel-vakansiya">
+                            <div class="hr-vac-toolbar">
+                                <div class="hr-vac-filters">
+                                    <select id="hrVacancyFilter" class="form-select" aria-label="Vakansiya bo'yicha filtr">
+                                        <option value="all">Barcha vakansiyalar</option>
+                                    </select>
+                                    <input id="hrVacSearch" class="form-control" type="search"
+                                        placeholder="Ism yoki telefon bo'yicha qidirish" aria-label="Nomzod qidirish">
+                                </div>
+                                <div class="hr-vac-meta">
+                                    <span id="hrVacCount">0 ta nomzod</span>
+                                    <button type="button" class="btn-ghost" id="hrVacRefresh">Yangilash</button>
+                                </div>
+                            </div>
+                            <div class="leads-kanban" id="hrVacancyBoard"></div>
+                        </div>
+
+                        <div class="hr-panel" data-hr-panel="davomat" id="hrPanel-davomat">
+                            <div class="att-page" id="attendancePage"></div>
+                        </div>
+
+                        <!-- 2-vazifa, 4-bosqich: jarimalar (kechikish — avtomatik, qolgani qo'lda) -->
+                        <div class="hr-panel" data-hr-panel="jarimalar" id="hrPanel-jarimalar"></div>
+                            <div class="hr-panel" data-hr-panel="ruxsatlar" id="hrPanel-ruxsatlar"></div>
+
+                        <div class="hr-panel" data-hr-panel="academy" id="hrPanel-academy">
+                            <div class="mac-empty" style="padding:80px 0">
+                                <div style="font-size:40px;margin-bottom:12px">🎓</div>
+                                <div style="font-size:16px;font-weight:600;margin-bottom:6px">Academy</div>
+                                <div style="font-size:13px;color:var(--text-muted)">Bu bo'lim tez orada to'ldiriladi</div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section id="tab-guides" class="tab-content">
+                        <div id="myGuidesListView">
+                            <div class="page-title-bar">
+                                <div>
+                                    <h1>Yo'riqnomalar</h1>
+                                    <p class="text-muted" style="margin:2px 0 0;font-size:13px">Sizning lavozimingizga tegishli qoidalar va yo'riqnomalar</p>
+                                </div>
+                            </div>
+                            <div id="myGuidesGrid" class="scripts-grid"></div>
+                        </div>
+                        <div id="myGuideArticleView" class="script-article-view">
+                            <div class="script-article-header" id="myGuideArticleHeader">
+                                <button class="sdp-close-btn" id="myGuideBackBtn">Orqaga</button>
+                                <div class="script-article-meta" id="myGuideArticleMeta"></div>
+                            </div>
+                            <div class="script-article-body" id="myGuideArticleBody"></div>
+                        </div>
+                    </section>
+
+                    <!-- Sozlamalar -->
+                    <section id="tab-settings" class="tab-content">
+                        <div class="sales-pinned">
+                            <div class="sales-header-layout">
+                                <nav class="section-nav sales-header-nav" id="settingsSectionNav" aria-label="Sozlamalar">
+                                    <button type="button" class="section-nav-item active" data-settings-section="archive">Arxiv</button>
+                                    <button type="button" class="section-nav-item" data-settings-section="notifications">Bildirishnomalar</button>
+                                    <button type="button" class="section-nav-item" data-settings-section="bot" style="display:none">Telegram bot</button>
+                                </nav>
+                            </div>
+                        </div>
+                        <div class="settings-panel active" data-settings-panel="archive" id="settingsPanel-archive"></div>
+                        <div class="settings-panel" data-settings-panel="bot" id="settingsPanel-bot"></div>
+                        <div class="settings-panel" data-settings-panel="notifications" id="settingsPanel-notifications">
+                            <div class="notif-panel-header">
+                                <h4>Bildirishnomalar</h4>
+                                <button type="button" class="notif-mark-all" id="settingsNotifMarkAll">Barchasini o'qildi</button>
+                            </div>
+                            <div class="notif-list" id="settingsNotifList"></div>
+                        </div>
+                    </section>
+
+                    <section id="tab-student-app" class="tab-content">
+                        <div class="sales-pinned" id="mobileAppHeader">
+                            <div class="sales-header-layout">
+                                <nav class="section-nav sales-header-nav" id="mobileAppNav" aria-label="Mobil ilova">
+                                    <button type="button" class="section-nav-item active" data-mobile-section="edit">Mobil ilovani tahrirlash</button>
+                                    <button type="button" class="section-nav-item" data-mobile-section="stats">Mobil ilova statistikasi</button>
+                                    <button type="button" class="section-nav-item" data-mobile-section="view">Ilovani ko'rish</button>
+                                </nav>
+                                <div class="sales-header-lang" id="mobileLangActions">
+                                    <a href="/student/" target="_blank" rel="noopener"
+                                        class="btn-primary-sm" id="mobileOpenAppBtn" style="display:none">Yangi oynada ochish</a>
+                                    <a href="/student/" target="_blank" rel="noopener"
+                                        class="btn-ghost" id="mobileOpenWebAppBtn" style="display:none">Web app holatida ko'rish</a>
+                                    <div class="leads-lang-tabs" id="mobileLangTabs">
+                                        <button type="button" class="subject-tab active" data-mobile-lang="english">
+                                            <img src="images/flags/gb.svg" alt="" class="subject-flag"> Ingliz tili
+                                        </button>
+                                        <button type="button" class="subject-tab" data-mobile-lang="russian">
+                                            <img src="images/flags/ru.svg" alt="" class="subject-flag"> Rus tili
+                                        </button>
+                                        <button type="button" class="subject-tab" data-mobile-lang="pmt">
+                                            <span class="subject-emoji" aria-hidden="true">🎓</span> PMT
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="sales-pinned" id="mobileSubHeader" style="display:none;background:var(--bg-secondary,#f3f4f6);border-bottom:1px solid var(--border)">
+                            <nav class="section-nav sales-header-nav" id="mobileSubNav" aria-label="Mobil ilova bo'limlari">
+                                <button type="button" class="section-nav-item" data-mobile-sub="bildirishnomalar">Bildirishnomalar</button>
+                                <button type="button" class="section-nav-item active" data-mobile-sub="asosiy">Asosiy oyna</button>
+                                <button type="button" class="section-nav-item" data-mobile-sub="dars">Dars</button>
+                                <button type="button" class="section-nav-item" data-mobile-sub="resurslar">Resurslar</button>
+                                <button type="button" class="section-nav-item" data-mobile-sub="muloqot">Muloqot</button>
+                                <button type="button" class="section-nav-item" data-mobile-sub="profil">Mening profilim</button>
+                            </nav>
+                        </div>
+                        <div class="sales-pinned" id="mobileDarsSubHeader" style="display:none;background:var(--bg-secondary,#f3f4f6);border-bottom:1px solid var(--border)">
+                            <nav class="section-nav sales-header-nav" id="mobileDarsSubNav" aria-label="Dars bo'limlari">
+                                <button type="button" class="section-nav-item active" data-mobile-dars-sub="dars">Asosiy dars</button>
+                                <button type="button" class="section-nav-item" data-mobile-dars-sub="bonus">Bonus darslar</button>
+                                <button type="button" class="section-nav-item" data-mobile-dars-sub="imtihon">Imtihonlar</button>
+                            </nav>
+                        </div>
+                        <div class="sales-content-area" id="mobileAppPanels" style="flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column">
+                            <div class="sales-panel active" data-mobile-panel="edit" id="mobileEditPanel"></div>
+                            <div class="sales-panel" data-mobile-panel="stats" id="mobileStatsPanel"></div>
+                            <div class="sales-panel" data-mobile-panel="view" id="mobileViewPanel">
+                                <div id="mobileEmployeeViewActions" style="display:none;padding:12px 16px 0;text-align:center">
+                                    <button type="button" class="btn-ghost" id="mobileOpenSeparateBtn">Alohida ko'rish</button>
+                                </div>
+                                <div class="student-app-frame-wrap">
+                                    <iframe id="studentAppFrame" class="student-app-frame" src="about:blank"
+                                        title="O'quvchi ilovasi (PWA)" loading="lazy"></iframe>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Analitika -->
+                    <section id="tab-analitika" class="tab-content">
+                        <div class="sales-pinned">
+                            <div class="sales-header-layout">
+                                <nav class="section-nav sales-header-nav" id="analitikaSectionNav" aria-label="Analitika">
+                                    <button type="button" class="section-nav-item active" data-analitika-section="hisobotlar">Hisobotlar</button>
+                                    <button type="button" class="section-nav-item" data-analitika-section="sotuv-marketing">Sotuv va Marketing</button>
+                                    <button type="button" class="section-nav-item" data-analitika-section="akademik">Akademik</button>
+                                    <button type="button" class="section-nav-item" data-analitika-section="xodimlar">Xodimlar analitikasi</button>
+                                    <button type="button" class="section-nav-item" data-analitika-section="moliyaviy">Moliyaviy ko'rsatkichlar</button>
+                                </nav>
+                            </div>
+                        </div>
+
+                        <div class="analitika-panel active" data-analitika-panel="hisobotlar" id="analitikaPanel-hisobotlar">
+                            <div class="mac-empty" style="padding:80px 0">
+                                <div style="font-size:40px;margin-bottom:12px">📊</div>
+                                <div style="font-size:16px;font-weight:600;margin-bottom:6px">Hisobotlar</div>
+                                <div style="font-size:13px;color:var(--text-muted)">Bu bo'lim tez orada to'ldiriladi</div>
+                            </div>
+                        </div>
+
+                        <div class="analitika-panel" data-analitika-panel="sotuv-marketing" id="analitikaPanel-sotuv-marketing">
+                            <div class="mac-empty" style="padding:80px 0">
+                                <div style="font-size:40px;margin-bottom:12px">📈</div>
+                                <div style="font-size:16px;font-weight:600;margin-bottom:6px">Sotuv va Marketing</div>
+                                <div style="font-size:13px;color:var(--text-muted)">Bu bo'lim tez orada to'ldiriladi</div>
+                            </div>
+                        </div>
+
+                        <div class="analitika-panel" data-analitika-panel="akademik" id="analitikaPanel-akademik">
+                            <div class="mac-empty" style="padding:80px 0">
+                                <div style="font-size:40px;margin-bottom:12px">🎓</div>
+                                <div style="font-size:16px;font-weight:600;margin-bottom:6px">Akademik</div>
+                                <div style="font-size:13px;color:var(--text-muted)">Bu bo'lim tez orada to'ldiriladi</div>
+                            </div>
+                        </div>
+
+                        <div class="analitika-panel" data-analitika-panel="xodimlar" id="analitikaPanel-xodimlar">
+                            <div class="mac-empty" style="padding:80px 0">
+                                <div style="font-size:40px;margin-bottom:12px">👥</div>
+                                <div style="font-size:16px;font-weight:600;margin-bottom:6px">Xodimlar analitikasi</div>
+                                <div style="font-size:13px;color:var(--text-muted)">Bu bo'lim tez orada to'ldiriladi</div>
+                            </div>
+                        </div>
+
+                        <div class="analitika-panel" data-analitika-panel="moliyaviy" id="analitikaPanel-moliyaviy">
+                            <div class="mac-empty" style="padding:80px 0">
+                                <div style="font-size:40px;margin-bottom:12px">💰</div>
+                                <div style="font-size:16px;font-weight:600;margin-bottom:6px">Moliyaviy ko'rsatkichlar</div>
+                                <div style="font-size:13px;color:var(--text-muted)">Bu bo'lim tez orada to'ldiriladi</div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Profil -->
+                    <section id="tab-profile" class="tab-content">
+                        <div class="profile-page" id="profilePage">
+                            <div class="profile-page-inner">
+                                <nav class="profile-nav" id="profileNav" aria-label="Profil bo'limlari">
+                                    <div class="profile-nav-group">
+                                        <span class="profile-nav-label">Profil</span>
+                                        <button type="button" class="profile-nav-item active"
+                                            data-profile-section="edit">
+                                            <svg viewBox="0 0 24 24">
+                                                <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" />
+                                                <circle cx="12" cy="7" r="4" />
+                                            </svg>
+                                            Profilni tahrirlash
+                                        </button>
+                                        <button type="button" class="profile-nav-item"
+                                            data-profile-section="salary">
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                                                <rect x="2" y="5" width="20" height="14" rx="3"/>
+                                                <path d="M2 10h20"/>
+                                            </svg>
+                                            Mening maoshim
+                                        </button>
+                                        <button type="button" class="profile-nav-item"
+                                            data-profile-section="notifications">
+                                            <svg viewBox="0 0 24 24">
+                                                <path
+                                                    d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0" />
+                                            </svg>
+                                            Bildirishnomalar
+                                        </button>
+                                    </div>
+                                    <div class="profile-nav-group">
+                                        <span class="profile-nav-label">Xavfsizlik</span>
+                                        <button type="button" class="profile-nav-item" data-profile-section="security">
+                                            <svg viewBox="0 0 24 24">
+                                                <rect x="3" y="11" width="18" height="11" rx="2" />
+                                                <path d="M7 11V7a5 5 0 0110 0v4" />
+                                            </svg>
+                                            Parol
+                                        </button>
+                                        <button type="button" class="profile-nav-item" data-profile-section="sessions">
+                                            <svg viewBox="0 0 24 24">
+                                                <rect x="2" y="3" width="20" height="14" rx="2" />
+                                                <path d="M8 21h8M12 17v4" />
+                                            </svg>
+                                            Sessiyalar
+                                        </button>
+                                    </div>
+                                    <div class="profile-nav-group">
+                                        <span class="profile-nav-label">Muloqot</span>
+                                        <button type="button" class="profile-nav-item" data-profile-section="support">
+                                            <svg viewBox="0 0 24 24">
+                                                <path d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z" />
+                                            </svg>
+                                            Qo'llab-quvvatlash
+                                        </button>
+                                        <button type="button" class="profile-nav-item" data-profile-section="peer-chats">
+                                            <svg viewBox="0 0 24 24">
+                                                <path d="M17 20a5 5 0 00-10 0M12 12a4 4 0 100-8 4 4 0 000 8zM22 20a4.5 4.5 0 00-3-4.24M18 8a4 4 0 010 7.75" />
+                                            </svg>
+                                            Maqsaddoshlar suhbati
+                                        </button>
+                                    </div>
+                                    <div class="profile-nav-group">
+                                        <span class="profile-nav-label">Kuzatuv</span>
+                                        <button type="button" class="profile-nav-item" data-profile-section="activity">
+                                            <svg viewBox="0 0 24 24">
+                                                <path d="M3 3v18h18M7 15l4-6 3 4 5-8" />
+                                            </svg>
+                                            O'quvchi faoliyati
+                                        </button>
+                                    </div>
+                                    <button type="button" class="profile-nav-item profile-nav-danger"
+                                        id="profileLogoutBtn">
+                                        <svg viewBox="0 0 24 24">
+                                            <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9" />
+                                        </svg>
+                                        Chiqish
+                                    </button>
+                                </nav>
+                                <div class="profile-body" id="profileBody"></div>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- Right panel widgets -->
+                <aside class="right-panel" id="rightPanel">
+                    <div class="widget">
+                        <div class="widget-title" id="calMonthTitle">Kalendar</div>
+                        <div class="cal-week" id="calWeek"></div>
+                    </div>
+                    <div class="widget">
+                        <div class="widget-title">O'sish ko'rsatkichi</div>
+                        <div class="growth-ring">
+                            <div class="ring-chart">
+                                <svg width="80" height="80" viewBox="0 0 80 80">
+                                    <circle cx="40" cy="40" r="34" fill="none" stroke="#F4F7FB" stroke-width="8" />
+                                    <circle cx="40" cy="40" r="34" fill="none" stroke="#27519F" stroke-width="8"
+                                        stroke-dasharray="213.6" stroke-dashoffset="81" stroke-linecap="round" />
+                                </svg>
+                                <div class="ring-value" id="growthPct">62%</div>
+                            </div>
+                            <div class="growth-info">
+                                <h4>O'quvchilar o'sishi</h4>
+                                <p>Bu oy nisbatan</p>
+                                <div class="growth-trend">↑ +12% o'sdi</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="widget">
+                        <div class="widget-title">Vazifalar progressi</div>
+                        <div id="hwProgress"></div>
+                    </div>
+                </aside>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast elements -->
+    <div id="saveErrorToast" class="save-error-toast" style="display:none"></div>
+
+    <!-- Student Detail Panel -->
+    <div id="studentDetailOverlay" class="sdp-overlay" style="display:none" aria-hidden="true"></div>
+    <div id="studentDetailPanel" class="sdp-panel" aria-hidden="true">
+        <div class="sdp-header">
+            <button type="button" class="sdp-close-btn" id="sdpCloseBtn" aria-label="Orqaga">Orqaga</button>
+            <div class="sdp-header-info" id="sdpHeaderInfo"></div>
+            <div class="sdp-header-actions" id="sdpHeaderActions"></div>
+        </div>
+        <div class="sdp-tabs" id="sdpTabs">
+            <button type="button" class="sdp-tab active" data-sdp-tab="profile">Profil</button>
+            <button type="button" class="sdp-tab" data-sdp-tab="payments">To'lovlar</button>
+            <button type="button" class="sdp-tab" data-sdp-tab="attendance">Davomat</button>
+            <button type="button" class="sdp-tab" data-sdp-tab="platform">Platforma</button>
+            <button type="button" class="sdp-tab" data-sdp-tab="sales">Sotuv tarixi</button>
+        </div>
+        <div class="sdp-body" id="sdpBody"></div>
+    </div>
+
+    <!-- Modal -->
+    <div class="modal-overlay" id="modalOverlay" style="display:none">
+        <div class="modal">
+            <div class="modal-header">
+                <h3 id="modalTitle">Modal</h3>
+                <button class="modal-close" id="modalClose">&times;</button>
+            </div>
+            <div class="modal-body" id="modalBody"></div>
+            <div class="modal-footer" id="modalFooter"></div>
+        </div>
+    </div>
+
+    <script src="js/update-check.js?v=20260915d"></script>
+    <script src="js/api.js?v=20261026-task10-2"></script>
+    <script src="js/storage.js?v=20261020-groups2"></script>
+    <script src="js/notifications.js?v=20261020-groups2"></script>
+    <script src="js/lessonDefaults.js?v=20260812b"></script>
+    <script src="js/schoolFinanceView.js?v=20261019-finance1"></script>
+    <script src="js/schoolFinance.js?v=20261019-finance1"></script>
+    <script src="js/groupPayroll.js?v=20261020-groups2"></script>
+    <script src="js/groupParents.js?v=20261020-groups2"></script>
+    <script src="js/groupDeliveries.js?v=20261020-groups2"></script>
+    <script src="js/studentProfileView.js?v=20261023-sms1"></script>
+    <script src="js/studentRecords.js?v=20261026-task10-2"></script>
+    <script src="js/studentCashIntent.js?v=20261022-cash2"></script>
+    <script src="js/studentCashView.js?v=20261022-cash2"></script>
+    <script src="js/studentCash.js?v=20261028-cash-version1"></script>
+    <script src="js/studentRefundIntent.js?v=20261023-refund1"></script>
+    <script src="js/studentRefundView.js?v=20261023-refund1"></script>
+    <script src="js/studentRefund.js?v=20261023-refund1"></script>
+    <script src="js/studentReceiptsView.js?v=20261024-task9-release1"></script>
+    <script src="js/studentReceipts.js?v=20261024-task9-release1"></script>
+    <script src="js/studentReceiptSettings.js?v=20261024-task9-release1"></script>
+    <script src="js/studentHistoryView.js?v=20261024-task9-release1"></script>
+    <script src="js/studentHistory.js?v=20261024-task9-release1"></script>
+    <script src="js/studentNotesView.js?v=20261023-notes1"></script>
+    <script src="js/studentNotes.js?v=20261023-notes1"></script>
+    <script src="js/studentArchiveView.js?v=20261023-archive1"></script>
+    <script src="js/studentArchive.js?v=20261026-task10-2"></script>
+    <script src="js/studentMembership.js?v=20261026-task10-2"></script>
+    <script src="js/studentProfile.js?v=20261024-task9-release1"></script>
+    <script src="js/studentRosterView.js?v=20261026-task10-5"></script>
+    <script src="js/studentRoster.js?v=20261027-task10-bulk-1"></script>
+    <script src="js/studentTrialFollowups.js?v=20261026-task10-1"></script>
+    <script src="js/studentTrialSelection.js?v=20261026-task10-1"></script>
+    <script src="js/studentLeadIdentity.js?v=20261026-task10-2"></script>
+    <script src="js/salaryPayroll.js?v=20261027-task11-1"></script>
+    <script src="js/app.js?v=20261104-pmt-payment-close"></script>
+</body>
+
+</html>

@@ -1,0 +1,41 @@
+.salary-workspace { padding: 20px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; }
+.salary-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-bottom: 18px; }
+.salary-toolbar label, .salary-dialog label { display: grid; gap: 6px; color: var(--text-muted); font-size: 12px; font-weight: 600; }
+.salary-toolbar input, .salary-toolbar select, .salary-dialog input, .salary-dialog select { min-height: 38px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text); font: inherit; }
+.salary-toolbar button, .salary-actions button, .salary-dialog-actions button { min-height: 38px; padding: 8px 14px; border: 1px solid var(--brand); border-radius: 9px; background: var(--brand); color: #fff; cursor: pointer; font: inherit; font-weight: 600; }
+.salary-toolbar button:hover, .salary-actions button:hover, .salary-dialog-actions button:hover { background: var(--brand-dark); }
+.salary-toolbar button:focus-visible, .salary-actions button:focus-visible, .salary-dialog button:focus-visible, .salary-dialog input:focus-visible, .salary-dialog select:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+.salary-summary-head { display: flex; justify-content: space-between; gap: 16px; align-items: start; }
+.salary-summary-head h2 { font-size: 20px; margin: 0 0 5px; }
+.salary-summary-head p, .salary-muted { color: var(--text-muted); font-size: 13px; }
+.salary-state { padding: 6px 10px; border-radius: 20px; background: var(--warning-bg); color: #744800; font-size: 12px; white-space: nowrap; }
+.salary-state-approved { background: var(--blue-light); color: var(--brand-dark); }
+.salary-state-paid { background: var(--success-bg); color: #166534; }
+.salary-workspace .salary-total { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 18px; margin: 16px 0; border-radius: 12px; background: var(--brand-light); color: var(--brand-dark); }
+.salary-workspace .salary-total strong { font-size: clamp(19px, 2vw, 28px); }
+.salary-breakdown { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.salary-breakdown > div { display: flex; justify-content: space-between; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; font-size: 13px; }
+.salary-actions { display: flex; gap: 10px; margin: 18px 0; }
+.salary-review, .salary-error, .salary-form-error { color: #991b1b; }
+.salary-review { padding: 13px; background: var(--danger-bg); border-radius: 10px; margin: 14px 0; }
+.salary-review ul { padding-left: 22px; margin-top: 6px; }
+.salary-notice { min-height: 18px; font-size: 13px; }
+.salary-items { margin-top: 18px; }
+.salary-items summary { cursor: pointer; font-weight: 600; }
+.salary-table-wrap { overflow-x: auto; margin-top: 10px; }
+.salary-items table { border-collapse: collapse; width: 100%; min-width: 500px; font-size: 12px; }
+.salary-items th, .salary-items td { padding: 10px; border-bottom: 1px solid var(--border); text-align: left; }
+.salary-minus { color: #b91c1c; }.salary-plus { color: #15803d; }
+.salary-dialog { width: min(690px, calc(100vw - 24px)); max-height: min(90vh, 850px); margin: auto; border: 1px solid var(--border); border-radius: 14px; padding: 0; overflow: hidden; background: var(--surface); color: var(--text); box-shadow: 0 20px 60px #0003; }
+.salary-dialog::backdrop { background: #16233bb3; }
+.salary-dialog form { display: grid; gap: 14px; padding: 20px; overflow-y: auto; max-height: 90vh; }
+.salary-dialog-head, .salary-dialog-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.salary-dialog-head h2 { font-size: 18px; }.salary-dialog-head [data-close] { border: 0; background: none; color: var(--text); font-size: 20px; cursor: pointer; }
+.salary-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.salary-course-rates { border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+.salary-course-rates summary { cursor: pointer; font-weight: 600; }
+.salary-course-rates p { color: var(--text-muted); font-size: 12px; }
+.salary-course-rates [data-salary-course] { padding: 10px 0; border-top: 1px solid var(--border); }
+.salary-dialog input[type=checkbox] { width: 20px; min-height: 20px; }
+.salary-dialog-actions { justify-content: end; margin-top: 8px; }.salary-dialog-actions [data-close] { background: var(--surface); color: var(--brand); }
+@media (max-width: 620px) { .salary-workspace { padding: 12px; }.salary-summary-head { flex-direction: column; }.salary-form-grid { grid-template-columns: 1fr; }.salary-toolbar label, .salary-toolbar input, .salary-toolbar select { width: 100%; }.salary-toolbar button { flex: 1 1 140px; } }
