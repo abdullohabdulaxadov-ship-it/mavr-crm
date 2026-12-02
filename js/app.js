@@ -85,7 +85,7 @@ function persistCurrentTab() {
 }
 
 // 5-vazifa: «admin» — asosiy rahbar hisobi; «Administrator» — alohida, cheklangan rol
-const ROLE_LABELS = { admin: 'Admin', administrator: 'Administrator', boshqaruvchi: 'Boshqaruvchi', teacher: 'Ustoz' };
+const ROLE_LABELS = { admin: 'Admin', administrator: 'Qabulxona administratori', boshqaruvchi: 'Boshqaruvchi', teacher: 'Ustoz', yordamchi: 'Yordamchi ustoz' };
 
 // 5-vazifa: Administrator ko'rmaydigan bo'limlar (rasmda belgilangan: Marketing, HR, Analitika)
 const ADMINISTRATOR_HIDDEN_TABS = new Set(['marketing', 'hr', 'analitika']);
@@ -98,7 +98,8 @@ function isTabBlockedForUser(tab, user = getCurrentUser()) {
 function hrRoleToLoginRole(role) {
     if (role === 'rop') return 'rop';
     if (role === 'sotuv-menejeri' || role === 'sotuv_menejeri') return 'sales_manager';
-    if (isMainTeacherRole(role) || role === 'yordamchi') return 'teacher';
+    if (role === 'yordamchi') return 'yordamchi';
+    if (isMainTeacherRole(role)) return 'teacher';
     if (role === 'targetolog') return 'targetolog';
     if (role === 'administrator') return 'administrator';
     if (role === 'boshqaruvchi') return 'boshqaruvchi';
@@ -234,6 +235,9 @@ const ROLE_TABS = {
     // faqat shu ikki bo'limga (Davomat, O'quvchini tekshirish) cheklaydi,
     // avvalgi tor ruxsat saqlanib qoladi.
     teacher:       ['dashboard', 'students', 'timetable', 'teachers-section', 'guides', 'student-app', 'guruhlar'],
+    // Yordamchi ustoz: alohida kabinet — o'z mashg'ulotlari va bo'sh vaqtlari,
+    // qolgan ustoz bo'limlari (davomat, o'quvchilar) avvalgidek.
+    yordamchi:     ['dashboard', 'assistant-sessions', 'students', 'timetable', 'teachers-section', 'guides', 'student-app', 'guruhlar'],
     employee:      ['student-app', 'guides'],
     hr:            ['dashboard', 'hr', 'guides']
 };
@@ -304,7 +308,7 @@ function applyRoleBasedAccess(user) {
         return;
     }
 
-    const allowed = ROLE_TABS[role] ?? ROLE_TABS.employee;
+    const allowed = ROLE_TABS[getRealRole(user)] ?? ROLE_TABS[role] ?? ROLE_TABS.employee;
     const allowedSet = new Set(allowed);
 
     // Barcha elementlarni yashir (Sozlamalar guruhi bundan mustasno)
@@ -1266,6 +1270,7 @@ function renderTab(tab) {
         case 'hr': renderHr(); break;
         case 'finance': renderFinance(); break;
         case 'guides': renderMyGuides(); break;
+        case 'assistant-sessions': renderAssistantSessions(); break;
         case 'guruhlar': renderGuruhlar(); break;
     }
     if (typeof renderNotificationPanel === 'function') renderNotificationPanel();
@@ -13310,7 +13315,7 @@ function switchHrSection(section) {
     if (section === 'yoriqnomalar') renderGuides();
     // Vakansiya — nomzodlar voronkasi (Telegram bot orqali to'ladi).
     if (section === 'vakansiya') { initHrVacancyControls(); renderHrVacancies(); }
-    // Davomat va vaqt nazorati (Clockster) — boshqa bo'limga o'tilganda jonli ulanish yopiladi
+    // Davomat va vaqt nazorati (Face ID) — boshqa bo'limga o'tilganda jonli ulanish yopiladi
     if (section === 'davomat') renderAttendance();
     else stopAttendanceLive();
     if (section === 'jarimalar') renderHrPenalties();
@@ -13327,17 +13332,17 @@ function renderHr() {
     switchHrSection(_tabContext.hrSection || 'xodimlar');
 }
 
-// =========== HR — DAVOMAT VA VAQT NAZORATI (Clockster) ===========
-// Server: /api/attendance/* (server/routes/attendance.js). Clockster webhook'larida davomat hodisasi
-// yo'qligi sababli server Face ID / mobil ilova belgilarini har daqiqada so'raydi va yangi belgini
-// jonli kanalga (SSE) uzatadi; sahifa esa uni yangilanmasdan ko'rsatadi. Ko'rish va sozlash —
+// =========== HR — DAVOMAT VA VAQT NAZORATI (Mavr Face ID) ===========
+// Server: /api/attendance/* (server/routes/attendance.js) + /api/face-attendance/* (yuz namunalari, bino lokatsiyasi).
+// Xodim /davomat sahifasida telefonidan yuz + lokatsiya bilan belgilaydi; yangi belgi jonli kanal (SSE)
+// orqali darhol keladi, sahifa uni yangilanmasdan ko'rsatadi. Ko'rish va sozlash —
 // admin / boshliq (HR bo'limi shu rollarga ochiq). Hisob-kitob serverda (attendanceCalc.js).
 const ATT_TIMEZONE = 'Asia/Tashkent';
 const ATT_LIVE_LABELS = {
     working: 'Ishda', late: 'Kechikdi', lunch: 'Tushlikda', left: 'Ketgan', absent: 'Kelmadi (sababsiz)',
     'not-arrived': 'Hali kelmagan', 'day-off': 'Dam olish kuni', leave: "Ta'tilda", 'no-data': "Ma'lumot yo'q",
 };
-// 'no-data' — Clockster sinxroni boshlanishidan oldingi kun (kelmadi deb hisoblanmaydi)
+// 'no-data' — birinchi Face ID belgisidan oldingi kun (kelmadi deb hisoblanmaydi)
 const ATT_RESULT_LABELS = {
     'on-time': "O'z vaqtida", late: 'Kechikdi', absent: 'Kelmadi (sababsiz)', 'day-off': 'Dam olish kuni',
     leave: "Ta'tilda", 'not-arrived': 'Hali kelmagan', future: '—', 'no-data': "Ma'lumot yo'q",
@@ -13347,7 +13352,7 @@ const ATT_TONES = {
     'not-arrived': 'gray', 'day-off': 'slate', leave: 'purple', future: 'gray', 'no-data': 'gray',
 };
 const ATT_KIND_LABELS = { check_in: 'Keldi', check_out: 'Ketdi', lunch_out: 'Tushlikka chiqdi', lunch_in: 'Tushlikdan qaytdi' };
-const ATT_SOURCE_LABELS = { device: 'Face ID', mobile: 'Mobil ilova', frontend: "Qo'lda", api: 'API', system: 'Tizim' };
+const ATT_SOURCE_LABELS = { faceid: 'Face ID', manual: "Qo'lda (rahbariyat)" };
 const ATT_DEPARTMENTS = [
     { key: 'sales', label: 'Sotuv' },
     { key: 'teachers', label: "O'qituvchilar" },
@@ -13367,7 +13372,7 @@ const ATT_PRESETS = [
 const _att = {
     preset: 'today', from: '', to: '', dept: 'all', status: 'all', search: '',
     day: null, feed: [], feedIds: null, range: null,
-    stream: null, streamRetry: 0, refreshTimer: null, pollTimer: null, draft: null, clocksterUsers: [],
+    stream: null, streamRetry: 0, refreshTimer: null, pollTimer: null, draft: null, faces: [],
 };
 
 // ── Sof yordamchilar ──
@@ -13437,7 +13442,7 @@ function attInitials(name) {
 }
 
 function attAvatar(person, size = 36) {
-    const url = String(person?.avatar || person?.clocksterPhoto || '').trim();
+    const url = String(person?.avatar || '').trim();
     const style = `width:${size}px;height:${size}px`;
     return url
         ? `<img class="att-avatar" style="${style}" src="${escapeHtml(url)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
@@ -13457,30 +13462,6 @@ function attNameKey(name) {
 function attPhoneKey(phone) {
     const digits = String(phone || '').replace(/\D/g, '');
     return digits.length >= 9 ? digits.slice(-9) : '';
-}
-
-// Bog'lanmagan CRM xodimlari uchun Clockster xodimini taklif qiladi: avval telefon, keyin ism
-function attSuggestLinks(employees, clocksterUsers, links) {
-    const taken = new Set(Object.values(links || {}).map(Number));
-    const result = {};
-    for (const e of employees) {
-        if (links?.[e.id]) continue;
-        const free = clocksterUsers.filter(u => !taken.has(Number(u.id)) && !u.dismissed);
-        // Clockster'da external_id = CRM xodim id si bo'lsa — eng ishonchli moslik; keyin telefon (asosiy yoki qo'shimcha), keyin ism
-        let match = free.find(u => u.externalId && String(u.externalId) === String(e.id)) || null;
-        const phone = attPhoneKey(e.phone);
-        if (!match && phone) match = free.find(u => attPhoneKey(u.phone) === phone || attPhoneKey(u.extraPhone) === phone) || null;
-        if (!match) {
-            const key = attNameKey(e.name || `${e.firstName || ''} ${e.lastName || ''}`);
-            const byName = key ? free.filter(u => attNameKey(u.name) === key) : [];
-            if (byName.length === 1) match = byName[0];
-        }
-        if (match) {
-            result[e.id] = Number(match.id);
-            taken.add(Number(match.id));
-        }
-    }
-    return result;
 }
 
 function attPanelVisible() {
@@ -13532,7 +13513,7 @@ function attShellHtml() {
             <div class="att-conn" id="attConn"><span class="att-conn-dot"></span><span>Yuklanmoqda…</span></div>
         </div>
         <div class="att-head-actions">
-            <button type="button" class="btn-ghost" id="attSyncBtn" title="Clockster'dan hozir sinxronlash">⟳ Sinxronlash</button>
+            <button type="button" class="btn-ghost" id="attSyncBtn" title="Xodimlar telefonida ochadigan Face ID sahifasi havolasi">📱 Xodimlar sahifasi</button>
             <button type="button" class="btn-primary-sm" id="attSettingsBtn">⚙ Sozlamalar</button>
         </div>
     </div>
@@ -13600,7 +13581,7 @@ function attWireShell(root) {
     document.getElementById('attXlsxBtn').addEventListener('click', attExportXlsx);
     document.getElementById('attPdfBtn').addEventListener('click', attExportPdf);
     document.getElementById('attSettingsBtn').addEventListener('click', attOpenSettings);
-    document.getElementById('attSyncBtn').addEventListener('click', attSyncNow);
+    document.getElementById('attSyncBtn').addEventListener('click', attCopyStaffLink);
     const openRow = row => attOpenEmployee(row.dataset.attEmployee, (row.dataset.attDate || attTodayKey()).slice(0, 7));
     document.getElementById('attTable').addEventListener('click', e => {
         const row = e.target.closest('[data-att-employee]');
@@ -13682,12 +13663,11 @@ function attRenderConn(status) {
     if (!el || !status) return;
     let tone = 'ok';
     let text;
-    if (!status.configured) { tone = 'off'; text = 'Clockster ulanmagan — API token kerak'; }
-    else if (status.lastError) { tone = 'error'; text = `Clockster xatosi: ${status.lastError.message}`; }
-    else if (status.lastOkAt) {
-        const t = new Date(status.lastOkAt);
-        text = `Clockster${status.company?.title ? ` · ${status.company.title}` : ''} · oxirgi sinxron ${t.toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit', timeZone: ATT_TIMEZONE })}`;
-    } else { tone = 'off'; text = 'Clockster: birinchi sinxronlash kutilmoqda'; }
+    if (!status.facesApproved) { tone = 'off'; text = 'Face ID: hali tasdiqlangan yuz namunasi yo\'q'; }
+    else {
+        text = `Face ID · ${status.facesApproved} ta xodim tayyor${status.facesPending ? ` · ${status.facesPending} ta tasdiq kutmoqda` : ''}`;
+        if (status.facesPending) tone = 'error';
+    }
     el.className = `att-conn att-conn--${tone}`;
     el.innerHTML = `<span class="att-conn-dot"></span><span>${escapeHtml(text)}</span>`;
 }
@@ -13703,12 +13683,12 @@ function attShowNotice(message, tone = 'info') {
 function attRenderNotice() {
     const day = _att.day;
     if (!day) return;
-    if (!day.status?.configured) {
-        attShowNotice("Clockster API token hali ulanmagan. Clockster → Sozlamalar → API bo'limida token yarating va administratorga bering — u serverdagi .env faylga CLOCKSTER_TOKEN sifatida yoziladi.", 'warning');
+    if (day.status?.facesPending) {
+        attShowNotice(`${day.status.facesPending} ta xodimning yuz namunasi tasdiq kutmoqda — «Sozlamalar» → «Xodimlar» bo'limida tasdiqlang.`, 'warning');
     } else if (!day.rows.length) {
-        attShowNotice("Hali birorta xodim Clockster bilan bog'lanmagan. «Sozlamalar» → «Xodimlar» bo'limida CRM xodimini Clockster xodimiga biriktiring.", 'info');
+        attShowNotice("Hali birorta xodimning yuz namunasi tasdiqlanmagan. Xodimlar telefonida «📱 Xodimlar sahifasi» havolasini ochib, yuzini ro'yxatdan o'tkazadi; keyin siz «Sozlamalar»da tasdiqlaysiz.", 'info');
     } else if (day.unlinked > 0) {
-        attShowNotice(`${day.unlinked} ta xodim Clockster bilan bog'lanmagan — ular doskada ko'rinmaydi («Sozlamalar» → «Xodimlar»).`, 'info');
+        attShowNotice(`${day.unlinked} ta xodimning yuz namunasi hali yo'q — ular doskada ko'rinmaydi. Ularga «📱 Xodimlar sahifasi» havolasini yuboring.`, 'info');
     } else {
         attShowNotice('');
     }
@@ -13743,7 +13723,7 @@ function attFilteredRows() {
     const q = _att.search.trim().toLowerCase();
     return range.rows
         .map(r => ({ ...r, employee: employees.get(r.employeeId) }))
-        .filter(r => r.employee && (!q || r.employee.name.toLowerCase().includes(q) || (r.employee.clocksterName || '').toLowerCase().includes(q)));
+        .filter(r => r.employee && (!q || r.employee.name.toLowerCase().includes(q) || (r.employee.deptLabel || '').toLowerCase().includes(q)));
 }
 
 function attRenderTable() {
@@ -13753,7 +13733,7 @@ function attRenderTable() {
     const rows = attFilteredRows();
     const multiDay = range.from !== range.to;
     if (!range.employees.length) {
-        wrap.innerHTML = '<div class="att-empty">Bog\'langan xodim yo\'q — «Sozlamalar» → «Xodimlar» bo\'limida CRM xodimlarini Clockster bilan bog\'lang.</div>';
+        wrap.innerHTML = '<div class="att-empty">Yuz namunasi tasdiqlangan xodim yo\'q — xodimlar /davomat sahifasida yuzini ro\'yxatdan o\'tkazadi, siz «Sozlamalar»da tasdiqlaysiz.</div>';
         return;
     }
     if (!rows.length) {
@@ -13803,15 +13783,16 @@ function attRenderFeed(items) {
         return `<div class="att-feed-item${fresh ? ' att-feed-item--new' : ''}" data-att-employee="${escapeHtml(i.employeeId || '')}">
             ${attAvatar(i, 34)}
             <div class="att-feed-main">
-                <div class="att-feed-name">${escapeHtml(i.name)}${i.linked ? '' : ' <span class="att-muted">(bog\'lanmagan)</span>'}</div>
+                <div class="att-feed-name">${escapeHtml(i.name)}</div>
                 <div class="att-feed-meta"><span class="att-badge att-badge--${kindTone}">${escapeHtml(ATT_KIND_LABELS[i.kind] || i.kind)}</span> ${escapeHtml(ATT_SOURCE_LABELS[i.source] || i.source || '')}${i.location ? ` · ${escapeHtml(i.location)}` : ''}</div>
             </div>
             <div class="att-feed-side">
                 <div class="att-feed-time">${escapeHtml(i.time)}</div>
-                ${i.photo ? `<a href="${escapeHtml(i.photo)}" target="_blank" rel="noopener noreferrer"><img class="att-feed-photo" src="${escapeHtml(i.photo)}" alt="Face ID" loading="lazy" referrerpolicy="no-referrer"></a>` : ''}
+                ${i.photo ? `<a href="#" target="_blank" rel="noopener noreferrer"><img class="att-feed-photo" data-att-src="${escapeHtml(i.photo)}" alt="Face ID"></a>` : ''}
             </div>
         </div>`;
     }).join('');
+    attHydratePhotos(el);
 }
 
 function attSetLive(state) {
@@ -13865,24 +13846,29 @@ async function attStartStream() {
 function attOnStreamEvent(type, data) {
     if (!attPanelVisible()) { stopAttendanceLive(); return; }
     if (type === 'hello') attRenderConn(data.status);
-    if (type === 'punch' || type === 'settings') attScheduleRefresh();
-    if (type === 'sync' || type === 'sync-error') {
+    if (type === 'mark' || type === 'settings') attScheduleRefresh();
+    if (type === 'face') {
         apiFetch('/api/attendance/status').then(attRenderConn).catch(() => {});
     }
 }
 
-async function attSyncNow() {
-    const btn = document.getElementById('attSyncBtn');
-    if (btn) btn.disabled = true;
-    try {
-        const r = await apiFetch('/api/attendance/sync', { method: 'POST', timeout: 90000 });
-        showMiniToast(r.inserted ? `${r.inserted} ta yangi belgi olindi` : 'Sinxronlandi — yangi belgi yo\'q', 2600);
-        attLoadAll();
-    } catch (err) {
-        alert(err.message);
-    } finally {
-        if (btn) btn.disabled = false;
-    }
+function attCopyStaffLink() {
+    const url = `${location.origin}/davomat`;
+    navigator.clipboard?.writeText(url).then(() => showMiniToast(`Nusxalandi: ${url} — xodimlarga yuboring`, 3200)).catch(() => prompt('Xodimlar uchun havola:', url));
+}
+
+// Face ID rasmlari avtorizatsiya bilan olinadi (<img src> token yubora olmaydi): data-att-src → blob
+function attHydratePhotos(root) {
+    (root || document).querySelectorAll('img[data-att-src]').forEach(img => {
+        const src = img.dataset.attSrc;
+        img.removeAttribute('data-att-src');
+        apiFetch(src, { responseType: 'blob' }).then(blob => {
+            const url = URL.createObjectURL(blob);
+            img.src = url;
+            const link = img.closest('a');
+            if (link) link.href = url;
+        }).catch(() => { img.alt = 'Rasm ochilmadi'; });
+    });
 }
 
 // ── Xodimning shaxsiy davomat kartochkasi ──
@@ -13916,8 +13902,8 @@ async function attOpenEmployee(employeeId, month) {
     const t = data.totals;
     const photos = data.photos.length
         ? `<div class="att-photos">${data.photos.map(p => `
-            <a class="att-photo" href="${escapeHtml(p.url)}" target="_blank" rel="noopener noreferrer">
-                <img src="${escapeHtml(p.url)}" alt="Face ID" loading="lazy" referrerpolicy="no-referrer">
+            <a class="att-photo" href="#" target="_blank" rel="noopener noreferrer">
+                <img data-att-src="${escapeHtml(p.url)}" alt="Face ID">
                 <span>${escapeHtml(attFormatDate(p.date))} ${escapeHtml(p.time)} · ${escapeHtml(ATT_KIND_LABELS[p.kind] || p.kind)}</span>
             </a>`).join('')}</div>`
         : '<p class="att-muted" style="margin:0">Bu oyda Face ID tasdiq rasmlari yo\'q</p>';
@@ -13929,7 +13915,7 @@ async function attOpenEmployee(employeeId, month) {
                 ${attAvatar(e, 56)}
                 <div>
                     <div class="att-emp-name">${escapeHtml(e.name)}</div>
-                    <div class="att-person-sub">${escapeHtml([e.deptLabel, e.position || HR_ROLE_MAP[e.role] || '', e.clocksterName ? `Clockster: ${e.clocksterName}` : 'Clockster bilan bog\'lanmagan'].filter(Boolean).join(' · '))}</div>
+                    <div class="att-person-sub">${escapeHtml([e.deptLabel, e.position || HR_ROLE_MAP[e.role] || '', e.faceState === 'approved' ? 'Face ID tayyor' : 'Yuz namunasi tasdiqlanmagan'].filter(Boolean).join(' · '))}</div>
                     <div class="att-person-sub">Grafik: ${escapeHtml(`${s.start}–${s.end}`)} · tushlik ${escapeHtml(`${s.lunchStart}–${s.lunchEnd}`)} (${s.lunchMinutes} daq) · kechikish chegarasi ${s.graceMinutes} daq · dam olish: ${escapeHtml(daysOff)}</div>
                 </div>
             </div>
@@ -13957,6 +13943,7 @@ async function attOpenEmployee(employeeId, month) {
             <h4 class="att-section-title">Face ID tasdiq rasmlari</h4>
             ${photos}
         </div>`, '<button type="button" class="btn-primary-sm" id="attEmpClose">Yopish</button>', { wide: true });
+    attHydratePhotos(document.getElementById('modalBody'));
     document.getElementById('attEmpClose').onclick = () => closeModal();
     document.querySelectorAll('#modalBody [data-att-month]').forEach(btn => btn.addEventListener('click', () => attOpenEmployee(employeeId, btn.dataset.attMonth)));
 }
@@ -14037,7 +14024,7 @@ function attExportPdf() {
             tr:nth-child(even) td { background: #F8FAFC; }
         </style></head><body>
         <h1>Davomat hisoboti — ${escapeHtml(attFormatDate(from))}${from !== to ? ` – ${escapeHtml(attFormatDate(to))}` : ''}</h1>
-        <p>Mavriyat CRM · Clockster ma'lumotlari · ${escapeHtml(new Date().toLocaleString('uz-UZ', { timeZone: ATT_TIMEZONE }))}</p>
+        <p>Mavriyat CRM · Face ID davomat · ${escapeHtml(new Date().toLocaleString('uz-UZ', { timeZone: ATT_TIMEZONE }))}</p>
         ${table(rows, heads)}
         <h2>Xodimlar bo'yicha jami</h2>
         ${table(totals, Object.keys(totals[0] || {}))}
@@ -14130,13 +14117,16 @@ function attActiveEmployees() {
 
 async function attOpenSettings() {
     try {
-        const [settingsRes, status, cusers] = await Promise.all([
+        const [settingsRes, status, faceRes, faceSet] = await Promise.all([
             apiFetch('/api/attendance/settings'),
             apiFetch('/api/attendance/status'),
-            apiFetch('/api/attendance/clockster-users'),
+            apiFetch('/api/face-attendance/faces'),
+            apiFetch('/api/face-attendance/settings'),
         ]);
         _att.draft = JSON.parse(JSON.stringify(settingsRes.settings));
-        _att.clocksterUsers = cusers.users || [];
+        _att.faces = faceRes.faces || [];
+        _att.faceDraft = JSON.parse(JSON.stringify(faceSet.settings));
+        _att.yourIp = faceSet.yourIp || '';
         _att.settingsStatus = status;
     } catch (err) {
         alert(err.message);
@@ -14145,24 +14135,32 @@ async function attOpenSettings() {
     attRenderSettingsModal();
 }
 
+const ATT_FACE_STATES = {
+    none: ['Namuna yo\'q', 'idle'], pending: ['Tasdiq kutmoqda', 'warn'], approved: ['Tasdiqlangan', 'ok'], rejected: ['Rad etilgan', 'bad'],
+};
+
 function attRenderSettingsModal() {
     const d = _att.draft;
+    const f = _att.faceDraft;
     const status = _att.settingsStatus || {};
+    const faceById = new Map((_att.faces || []).map(x => [String(x.id), x]));
     const employees = attActiveEmployees();
-    const cusers = _att.clocksterUsers;
-    const usedBy = new Map(Object.entries(d.links).map(([eid, cid]) => [Number(cid), eid]));
-    const cOptions = selected => `<option value="">— Bog'lanmagan —</option>${cusers.map(u => {
-        const taken = usedBy.has(Number(u.id)) && Number(u.id) !== Number(selected);
-        return `<option value="${u.id}"${Number(u.id) === Number(selected) ? ' selected' : ''}${taken ? ' disabled' : ''}>${escapeHtml(u.name)}${u.position ? ` — ${escapeHtml(u.position)}` : ''}${u.dismissed ? ' (ishdan ketgan)' : ''}</option>`;
-    }).join('')}`;
     const empRows = employees.map(e => {
         const dept = ATT_DEPARTMENTS.find(x => x.key === attDeptOfRole(e.role))?.label || '';
         const custom = d.byEmployee[e.id] ? 'Alohida grafik' : '';
         const leaves = (d.leaves[e.id] || []).length ? `Ta'til: ${(d.leaves[e.id] || []).length}` : '';
+        const face = faceById.get(String(e.id)) || { state: 'none' };
+        const [label, tone] = ATT_FACE_STATES[face.state] || ATT_FACE_STATES.none;
+        const actions = [
+            face.photoId ? `<button type="button" class="btn-ghost" data-att-face-photo="${escapeHtml(face.photoId)}">Rasm</button>` : '',
+            face.state === 'pending' ? `<button type="button" class="btn-ghost" data-att-face="${escapeHtml(e.id)}" data-decision="approve">✓ Tasdiqlash</button>
+                <button type="button" class="btn-ghost" data-att-face="${escapeHtml(e.id)}" data-decision="reject">Rad etish</button>` : '',
+            face.state === 'approved' || face.state === 'rejected' ? `<button type="button" class="btn-ghost" data-att-face="${escapeHtml(e.id)}" data-decision="reset">Qayta olish</button>` : '',
+        ].filter(Boolean).join(' ');
         return `<tr>
-            <td><div class="att-person-name">${escapeHtml(e.name || e.id)}</div><div class="att-person-sub">${escapeHtml(HR_ROLE_MAP[e.role] || e.role || '')}${e.phone ? ` · ${escapeHtml(e.phone)}` : ''}</div></td>
+            <td><div class="att-person-name">${escapeHtml(e.name || e.id)}</div><div class="att-person-sub">${escapeHtml(HR_ROLE_MAP[e.role] || e.role || '')}${face.hasLogin === false ? ' · CRM logini yo\'q' : ''}</div></td>
             <td>${escapeHtml(dept)}</td>
-            <td><select class="form-select att-select" data-att-link="${escapeHtml(e.id)}">${cOptions(d.links[e.id])}</select></td>
+            <td><span style="display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;${{ ok: 'background:#E3F5EC;color:#1F9D61', warn: 'background:#FDF1DE;color:#B5730F', bad: 'background:#FBE7E7;color:#D64545', idle: 'background:#EDF1F7;color:#6B778C' }[tone]}">${escapeHtml(label)}</span><div class="att-face-actions" style="margin-top:6px">${actions}</div><div data-att-face-img="${escapeHtml(face.photoId || '')}"></div></td>
             <td><button type="button" class="btn-ghost" data-att-emp-schedule="${escapeHtml(e.id)}">Grafik / ta'til</button><div class="att-person-sub">${escapeHtml([custom, leaves].filter(Boolean).join(' · '))}</div></td>
         </tr>`;
     }).join('');
@@ -14173,23 +14171,35 @@ function attRenderSettingsModal() {
             <div data-att-dept-body="${dep.key}"${own ? '' : ' hidden'}>${attScheduleFields(`dept-${dep.key}`, own || d.defaults)}</div>
         </div>`;
     }).join('');
-    const webhookUrl = `${location.origin}/api/clockster/webhook`;
+    const pageUrl = `${location.origin}/davomat`;
     const connLines = [
-        ['Holat', status.configured ? (status.lastError ? `Xato: ${status.lastError.message}${status.lastError.requestId ? ` (so'rov ID: ${status.lastError.requestId})` : ''}` : 'Ulangan') : "Token sozlanmagan (.env → CLOCKSTER_TOKEN)"],
-        ['API limiti', Number.isFinite(status.rate?.remaining) && Number.isFinite(status.rate?.limit) ? `${status.rate.remaining} / ${status.rate.limit} so'rov qoldi (daqiqalik)` : '—'],
-        ['Kompaniya', status.company?.title || '—'],
-        ['Oxirgi muvaffaqiyatli sinxron', status.lastOkAt ? new Date(status.lastOkAt).toLocaleString('uz-UZ', { timeZone: ATT_TIMEZONE }) : '—'],
-        ["So'rash oralig'i", status.pollSeconds ? `har ${status.pollSeconds} soniya` : '—'],
-        ['Clockster xodimlari', `${cusers.length} ta${status.clocksterUsersSyncedAt ? ` (${new Date(status.clocksterUsersSyncedAt).toLocaleString('uz-UZ', { timeZone: ATT_TIMEZONE })})` : ''}`],
-        ['Webhook manzili', status.webhookConfigured ? webhookUrl : `${webhookUrl} (maxfiy kalit hali sozlanmagan)`],
+        ['Usul', 'Xodim telefonida: yuz (Face ID) + Mavr binosi lokatsiyasi'],
+        ['Yuz namunalari', `${status.facesApproved || 0} ta tasdiqlangan · ${status.facesPending || 0} ta kutmoqda · ${status.staff || 0} ta xodim`],
+        ['Bugungi belgilar', `${status.marksToday || 0} ta`],
+        ['Kuzatuv boshlangan', status.trackingSince || 'hali belgi yo\'q'],
+        ['Xodimlar uchun sahifa', pageUrl],
     ];
     openModal('Davomat sozlamalari', `
         <div class="att-settings" id="attSettings">
             <section class="att-set-section">
-                <h4 class="att-section-title">Clockster ulanishi</h4>
+                <h4 class="att-section-title">Face ID davomat</h4>
                 <dl class="att-kv">${connLines.map(([k, v]) => `<div><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd></div>`).join('')}</dl>
-                <p class="att-muted" style="margin:6px 0 0">Clockster webhook'larida davomat hodisasi yo'q, shuning uchun Face ID belgilari serverda muntazam so'raladi; webhook faqat xodimlar ro'yxati o'zgarganini bildiradi.</p>
-                <button type="button" class="btn-ghost" id="attSetSync" style="margin-top:10px">⟳ Hozir sinxronlash</button>
+                <p class="att-muted" style="margin:6px 0 0">Xodim <b>${escapeHtml(pageUrl)}</b> sahifasini telefonida ochadi: birinchi marta yuzini ro'yxatdan o'tkazadi (siz tasdiqlaysiz), keyin har kuni «Keldim / Tushlikka chiqdim / Ketdim» ni yuz va lokatsiya bilan belgilaydi.</p>
+                <button type="button" class="btn-ghost" id="attCopyLink" style="margin-top:10px">Havolani nusxalash</button>
+            </section>
+            <section class="att-set-section">
+                <h4 class="att-section-title">Mavr binosi (lokatsiya)</h4>
+                <div class="att-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">
+                    <label class="att-field"><span>Nomi</span><input class="form-control" id="attOfficeName" value="${escapeHtml(f.office.name)}"></label>
+                    <label class="att-field"><span>Kenglik (lat)</span><input class="form-control" id="attOfficeLat" inputmode="decimal" value="${f.office.lat}"></label>
+                    <label class="att-field"><span>Uzunlik (lng)</span><input class="form-control" id="attOfficeLng" inputmode="decimal" value="${f.office.lng}"></label>
+                    <label class="att-field"><span>Radius (metr)</span><input type="number" class="form-control" id="attOfficeRadius" min="30" max="2000" value="${f.office.radius}"></label>
+                </div>
+                <button type="button" class="btn-ghost" id="attOfficeHere" style="margin-top:8px">📍 Hozirgi joyimni bino deb olish</button>
+                <a class="btn-ghost" style="margin-top:8px;display:inline-block" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${f.office.lat},${f.office.lng}">Xaritada ko'rish</a>
+                <label class="att-field" style="margin-top:10px"><span>Ofis internetining IP manzillari (kompyuterdan belgilash uchun, ixtiyoriy). Sizning IP: ${escapeHtml(_att.yourIp || '—')}</span>
+                    <input class="form-control" id="attOfficeIps" placeholder="masalan 213.230.1.2" value="${escapeHtml((f.officeIps || []).join(', '))}"></label>
+                <label class="att-day" style="margin-top:8px"><input type="checkbox" id="attTurnDir"${f.checkTurnDirection ? ' checked' : ''}><span>Bosh aynan ko'rsatilgan tomonga burilishi shart (rasm/videodan aldashga qarshi)</span></label>
             </section>
             <section class="att-set-section">
                 <h4 class="att-section-title">Umumiy ish grafigi</h4>
@@ -14201,12 +14211,8 @@ function attRenderSettingsModal() {
                 ${deptBlocks}
             </section>
             <section class="att-set-section">
-                <div class="att-set-head">
-                    <h4 class="att-section-title">Xodimlar — Clockster bilan bog'lash</h4>
-                    <button type="button" class="btn-ghost" id="attAutoMatch">Avtomatik moslash</button>
-                </div>
-                ${cusers.length ? '' : '<p class="att-muted">Clockster xodimlari hali olinmagan — «Hozir sinxronlash» ni bosing.</p>'}
-                <div class="att-table-wrap"><table class="att-table att-table--compact"><thead><tr><th>CRM xodimi</th><th>Bo'lim</th><th>Clockster xodimi</th><th>Grafik</th></tr></thead><tbody>${empRows || '<tr><td colspan="4">Faol xodim yo\'q</td></tr>'}</tbody></table></div>
+                <h4 class="att-section-title">Xodimlar — yuz namunasi va grafik</h4>
+                <div class="att-table-wrap"><table class="att-table att-table--compact"><thead><tr><th>CRM xodimi</th><th>Bo'lim</th><th>Yuz namunasi</th><th>Grafik</th></tr></thead><tbody>${empRows || '<tr><td colspan="4">Faol xodim yo\'q</td></tr>'}</tbody></table></div>
             </section>
         </div>`,
         `<button type="button" class="btn-danger-sm" id="attSetCancel">Bekor qilish</button>
@@ -14217,49 +14223,59 @@ function attRenderSettingsModal() {
     root.querySelectorAll('[data-att-dept-toggle]').forEach(cb => cb.addEventListener('change', () => {
         root.querySelector(`[data-att-dept-body="${cb.dataset.attDeptToggle}"]`).hidden = !cb.checked;
     }));
-    // Tanlangan Clockster xodimi boshqa qatorlarda o'chiriladi (oyna qayta chizilmaydi — joy saqlanadi)
-    root.querySelectorAll('[data-att-link]').forEach(sel => sel.addEventListener('change', () => {
-        attCaptureSettingsDraft(root, { validate: false });
-        const used = new Set(Object.values(_att.draft.links).map(Number));
-        root.querySelectorAll('[data-att-link]').forEach(other => {
-            const mine = Number(_att.draft.links[other.dataset.attLink] || 0);
-            other.querySelectorAll('option').forEach(opt => {
-                if (opt.value) opt.disabled = used.has(Number(opt.value)) && Number(opt.value) !== mine;
-            });
-        });
-    }));
     root.querySelectorAll('[data-att-emp-schedule]').forEach(btn => btn.addEventListener('click', () => {
         const captured = attCaptureSettingsDraft(root, { validate: false });
         if (captured) attOpenEmployeeSchedule(btn.dataset.attEmpSchedule);
     }));
-    document.getElementById('attAutoMatch').onclick = () => {
-        attCaptureSettingsDraft(root, { validate: false });
-        const found = attSuggestLinks(attActiveEmployees(), _att.clocksterUsers, _att.draft.links);
-        Object.assign(_att.draft.links, found);
-        attRenderSettingsModal();
-        showMiniToast(Object.keys(found).length ? `${Object.keys(found).length} ta xodim moslandi — tekshirib, saqlang` : 'Mos keladigan xodim topilmadi (telefon yoki ism bir xil bo\'lishi kerak)', 3200);
+    document.getElementById('attCopyLink').onclick = () => {
+        navigator.clipboard?.writeText(pageUrl).then(() => showMiniToast('Havola nusxalandi', 1800)).catch(() => prompt('Havola:', pageUrl));
     };
-    document.getElementById('attSetSync').onclick = async () => {
+    document.getElementById('attOfficeHere').onclick = () => {
+        if (!navigator.geolocation) return alert('Brauzer joylashuvni aniqlay olmaydi');
+        navigator.geolocation.getCurrentPosition(p => {
+            root.querySelector('#attOfficeLat').value = p.coords.latitude.toFixed(6);
+            root.querySelector('#attOfficeLng').value = p.coords.longitude.toFixed(6);
+            showMiniToast(`Joy olindi (aniqlik ~${Math.round(p.coords.accuracy)} m) — saqlang`, 2600);
+        }, () => alert('Joylashuvni aniqlab bo\'lmadi — brauzerda ruxsat bering'), { enableHighAccuracy: true, timeout: 20000 });
+    };
+    root.querySelectorAll('[data-att-face-photo]').forEach(btn => btn.addEventListener('click', async () => {
         try {
-            const r = await apiFetch('/api/attendance/sync', { method: 'POST', timeout: 90000 });
-            const [cu, st] = await Promise.all([apiFetch('/api/attendance/clockster-users'), apiFetch('/api/attendance/status')]);
+            const blob = await apiFetch(`/api/face-attendance/photos/${encodeURIComponent(btn.dataset.attFacePhoto)}`, { responseType: 'blob' });
+            const holder = root.querySelector(`[data-att-face-img="${btn.dataset.attFacePhoto}"]`);
+            if (holder) holder.innerHTML = `<img src="${URL.createObjectURL(blob)}" alt="" style="width:96px;border-radius:10px;margin-top:6px">`;
+        } catch (err) { alert(err.message); }
+    }));
+    root.querySelectorAll('[data-att-face]').forEach(btn => btn.addEventListener('click', async () => {
+        const decision = btn.dataset.decision;
+        if (decision === 'reset' && !confirmFaceReset()) return;
+        try {
+            await apiFetch(`/api/face-attendance/faces/${encodeURIComponent(btn.dataset.attFace)}/review`, { method: 'POST', body: JSON.stringify({ decision }) });
             attCaptureSettingsDraft(root, { validate: false });
-            _att.clocksterUsers = cu.users || [];
+            const [faceRes, st] = await Promise.all([apiFetch('/api/face-attendance/faces'), apiFetch('/api/attendance/status')]);
+            _att.faces = faceRes.faces || [];
             _att.settingsStatus = st;
             attRenderSettingsModal();
-            showMiniToast(`Sinxronlandi: ${r.fetched} ta belgi, ${r.inserted} ta yangi`, 2600);
-        } catch (err) {
-            alert(err.message);
-        }
-    };
-    document.getElementById('attSetCancel').onclick = () => { _att.draft = null; closeModal(); };
+            showMiniToast({ approve: 'Yuz namunasi tasdiqlandi', reject: 'Rad etildi — xodim qayta yuboradi', reset: 'O\'chirildi — xodim qayta yuboradi' }[decision], 2400);
+        } catch (err) { alert(err.message); }
+    }));
+    function confirmFaceReset() {
+        btnResetAsked = !btnResetAsked;
+        if (btnResetAsked) { showMiniToast('Yana bir marta bosing — namuna o\'chiriladi', 2400); return false; }
+        return true;
+    }
+    let btnResetAsked = false;
+    document.getElementById('attSetCancel').onclick = () => { _att.draft = null; _att.faceDraft = null; closeModal(); };
     document.getElementById('attSetSave').onclick = async () => {
         if (!attCaptureSettingsDraft(root, { validate: true })) return;
         const btn = document.getElementById('attSetSave');
         btn.disabled = true;
         try {
-            await apiFetch('/api/attendance/settings', { method: 'PUT', body: JSON.stringify({ settings: _att.draft }) });
+            await Promise.all([
+                apiFetch('/api/attendance/settings', { method: 'PUT', body: JSON.stringify({ settings: _att.draft }) }),
+                apiFetch('/api/face-attendance/settings', { method: 'PUT', body: JSON.stringify({ settings: _att.faceDraft }) }),
+            ]);
             _att.draft = null;
+            _att.faceDraft = null;
             closeModal();
             showMiniToast('Davomat sozlamalari saqlandi', 2400);
             if (attPanelVisible()) attLoadAll();
@@ -14289,10 +14305,20 @@ function attCaptureSettingsDraft(root, { validate }) {
     const dedupe = Number(root.querySelector('#attDedupe')?.value);
     if (Number.isInteger(dedupe) && dedupe >= 0 && dedupe <= 600) d.dedupeSeconds = dedupe;
     else if (validate) { showLeadModalValidation(body, { error: 'Takroriy belgilar oynasi 0–600 soniya', target: '#attDedupe' }); return false; }
-    root.querySelectorAll('[data-att-link]').forEach(sel => {
-        if (sel.value) d.links[sel.dataset.attLink] = Number(sel.value);
-        else delete d.links[sel.dataset.attLink];
-    });
+    const f = _att.faceDraft;
+    if (f) {
+        const lat = Number(String(root.querySelector('#attOfficeLat')?.value || '').replace(',', '.'));
+        const lng = Number(String(root.querySelector('#attOfficeLng')?.value || '').replace(',', '.'));
+        const radius = Number(root.querySelector('#attOfficeRadius')?.value);
+        if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && lat && lng)) {
+            if (validate) { showLeadModalValidation(body, { error: 'Bino koordinatalari noto\'g\'ri', target: '#attOfficeLat' }); return false; }
+        } else { f.office.lat = lat; f.office.lng = lng; }
+        if (Number.isFinite(radius) && radius >= 30 && radius <= 2000) f.office.radius = Math.round(radius);
+        else if (validate) { showLeadModalValidation(body, { error: 'Radius 30–2000 metr', target: '#attOfficeRadius' }); return false; }
+        f.office.name = String(root.querySelector('#attOfficeName')?.value || f.office.name).trim();
+        f.officeIps = String(root.querySelector('#attOfficeIps')?.value || '').split(/[\s,;]+/).filter(Boolean);
+        f.checkTurnDirection = Boolean(root.querySelector('#attTurnDir')?.checked);
+    }
     return true;
 }
 
@@ -27489,8 +27515,9 @@ function collectPaymentOnboardingData(modalBody) {
     }
 
     const teachers = getItem(STORAGE_KEYS.teachers, []);
-    const assistantTeacherId = getVal('onboardAssistantTeacherId');
-    if (!assistantTeacherId) return { error: "Yordamchi o'qituvchini tanlang", target: '#onboardAssistantTeacherId' };
+    // Yordamchi ustoz endi umumiy: o'quvchi Student App'da istalgan yordamchining
+    // bo'sh vaqtiga o'zi yoziladi — shu sabab bu yerda tanlash ixtiyoriy.
+    const assistantTeacherId = getVal('onboardAssistantTeacherId') || '';
     const contractLabel = getSurveyOptionLabel(LEAD_CONTRACT_TYPES, contractType.value);
     const courseLevelLabel = getSurveyOptionLabel(LEAD_COURSE_LEVELS, courseLevel.value);
     const teacherName = teachers.find(t => t.id === teacherId)?.name || '';
@@ -27609,7 +27636,7 @@ function openPaymentOnboardingModal(lang, leadId, options = {}) {
         <section class="lead-survey-section">
             ${renderTeacherScheduleSection(asosiyTeachers)}
             <div class="lead-survey-field">
-                <label for="onboardAssistantTeacherId">Yordamchi o'qituvchi</label>
+                <label for="onboardAssistantTeacherId">Yordamchi o'qituvchi <span style="font-weight:400;color:var(--text-muted)">(ixtiyoriy — o'quvchi ilovada o'zi tanlaydi)</span></label>
                 <select id="onboardAssistantTeacherId" class="form-select">
                     ${renderOnboardTeacherOptions(yordamchiTeachers, 'Yordamchi o\'qituvchi biriktirilsin')}
                 </select>
@@ -31854,7 +31881,7 @@ const HR_ROLE_MAP = {
     'targetolog': 'Targetolog',
     'head-of-teachers': 'Head of Teachers',
     // 5-vazifa
-    'administrator': 'Administrator',
+    'administrator': 'Qabulxona administratori',
     'boshqaruvchi': 'Boshqaruvchi'
 };
 
@@ -31868,7 +31895,7 @@ const HR_ROLE_MAP_MODAL = {
     'targetolog': 'Targetolog',
     'head-of-teachers': 'Head of Teachers',
     // 5-vazifa: Administrator — Marketing / HR / Analitikasiz; Boshqaruvchi — admin bilan bir xil
-    'administrator': 'Administrator',
+    'administrator': 'Qabulxona administratori',
     'boshqaruvchi': 'Boshqaruvchi'
 };
 
@@ -32075,6 +32102,15 @@ function migrateHrCredentials() {
     if (changed) saveHrEmployees(emps);
 }
 
+// Admin xodim kabinetiga kirib tekshiradi (js/impersonate.js). Administrator
+// (qabulxona) va adminlarning o'z kabinetlari bundan mustasno — server ham tekshiradi.
+function canImpersonateEmployee(emp) {
+    const user = getCurrentUser();
+    if (user?.role !== 'admin' || isRestrictedAdministrator(user)) return false;
+    if (!emp?.login || emp.status === 'inactive') return false;
+    return !['boshqaruvchi'].includes(emp.role) && typeof window.startImpersonation === 'function';
+}
+
 function renderHrEmployeeCard(emp) {
     const initials = getUserInitials(emp.name);
     const roleLabel = HR_ROLE_MAP[emp.role] || emp.role;
@@ -32090,6 +32126,10 @@ function renderHrEmployeeCard(emp) {
                 <svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/></svg>
             </button>
             <div class="emp-menu-dropdown" id="empMenu_${emp.id}" hidden>
+                ${canImpersonateEmployee(emp) ? `<button class="emp-menu-item" data-emp-impersonate="${escapeHtml(emp.login)}">
+                    <svg viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>
+                    Kabinetiga kirish
+                </button>` : ''}
                 <button class="emp-menu-item" data-emp-edit="${emp.id}">
                     <svg viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                     Tahrirlash
@@ -32183,6 +32223,12 @@ function renderHrEmployees() {
     });
 
     // Edit
+    grid.querySelectorAll('[data-emp-impersonate]').forEach(btn => {
+        btn.addEventListener('click', e => {
+            e.stopPropagation();
+            window.startImpersonation(btn.dataset.empImpersonate);
+        });
+    });
     grid.querySelectorAll('[data-emp-edit]').forEach(btn => {
         btn.addEventListener('click', e => {
             e.stopPropagation();
@@ -40335,7 +40381,7 @@ async function recalcLatePenalties() {
     if (!date) return;
     try {
         const res = await apiFetch('/api/penalties/recalc', { method: 'POST', body: JSON.stringify({ date }) });
-        const reason = { disabled: "kechikish jarimasi «Sozlamalar → Bot»da o'chiq", clockster: 'Clockster ulanmagan', 'no-staff': 'Clockster xodimlari topilmadi' }[res.skipped];
+        const reason = { disabled: "kechikish jarimasi «Sozlamalar → Bot»da o'chiq", faceid: 'Face ID davomat hali ishga tushmagan', 'no-staff': 'Kuzatiladigan xodim yo\'q' }[res.skipped];
         showMiniToast(reason ? `Hisoblanmadi: ${reason}` : `${res.created} ta yangi kechikish jarimasi qo'shildi`, 4000);
         await loadPenalties(true);
         paintPenalties();

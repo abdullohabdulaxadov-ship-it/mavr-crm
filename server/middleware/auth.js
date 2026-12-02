@@ -8,11 +8,15 @@ const JWT_SECRET = process.env.JWT_SECRET || 'mavriyat-dev-secret-change-in-prod
 // Huquq tekshiruvlari req.user.role bo'yicha ishlaydi — ikkala rol uchun u 'admin' bo'ladi;
 // asl rol req.user.realRole da saqlanadi.
 const ADMIN_ALIAS_ROLES = new Set(['boshqaruvchi', 'administrator']);
+// Yordamchi ustoz — alohida rol (o'z kabineti, bo'sh vaqt va mashg'ulotlar), lekin
+// mavjud ustoz huquqlari (davomat va h.k.) saqlanishi uchun tekshiruvlarda 'teacher'.
+const TEACHER_ALIAS_ROLES = new Set(['yordamchi']);
 
 function applyRoleAlias(user) {
     if (!user) return user;
     user.realRole = user.role;
     if (ADMIN_ALIAS_ROLES.has(user.role)) user.role = 'admin';
+    else if (TEACHER_ALIAS_ROLES.has(user.role)) user.role = 'teacher';
     return user;
 }
 
@@ -21,13 +25,13 @@ function isRestrictedAdministrator(req) {
     return req?.user?.realRole === 'administrator';
 }
 
-function signToken(user) {
+// impersonatedBy: admin xodim kabinetiga kirganda — token qisqa (4 soat) va
+// kim kirgani tokenda saqlanadi (req.user.imp), CRM tepasida ko'rsatiladi.
+function signToken(user, { impersonatedBy = null } = {}) {
     const jti = randomUUID();
-    const token = jwt.sign(
-        { id: user.id, email: user.email, role: user.role, jti },
-        JWT_SECRET,
-        { expiresIn: '7d' }
-    );
+    const payload = { id: user.id, email: user.email, role: user.role, jti };
+    if (impersonatedBy) payload.imp = { id: impersonatedBy.id, name: impersonatedBy.name || '' };
+    const token = jwt.sign(payload, JWT_SECRET, { expiresIn: impersonatedBy ? '4h' : '7d' });
     return { token, jti };
 }
 

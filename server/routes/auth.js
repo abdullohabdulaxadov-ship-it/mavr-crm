@@ -28,7 +28,7 @@ router.post('/create-user', authRequired, async (req, res) => {
             return res.status(400).json({ error: 'Ism, login va parol talab qilinadi' });
         if (String(password).length < 4)
             return res.status(400).json({ error: 'Parol kamida 4 ta belgidan iborat bo\'lishi kerak' });
-        const validRoles = ['admin', 'teacher', 'sales_manager', 'rop', 'employee', 'targetolog', 'administrator', 'boshqaruvchi'];
+        const validRoles = ['admin', 'teacher', 'sales_manager', 'rop', 'employee', 'targetolog', 'administrator', 'boshqaruvchi', 'yordamchi'];
         const userRole = validRoles.includes(role) ? role : 'employee';
         const targetLogin = login.trim();
         const existingEmployee = employeeId ? await getHrEmployeeById(employeeId) : null;
@@ -116,7 +116,7 @@ router.post('/sync-roles', authRequired, async (req, res) => {
         const { entries } = req.body || {};
         if (!Array.isArray(entries))
             return res.status(400).json({ error: 'entries massiv bo\'lishi kerak' });
-        const validRoles = ['admin', 'teacher', 'sales_manager', 'rop', 'employee', 'targetolog', 'administrator', 'boshqaruvchi'];
+        const validRoles = ['admin', 'teacher', 'sales_manager', 'rop', 'employee', 'targetolog', 'administrator', 'boshqaruvchi', 'yordamchi'];
         let updated = 0;
         for (const entry of entries) {
             const login = entry?.login?.trim();
@@ -233,7 +233,7 @@ router.get('/me', authRequired, async (req, res) => {
     try {
         const user = await findUserById(req.user.id);
         if (!user) return res.status(404).json({ error: 'Foydalanuvchi topilmadi' });
-        res.json({ user: publicUser(user) });
+        res.json({ user: publicUser(user), impersonatedBy: req.user.imp || null });
     } catch (err) { res.status(500).json({ error: 'Server xatoligi' }); }
 });
 
@@ -283,6 +283,7 @@ router.patch('/me', authRequired, async (req, res) => {
 });
 
 router.post('/change-password', authRequired, async (req, res) => {
+    if (req.user.imp) return res.status(403).json({ error: "Xodim kabinetida parol va sessiyalarni o'zgartirib bo'lmaydi" });
     try {
         const { currentPassword, newPassword } = req.body || {};
         if (!currentPassword || !newPassword)
@@ -312,6 +313,7 @@ router.get('/sessions', authRequired, async (req, res) => {
 });
 
 router.delete('/sessions/others', authRequired, async (req, res) => {
+    if (req.user.imp) return res.status(403).json({ error: "Xodim kabinetida parol va sessiyalarni o'zgartirib bo'lmaydi" });
     try {
         if (!req.user.jti) return res.status(400).json({ error: 'Joriy token eski formatda' });
         await deleteOtherSessions(req.user.id, req.user.jti);
@@ -320,6 +322,7 @@ router.delete('/sessions/others', authRequired, async (req, res) => {
 });
 
 router.delete('/sessions/:id', authRequired, async (req, res) => {
+    if (req.user.imp) return res.status(403).json({ error: "Xodim kabinetida parol va sessiyalarni o'zgartirib bo'lmaydi" });
     try {
         const session = await getSessionById(req.params.id);
         if (!session || session.user_id !== req.user.id)
@@ -329,6 +332,35 @@ router.delete('/sessions/:id', authRequired, async (req, res) => {
         await deleteSession(req.params.id);
         res.json({ ok: true });
     } catch (err) { res.status(500).json({ error: 'Server xatoligi' }); }
+});
+
+// Admin xodim kabinetiga kirib, u qanday ishlayotganini tekshiradi
+// (Domwork admin panelidagi kabi). Faqat to'liq admin (Administrator/qabulxona
+// emas), faqat admin bo'lmagan xodimga. Har kirish sessiyalar jadvalida
+// "Admin <ism> kirdi" deb qoladi va serverda log yoziladi; token 4 soat.
+const IMPERSONATE_BY = new Set(['admin', 'boshliq', 'boshqaruvchi']);
+const IMPERSONATE_DENY = new Set(['admin', 'boshliq', 'boshqaruvchi', 'student']);
+router.post('/impersonate', authRequired, async (req, res) => {
+    try {
+        if (req.user.imp) return res.status(403).json({ error: 'Avval admin kabinetiga qayting' });
+        if (!IMPERSONATE_BY.has(req.user.realRole)) return res.status(403).json({ error: 'Faqat admin xodim kabinetiga kira oladi' });
+        const login = String(req.body?.login || '').trim();
+        if (!login) return res.status(400).json({ error: 'Xodim logini kerak' });
+        const target = await findUserByEmail(login);
+        if (!target) return res.status(404).json({ error: "Bu xodimga CRM'ga kirish hisobi ochilmagan" });
+        if (IMPERSONATE_DENY.has(target.role) || target.id === req.user.id)
+            return res.status(403).json({ error: "Admin kabinetiga bu yo'l bilan kirib bo'lmaydi" });
+        const admin = await findUserById(req.user.id);
+        const { token, jti } = signToken(target, { impersonatedBy: { id: req.user.id, name: admin?.name || '' } });
+        const ip = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket?.remoteAddress || '';
+        await createSession({ userId: target.id, jti, userAgent: `Admin ${admin?.name || req.user.id} kirdi`, ip });
+        console.log(`[impersonate] admin=${req.user.id} (${admin?.name || ''}) -> user=${target.id} (${target.name}, ${target.role})`);
+        res.json({ token, user: publicUser(target), impersonatedBy: { id: req.user.id, name: admin?.name || '' } });
+    } catch (err) {
+        console.error('POST /impersonate', err);
+        if (err.code === 'AMBIGUOUS_LOGIN') return res.status(409).json({ error: err.message });
+        res.status(500).json({ error: 'Server xatoligi' });
+    }
 });
 
 router.post('/logout', authRequired, async (req, res) => {

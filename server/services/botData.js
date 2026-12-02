@@ -5,7 +5,7 @@
 // vaqti bo'yicha olinadi (server UTC da ishlaydi), brauzerdagi mahalliy vaqt emas.
 
 const { pool, getLeads, getHrEmployeesData, LEAD_LANGUAGES } = require('../db');
-const clockster = require('./clockster');
+const davomat = require('./davomat');
 const calc = require('./attendanceCalc');
 const attendanceQuery = require('./attendanceQuery');
 const paymentMethods = require('./paymentMethods');
@@ -14,7 +14,7 @@ const TZ = 'Asia/Tashkent';
 
 // ── Sana yordamchilari (hammasi Toshkent bo'yicha) ──────────────────────────
 function todayKey() {
-    return clockster.localNow().date;
+    return davomat.localNow().date;
 }
 
 // ISO vaqt yoki 'YYYY-MM-DD' → Toshkentdagi kun
@@ -24,7 +24,7 @@ function dateKeyOf(value) {
     if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
     const d = new Date(s);
     if (Number.isNaN(d.getTime())) return '';
-    return clockster.localNow(TZ, d).date;
+    return davomat.localNow(TZ, d).date;
 }
 
 // Dushanbadan boshlanadigan hafta
@@ -260,9 +260,9 @@ async function ropOverview() {
 // ── Davomat (bo'lim yoki hamma) ─────────────────────────────────────────────
 async function attendanceToday(deptKey = null) {
     const { settings, staff, dataSince } = await attendanceQuery.loadContext();
-    const now = clockster.localNow();
+    const now = davomat.localNow();
     const list = deptKey ? staff.filter(s => s.deptKey === deptKey) : staff;
-    const ids = list.map(s => s.clocksterUserId).filter(Boolean);
+    const ids = list.map(s => s.trackId).filter(Boolean);
     const grouped = attendanceQuery.groupMarks(await attendanceQuery.loadMarks(now.date, now.date, ids));
     const rows = list.map(s => ({
         employee: s,
@@ -340,6 +340,36 @@ async function attendanceMarkedToday(employeeId, dayKey, studentIds) {
     return { marked: rows[0]?.n || 0, total: studentIds.length };
 }
 
+// ── Qabulxona: bugungi akademik holat ───────────────────────────────────────
+async function academicToday(dayKey = todayKey()) {
+    const dow = weekdayOfKey(dayKey);
+    const { rows: groups } = await pool.query(`
+        SELECT g.id, g.data,
+               (SELECT COUNT(*)::int FROM study_group_members m WHERE m.group_id = g.id AND m.status = 'active') AS members,
+               (SELECT COUNT(DISTINCT a.student_id)::int FROM study_attendance a WHERE a.group_id = g.id AND a.date = $1::date) AS marked
+          FROM study_groups g
+         WHERE g.deleted_at IS NULL AND COALESCE((g.data->>'archived')::boolean, false) = false
+    `, [dayKey]).catch(() => ({ rows: [] }));
+    const today = groups.filter(g => Array.isArray(g.data?.weekdays) && g.data.weekdays.map(Number).includes(dow));
+    const teacherIds = [...new Set(today.map(g => g.data?.teacherId).filter(Boolean))];
+    const { rows: teachers } = teacherIds.length
+        ? await pool.query('SELECT id, name FROM hr_employees WHERE id = ANY($1)', [teacherIds])
+        : { rows: [] };
+    const { rows: bk } = await pool.query(
+        `SELECT status, COUNT(*)::int AS n FROM assistant_bookings WHERE date = $1::date AND status <> 'cancelled' GROUP BY status`, [dayKey])
+        .catch(() => ({ rows: [] }));
+    const count = st => bk.find(r => r.status === st)?.n || 0;
+    return {
+        date: dayKey,
+        groups: today.map(g => ({
+            name: g.data?.name || '', timeStart: g.data?.timeStart || '',
+            teacher: teachers.find(t => t.id === g.data?.teacherId)?.name || '',
+            members: g.members, marked: g.marked,
+        })).sort((x, y) => x.timeStart.localeCompare(y.timeStart)),
+        assistant: { total: bk.reduce((n, r) => n + r.n, 0), booked: count('booked'), done: count('done'), missed: count('missed') },
+    };
+}
+
 // ── O'quvchi ────────────────────────────────────────────────────────────────
 async function studentOverview(studentId) {
     const { rows } = await pool.query('SELECT * FROM students WHERE id = $1', [studentId]);
@@ -414,6 +444,7 @@ async function adminToday() {
 module.exports = {
     TZ,
     allLeads,
+    academicToday,
     MONTHLY_TARGET,
     AVG_CHECK,
     DAILY_TARGET,

@@ -10,7 +10,7 @@
 
 const tg = require('./telegramApi');
 const ident = require('./botIdentity');
-const clockster = require('./clockster');
+const davomat = require('./davomat');
 const attendanceQuery = require('./attendanceQuery');
 const penalties = require('./penalties');
 const salaryPayroll = require('./salaryPayroll').createService({ pool: require('../db').pool });
@@ -51,6 +51,8 @@ const BTN = {
     myLessons: '📅 Darslarim',
     myPayments: "💳 To'lovlarim",
     myVisits: '📋 Davomatim',
+    // qabulxona
+    academicToday: "🎓 Akademik bo'lim",
 };
 
 const LIVE_LABELS = {
@@ -89,6 +91,7 @@ const MENUS = {
     rop: [[BTN.deptToday, BTN.deptManagers], [BTN.deptLeads, BTN.deptAttendance], [BTN.attendance, BTN.myPenalties], [BTN.mySalary, BTN.leaveRequest], [BTN.profile, BTN.help]],
     sales: [[BTN.mySales, BTN.myKpi], [BTN.myTasks, BTN.attendance], [BTN.mySalary, BTN.myPenalties], [BTN.leaveRequest, BTN.profile], [BTN.help]],
     teacher: [[BTN.schedule, BTN.lessonAttendance], [BTN.attendance, BTN.myPenalties], [BTN.mySalary, BTN.leaveRequest], [BTN.profile, BTN.help]],
+    reception: [[BTN.deptToday, BTN.deptLeads], [BTN.academicToday, BTN.cash], [BTN.attendance, BTN.myPenalties], [BTN.mySalary, BTN.leaveRequest], [BTN.profile, BTN.help]],
     employee: [[BTN.attendance, BTN.myPenalties], [BTN.mySalary, BTN.leaveRequest], [BTN.profile, BTN.help]],
     student: [[BTN.myLessons, BTN.myPayments], [BTN.myVisits, BTN.profile], [BTN.help]],
 };
@@ -128,6 +131,7 @@ function helpText(botUser) {
         [BTN.myPayments]: 'to\'lov holati, qarz va keyingi to\'lov sanasi',
         [BTN.myVisits]: 'shu oydagi darslarga qatnashuvingiz',
         [BTN.profile]: 'CRM\'dagi ma\'lumotlaringiz',
+        [BTN.academicToday]: "bugungi guruh darslari, davomat belgilanishi va yordamchi ustoz mashg'ulotlari",
     };
     for (const row of rows) {
         for (const btn of row) {
@@ -229,12 +233,14 @@ async function mySalaryText(botUser) {
 
 async function attendanceText(botUser) {
     if (botUser.kind !== 'employee' || !botUser.employee_id) return "Bu bo'lim faqat xodimlar uchun.";
-    if (!clockster.config().token) return 'Clockster hali ulanmagan — davomat ma\'lumoti yo\'q.';
-    const today = clockster.localNow().date;
+    if (!(await davomat.isActive())) return davomat.NOT_ACTIVE_TEXT;
+    const today = davomat.localNow().date;
     const day = await attendanceQuery.employeeDay(botUser.employee_id, today);
     if (!day) return "CRM'da sizning xodim yozuvingiz topilmadi. Administratorga murojaat qiling.";
-    if (!day.employee.clocksterUserId) {
-        return 'Siz Clockster (Face ID) xodimiga hali bog\'lanmagansiz — administrator «Davomat → Sozlamalar»da bog\'lashi kerak.';
+    if (day.employee.faceState !== 'approved') {
+        return day.employee.faceState === 'pending'
+            ? 'Yuz namunangiz rahbariyat tasdig\'ini kutmoqda. Tasdiqlangach davomatni telefoningizda mavriyat.uz/davomat sahifasida belgilaysiz.'
+            : 'Yuz namunangiz hali yo\'q — telefoningizda mavriyat.uz/davomat sahifasini oching va yuzingizni ro\'yxatdan o\'tkazing.';
     }
 
     const s = day.summary;
@@ -373,6 +379,24 @@ async function deptManagersText() {
     return lines.join('\n');
 }
 
+// Qabulxona: markazning bugungi akademik holati (hamma guruhlar)
+async function academicTodayText() {
+    const a = await data.academicToday();
+    const lines = [`<b>Akademik bo'lim — ${formatDate(a.date)}</b>`, ''];
+    if (!a.groups.length) lines.push("Bugun guruh darsi yo'q.");
+    else {
+        lines.push(`<b>Bugungi guruhlar: ${a.groups.length} ta</b>`);
+        for (const g of a.groups) {
+            const mark = g.marked >= g.members && g.members ? '✅' : g.marked ? '🟡' : '⏳';
+            lines.push(`${mark} <b>${esc(g.name)}</b> ${esc(g.timeStart || '')}${g.teacher ? ` · ${esc(g.teacher)}` : ''} — davomat ${g.marked}/${g.members}`);
+        }
+    }
+    const b = a.assistant;
+    lines.push('', "<b>Yordamchi ustoz mashg'ulotlari</b>",
+        b.total ? `Bugun: ${b.total} ta · o'tdi ${b.done} · kelmadi ${b.missed} · kutilmoqda ${b.booked}` : "Bugun yozilgan o'quvchi yo'q.");
+    return lines.join('\n');
+}
+
 async function deptLeadsText() {
     const o = await data.ropOverview();
     const f = o.flow;
@@ -407,7 +431,7 @@ function attendanceListText(title, rows) {
 }
 
 async function deptAttendanceText() {
-    if (!clockster.config().token) return 'Clockster hali ulanmagan.';
+    if (!(await davomat.isActive())) return davomat.NOT_ACTIVE_TEXT;
     const a = await data.attendanceToday('sales');
     const head = `Sotuv bo'limi davomati — ${formatDate(a.date)}`;
     const board = a.board;
@@ -631,7 +655,7 @@ async function adminCashText() {
 }
 
 async function adminAttendanceText() {
-    if (!clockster.config().token) return 'Clockster hali ulanmagan.';
+    if (!(await davomat.isActive())) return davomat.NOT_ACTIVE_TEXT;
     const a = await data.attendanceToday();
     const b = a.board;
     return `${attendanceListText(`Davomat — ${formatDate(a.date)}`, a.rows)}\n\n<i>Ishda ${b.working}/${b.total} · o'z vaqtida ${b.onTime} · kechikkan ${b.late} · kelmagan ${b.absent}</i>`;
@@ -1014,6 +1038,7 @@ const SECTIONS = {
     [BTN.myLessons]: studentLessonsText,
     [BTN.myPayments]: studentPaymentsText,
     [BTN.myVisits]: studentAttendanceText,
+    [BTN.academicToday]: academicTodayText,
 };
 
 // Har bir tugma qaysi rollarga ochiq — boshqa rol o'sha matnni yozsa ham javob bermaydi

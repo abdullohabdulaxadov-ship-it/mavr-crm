@@ -384,6 +384,8 @@ function getCurrentUser() {
     if (!user) return user;
     const realRole = user.realRole || user.role;
     if (ADMIN_ALIAS_ROLES.includes(realRole)) return { ...user, role: 'admin', realRole };
+    // Yordamchi ustoz — ustoz huquqlari bilan (server/middleware/auth.js bilan bir xil)
+    if (realRole === 'yordamchi') return { ...user, role: 'teacher', realRole };
     return user;
 }
 

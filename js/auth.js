@@ -38,7 +38,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
             localStorage.setItem('mv_token', data.token);
             localStorage.setItem('mv_currentUser', JSON.stringify(data.user));
-            window.location.href = 'index.html';
+            // Face ID davomat sahifasidan kelgan bo'lsa — o'sha yerga qaytadi (faqat ruxsat etilgan ichki sahifa)
+            const next = new URLSearchParams(location.search).get('next');
+            window.location.href = next === '/davomat' ? '/davomat' : 'index.html';
         } catch (err) {
             showError(errorMessage, err.message || 'Xatolik yuz berdi');
         } finally {

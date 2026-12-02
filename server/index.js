@@ -35,8 +35,9 @@ const groupsRoutes = require('./routes/groups');
 const penaltiesRoutes = require('./routes/penalties');
 const salaryRoutes = require('./routes/salaries').router;
 const leavesRoutes = require('./routes/leaves');
-// HR «Davomat va vaqt nazorati» (Clockster integratsiyasi)
-const { router: attendanceRoutes, webhookRouter: clocksterWebhookRoutes } = require('./routes/attendance');
+// HR «Davomat va vaqt nazorati» (Mavr Face ID: yuz + bino lokatsiyasi)
+const { router: attendanceRoutes } = require('./routes/attendance');
+const faceAttendanceRoutes = require('./routes/faceAttendance');
 // Ko'p rolli Telegram bot (@Mavroy_bot): xodim, ROP, o'qituvchi, o'quvchi menyulari
 const { router: botRoutes, webhookRouter: botWebhookRoutes } = require('./routes/telegramBot');
 
@@ -214,7 +215,6 @@ app.use('/api/leads', webhookLimit);
 app.use('/api/telephony', webhookLimit);
 app.use('/api/meta', webhookLimit);
 app.use('/api/telegram', webhookLimit);
-app.use('/api/clockster', webhookLimit);
 app.use('/api/bot', botLimit);
 app.use('/api/public', publicApiLimit);
 app.use('/api', apiLimit);
@@ -231,6 +231,7 @@ app.use('/api/public/sales', publicSalesApiRoutes);
 app.use('/api/hr', hrRoutes);
 // Mavr English o'quvchi ilovasi — faqat o'qish (o'quvchi tokeni bilan)
 app.use('/api/student-app', require('./routes/studentApp'));
+app.use('/api/assistant-sessions', require('./routes/assistantSessions'));
 app.use('/api/schools/finance', createSchoolFinanceRouter({
     authRequired: require('./middleware/auth').authRequired,
     pool: require('./db').pool,
@@ -297,7 +298,7 @@ app.use('/api/penalties', penaltiesRoutes);
 app.use('/api/salaries', salaryRoutes);
 app.use('/api/leaves', leavesRoutes);
 app.use('/api/attendance', attendanceRoutes);
-app.use('/api/clockster', clocksterWebhookRoutes);
+app.use('/api/face-attendance', faceAttendanceRoutes);
 app.use('/api/bot', botWebhookRoutes);
 app.use('/api/bot', botRoutes);
 
@@ -356,7 +357,7 @@ app.get(['/student', '/student/*'], (req, res, next) => {
 // Ilgari /server/db.js yoki /mavr-kids/arizalar/... kabi fayllarni havolani
 // bilgan istalgan odam yuklab olishi mumkin edi (statik server butun ildizni
 // tarqatardi). Dotfile'lar (.env) express tomonidan allaqachon berilmaydi.
-const YOPIQ_YOLLAR = /^\/(server|data|scripts|integrations|mavr-kids|hr-bot|arizalar|node_modules)(\/|$)/i;
+const YOPIQ_YOLLAR = /^\/(server|data|scripts|integrations|mavr-kids|hr-bot|arizalar|node_modules|vendor)(\/|$)/i;
 app.use((req, res, next) => {
     if (YOPIQ_YOLLAR.test(req.path)) return res.status(404).send('Sahifa topilmadi');
     next();
@@ -424,7 +425,7 @@ if (!process.env.LEADS_WEBHOOK_SECRET || process.env.LEADS_WEBHOOK_SECRET === 'm
 }
 
 const { initHrSchema } = require('./services/hrCandidates');
-const { initAttendanceSchema, startPolling: startClocksterPolling } = require('./services/clockster');
+const { initAttendanceSchema } = require('./services/davomat');
 const { initBotSchema } = require('./services/botIdentity');
 const { start: startBotScheduler } = require('./services/botScheduler');
 const { startPenaltyScheduler } = require('./services/penalties');
@@ -435,8 +436,6 @@ init().then(() => require('./services/studyGroups').ensureStudyTables())
     .then(() => initHrSchema()).then(() => initAttendanceSchema()).then(() => initBotSchema()).then(() => {
     app.listen(PORT, BIND_HOST, () => {
         console.log(`Mavriyat.uz server: port ${PORT}`);
-        // Clockster davomat belgilarini so'rash (CLOCKSTER_TOKEN bo'lmasa o'chiq)
-        startClocksterPolling();
         console.log(telegramApi.isConfigured()
             ? '[bot] Telegram bot yoqilgan (webhook: /api/bot/webhook)'
             : "[bot] TELEGRAM_BOT_TOKEN yo'q — Telegram bot o'chiq");

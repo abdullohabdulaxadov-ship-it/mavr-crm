@@ -13,11 +13,12 @@
 
 const { pool } = require('../db');
 
-const BOT_ROLES = ['admin', 'rop', 'sales', 'teacher', 'employee', 'student'];
+const BOT_ROLES = ['admin', 'rop', 'sales', 'teacher', 'reception', 'employee', 'student'];
 
 const BOT_ROLE_LABELS = {
     admin: 'Rahbariyat', rop: 'Sotuv bo\'limi rahbari', sales: 'Sotuv menejeri',
     teacher: 'O\'qituvchi', employee: 'Xodim', student: 'O\'quvchi',
+    reception: 'Qabulxona administratori',
 };
 
 // hr_employees.role → bot roli
@@ -33,7 +34,8 @@ const HR_ROLE_TO_BOT = {
     targetolog: 'employee',
     // 5-vazifa
     boshqaruvchi: 'admin',
-    administrator: 'employee',
+    // Qabulxona: sotuv va akademik bo'lim menyusi (HR/analitika ma'lumotisiz)
+    administrator: 'reception',
 };
 
 // users.role → bot roli ('boshliq' — CRM'dagi rahbar roli, admin bilan bir xil huquq)
@@ -42,7 +44,9 @@ const USER_ROLE_TO_BOT = {
     teacher: 'teacher', employee: 'employee', targetolog: 'employee', student: 'student',
     // 5-vazifa: Boshqaruvchi — rahbariyat menyusi; Administrator — xodim menyusi (botdagi
     // rahbariyat hisobotida davomat va sotuv tahlili bor — ular HR / Analitika ma'lumoti)
-    boshqaruvchi: 'admin', administrator: 'employee',
+    boshqaruvchi: 'admin', administrator: 'reception',
+    // Yordamchi ustoz — botda ustoz menyusi
+    yordamchi: 'teacher',
 };
 
 // ── Jadvallar ───────────────────────────────────────────────────────────────
