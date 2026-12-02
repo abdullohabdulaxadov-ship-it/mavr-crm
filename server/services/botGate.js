@@ -49,7 +49,9 @@ async function botLink(payload = 'crm') {
 
 function fromCache(key) {
     const hit = cache.get(key);
-    if (hit && Date.now() - hit.at < CACHE_MS) return hit.value;
+    // Kanalga a'zo bo'lishni kutayotgan holat tezroq yangilansin
+    const ttl = hit && hit.value?.linked && hit.value.complete === false ? 5000 : CACHE_MS;
+    if (hit && Date.now() - hit.at < ttl) return hit.value;
     return null;
 }
 
@@ -68,16 +70,28 @@ function invalidate() {
 
 function summarize(rows) {
     const live = rows.find(r => r.active && !r.blocked);
-    if (live) return { linked: true, blocked: false, username: live.username || '', linkedAt: live.linked_at || null };
+    if (live) return { linked: true, blocked: false, username: live.username || '', linkedAt: live.linked_at || null, telegramId: String(live.telegram_id) };
     const blockedRow = rows.find(r => r.blocked);
     return { linked: false, blocked: Boolean(blockedRow), username: blockedRow?.username || '', linkedAt: null };
 }
 
+// Ulangan bo'lsa — majburiy kanal/guruhlar (botRequiredChats.js). missing bo'sh bo'lmasa qulf qoladi.
+async function withChats(status, person, force) {
+    if (!status.linked || !person) return { ...status, missing: [], complete: status.linked };
+    try {
+        const r = await require('./botRequiredChats').check(person, status.telegramId, { force });
+        return { ...status, missing: r.missing, required: r.required, complete: r.missing.length === 0 };
+    } catch (err) {
+        console.error('[bot-gate] kanal tekshiruvi:', err.message);
+        return { ...status, missing: [], complete: true };
+    }
+}
+
 // CRM xodimi (users jadvalidagi hisob) uchun holat
-async function statusForUser(userId) {
-    if (!userId) return { linked: false, blocked: false };
+async function statusForUser(userId, { force = false } = {}) {
+    if (!userId) return { linked: false, blocked: false, missing: [], complete: false };
     const key = `u:${userId}`;
-    const cached = fromCache(key);
+    const cached = force ? null : fromCache(key);
     if (cached) return cached;
 
     const { rows } = await pool.query(`
@@ -85,21 +99,25 @@ async function statusForUser(userId) {
         WHERE kind <> 'student' AND user_id = $1
         ORDER BY (active AND NOT blocked) DESC, last_seen_at DESC
     `, [userId]);
-    return remember(key, summarize(rows));
+    const base = summarize(rows);
+    const person = base.linked ? await require('./botIdentity').findPersonByUserId(userId) : null;
+    return remember(key, await withChats(base, person, force));
 }
 
 // O'quvchi (Student App) uchun holat
-async function statusForStudent(studentId) {
-    if (!studentId) return { linked: false, blocked: false };
+async function statusForStudent(studentId, { force = false } = {}) {
+    if (!studentId) return { linked: false, blocked: false, missing: [], complete: false };
     const key = `s:${studentId}`;
-    const cached = fromCache(key);
+    const cached = force ? null : fromCache(key);
     if (cached) return cached;
     const { rows } = await pool.query(`
         SELECT telegram_id, username, active, blocked, linked_at FROM bot_users
         WHERE student_id = $1
         ORDER BY (active AND NOT blocked) DESC, last_seen_at DESC
     `, [studentId]);
-    return remember(key, summarize(rows));
+    const base = summarize(rows);
+    const person = base.linked ? { kind: 'student', role: 'student' } : null;
+    return remember(key, await withChats(base, person, force));
 }
 
 // Qulfdan qat'i nazar ochiq yo'llar: kirish/chiqish, bot holati, webhooklar, ommaviy API
@@ -125,7 +143,14 @@ function gateMiddleware(jwtVerify) {
             // Bot sozlanmagan bo'lsa ulab bo'lmaydi — hech kimni qulflamaymiz
             if (!(await botUsername())) return next();
             const status = await statusForUser(payload.id);
-            if (status.linked) return next();
+            if (status.linked && status.complete !== false) return next();
+            if (status.linked) {
+                return res.status(423).json({
+                    error: 'BOT_CHATS_REQUIRED',
+                    message: "Oxirgi qadam: quyidagi kanal va guruhlarga a'zo bo'ling — CRM shundan keyin ochiladi.",
+                    missing: status.missing || [],
+                });
+            }
             return res.status(423).json({
                 error: 'BOT_LINK_REQUIRED',
                 message: status.blocked

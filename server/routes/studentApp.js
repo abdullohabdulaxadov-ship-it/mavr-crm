@@ -15,10 +15,10 @@ const router = express.Router();
 router.get('/bot-link', studentAuthOptional, async (req, res) => {
     if (!req.studentId) return res.status(401).json({ error: 'Kirish talab qilinadi' });
     const botGate = require('../services/botGate');
-    botGate.invalidate();
-    const bot = await botGate.statusForStudent(String(req.studentId)).catch(() => ({ linked: true, blocked: false }));
+    const bot = await botGate.statusForStudent(String(req.studentId), { force: req.query.force === '1' }).catch(() => ({ linked: true, blocked: false, complete: true }));
     const botReady = !!(await botGate.botUsername().catch(() => ''));
-    res.json({ required: botGate.isEnabled() && botReady, linked: !!bot.linked, blocked: !!bot.blocked });
+    res.json({ required: botGate.isEnabled() && botReady, linked: !!bot.linked, blocked: !!bot.blocked,
+        complete: !!bot.linked && bot.complete !== false, missing: bot.missing || [] });
 });
 router.post('/bot-link', studentAuthOptional, async (req, res) => {
     if (!req.studentId) return res.status(401).json({ error: 'Kirish talab qilinadi' });

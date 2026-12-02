@@ -15505,6 +15505,7 @@ async function botLoad() {
         _bot.users = users.users || [];
         _bot.groups = groups.groups || [];
         _bot.report = await apiFetch('/api/bot/connection-report').catch(() => null);
+        _bot.reqChats = await apiFetch('/api/bot/required-chats').catch(() => null);
     } catch (err) {
         _bot.status = { error: err.message, configured: false, settings: null, counts: { users: 0, active: 0, byRole: {}, groups: 0 } };
     } finally {
@@ -15534,14 +15535,14 @@ let _botReportFilter = 'missing';
 function botConnectionReportHtml() {
     const rep = _bot.report;
     if (!rep) return '';
-    const label = { none: ['ulanmagan', 'red'], blocked: ['botni bloklagan', 'red'], inactive: ['faolsiz', 'gray'], linked: ['ulangan', 'green'] };
+    const label = { none: ['ulanmagan', 'red'], blocked: ['botni bloklagan', 'red'], inactive: ['faolsiz', 'gray'], chats: ['kanallarga a\'zo emas', 'red'], linked: ['to\'liq ulangan', 'green'] };
     const missing = rep.people.filter(p => p.status !== 'linked');
     const list = _botReportFilter === 'missing' ? missing : rep.people;
     const rows = list.map(p => `
         <tr>
             <td>${escapeHtml(p.name)}${p.login ? `<div class="bot-sub">${escapeHtml(p.login)}</div>` : ''}</td>
             <td>${escapeHtml(p.role || '—')}</td>
-            <td class="bot-nowrap"><span class="bot-badge bot-badge--${label[p.status][1]}">${label[p.status][0]}</span>${p.username ? `<div class="bot-sub">@${escapeHtml(p.username)}</div>` : ''}</td>
+            <td class="bot-nowrap"><span class="bot-badge bot-badge--${label[p.status][1]}">${label[p.status][0]}</span>${p.username ? `<div class="bot-sub">@${escapeHtml(p.username)}</div>` : ''}${p.missing?.length ? `<div class="bot-sub">yo'q: ${escapeHtml(p.missing.join(', '))}</div>` : ''}</td>
             <td class="bot-nowrap">${p.status === 'linked' ? escapeHtml(botWhen(p.lastSeenAt)) : '—'}</td>
         </tr>`).join('');
     return `
@@ -15557,8 +15558,44 @@ function botConnectionReportHtml() {
             </div>
             ${list.length ? `<div class="bot-table-wrap"><table class="bot-table"><thead><tr><th>Xodim</th><th>Rol</th><th>Holat</th><th>Oxirgi faollik</th></tr></thead><tbody>${rows}</tbody></table></div>`
                 : '<div class="bot-empty">Hamma xodim botga ulangan ✅</div>'}
+        </div>
+        ${botRequiredChatsHtml()}`;
+}
+
+// Majburiy kanal/guruhlar: har biri qaysi Telegram chatga bog'langan (bot admin bo'lgach nomidan o'zi topiladi)
+const BOT_AUDIENCE_LABELS = { student: "o'quvchi", staff: 'hamma xodim', admin: 'rahbariyat', rop: 'ROP', hr: 'HR', marketing: 'marketolog', sales: 'sotuv menejeri', teacher: 'ustoz', assistant: 'yordamchi ustoz' };
+function botRequiredChatsHtml() {
+    const rc = _bot.reqChats;
+    if (!rc) return '';
+    const rows = rc.chats.map(c => {
+        const opts = ['<option value="">— avtomatik (nomidan) —</option>'].concat(rc.groups.map(g =>
+            `<option value="${escapeHtml(g.chatId)}"${String(c.chatId) === String(g.chatId) ? ' selected' : ''}>${escapeHtml(g.title || g.chatId)}</option>`)).join('');
+        return `<tr>
+            <td><a href="${escapeHtml(c.invite)}" target="_blank" rel="noopener">${escapeHtml(c.title)}</a></td>
+            <td>${escapeHtml(c.audience.map(a => BOT_AUDIENCE_LABELS[a] || a).join(', '))}</td>
+            <td class="bot-nowrap">${c.chatId ? `<span class="bot-badge bot-badge--green">tekshiriladi</span><div class="bot-sub">${escapeHtml(c.chatTitle || c.chatId)}</div>` : '<span class="bot-badge bot-badge--gray">bot admin emas</span>'}</td>
+            <td><select data-reqchat="${escapeHtml(c.key)}">${opts}</select></td>
+        </tr>`;
+    }).join('');
+    return `
+        <div class="bot-card" style="margin-bottom:16px">
+            <div class="bot-card-title">Majburiy kanal va guruhlar</div>
+            <p class="bot-sub" style="margin:4px 0 10px">Botga ulangan odam o'ziga tegishli kanal/guruhlarga a'zo bo'lmaguncha CRM va ilova ochilmaydi. A'zolikni tekshirish uchun @mavriy_bot har birida <b>administrator</b> bo'lishi kerak — «bot admin emas» qatorlari hozircha tekshirilmaydi.</p>
+            <div class="bot-table-wrap"><table class="bot-table"><thead><tr><th>Kanal / guruh</th><th>Kim uchun shart</th><th>Holat</th><th>Telegram chat</th></tr></thead><tbody>${rows}</tbody></table></div>
+            <div style="margin-top:10px"><button type="button" class="btn-primary-sm" id="botReqChatsSave">Saqlash</button></div>
         </div>`;
 }
+document.addEventListener('click', async e => {
+    if (!e.target.closest?.('#botReqChatsSave')) return;
+    const map = {};
+    document.querySelectorAll('[data-reqchat]').forEach(sel => { if (sel.value) map[sel.dataset.reqchat] = sel.value; });
+    try {
+        await apiFetch('/api/bot/required-chats', { method: 'PUT', body: JSON.stringify({ map }) });
+        _bot.reqChats = await apiFetch('/api/bot/required-chats');
+        _bot.report = await apiFetch('/api/bot/connection-report').catch(() => _bot.report);
+        botRender();
+    } catch (err) { alert(err.message); }
+});
 document.addEventListener('click', e => {
     const b = e.target.closest?.('[data-bot-report]');
     if (!b) return;

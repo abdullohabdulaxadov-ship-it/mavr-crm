@@ -208,7 +208,7 @@ function getWebhookInfo() {
     return call('getWebhookInfo');
 }
 
-function setWebhook(url, secretToken, allowedUpdates = ['message', 'callback_query', 'my_chat_member']) {
+function setWebhook(url, secretToken, allowedUpdates = ['message', 'callback_query', 'my_chat_member', 'chat_member']) {
     return call('setWebhook', {
         url,
         secret_token: secretToken || undefined,

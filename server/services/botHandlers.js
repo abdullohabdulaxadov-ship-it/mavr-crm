@@ -9,6 +9,30 @@
 // Ma'lumotning o'zi server/services/botData.js dan olinadi (hisob CRM'dagi bilan bir xil).
 
 const linkRequests = require('./botLinkRequests');
+const reqChats = require('./botRequiredChats');
+
+// Majburiy kanal/guruhlar uchun shaxs (rol + HR lavozimi)
+async function personOf(botUser) {
+    if (!botUser) return null;
+    if (botUser.kind === 'student') return { kind: 'student', role: 'student' };
+    if (botUser.user_id) {
+        const p = await ident.findPersonByUserId(botUser.user_id).catch(() => null);
+        if (p) return p;
+    }
+    return { kind: botUser.kind, role: botUser.role };
+}
+async function missingChats(botUser, force = false) {
+    try {
+        const person = await personOf(botUser);
+        return person ? (await reqChats.check(person, botUser.telegram_id, { force })).missing : [];
+    } catch (err) {
+        console.error('[bot] kanal tekshiruvi:', err.message);
+        return [];
+    }
+}
+async function sendChatsPrompt(chatId, botUser, missing) {
+    await tg.sendMessage(chatId, reqChats.promptText(missing, botUser.kind === 'student'), { reply_markup: reqChats.promptMarkup(missing) });
+}
 const tg = require('./telegramApi');
 const ident = require('./botIdentity');
 const davomat = require('./davomat');
@@ -1091,6 +1115,12 @@ function allowedButtons(role) {
 async function handleUpdate(update) {
     try {
         if (update?.my_chat_member) return await handleChatMember(update.my_chat_member);
+        // Majburiy kanal/guruhdan chiqdi yoki qo'shildi — keshni tozalaymiz, CRM qulfi darhol yangilanadi
+        if (update?.chat_member) {
+            const uid = update.chat_member.new_chat_member?.user?.id;
+            if (uid) { reqChats.forget(uid); require('./botGate').invalidate(); }
+            return null;
+        }
         if (update?.callback_query) return await handleCallback(update.callback_query);
         if (update?.message) return await handleMessage(update.message);
     } catch (err) {
@@ -1132,6 +1162,19 @@ async function handleCallback(query) {
         return null;
     }
     try {
+        if (data === 'req:check') {
+            reqChats.forget(from.id);
+            const missing = await missingChats(botUser, true);
+            require('./botGate').invalidate();
+            if (missing.length) {
+                await tg.answerCallbackQuery(query.id, "Hali a'zo emassiz: " + missing.map(c => c.title).join(', '), true);
+                return null;
+            }
+            await tg.answerCallbackQuery(query.id, "✅ Hammasi joyida!");
+            if (query.message?.message_id) await tg.editMessageText(query.message.chat.id, query.message.message_id, "✅ Hamma kanal va guruhlarga a'zo bo'ldingiz.").catch(() => {});
+            await tg.sendMessage(from.id, `🎉 To'liq faollashdingiz! ${botUser.kind === 'student' ? "Ilova" : "CRM"} ochildi.\n\n${roleGreeting(botUser)}\n\n${helpText(botUser)}`, { reply_markup: menuFor(botUser.role) });
+            return null;
+        }
         if (data.startsWith('lv:')) return await handleLeaveCallback(query, botUser, data);
         if (data.startsWith('lva:') || data.startsWith('lvr:')) return await handleLeaveDecisionCallback(query, botUser, data);
     } catch (err) {
@@ -1164,10 +1207,16 @@ async function handleMessage(message) {
         const result = await linkRequests.claim(message);
         if (result.ok) {
             const u = result.botUser;
-            await tg.sendMessage(chat.id, `✅ Tayyor! Telegram Mavr hisobingizga ulandi.\n\n${u.kind === 'student'
-                ? "Ilovaga qayting — oyna o'zi yopiladi."
-                : "CRM'dagi oyna o'zi yopiladi — u yerda hech narsa bosish shart emas."}\n\n${roleGreeting(u)}\n\n${helpText(u)}`,
-                { reply_markup: menuFor(u.role) });
+            const missing = await missingChats(u, true);
+            if (missing.length) {
+                await tg.sendMessage(chat.id, '✅ Telegram Mavr hisobingizga ulandi.', { reply_markup: tg.removeKeyboard() });
+                await sendChatsPrompt(chat.id, u, missing);
+            } else {
+                await tg.sendMessage(chat.id, `✅ Tayyor! Telegram Mavr hisobingizga ulandi.\n\n${u.kind === 'student'
+                    ? "Ilovaga qayting — oyna o'zi yopiladi."
+                    : "CRM'dagi oyna o'zi yopiladi — u yerda hech narsa bosish shart emas."}\n\n${roleGreeting(u)}\n\n${helpText(u)}`,
+                    { reply_markup: menuFor(u.role) });
+            }
         } else {
             const msgs = {
                 expired: "Havola eskirgan yoki ishlatilgan. CRM'dagi (ilovadagi) oynada «Yangi havola» ni bosing.",
@@ -1244,6 +1293,13 @@ async function handleMessage(message) {
     }
 
     if (['start', 'menu', 'help'].includes(command)) await clearLeaveFlow(botUser);
+
+    // Majburiy kanal/guruhlarga a'zo bo'lmaguncha bot to'liq ishlamaydi
+    const missing = await missingChats(botUser, command === 'start');
+    if (missing.length) {
+        await sendChatsPrompt(chat.id, botUser, missing);
+        return null;
+    }
 
     if (command === 'start') {
         await tg.sendMessage(chat.id, `${roleGreeting(botUser)}\n\n${helpText(botUser)}`, { reply_markup: menuFor(botUser.role) });

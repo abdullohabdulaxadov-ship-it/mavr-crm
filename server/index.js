@@ -442,6 +442,15 @@ init().then(() => require('./services/studyGroups').ensureStudyTables())
         console.log(telegramApi.isConfigured()
             ? '[bot] Telegram bot yoqilgan (webhook: /api/bot/webhook)'
             : "[bot] TELEGRAM_BOT_TOKEN yo'q — Telegram bot o'chiq");
+        // Majburiy kanallardan chiqishni darhol bilish uchun webhook 'chat_member' yangilanishini ham olsin
+        if (telegramApi.isConfigured() && telegramApi.config().webhookSecret) {
+            telegramApi.getWebhookInfo().then(info => {
+                if (info?.url && !(info.allowed_updates || []).includes('chat_member')) {
+                    return telegramApi.setWebhook(info.url, telegramApi.config().webhookSecret)
+                        .then(() => console.log('[bot] webhook: chat_member yangilanishlari yoqildi'));
+                }
+            }).catch(err => console.error('[bot] webhook tekshiruvi:', err.message));
+        }
         // Avtomatik eslatmalar (sozlamalarda «enabled» yoqilgan bo'lsa yuboriladi)
         startBotScheduler();
         // Face ID jarimalari bot xabarlaridan mustaqil hisoblanadi.

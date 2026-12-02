@@ -181,14 +181,26 @@ router.get('/connection-report', async (req, res) => {
             WHERE COALESCE(u.role, '') NOT IN ('student', 'parent')
             ORDER BY u.name
         `);
-        const people = rows.map(r => {
-            const status = !r.telegram_id ? 'none' : r.blocked ? 'blocked' : !r.bot_active ? 'inactive' : 'linked';
+        const reqChats = require('../services/botRequiredChats');
+        const ident2 = require('../services/botIdentity');
+        const people = [];
+        for (const r of rows) {
+            let status = !r.telegram_id ? 'none' : r.blocked ? 'blocked' : !r.bot_active ? 'inactive' : 'linked';
+            let missing = [];
+            if (status === 'linked') {
+                const person = await ident2.findPersonByUserId(r.id).catch(() => null);
+                if (person) missing = (await reqChats.check(person, r.telegram_id).catch(() => ({ missing: [] }))).missing;
+                if (missing.length) status = 'chats';
+            }
+            people.push(mapPerson(r, status, missing));
+        }
+        function mapPerson(r, status, missing) {
             return {
                 userId: r.id, name: r.name || r.email || r.id, role: r.role, login: r.email || '', phone: r.phone || '',
                 status, telegramId: r.telegram_id ? String(r.telegram_id) : '', username: r.username || '',
-                linkedAt: r.linked_at, lastSeenAt: r.last_seen_at,
+                linkedAt: r.linked_at, lastSeenAt: r.last_seen_at, missing: missing.map(c => c.title),
             };
-        });
+        }
         res.json({
             enabled: require('../services/botGate').isEnabled(),
             total: people.length,
@@ -198,6 +210,32 @@ router.get('/connection-report', async (req, res) => {
     } catch (err) {
         console.error('GET /api/bot/connection-report', err);
         res.status(500).json({ error: "Hisobotni olishda xatolik" });
+    }
+});
+
+// Majburiy kanal/guruhlar: qaysi Telegram chatga bog'langani (bot admin bo'lgach nomidan topiladi)
+router.get('/required-chats', async (req, res) => {
+    try {
+        const reqChats = require('../services/botRequiredChats');
+        const chats = await reqChats.resolvedChats(true);
+        const groups = await ident.listGroups();
+        res.json({
+            chats: chats.map(c => ({ key: c.key, title: c.title, invite: c.invite, audience: c.audience, chatId: c.chatId, chatTitle: c.chatTitle })),
+            groups: groups.filter(g => g.active).map(g => ({ chatId: String(g.chat_id), title: g.title })),
+        });
+    } catch (err) {
+        console.error('GET /api/bot/required-chats', err);
+        res.status(500).json({ error: "Ro'yxatni olishda xatolik" });
+    }
+});
+router.put('/required-chats', async (req, res) => {
+    try {
+        await require('../services/botRequiredChats').saveMapping(req.body?.map || {});
+        require('../services/botGate').invalidate();
+        res.json({ ok: true });
+    } catch (err) {
+        console.error('PUT /api/bot/required-chats', err);
+        res.status(500).json({ error: 'Saqlashda xatolik' });
     }
 });
 
