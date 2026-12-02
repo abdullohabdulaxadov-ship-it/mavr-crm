@@ -51,11 +51,14 @@ route('/leads', async ({ q }) => {
   const counts = {}; list.forEach(l => counts[l.status] = (counts[l.status] || 0) + 1);
   const cols = COLS(lang).filter(([id]) => counts[id] || ['yangi-lidlar', 'sinov-darsida', 'tolov-jarayonida', 'tolov-yopildi'].includes(id));
   let shown = stage === 'all' ? list.filter(l => !['muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar', 'tolov-yopildi'].includes(l.status)) : list.filter(l => l.status === stage);
+  const F = await import('./leadflow.js');
+  const fOn = Object.values(F.leadFilter()).some(v => Array.isArray(v) ? v.length : v);
+  shown = F.applyFilter(shown);
   if (term) shown = list.filter(l => (l.name || '').toLowerCase().includes(term) || String(l.phone || '').replace(/\D/g, '').includes(term.replace(/\D/g, '') || '§'));
   const canAdd = ['admin', 'rop', 'sales'].includes(store.cab);
   const sub = store.cab === 'sales' ? 'Mening lidlarim' : `${list.length} ta lid · ${LANGS.find(x => x[0] === lang)?.[1]}`;
   const html = `
-    ${tophead('Lidlar', sub, `${iconbtn('filter', "Yo'nalish", '', false, 'data-lang')}${canAdd ? iconbtn('plus', "Yangi lid", '#/leads/new?lang=' + lang) : ''}`)}
+    ${tophead('Lidlar', sub, `${iconbtn('globe', "Yo'nalish", '', false, 'data-lang')}${iconbtn('filter', 'Filtr', '', fOn, 'data-flt')}${['admin', 'rop'].includes(store.cab) ? iconbtn('file', 'Import', '', false, 'data-imp') : ''}${canAdd ? iconbtn('plus', "Yangi lid", '#/leads/new?lang=' + lang) : ''}`)}
     ${search('Ism yoki telefon', q.s || '')}
     ${chips([['all', 'Jarayonda', list.filter(l => !['muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar', 'tolov-yopildi'].includes(l.status)).length], ...cols.map(([id, l]) => [id, l, counts[id] || 0])], stage, 'st')}
     ${shown.length ? card(shown.slice(0, 150).map(leadRow).join(''), 'tight') : empty(term ? 'Hech narsa topilmadi' : "Bu bosqichda lid yo'q", 'rocket')}
@@ -65,6 +68,8 @@ route('/leads', async ({ q }) => {
       const nav = p => go('/leads?' + new URLSearchParams({ lang, st: stage, ...p }).toString(), true);
       el.querySelectorAll('[data-st]').forEach(b => b.onclick = () => nav({ st: b.dataset.st, s: '' }));
       el.querySelector('[data-search]').oninput = debounce(e => nav({ s: e.target.value }), 350);
+      el.querySelector('[data-flt]').onclick = () => F.filterSheet();
+      el.querySelector('[data-imp]') && (el.querySelector('[data-imp]').onclick = () => F.importSheet(lang));
       el.querySelector('[data-lang]').onclick = () => {
         const counts2 = Object.fromEntries(LANGS.map(([k]) => [k, (store.state.leads?.[k] || []).length]));
         sheet(`<h3>Yo'nalish</h3>${LANGS.filter(([k]) => counts2[k] || ['english', 'russian', 'pmt'].includes(k)).map(([k, l]) => `<button class="opt ${k === lang ? 'on' : ''}" data-l="${k}"><span style="flex:1">${esc(l)}</span><span>${counts2[k]}</span></button>`).join('')}`,
@@ -98,10 +103,18 @@ route('/lead/:id', async ({ id }) => {
       <div style="display:flex;gap:8px;flex-wrap:wrap">${stPill(l.status)}${l.managerId ? pill(mgrName(l.managerId) || 'Menejer', C.muted, T.grey) : pill('Biriktirilmagan', C.warn, T.warn)}</div>
       <div class="grid3">
         <a class="btn s sm" href="tel:${esc(tel)}" style="width:100%">${svg('phone', 16)}Qo'ng'iroq</a>
-        <a class="btn s sm" href="https://t.me/${esc(tel.replace('+', ''))}" target="_blank" rel="noopener" style="width:100%">${svg('send', 16)}Telegram</a>
-        <a class="btn s sm" href="sms:${esc(tel)}" style="width:100%">${svg('sms', 16)}SMS</a>
+        <button type="button" class="btn s sm" data-act="tg" style="width:100%">${svg('send', 16)}Telegram</button>
+        <button type="button" class="btn s sm" data-act="sms" style="width:100%">${svg('sms', 16)}SMS</button>
       </div>`, '', 'gap:12px')}
     ${canEdit ? btn("Bosqichni o'zgartirish", 'right', 'p', 'data-stage') : ''}
+    ${card(sect('Amallar') + [
+      canEdit ? ['bell', 'Eslatma qo\'yish', 'rem', C.bad, T.bad] : null,
+      ['admin', 'rop'].includes(store.cab) ? ['users', 'Menejer biriktirish', 'asg', C.brand, T.brand] : null,
+      canEdit && l.status === 'sinov-darsida' ? ['cal', "Sinov darsini ko'chirish", 'mv', C.ok, T.ok] : null,
+      ['chat', 'Izohlar tarixi', '#/lead/' + encodeURIComponent(id) + '/comments', C.brand, T.brand],
+      ['mic', "Qo'ng'iroq yozuvlari", '#/lead/' + encodeURIComponent(id) + '/calls', C.vio, T.vio],
+      ['file', "Ulangan so'rovnoma", '#/lead/' + encodeURIComponent(id) + '/survey', C.warn, T.warn]
+    ].filter(Boolean).map(([ic, t, a, c, b]) => row(tile(ic, c, b, 36), t, '', chev(), a.startsWith('#') ? a : '', a.startsWith('#') ? '' : `data-act="${a}"`)).join(''), 'tight')}
     ${card(sect("Ma'lumotlar") + kv('Telefon', phoneMask(l.phone)) + (l.phone2 ? kv('2-telefon', phoneMask(l.phone2)) : '') + kv('Kelgan sana', dateLabel(leadDate(l))) + kv('Turi', l.leadType === 'target' ? 'Target (reklama)' : l.leadType === 'promo' ? 'Promo' : 'Organik')
       + (l.pmtInfo?.school ? kv('Maktab', l.pmtInfo.school) : '') + (l.pmtInfo?.grade ? kv('Sinf', l.pmtInfo.grade) : '')
       + (pay ? kv("To'lov", `${fmt(pay.actualAmount ?? pay.paidAmount ?? 0)} / ${fmt(pay.totalAmount || 0)}`, C.ok) : ''), '', 'gap:8px')}
@@ -110,6 +123,8 @@ route('/lead/:id', async ({ id }) => {
   return {
     html, nobar: true, mount(el) {
       el.querySelector('[data-stage]') && (el.querySelector('[data-stage]').onclick = () => stageSheet(l));
+      el.querySelectorAll('[data-act]').forEach(b => b.onclick = async e => { e.preventDefault(); const F = await import('./leadflow.js');
+        ({ tg: F.telegramSheet, sms: F.smsSheet, rem: F.reminderSheet, asg: F.assignSheet, mv: F.trialMove })[b.dataset.act]?.(l); });
       el.querySelector('[data-cm]') && (el.querySelector('[data-cm]').onclick = () => {
         sheet(`<h3>Izoh qo'shish</h3>${area('Izoh', 'id="cmt" rows="4" placeholder="Masalan: ertaga 15:00 da qayta qo\'ng\'iroq"')}${btn('Saqlash', 'check', 'p', 'data-ok')}`, {
           onMount: (s, close) => s.querySelector('[data-ok]').onclick = async () => {
@@ -131,49 +146,19 @@ function stageSheet(l) {
       const st = b.dataset.s; if (st === l.status) return close();
       if (['tolov-jarayonida', 'tolov-yopildi'].includes(st)) { close(); return paySheet(l, st); }
       const extra = { status: st, slaStageEnteredAt: new Date().toISOString() };
-      if (st === 'muvaffaqiyatsiz-sotuv' || st === 'sifatsiz-lidlar') { close(); return reasonSheet(l, st); }
+      const F = await import('./leadflow.js');
+      if (F.stageFlow(l, st) !== null) return; // oyna ochildi (u o'zi yopadi)
       try { await saveLead(lang, { ...l, ...extra }); close(); toast(stLabel(st)); dispatchEvent(new HashChangeEvent('hashchange')); }
       catch (e) { toast(e.message, true); }
     })
   });
 }
-function reasonSheet(l, st) {
-  sheet(`<h3>${esc(stLabel(st))}</h3>${area('Sababi', 'id="rs" rows="3" placeholder="Nega?"')}${btn('Saqlash', 'check', 'p', 'data-ok')}`, {
-    onMount: (s, close) => s.querySelector('[data-ok]').onclick = async () => {
-      const reason = s.querySelector('#rs').value.trim(); if (!reason) return toast('Sababini yozing', true);
-      const c = { id: 'c' + Date.now(), text: `${stLabel(st)}: ${reason}`, author: store.user.name, createdAt: new Date().toISOString() };
-      try { await saveLead(l.language, { ...l, status: st, lostReason: reason, comments: [...(l.comments || []), c] }); close(); toast('Saqlandi'); dispatchEvent(new HashChangeEvent('hashchange')); }
-      catch (e) { toast(e.message, true); }
-    }
-  });
-}
 async function paySheet(l, st) {
-  // CRM bilan bir xil oqim: lid guruhga biriktiriladi (talaba yaratiladi) → kassada to'lov olinganda lid avtomatik "To'lov yopildi" ga o'tadi
-  if (st === 'tolov-yopildi' || l.status === 'tolov-jarayonida') {
-    if (l.activeStudentId) { const { payFlow } = await import('./students.js'); return payFlow(l.activeStudentId); }
-    if (st === 'tolov-yopildi') return toast("Avval \"To'lov jarayonida\" — guruhga biriktiring", true);
-  }
-  const { groupsList } = await import('./teach.js');
-  const d = await groupsList();
-  const courses = d.settings?.courses || [];
-  const gs = (d.groups || []).filter(g => g.status !== 'finished' && ((g.salesLang || courses.find(c => c.id === g.courseId)?.lang) === l.language));
-  if (!gs.length) return toast("Bu yo'nalishda ochiq guruh yo'q", true);
-  sheet(`<h3>To'lov jarayonida</h3><div style="font-size:13px;color:${C.muted};line-height:1.45">Lid tanlangan guruhga o'quvchi sifatida biriktiriladi. Keyin kassada to'lov olinsa — "To'lov yopildi" ga avtomatik o'tadi.</div>
-    ${select('Guruh', gs.map(g => [g.id, `${g.name} · ${g.timeStart || ''}`]), gs[0].id, 'id="gr"')}
-    ${field('Boshlanish sanasi', `id="sd" type="date" value="${iso()}"`)}
-    ${btn('Guruhga biriktirish', 'check', 'p', 'data-ok')}`, {
-    onMount: (s, close) => s.querySelector('[data-ok]').onclick = async e => {
-      e.target.disabled = true;
-      try {
-        const r = await api('/api/students/promotions', { method: 'POST', body: { leadId: l.id, language: l.language, groupId: s.querySelector('#gr').value, startDate: s.querySelector('#sd').value, expectedLeadUpdatedAt: l.updatedAt } });
-        await loadState(true); close(); toast("Guruhga biriktirildi ✓");
-        const { payFlow } = await import('./students.js'); if (r.studentId) payFlow(r.studentId);
-        dispatchEvent(new HashChangeEvent('hashchange'));
-      } catch (err) { toast(err.message, true); e.target.disabled = false; }
-    }
-  });
+  const F = await import('./leadflow.js');
+  if (l.activeStudentId) return F.paidFlow(l);
+  if (st === 'tolov-yopildi' && l.status !== 'tolov-jarayonida') return toast("Avval \"To'lov jarayonida\" — guruhga biriktiring", true);
+  return F.paymentFlow(l);
 }
-
 // ── Yangi lid / tahrirlash ──────────────────────────────────────────────────
 function leadForm(l, lang) {
   const mgrs = managers();

@@ -45,7 +45,7 @@ export const btn = (text, ic = '', kind = 'p', attrs = '') => `<button type="but
 export const bar = (pct, color = C.brand, h = 8) => `<div class="bar" style="height:${h}px"><i style="width:${Math.max(0, Math.min(100, pct))}%;background:${color}"></i></div>`;
 export const kv = (k, v, color = '') => `<div class="kv"><span>${esc(k)}</span><span style="${color ? 'color:' + color : ''}">${esc(v)}</span></div>`;
 export const grid = (cells, n = 2) => `<div class="${n === 3 ? 'grid3' : 'grid2'}">${cells.join('')}</div>`;
-export const field = (label, attrs = '', value = '') => `<div class="fld"><label>${esc(label)}</label><input class="inp" value="${esc(value)}" ${attrs}></div>`;
+export const field = (label, attrs = '', value = '') => `<div class="fld"><label>${esc(label)}</label><input class="inp" ${/\bvalue=/.test(attrs) ? '' : `value="${esc(value)}"`} ${attrs}></div>`;
 export const area = (label, attrs = '', value = '') => `<div class="fld"><label>${esc(label)}</label><textarea class="inp" ${attrs}>${esc(value)}</textarea></div>`;
 export const select = (label, opts, value = '', attrs = '') => `<div class="fld"><label>${esc(label)}</label><select class="inp" ${attrs}>${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(value) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
 export const search = (ph = 'Qidirish', value = '') => `<label class="search g">${svg('search', 18)}<input type="search" placeholder="${esc(ph)}" value="${esc(value)}" data-search aria-label="${esc(ph)}"></label>`;
