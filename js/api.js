@@ -54,6 +54,9 @@ async function apiFetch(path, options = {}) {
     let data = {};
     try { data = await res.json(); } catch { data = {}; }
     if (!res.ok) {
+        if (res.status === 423 && data.error === 'BOT_LINK_REQUIRED' && typeof window.showBotLock === 'function') {
+            window.showBotLock(data);
+        }
         if (res.status === 409 && data.code === 'CLIENT_OUTDATED' && typeof window.markCrmOutdated === 'function') {
             window.markCrmOutdated();
         }

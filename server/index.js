@@ -219,6 +219,9 @@ app.use('/api/bot', botLimit);
 app.use('/api/public', publicApiLimit);
 app.use('/api', apiLimit);
 
+// Bot majburiyati (BOT_GATE_ENABLED=1 bo'lsa): @mavriy_bot'ga ulanmagan xodim uchun API 423 qaytaradi
+app.use(require('./services/botGate').gateMiddleware(token => require('jsonwebtoken').verify(token, require('./middleware/auth').JWT_SECRET)));
+app.use('/api/bot-link', require('./routes/botLink'));
 app.use('/api/auth', authRoutes);
 app.use('/api/state', stateRoutes);
 app.use('/api/leads', leadsRoutes);

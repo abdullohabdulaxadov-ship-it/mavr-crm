@@ -72,6 +72,9 @@ async function initBotSchema() {
             updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
     `);
+    await pool.query("ALTER TABLE bot_users ADD COLUMN IF NOT EXISTS link_method TEXT NOT NULL DEFAULT 'phone'");
+    await pool.query('CREATE INDEX IF NOT EXISTS bot_users_user_idx ON bot_users (user_id)');
+    await pool.query('CREATE INDEX IF NOT EXISTS bot_users_student_idx ON bot_users (student_id)');
     await pool.query('CREATE INDEX IF NOT EXISTS bot_users_phone_key_idx ON bot_users (phone_key)');
     await pool.query('CREATE INDEX IF NOT EXISTS bot_users_role_idx ON bot_users (role)');
     await pool.query('CREATE INDEX IF NOT EXISTS bot_users_employee_idx ON bot_users (employee_id)');
@@ -183,9 +186,51 @@ async function findPersonByPhone(rawPhone) {
 }
 
 // CRM'dagi rol o'zgargan bo'lsa yangilaydi (har murojaatda chaqiriladi — arzon, bitta so'rov)
+// Telefon raqamisiz (bir martalik havola orqali) ulanish uchun: CRM hisobi bo'yicha shaxs.
+// Telegram raqami CRM'dagi raqamdan farq qilishi mumkin — shuning uchun raqam solishtirilmaydi.
+async function findPersonByUserId(userId) {
+    if (!userId) return null;
+    const usr = await pool.query('SELECT id, name, role, phone, email FROM users WHERE id = $1', [userId]);
+    const user = usr.rows[0];
+    if (!user) return null;
+    const emp = await pool.query(`
+        SELECT e.id, e.name, e.role, e.status, e.phone FROM hr_employees e
+        WHERE (COALESCE(e.login, '') <> '' AND lower(e.login) = lower($1))
+           OR e.id IN (SELECT manager_id FROM user_sales_manager_links WHERE user_id = $2)
+        ORDER BY (e.status = 'active') DESC LIMIT 1
+    `, [user.email || '', user.id]).catch(() => ({ rows: [] }));
+    const employee = emp.rows[0] || null;
+    const userRole = USER_ROLE_TO_BOT[user.role] || '';
+    const hrRole = employee ? HR_ROLE_TO_BOT[employee.role] : '';
+    return {
+        kind: 'employee',
+        role: userRole === 'admin' ? 'admin' : (hrRole || userRole || 'employee'),
+        employeeId: employee?.id || '', userId: user.id, studentId: '',
+        name: employee?.name || user.name || '', hrRole: employee?.role || '', userRole: user.role || '',
+        active: employee ? employee.status === 'active' : true,
+        phone: prettyPhone(employee?.phone || user.phone || ''),
+    };
+}
+
+async function findPersonByStudentId(studentId) {
+    if (!studentId) return null;
+    const { rows } = await pool.query('SELECT id, name, phone FROM students WHERE id = $1', [studentId]);
+    const st = rows[0];
+    if (!st) return null;
+    return { kind: 'student', role: 'student', employeeId: '', userId: '', studentId: st.id, name: st.name || '',
+        hrRole: '', userRole: '', active: true, phone: prettyPhone(st.phone || '') };
+}
+
 async function refreshPerson(botUser) {
-    if (!botUser?.phone_key) return botUser;
-    const person = await findPersonByPhone(botUser.phone_key);
+    if (!botUser) return botUser;
+    // Havola orqali ulanganlar (link_method='token') hisob ID si bo'yicha, eskilar — raqam bo'yicha yangilanadi
+    let person;
+    if (botUser.link_method === 'token') {
+        person = botUser.kind === 'student' ? await findPersonByStudentId(botUser.student_id) : await findPersonByUserId(botUser.user_id);
+    } else {
+        if (!botUser.phone_key) return botUser;
+        person = await findPersonByPhone(botUser.phone_key);
+    }
     if (!person) {
         // CRM'dan o'chirilgan: bog'lanish saqlanadi, lekin faolsiz
         if (botUser.active) await pool.query('UPDATE bot_users SET active = FALSE, updated_at = NOW() WHERE telegram_id = $1', [botUser.telegram_id]);
@@ -209,19 +254,20 @@ async function getBotUser(telegramId) {
     return rows[0] || null;
 }
 
-async function linkBotUser({ telegramId, chatId, phone, username, person }) {
+async function linkBotUser({ telegramId, chatId, phone, username, person, method = 'phone' }) {
     const { rows } = await pool.query(`
-        INSERT INTO bot_users (telegram_id, chat_id, phone, phone_key, kind, role, employee_id, student_id, user_id, name, username, active, blocked, state)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, FALSE, '{}'::jsonb)
+        INSERT INTO bot_users (telegram_id, chat_id, phone, phone_key, kind, role, employee_id, student_id, user_id, name, username, active, blocked, state, link_method)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, FALSE, '{}'::jsonb, $13)
         ON CONFLICT (telegram_id) DO UPDATE SET
             chat_id = EXCLUDED.chat_id, phone = EXCLUDED.phone, phone_key = EXCLUDED.phone_key,
             kind = EXCLUDED.kind, role = EXCLUDED.role, employee_id = EXCLUDED.employee_id,
             student_id = EXCLUDED.student_id, user_id = EXCLUDED.user_id, name = EXCLUDED.name,
-            username = EXCLUDED.username, active = EXCLUDED.active, blocked = FALSE,
+            username = EXCLUDED.username, active = EXCLUDED.active, blocked = FALSE, link_method = EXCLUDED.link_method,
             last_seen_at = NOW(), updated_at = NOW()
         RETURNING *
     `, [telegramId, chatId, prettyPhone(phone), phoneKeyOf(phone), person.kind, person.role,
-        person.employeeId, person.studentId, person.userId, person.name, username || '', person.active]);
+        person.employeeId, person.studentId, person.userId, person.name, username || '', person.active, method]);
+    require('./botGate').invalidate();
     return rows[0];
 }
 
@@ -239,10 +285,12 @@ async function setBotState(telegramId, state) {
 
 async function markBlocked(telegramId, blocked = true) {
     await pool.query('UPDATE bot_users SET blocked = $2, updated_at = NOW() WHERE telegram_id = $1', [telegramId, blocked]);
+    require('./botGate').invalidate();
 }
 
 async function unlinkBotUser(telegramId) {
     await pool.query('DELETE FROM bot_users WHERE telegram_id = $1', [telegramId]);
+    require('./botGate').invalidate();
 }
 
 async function listBotUsers() {
@@ -318,6 +366,8 @@ module.exports = {
     phoneKeyOf,
     prettyPhone,
     findPersonByPhone,
+    findPersonByUserId,
+    findPersonByStudentId,
     refreshPerson,
     getBotUser,
     linkBotUser,
