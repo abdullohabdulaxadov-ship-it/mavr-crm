@@ -15,7 +15,7 @@ const png = require('./png');
 const bus = new EventEmitter();
 bus.setMaxListeners(200);
 
-const MANAGE_ROLES = new Set(['admin', 'boshliq']);
+const MANAGE_ROLES = new Set(['admin', 'boshliq', 'hr', 'hr-menejer']);
 const SETTINGS_KEY = 'faceAttendanceSettings';
 const FRAME_W = 360, FRAME_H = 480;     // brauzer har doim shu o'lchamda (3x4) yuboradi
 const MAX_PNG_BYTES = 1.5 * 1024 * 1024;

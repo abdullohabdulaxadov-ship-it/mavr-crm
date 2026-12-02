@@ -21,7 +21,7 @@ const calc = require('../services/attendanceCalc');
 
 const router = express.Router();
 
-const ATTENDANCE_ROLES = new Set(['admin', 'boshliq']);
+const ATTENDANCE_ROLES = new Set(['admin', 'boshliq', 'hr', 'hr-menejer']);
 function attendanceAccess(req, res, next) {
     // 5-vazifa: davomat — HR bo'limi; Administrator kirmaydi
     if (req.user?.realRole === 'administrator') return res.status(403).json({ error: "Davomat bo'limiga ruxsat yo'q" });
