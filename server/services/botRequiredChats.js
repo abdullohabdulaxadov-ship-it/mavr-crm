@@ -1,8 +1,8 @@
 'use strict';
 // Majburiy kanal va guruhlar (Abdulloh, 2026-12-03). @mavriy_bot'ga ulangandan keyin ham
 // to'liq faollashish uchun har bir rol o'ziga tegishli kanal/guruhlarga a'zo bo'lishi SHART:
-//   • o'quvchi:            Our School, Our Students
-//   • har qanday xodim:    Our School, Our Students, Mavr Updates, Mavr Family
+//   • o'quvchi:            Mavr School, Mavr Students
+//   • har qanday xodim:    Mavr School, Mavr Students, Mavr Updates, Mavr Family
 //   • Boshqaruv guruhi:    rahbariyat, ROP, HR, marketolog
 //   • rahbariyat qo'shimcha: Sotuv bo'limi, Exchange, Yordamchi ustozlar
 //   • sotuv menejeri:      Sotuv bo'limi, Exchange
@@ -14,8 +14,8 @@ const { pool } = require('../db');
 const tg = require('./telegramApi');
 
 const CHATS = [
-    { key: 'school', title: 'Our School', invite: 'https://t.me/MavrSchool', username: '@MavrSchool', match: ['our school', 'mavr school', 'mavrschool', 'school'], audience: ['student', 'staff'] },
-    { key: 'students', title: 'Our Students', invite: 'https://t.me/+m7xP6TcNbOZjZTZl', match: ['our students', 'students'], audience: ['student', 'staff'] },
+    { key: 'school', title: 'Mavr School', invite: 'https://t.me/MavrSchool', username: '@MavrSchool', match: ['mavr school', 'our school', 'mavrschool'], audience: ['student', 'staff'] },
+    { key: 'students', title: 'Mavr Students', invite: 'https://t.me/+m7xP6TcNbOZjZTZl', match: ['mavr students', 'our students'], audience: ['student', 'staff'] },
     { key: 'updates', title: 'Mavr Updates', invite: 'https://t.me/+7iuzHFyhSWRhNjRl', match: ['mavr updates', 'updates', 'yangiliklar'], audience: ['staff'] },
     { key: 'family', title: 'Mavr Family', invite: 'https://t.me/+1V_eiK0SF-BiMzky', match: ['mavr family', 'family'], audience: ['staff'] },
     { key: 'boshqaruv', title: 'Boshqaruv', invite: 'https://t.me/+jKh_al9vINRlZmI1', match: ['boshqaruv', 'management', 'rahbariyat'], audience: ['admin', 'rop', 'hr', 'marketing'] },
