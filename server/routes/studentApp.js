@@ -1,0 +1,76 @@
+// Mavr English o'quvchi ilovasi (mavr-app) uchun FAQAT O'QISH API'si.
+//
+// O'quvchi ilovaga CRM login-paroli bilan kiradi; ilova serveri shu o'quvchining
+// CRM tokeni bilan bu yerdan faqat O'ZINING guruhlari va davomatini oladi.
+// Ilova davomat qo'yilgan kunlardan darslarni ochadi. Hech narsa yozilmaydi.
+
+const express = require('express');
+const jwt = require('jsonwebtoken');
+const { studentAuthOptional, signToken, JWT_SECRET } = require('../middleware/auth');
+const { pool, createSession, deleteSessionByJti } = require('../db');
+
+const router = express.Router();
+
+router.get('/me', studentAuthOptional, async (req, res) => {
+    if (!req.studentId) return res.status(401).json({ error: 'Kirish talab qilinadi' });
+    try {
+        const sid = String(req.studentId);
+        const { rows: groups } = await pool.query(
+            `SELECT g.id, g.data, g.sales_lang, m.status AS member_status, m.start_date, m.end_date
+               FROM study_group_members m JOIN study_groups g ON g.id = m.group_id
+              WHERE m.student_id = $1 AND m.status <> 'archived' AND g.deleted_at IS NULL
+              ORDER BY m.created_at`, [sid]);
+        const groupIds = groups.map(g => g.id);
+        const teacherIds = [...new Set(groups.flatMap(g => [g.data?.teacherId, g.data?.secondTeacherId]).filter(Boolean))];
+        const teachers = teacherIds.length
+            ? (await pool.query('SELECT id, name FROM hr_employees WHERE id = ANY($1)', [teacherIds])).rows
+            : [];
+        const tName = id => teachers.find(t => t.id === id)?.name || '';
+        const { rows: att } = groupIds.length ? await pool.query(
+            `SELECT group_id, to_char(date, 'YYYY-MM-DD') AS date, status FROM study_attendance
+              WHERE student_id = $1 AND group_id = ANY($2) ORDER BY date`, [sid, groupIds]) : { rows: [] };
+        // Guruhda dars o'tgan kunlar = kamida bitta o'quvchiga davomat qo'yilgan kunlar
+        const { rows: held } = groupIds.length ? await pool.query(
+            `SELECT group_id, to_char(date, 'YYYY-MM-DD') AS date FROM study_attendance
+              WHERE group_id = ANY($1) GROUP BY group_id, date ORDER BY date`, [groupIds]) : { rows: [] };
+        res.json({
+            studentId: sid,
+            groups: groups.map(g => ({
+                id: g.id,
+                name: g.data?.name || '',
+                lang: g.sales_lang || '',
+                teacherName: tName(g.data?.teacherId),
+                secondTeacherName: tName(g.data?.secondTeacherId),
+                weekdays: Array.isArray(g.data?.weekdays) ? g.data.weekdays : [], // 1=Du … 7=Ya
+                timeStart: g.data?.timeStart || '',
+                duration: Number(g.data?.duration) || 90,
+                startDate: g.data?.startDate || '',
+                archived: !!g.data?.archived,
+                memberStatus: g.member_status,
+            })),
+            attendance: att.map(a => ({ groupId: a.group_id, date: a.date, status: a.status })),
+            heldDates: held.map(h => ({ groupId: h.group_id, date: h.date })),
+        });
+    } catch (err) {
+        console.error('GET /api/student-app/me', err);
+        res.status(500).json({ error: 'Server xatoligi' });
+    }
+});
+
+// Ilova serveri o'quvchi tokenini muddati tugamasdan yangilab turadi (token 7 kunlik).
+// Eski sessiya o'chiriladi, yangisi beriladi. O'quvchi arxivlangan bo'lsa — 401.
+router.post('/refresh', studentAuthOptional, async (req, res) => {
+    if (!req.studentId) return res.status(401).json({ error: 'Kirish talab qilinadi' });
+    try {
+        const old = jwt.verify((req.headers.authorization || '').slice(7), JWT_SECRET);
+        const { token, jti } = signToken({ id: req.studentId, email: old.email, role: 'student' });
+        await createSession({ userId: req.studentId, jti, userAgent: 'mavr-app (refresh)', ip: '' });
+        if (old.jti) await deleteSessionByJti(old.jti).catch(() => {});
+        res.json({ token });
+    } catch (err) {
+        console.error('POST /api/student-app/refresh', err);
+        res.status(500).json({ error: 'Server xatoligi' });
+    }
+});
+
+module.exports = router;
