@@ -14,6 +14,7 @@
 // u Telegram'dan keladi va `X-Telegram-Bot-Api-Secret-Token` sarlavhasi bilan tekshiriladi.
 
 const express = require('express');
+const { pool } = require('../db');
 const { authRequired } = require('../middleware/auth');
 const tg = require('../services/telegramApi');
 const ident = require('../services/botIdentity');
@@ -163,6 +164,40 @@ router.get('/users', async (req, res) => {
     } catch (err) {
         console.error('GET /api/bot/users', err);
         res.status(500).json({ error: "Ro'yxatni olishda xatolik" });
+    }
+});
+
+// Bot majburiyati: CRM'dagi har bir xodim hisobi botga ulanganmi (rahbariyat ko'radi)
+router.get('/connection-report', async (req, res) => {
+    try {
+        const { rows } = await pool.query(`
+            SELECT u.id, u.name, u.role, u.email, u.phone,
+                   b.telegram_id, b.username, b.active AS bot_active, b.blocked, b.linked_at, b.last_seen_at, b.link_method
+            FROM users u
+            LEFT JOIN LATERAL (
+                SELECT * FROM bot_users bu WHERE bu.kind <> 'student' AND bu.user_id = u.id
+                ORDER BY (bu.active AND NOT bu.blocked) DESC, bu.last_seen_at DESC LIMIT 1
+            ) b ON TRUE
+            WHERE COALESCE(u.role, '') NOT IN ('student', 'parent')
+            ORDER BY u.name
+        `);
+        const people = rows.map(r => {
+            const status = !r.telegram_id ? 'none' : r.blocked ? 'blocked' : !r.bot_active ? 'inactive' : 'linked';
+            return {
+                userId: r.id, name: r.name || r.email || r.id, role: r.role, login: r.email || '', phone: r.phone || '',
+                status, telegramId: r.telegram_id ? String(r.telegram_id) : '', username: r.username || '',
+                linkedAt: r.linked_at, lastSeenAt: r.last_seen_at,
+            };
+        });
+        res.json({
+            enabled: require('../services/botGate').isEnabled(),
+            total: people.length,
+            linked: people.filter(p => p.status === 'linked').length,
+            people,
+        });
+    } catch (err) {
+        console.error('GET /api/bot/connection-report', err);
+        res.status(500).json({ error: "Hisobotni olishda xatolik" });
     }
 });
 

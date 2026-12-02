@@ -8,6 +8,7 @@
 // alohida rejalashtiruvchi modulda bo'ladi va sozlamalardagi «enabled» bilan boshqariladi.
 // Ma'lumotning o'zi server/services/botData.js dan olinadi (hisob CRM'dagi bilan bir xil).
 
+const linkRequests = require('./botLinkRequests');
 const tg = require('./telegramApi');
 const ident = require('./botIdentity');
 const clockster = require('./clockster');
@@ -78,10 +79,15 @@ const STAGE_LABELS = {
 const WELCOME = 'Assalomu alaykum! Bu — <b>Mavriyat CRM</b> boti.\n\n'
     + 'Sizni tanishim uchun telefon raqamingizni yuboring. Pastdagi <b>«📱 Raqamni yuborish»</b> tugmasini bosing '
     + '— raqamingiz CRM bazasidan qidiriladi.';
+const HOW_TO_LINK = 'Assalomu alaykum! Bu — <b>Mavriyat CRM</b> boti.\n\n'
+    + '<b>Xodim:</b> CRM\'ga kiring — chiqqan oynadagi <b>«Telegram\'da Start bosish»</b> tugmasini bosing yoki QR kodni skanerlang.\n'
+    + '<b>O\'quvchi:</b> Mavr ilovasiga kiring — xuddi shunday tugma chiqadi.\n'
+    + '<b>Ota-ona:</b> administrator bergan maxsus havolani oching.\n\n'
+    + 'Telefon raqam yuborish shart emas.';
 const NOT_FOUND = 'Sizning raqamingiz tizimda ro\'yxatga olinmagan. Iltimos, administratorga murojaat qiling.';
 const NOT_OWN_CONTACT = 'Iltimos, boshqa odamning emas, <b>o\'z</b> raqamingizni yuboring — «📱 Raqamni yuborish» tugmasi orqali.';
 const INACTIVE = 'Sizning hisobingiz CRM\'da faol emas. Administratorga murojaat qiling.';
-const NEED_START = 'Avval /start bosing va telefon raqamingizni yuboring.';
+const NEED_START = HOW_TO_LINK;
 
 // ── Menyular ────────────────────────────────────────────────────────────────
 const MENUS = {
@@ -1094,6 +1100,26 @@ async function handleMessage(message) {
 
     const text = String(message.text || '').trim();
     const command = /^\/(\w+)/.exec(text)?.[1] || '';
+    // CRM / Student App'dagi bir martalik havola (ul_/sl_) — raqamsiz ulash (Domwork sxemasi)
+    if (linkRequests.isLinkStart(text)) {
+        const result = await linkRequests.claim(message);
+        if (result.ok) {
+            const u = result.botUser;
+            await tg.sendMessage(chat.id, `✅ Tayyor! Telegram Mavr hisobingizga ulandi.\n\n${u.kind === 'student'
+                ? "Ilovaga qayting — oyna o'zi yopiladi."
+                : "CRM'dagi oyna o'zi yopiladi — u yerda hech narsa bosish shart emas."}\n\n${roleGreeting(u)}\n\n${helpText(u)}`,
+                { reply_markup: menuFor(u.role) });
+        } else {
+            const msgs = {
+                expired: "Havola eskirgan yoki ishlatilgan. CRM'dagi (ilovadagi) oynada «Yangi havola» ni bosing.",
+                occupied: "Bu Telegram hisobi boshqa CRM hisobiga ulangan. Administrator eski ulanishni uzsin.",
+                inactive: INACTIVE,
+                invalid: "Havolani o'z Telegram akkauntingizda oching.",
+            };
+            await tg.sendMessage(chat.id, msgs[result.code] || msgs.expired, { reply_markup: tg.removeKeyboard() });
+        }
+        return null;
+    }
     const parentStart = /^\/start(?:@\w+)?\s+parent_([A-Za-z0-9_-]{43})$/.exec(text);
     if (parentStart) {
         const result = await parents.begin(message, parentStart[1]);
@@ -1127,21 +1153,9 @@ async function handleMessage(message) {
             await tg.sendMessage(chat.id, NOT_OWN_CONTACT, { reply_markup: tg.contactButton(BTN.share) });
             return null;
         }
-        const person = await ident.findPersonByPhone(message.contact.phone_number);
-        if (!person) {
-            await tg.sendMessage(chat.id, NOT_FOUND, { reply_markup: tg.removeKeyboard() });
-            return null;
-        }
-        if (!person.active) {
-            await tg.sendMessage(chat.id, INACTIVE, { reply_markup: tg.removeKeyboard() });
-            return null;
-        }
-        botUser = await ident.linkBotUser({
-            telegramId, chatId: chat.id, phone: message.contact.phone_number,
-            username: from.username || '', person,
-        });
+        // CRM hisobiga raqam bilan ulanish yo'q — faqat CRM/ilovadagi havola orqali (raqamlar farq qilishi mumkin)
         await parents.cancel(message);
-        await tg.sendMessage(chat.id, `${roleGreeting(botUser)}\n\n${helpText(botUser)}`, { reply_markup: menuFor(botUser.role) });
+        await tg.sendMessage(chat.id, botUser ? 'Siz allaqachon ulangansiz.' : HOW_TO_LINK, { reply_markup: botUser ? menuFor(botUser.role) : tg.removeKeyboard() });
         return null;
     }
 
@@ -1149,12 +1163,11 @@ async function handleMessage(message) {
         if (command === 'start' && await parents.hasLink(message)) {
             await tg.sendMessage(chat.id, 'Ota-ona ulanishi faol. Yoqilgan eslatmalar shu yerga keladi.', { reply_markup: tg.removeKeyboard() });
         } else if (['start','menu','help'].includes(command)) {
-            const intent = await parents.crmIntent(message);
-            await tg.sendMessage(chat.id, intent.ok ? WELCOME : 'Birozdan keyin qayta urinib ko‘ring.', { reply_markup: intent.ok ? tg.contactButton(BTN.share) : tg.removeKeyboard() });
+            await tg.sendMessage(chat.id, HOW_TO_LINK, { reply_markup: tg.removeKeyboard() });
         } else if (command === 'cancel') {
-            await tg.sendMessage(chat.id, 'Ulanish bekor qilindi. CRM akkaunti uchun /start bosing.', { reply_markup: tg.removeKeyboard() });
+            await tg.sendMessage(chat.id, 'Ulanish bekor qilindi.', { reply_markup: tg.removeKeyboard() });
         } else if (!command) {
-            await tg.sendMessage(chat.id, 'CRM akkauntiga ulanish uchun /start bosing. Ota-ona uchun admin bergan maxsus havolani oching.');
+            await tg.sendMessage(chat.id, HOW_TO_LINK);
         }
         return null;
     }

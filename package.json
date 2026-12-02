@@ -25,6 +25,7 @@
     "multer": "^2.4.0",
     "pdfkit": "^0.19.1",
     "pg": "^8.22.0",
+    "qrcode-generator": "^2.0.4",
     "web-push": "^3.6.7"
   },
   "description": "Mavriyat.uz — onlayn maktab boshqaruv paneli (CRM)"

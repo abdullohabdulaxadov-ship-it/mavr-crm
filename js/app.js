@@ -15476,6 +15476,7 @@ async function botLoad() {
         _bot.status = status;
         _bot.users = users.users || [];
         _bot.groups = groups.groups || [];
+        _bot.report = await apiFetch('/api/bot/connection-report').catch(() => null);
     } catch (err) {
         _bot.status = { error: err.message, configured: false, settings: null, counts: { users: 0, active: 0, byRole: {}, groups: 0 } };
     } finally {
@@ -15499,6 +15500,43 @@ function botGroupSelect(label, key, value) {
             `<option value="${escapeHtml(g.chatId)}"${String(value) === String(g.chatId) ? ' selected' : ''}>${escapeHtml(g.title || g.chatId)}</option>`));
     return `<label class="bot-field"><span>${escapeHtml(label)}</span><select data-bot-set="${key}">${options.join('')}</select></label>`;
 }
+
+// Bot majburiyati: CRM'dagi har bir xodim botga ulanganmi (ulanmaganlar tepada)
+let _botReportFilter = 'missing';
+function botConnectionReportHtml() {
+    const rep = _bot.report;
+    if (!rep) return '';
+    const label = { none: ['ulanmagan', 'red'], blocked: ['botni bloklagan', 'red'], inactive: ['faolsiz', 'gray'], linked: ['ulangan', 'green'] };
+    const missing = rep.people.filter(p => p.status !== 'linked');
+    const list = _botReportFilter === 'missing' ? missing : rep.people;
+    const rows = list.map(p => `
+        <tr>
+            <td>${escapeHtml(p.name)}${p.login ? `<div class="bot-sub">${escapeHtml(p.login)}</div>` : ''}</td>
+            <td>${escapeHtml(p.role || '—')}</td>
+            <td class="bot-nowrap"><span class="bot-badge bot-badge--${label[p.status][1]}">${label[p.status][0]}</span>${p.username ? `<div class="bot-sub">@${escapeHtml(p.username)}</div>` : ''}</td>
+            <td class="bot-nowrap">${p.status === 'linked' ? escapeHtml(botWhen(p.lastSeenAt)) : '—'}</td>
+        </tr>`).join('');
+    return `
+        <div class="bot-card" style="margin-bottom:16px">
+            <div class="bot-card-title" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                <span>Botga majburiy ulanish — ${rep.linked} / ${rep.total} xodim ulangan</span>
+                <span>${rep.enabled ? '<span class="bot-badge bot-badge--green">Qulf yoqilgan</span>' : '<span class="bot-badge bot-badge--gray">Qulf o\'chiq</span>'}</span>
+            </div>
+            <p class="bot-sub" style="margin:4px 0 10px">Ulanmagan xodim CRM'ga kirganda oyna chiqadi: havola yoki QR → Telegram'da Start → CRM ochiladi. Telefon raqam kerak emas.</p>
+            <div style="display:flex;gap:6px;margin-bottom:10px">
+                <button type="button" class="btn-ghost${_botReportFilter === 'missing' ? ' is-active' : ''}" data-bot-report="missing">Ulanmaganlar (${missing.length})</button>
+                <button type="button" class="btn-ghost${_botReportFilter === 'all' ? ' is-active' : ''}" data-bot-report="all">Hammasi (${rep.total})</button>
+            </div>
+            ${list.length ? `<div class="bot-table-wrap"><table class="bot-table"><thead><tr><th>Xodim</th><th>Rol</th><th>Holat</th><th>Oxirgi faollik</th></tr></thead><tbody>${rows}</tbody></table></div>`
+                : '<div class="bot-empty">Hamma xodim botga ulangan ✅</div>'}
+        </div>`;
+}
+document.addEventListener('click', e => {
+    const b = e.target.closest?.('[data-bot-report]');
+    if (!b) return;
+    _botReportFilter = b.dataset.botReport;
+    botRender();
+});
 
 function botRender() {
     const host = document.getElementById('settingsPanel-bot');
@@ -15540,6 +15578,8 @@ function botRender() {
 
         ${st.error ? `<div class="bot-notice bot-notice--error">${escapeHtml(st.error)}</div>` : ''}
         ${!st.configured ? `<div class="bot-notice">Bot tokeni serverdagi <code>.env</code> fayliga <code>TELEGRAM_BOT_TOKEN</code> va <code>TELEGRAM_BOT_WEBHOOK_SECRET</code> sifatida yoziladi. Token kodga saqlanmaydi.</div>` : ''}
+
+        ${botConnectionReportHtml()}
 
         <div class="bot-cards">
             <div id="botReceiptDeliverySettings" aria-live="polite"></div>

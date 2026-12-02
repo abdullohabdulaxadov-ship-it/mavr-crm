@@ -11,6 +11,26 @@ const { pool, createSession, deleteSessionByJti } = require('../db');
 
 const router = express.Router();
 
+// Bot majburiyati: o'quvchining @mavriy_bot ulanish holati va bir martalik havola (raqamsiz)
+router.get('/bot-link', studentAuthOptional, async (req, res) => {
+    if (!req.studentId) return res.status(401).json({ error: 'Kirish talab qilinadi' });
+    const botGate = require('../services/botGate');
+    botGate.invalidate();
+    const bot = await botGate.statusForStudent(String(req.studentId)).catch(() => ({ linked: true, blocked: false }));
+    const botReady = !!(await botGate.botUsername().catch(() => ''));
+    res.json({ required: botGate.isEnabled() && botReady, linked: !!bot.linked, blocked: !!bot.blocked });
+});
+router.post('/bot-link', studentAuthOptional, async (req, res) => {
+    if (!req.studentId) return res.status(401).json({ error: 'Kirish talab qilinadi' });
+    try {
+        res.json(await require('../services/botLinkRequests').create('student', String(req.studentId)));
+    } catch (err) {
+        if (err.status) return res.status(err.status).json({ error: err.message });
+        console.error('POST /api/student-app/bot-link', err.message);
+        res.status(500).json({ error: "Havola yaratilmadi. Qayta urinib ko'ring." });
+    }
+});
+
 router.get('/me', studentAuthOptional, async (req, res) => {
     if (!req.studentId) return res.status(401).json({ error: 'Kirish talab qilinadi' });
     try {
@@ -35,9 +55,10 @@ router.get('/me', studentAuthOptional, async (req, res) => {
               WHERE group_id = ANY($1) GROUP BY group_id, date ORDER BY date`, [groupIds]) : { rows: [] };
         const botGate = require('../services/botGate');
         const bot = await botGate.statusForStudent(sid).catch(() => ({ linked: true, blocked: false }));
+        const botReady = !!(await botGate.botUsername().catch(() => ''));
         res.json({
             studentId: sid,
-            bot: { required: botGate.isEnabled(), linked: !!bot.linked, blocked: !!bot.blocked, botUrl: await botGate.botLink('app').catch(() => '') },
+            bot: { required: botGate.isEnabled() && botReady, linked: !!bot.linked, blocked: !!bot.blocked },
             groups: groups.map(g => ({
                 id: g.id,
                 name: g.data?.name || '',

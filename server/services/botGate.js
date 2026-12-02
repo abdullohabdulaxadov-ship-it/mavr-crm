@@ -4,11 +4,11 @@
 // Qoida (Abdulloh, 2026-12-03): HAMMA rol — rahbariyat ham — botga ulanishi shart.
 //
 // Yoqish: Railway'da BOT_GATE_ENABLED=1. O'chiq bo'lsa hech narsa bloklanmaydi, faqat holat
-// ko'rsatiladi (hammaga e'lon qilib, 2–3 kun muhlat berib, keyin yoqiladi).
+// ko'rsatiladi. Abdulloh (2026-12-03): darhol, hamma uchun yoqiladi.
 //
-// "Ulangan" deganda: bot_users jadvalida shu odamga tegishli, faol (active) va botni bloklamagan
-// (NOT blocked) yozuv bor. Bog'lash botdagi mavjud oqim bilan bo'ladi: /start → «Raqamni yuborish»
-// → raqam CRM'dagi xodim/foydalanuvchi/o'quvchi raqamiga mos kelsa bot_users ga yoziladi.
+// "Ulangan" deganda: bot_users jadvalida shu CRM hisobiga (user_id / student_id) bog'langan, faol va
+// botni bloklamagan yozuv bor. Bog'lash TELEFON RAQAMISIZ (Domwork sxemasi): CRM/ilovadagi oynada
+// bir martalik havola (QR) → Telegram'da Start → bot shu zahoti hisobga ulaydi (botLinkRequests.js).
 // Botni bloklasa (my_chat_member: kicked yoki xabar yuborishda 403) — blocked=TRUE → qayta qulf.
 
 const { pool } = require('../db');
@@ -80,30 +80,11 @@ async function statusForUser(userId) {
     const cached = fromCache(key);
     if (cached) return cached;
 
-    const userRes = await pool.query('SELECT id, email, phone FROM users WHERE id = $1', [userId]);
-    const user = userRes.rows[0];
-    const phoneKeys = new Set();
-    const employeeIds = new Set();
-    if (user) {
-        const k = phoneKeyOf(user.phone) || phoneKeyOf(user.email);
-        if (k) phoneKeys.add(k);
-        const emp = await pool.query(`
-            SELECT e.id, e.phone, e.login FROM hr_employees e
-            WHERE (COALESCE(e.login, '') <> '' AND lower(e.login) = lower($1))
-               OR e.id IN (SELECT manager_id FROM user_sales_manager_links WHERE user_id = $2)
-        `, [user.email || '', userId]).catch(() => ({ rows: [] }));
-        for (const e of emp.rows) {
-            employeeIds.add(e.id);
-            const ek = phoneKeyOf(e.phone) || phoneKeyOf(e.login);
-            if (ek) phoneKeys.add(ek);
-        }
-    }
-
     const { rows } = await pool.query(`
         SELECT telegram_id, username, active, blocked, linked_at FROM bot_users
-        WHERE kind <> 'student' AND (user_id = $1 OR phone_key = ANY($2) OR employee_id = ANY($3))
+        WHERE kind <> 'student' AND user_id = $1
         ORDER BY (active AND NOT blocked) DESC, last_seen_at DESC
-    `, [userId, [...phoneKeys], [...employeeIds]]);
+    `, [userId]);
     return remember(key, summarize(rows));
 }
 
@@ -141,15 +122,16 @@ function gateMiddleware(jwtVerify) {
         try { payload = jwtVerify(header.slice(7)); } catch { return next(); }
         if (!payload?.id || payload.role === 'student') return next();
         try {
+            // Bot sozlanmagan bo'lsa ulab bo'lmaydi — hech kimni qulflamaymiz
+            if (!(await botUsername())) return next();
             const status = await statusForUser(payload.id);
             if (status.linked) return next();
             return res.status(423).json({
                 error: 'BOT_LINK_REQUIRED',
                 message: status.blocked
-                    ? "Siz @mavriy_bot'ni bloklagansiz. Botni qayta yoqing (Start bosing) — CRM shundan keyin ochiladi."
-                    : "CRM'dan foydalanish uchun Telegram'da @mavriy_bot'ga Start bosing va raqamingizni yuboring.",
+                    ? "Siz @mavriy_bot'ni bloklagansiz. Pastdagi tugma orqali botni qayta oching va Start bosing — CRM shundan keyin ochiladi."
+                    : "CRM'dan foydalanish uchun Telegram'da @mavriy_bot'ga ulaning: pastdagi tugmani bosing (yoki QR kodni skanerlang) va Start bosing.",
                 blocked: status.blocked,
-                botUrl: await botLink('crm'),
             });
         } catch (err) {
             // Baza vaqtincha javob bermasa ish to'xtab qolmasin
@@ -159,4 +141,4 @@ function gateMiddleware(jwtVerify) {
     };
 }
 
-module.exports = { isEnabled, statusForUser, statusForStudent, gateMiddleware, botLink, invalidate, phoneKeyOf };
+module.exports = { botUsername, isEnabled, statusForUser, statusForStudent, gateMiddleware, botLink, invalidate, phoneKeyOf };
