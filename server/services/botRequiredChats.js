@@ -4,6 +4,7 @@
 //   • o'quvchi:            Mavr School, Mavr Students
 //   • har qanday xodim:    Mavr School, Mavr Students, Mavr Updates, Mavr Family
 //   • Boshqaruv guruhi:    rahbariyat, ROP, HR, marketolog
+//   • Qabulxona guruhi:    qabulxona administratori, rahbariyat
 //   • ROP qo'shimcha:      Sotuv bo'limi, Exchange, Ustozlar, Yordamchi ustozlar (hammasi)
 //   • rahbariyat qo'shimcha: Sotuv bo'limi, Exchange, Yordamchi ustozlar
 //   • sotuv menejeri:      Sotuv bo'limi, Exchange
@@ -23,6 +24,7 @@ const CHATS = [
     { key: 'sotuv', title: "Sotuv bo'limi", invite: 'https://t.me/+OLHGfLSRGMU2ZThl', match: ["sotuv bo'limi", 'sotuv', 'sales'], audience: ['admin', 'rop', 'sales'] },
     { key: 'exchange', title: 'Exchange', invite: 'https://t.me/+BwpZTWcpmUk1NDMy', match: ['exchange'], audience: ['admin', 'rop', 'sales', 'teacher', 'assistant'] },
     { key: 'ustozlar', title: 'Ustozlar', invite: 'https://t.me/+StBTwB32mRY5NGY1', match: ['ustozlar', 'teachers'], audience: ['rop', 'teacher', 'assistant'] },
+    { key: 'qabulxona', title: 'Qabulxona', invite: 'https://t.me/+ev29eKsrHoUyNmE1', match: ['qabulxona'], audience: ['admin', 'reception'] },
     { key: 'yordamchilar', title: 'Yordamchi ustozlar', invite: 'https://t.me/+S1cJXAMeyZpmMDBi', match: ['yordamchi ustozlar', 'yordamchi', 'assistant'], audience: ['admin', 'rop', 'assistant'] },
 ];
 
@@ -69,7 +71,7 @@ async function resolvedChats(force = false) {
     const { rows: groups } = await pool.query('SELECT chat_id, title FROM bot_groups WHERE active = TRUE').catch(() => ({ rows: [] }));
     const used = new Set(Object.values(map).map(String));
     // Aniqroq nomlilar birinchi: "Assistant Teachers Group" Ustozlar emas, Yordamchi ustozlar
-    const PRIORITY = ['yordamchilar', 'students', 'school', 'updates', 'family', 'boshqaruv', 'sotuv', 'exchange', 'ustozlar'];
+    const PRIORITY = ['yordamchilar', 'qabulxona', 'students', 'school', 'updates', 'family', 'boshqaruv', 'sotuv', 'exchange', 'ustozlar'];
     const byKey = {};
     for (const c of [...CHATS].sort((a, b) => PRIORITY.indexOf(a.key) - PRIORITY.indexOf(b.key))) {
         let chatId = map[c.key] ? String(map[c.key]) : '';

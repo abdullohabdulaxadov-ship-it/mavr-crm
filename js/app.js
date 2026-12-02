@@ -15563,7 +15563,7 @@ function botConnectionReportHtml() {
 }
 
 // Majburiy kanal/guruhlar: har biri qaysi Telegram chatga bog'langan (bot admin bo'lgach nomidan o'zi topiladi)
-const BOT_AUDIENCE_LABELS = { student: "o'quvchi", staff: 'hamma xodim', admin: 'rahbariyat', rop: 'ROP', hr: 'HR', marketing: 'marketolog', sales: 'sotuv menejeri', teacher: 'ustoz', assistant: 'yordamchi ustoz' };
+const BOT_AUDIENCE_LABELS = { reception: 'qabulxona administratori', student: "o'quvchi", staff: 'hamma xodim', admin: 'rahbariyat', rop: 'ROP', hr: 'HR', marketing: 'marketolog', sales: 'sotuv menejeri', teacher: 'ustoz', assistant: 'yordamchi ustoz' };
 function botRequiredChatsHtml() {
     const rc = _bot.reqChats;
     if (!rc) return '';
