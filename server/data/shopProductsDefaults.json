@@ -1,0 +1,112 @@
+[
+  {
+    "id": "merch-tshirt",
+    "name": "Mavriyat futbolkasi",
+    "category": "merch",
+    "price": 600,
+    "icon": "shirt-outline",
+    "color": "#7B61FF",
+    "bg": "#EDE9FE",
+    "delivered": true
+  },
+  {
+    "id": "merch-mug",
+    "name": "Mavriyat bokali",
+    "category": "merch",
+    "price": 400,
+    "icon": "cafe-outline",
+    "color": "#2563EB",
+    "bg": "#DBEAFE",
+    "delivered": true
+  },
+  {
+    "id": "merch-pen",
+    "name": "Mavriyat ruchkasi",
+    "category": "merch",
+    "price": 150,
+    "icon": "create-outline",
+    "color": "#D97706",
+    "bg": "#FEF3C7",
+    "delivered": true
+  },
+  {
+    "id": "merch-notebook",
+    "name": "Mavriyat daftari",
+    "category": "merch",
+    "price": 200,
+    "icon": "book-outline",
+    "color": "#059669",
+    "bg": "#D1FAE5",
+    "delivered": true
+  },
+  {
+    "id": "book-grammar",
+    "name": "Grammar in Use kitobi",
+    "category": "books",
+    "price": 800,
+    "icon": "library-outline",
+    "color": "#7B61FF",
+    "bg": "#EDE9FE",
+    "delivered": true
+  },
+  {
+    "id": "book-vocabulary",
+    "name": "Vocabulary in Use kitobi",
+    "category": "books",
+    "price": 900,
+    "icon": "library-outline",
+    "color": "#2563EB",
+    "bg": "#DBEAFE",
+    "delivered": true
+  },
+  {
+    "id": "gadget-earbuds",
+    "name": "Simsiz quloqchinlar",
+    "category": "gadgets",
+    "price": 2500,
+    "icon": "headset-outline",
+    "color": "#DB2777",
+    "bg": "#FCE7F3",
+    "delivered": true
+  },
+  {
+    "id": "gadget-powerbank",
+    "name": "Quvvat banki (Power bank)",
+    "category": "gadgets",
+    "price": 1800,
+    "icon": "battery-charging-outline",
+    "color": "#059669",
+    "bg": "#D1FAE5",
+    "delivered": true
+  },
+  {
+    "id": "gadget-mouse",
+    "name": "Simsiz sichqoncha",
+    "category": "gadgets",
+    "price": 1200,
+    "icon": "hardware-chip-outline",
+    "color": "#4B5563",
+    "bg": "#F3F4F6",
+    "delivered": true
+  },
+  {
+    "id": "stationery-pencils",
+    "name": "Ranglar to'plami",
+    "category": "stationery",
+    "price": 300,
+    "icon": "color-palette-outline",
+    "color": "#D97706",
+    "bg": "#FEF3C7",
+    "delivered": true
+  },
+  {
+    "id": "stationery-folder",
+    "name": "Fayl-papka",
+    "category": "stationery",
+    "price": 100,
+    "icon": "folder-outline",
+    "color": "#2563EB",
+    "bg": "#DBEAFE",
+    "delivered": true
+  }
+]
