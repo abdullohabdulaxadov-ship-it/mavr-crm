@@ -1056,7 +1056,7 @@ function renderFrozenStudents() {
                         <td style="color:var(--text-muted);font-size:12px">${i + 1}</td>
                         <td>
                             <div style="display:flex;align-items:center;gap:8px">
-                                <div class="student-avatar-mini">${escapeHtml(initials)}</div>
+                                ${studentAvatarMini(s, initials)}
                                 <span style="font-weight:500">${escapeHtml(s.name || '—')}</span>
                             </div>
                         </td>
@@ -9608,7 +9608,7 @@ function renderStudents() {
             <td style="color:var(--text-muted);font-size:12px">${i + 1}</td>
             <td>
                 <div style="display:flex;align-items:center;gap:8px;min-width:120px">
-                    <div class="student-avatar-mini">${escapeHtml(initials)}</div>
+                    ${studentAvatarMini(s, initials)}
                     <span style="font-weight:500${s.isStaffDemo ? ';color:var(--text-muted)' : ''}">${escapeHtml(s.name || '—')}</span>
                     ${s.isStaffDemo ? `<span class="badge" style="background:#E7EEF9;color:#27519F;font-size:10px;font-weight:600" title="Xodim uchun avtomatik yaratilgan demo hisob">DEMO</span>` : ''}
                 </div>
@@ -15481,6 +15481,15 @@ function botSectionVisible() {
     const btn = document.querySelector('[data-settings-section="bot"]');
     if (btn) btn.style.display = botCanManage() ? '' : 'none';
     return botCanManage();
+}
+
+// O'quvchi avatari (Mavr English ilovasidagi bilan bir xil) — bo'lmasa bosh harflar
+function studentAvatarMini(s, initials) {
+    const url = String(s?.avatarUrl || '');
+    if (/^https:\/\/[a-z0-9.-]+\/api\/public\/avatar\/\d+\/[A-Za-z0-9_-]+(\?v=[0-9a-f]+)?$/i.test(url)) {
+        return `<img class="student-avatar-mini" src="${escapeHtml(url)}" alt="" loading="lazy" style="object-fit:cover" onerror="this.style.visibility='hidden'">`;
+    }
+    return `<div class="student-avatar-mini">${escapeHtml(initials)}</div>`;
 }
 
 async function renderBotPanel() {

@@ -11,6 +11,22 @@ const { pool, createSession, deleteSessionByJti } = require('../db');
 
 const router = express.Router();
 
+// O'quvchi avatari: Mavr English ilovasida tanlangan avatar CRM va Jamoa App'da ham ko'rinadi
+router.put('/avatar', studentAuthOptional, async (req, res) => {
+    if (!req.studentId) return res.status(401).json({ error: 'Kirish talab qilinadi' });
+    const url = String(req.body?.url || '');
+    if (!require('../services/studentAvatar').isAppAvatarUrl(url.split('?')[0]) || !/^[^?]*(\?v=[0-9a-f]{1,16})?$/.test(url)) {
+        return res.status(400).json({ error: "Noto'g'ri avatar havolasi" });
+    }
+    try {
+        await require('../db').setDemoStudentAvatarUrl(String(req.studentId), url);
+        res.json({ ok: true });
+    } catch (err) {
+        console.error('PUT /api/student-app/avatar', err.message);
+        res.status(500).json({ error: 'Saqlanmadi' });
+    }
+});
+
 // Bot majburiyati: o'quvchining @mavriy_bot ulanish holati va bir martalik havola (raqamsiz)
 router.get('/bot-link', studentAuthOptional, async (req, res) => {
     if (!req.studentId) return res.status(401).json({ error: 'Kirish talab qilinadi' });

@@ -1,7 +1,8 @@
 'use strict';
 const { createHash } = require('node:crypto');
 const error = (message, status = 400) => Object.assign(new Error(message), { status });
-const safeAvatar = value => typeof value === 'string' && /^\/uploads\/[A-Za-z0-9_-]+\.(png|jpe?g|webp)$/i.test(value) ? value : null;
+const { isAppAvatarUrl } = require('./studentAvatar');
+const safeAvatar = value => typeof value === 'string' && (/^\/uploads\/[A-Za-z0-9_-]+\.(png|jpe?g|webp)$/i.test(value) || isAppAvatarUrl(value)) ? value : null;
 
 function attendanceSummary(group, members, marks, month, today, billing, lifecycleKnown, now = new Date()) {
     const counts = { present: 0, late: 0, absent: 0, excused: 0, unmarked: 0 };
