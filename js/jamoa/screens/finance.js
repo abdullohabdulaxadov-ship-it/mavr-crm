@@ -1,0 +1,80 @@
+// Moliya: umumiy, Cash flow, maoshlar, bonus/avans, stavka, qaytarishlar; Qabulxona kassasi
+import { route, store, api, esc, toast, sheet, go, fmt, money, dateLabel, iso, monthKey, monthName, debounce } from '../core.js';
+import { tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, avatar, tile, svg, C, T, btn, field, select, kv, chev, iconbtn, bar, soon, STU_G } from '../ui.js';
+import { allLeads, closedAmount, inMonth } from './sales.js';
+import { payFlow, balPill } from './students.js';
+
+const cf = () => store.state.cashFlow || [];
+const cfMonth = (mk = monthKey()) => cf().filter(x => String(x.date || '').slice(0, 7) === mk);
+const CF_CATS = { kirim: ['Sotuv', 'Ichki sotuv', 'Boshqa kirim'], chiqim: ['Oylik (xodim maoshi)', 'Ijara', 'Reklama', 'Kommunal', 'Xo\'jalik', 'Soliq', 'Boshqa chiqim'] };
+
+route('/finance', async ({ q }) => {
+  const tab = q.t || 'sum';
+  const mk = monthKey();
+  const sales = allLeads().filter(l => l.status === 'tolov-yopildi' && inMonth(l.paymentClosedSurvey?.closedDate || l.closedDate));
+  const salesSum = sales.reduce((a, l) => a + closedAmount(l), 0);
+  const inSum = cfMonth().filter(x => x.type === 'kirim').reduce((a, x) => a + Number(x.amount || 0), 0);
+  const outSum = cfMonth().filter(x => x.type === 'chiqim').reduce((a, x) => a + Number(x.amount || 0), 0);
+  let body = '';
+  if (tab === 'sum') {
+    body = `<div class="hero gd rise"><span class="lbl">${esc(monthName())} · sotuv tushumi</span><div class="big">${fmt(salesSum)} <span style="font-size:15px;opacity:.8">so'm</span></div><div class="mini"><div><b>${sales.length}</b><span>sotuv</span></div><div><b>${fmt(inSum)}</b><span>kirim</span></div><div><b>${fmt(outSum)}</b><span>chiqim</span></div></div></div>
+      ${grid([kpi(fmt(inSum - outSum), 'Sof foyda (Cash flow)', inSum - outSum >= 0 ? C.ok : C.bad, 'chart', inSum - outSum >= 0 ? T.ok : T.bad, '#/finance?t=cf'), kpi('Maoshlar', 'Xodimlar hisobi', C.brand, 'wallet', T.brand, '#/finance?t=sal'), kpi('Qarzdorlar', "O'quvchilar qarzi", C.bad, 'alert', T.bad, '#/students?b=debt'), kpi('Bonus', 'Bonus va avans', C.vio, 'trophy', T.vio, '#/finance?t=bonus')])}
+      ${card(sect("Tez orada") + ["To'lovlar", 'Moliyaviy reja', 'Xarajatlar', 'KPI'].map(x => row(tile('clock', C.muted, T.grey, 34), x, "CRM'da tayyorlanmoqda", pill('Tez orada', C.warn, T.warn))).join(''), 'tight')}`;
+  } else if (tab === 'cf') {
+    const list = cfMonth().slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    body = `${grid([kpi(fmt(inSum), 'Kirim', C.ok, 'plus', T.ok), kpi(fmt(outSum), 'Chiqim', C.bad, 'logout', T.bad)])}
+      ${['admin'].includes(store.cab) ? btn("Kirim / chiqim qo'shish", 'plus', 'p', 'data-addcf') : ''}
+      ${list.length ? card(list.map(x => row(tile(x.type === 'kirim' ? 'plus' : 'logout', x.type === 'kirim' ? C.ok : C.bad, x.type === 'kirim' ? T.ok : T.bad, 34), x.purpose || x.category || (x.type === 'kirim' ? 'Kirim' : 'Chiqim'), [dateLabel(x.date), x.note || x.comment].filter(Boolean).join(' · '), `<b style="color:${x.type === 'kirim' ? C.ok : C.bad}">${x.type === 'kirim' ? '+' : '−'}${fmt(x.amount)}</b>`)).join(''), 'tight') : empty("Bu oyda yozuv yo'q", 'wallet')}`;
+  } else if (tab === 'sal') {
+    const o = await api('/api/salaries/options').catch(e => ({ error: e.message }));
+    const people = [...(o.employees || []), ...(o.managers || [])];
+    body = o.error ? empty(o.error) : people.length ? card(people.map(p => row(avatar(p.name, 38, { src: p.avatar || '' }), p.name, p.roleLabel || p.role || '', chev(), `#/salary/${encodeURIComponent(p.kind || 'employee')}/${encodeURIComponent(p.id)}`)).join(''), 'tight') : empty("Maosh sozlangan xodim yo'q", 'wallet');
+  } else if (tab === 'bonus') {
+    const hist = (store.state.bonusHistory || []).slice().reverse();
+    body = hist.length ? card(hist.slice(0, 60).map(b => row(tile('trophy', C.warn, T.warn, 34), b.employeeName || b.managerName || b.name || 'Xodim', [b.title || b.type, dateLabel(b.date || b.createdAt)].filter(Boolean).join(' · '), `<b style="color:${C.ok}">+${fmt(b.amount)}</b>`)).join(''), 'tight') : empty("Bonus yoki avans yo'q", 'trophy');
+  }
+  const html = `${tophead('Moliya', `${monthName()} oyi`)}${chips([['sum', 'Umumiy'], ['cf', 'Cash flow'], ['sal', 'Maoshlar'], ['bonus', 'Bonus va avans']], tab, 't')}${body}`;
+  return { html, mount(el) {
+    el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => go('/finance?t=' + b.dataset.t, true));
+    el.querySelector('[data-addcf]') && (el.querySelector('[data-addcf]').onclick = () => cfSheet());
+  } };
+});
+
+function cfSheet() {
+  sheet(`<h3>Cash flow yozuvi</h3><div class="seg" id="ty"><button class="on" data-ty="kirim">Kirim</button><button data-ty="chiqim">Chiqim</button></div>
+    <div id="catw">${select('Maqsad', CF_CATS.kirim.map(x => [x, x]), '', 'id="ct"')}</div>${field("Summa (so'm)", 'id="am" inputmode="numeric"')}${field('Sana', `id="dt" type="date" value="${iso()}"`)}${field('Izoh', 'id="nt"')}${btn('Saqlash', 'check', 'p', 'data-ok')}`, {
+    onMount: (s, close) => {
+      let ty = 'kirim';
+      s.querySelectorAll('[data-ty]').forEach(b => b.onclick = () => { ty = b.dataset.ty; s.querySelectorAll('[data-ty]').forEach(x => x.classList.toggle('on', x === b)); s.querySelector('#catw').innerHTML = select('Maqsad', CF_CATS[ty].map(x => [x, x]), '', 'id="ct"'); });
+      s.querySelector('[data-ok]').onclick = async () => {
+        const amount = Number(s.querySelector('#am').value.replace(/\D/g, '')); if (!amount) return toast('Summani kiriting', true);
+        const item = { id: 'cf' + Date.now(), type: ty, purpose: s.querySelector('#ct').value, category: ty === 'kirim' ? 'boshqa' : 'xarajat', amount, date: s.querySelector('#dt').value, note: s.querySelector('#nt').value, createdBy: store.user.name, createdAt: new Date().toISOString() };
+        try { const r = await api('/api/state', { method: 'PATCH', body: { cashFlow: [...cf(), item] } }); if (r.state) store.state = { ...store.state, ...r.state }; close(); toast('Saqlandi'); dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) { toast(e.message, true); }
+      };
+    }
+  });
+}
+
+route('/salary/:kind/:id', async ({ kind, id }) => {
+  const d = new Date(); const start = `${monthKey()}-01`; const end = iso(new Date(d.getFullYear(), d.getMonth() + 1, 0));
+  const r = await api(`/api/salaries/employees/${encodeURIComponent(id)}?start=${start}&end=${end}&kind=${encodeURIComponent(kind)}`).catch(e => ({ error: e.message }));
+  if (r.error) return { nobar: true, html: backhead('Maosh') + empty(r.error) };
+  const lines = r.lines || r.items || r.breakdown || [];
+  return { nobar: true, html: `${backhead(r.employee?.name || r.name || 'Maosh')}
+    <div class="hero gd"><span class="lbl">${esc(monthName())} · hisoblangan</span><div class="big">${fmt(r.total ?? r.net ?? 0)} <span style="font-size:15px;opacity:.8">so'm</span></div></div>
+    ${lines.length ? card(sect('Tafsilot') + lines.map(l => kv(l.label || l.title || l.kind, `${Number(l.amount) < 0 ? '' : '+'}${fmt(l.amount)}`, Number(l.amount) < 0 ? C.bad : C.ok)).join(''), '', 'gap:8px') : ''}` };
+});
+
+// ── Qabulxona kassasi: o'quvchini topib to'lov qabul qilish ─────────────────
+route('/cash', async ({ q }) => {
+  const t = (q.s || '').trim();
+  const r = t.length >= 2 ? await api('/api/students?pageSize=20&q=' + encodeURIComponent(t)).catch(() => ({ data: [] })) : null;
+  const html = `${tophead('Kassa', "O'quvchini toping va to'lov qabul qiling")}
+    ${search('Ism, telefon yoki ID', t)}
+    ${r ? ((r.data || []).length ? card(r.data.map(s => row(avatar(s.name, 40, { bg: STU_G, src: s.avatarUrl || '' }), s.name, s.groups?.[0]?.name || s.phone || '', `<button class="btn ok sm" data-pay="${esc(s.id)}">${svg('wallet', 16)}To'lov</button>`)).join(''), 'tight') : empty("O'quvchi topilmadi")) : `<div class="empty"><img src="/images/jamoa/wallet.png" alt="">Qidiruvga kamida 2 ta harf yozing</div>`}`;
+  return { html, mount(el) {
+    const i = el.querySelector('[data-search]'); if (t) { i.focus(); i.setSelectionRange(t.length, t.length); }
+    i.oninput = debounce(e => go('/cash?s=' + encodeURIComponent(e.target.value), true), 400);
+    el.querySelectorAll('[data-pay]').forEach(b => b.onclick = () => payFlow(b.dataset.pay));
+  } };
+});

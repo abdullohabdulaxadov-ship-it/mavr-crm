@@ -1,0 +1,150 @@
+// Mavr Jamoa — yadro: API, sessiya, holat (store), router, UI yordamchilar
+export const $ = (s, r = document) => r.querySelector(s);
+export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ── Sessiya (CRM bilan umumiy: mv_token) ─────────────────────────────────────
+export const token = () => (localStorage.getItem('mv_token') || '').replace(/"/g, '');
+export function setSession(t, user) { localStorage.setItem('mv_token', t); localStorage.setItem('mv_currentUser', JSON.stringify(user || {})); }
+export function clearSession() { localStorage.removeItem('mv_token'); localStorage.removeItem('mv_currentUser'); }
+
+// CRM mijoz versiyasi (server index.html'dagi ?v= havolalaridan hisoblaydi) — yozish so'rovlari uchun
+let clientVersion = '';
+function fnv(str) { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); }
+export async function loadClientVersion() {
+  try {
+    const html = await fetch('/index.html', { cache: 'no-store' }).then(r => r.text());
+    const urls = []; const re = /\s(?:src|href)="([^"]*\?v=[^"]*)"/g; let m;
+    while ((m = re.exec(html))) urls.push(m[1]);
+    const list = urls.filter(u => !/^[a-z][a-z0-9+.-]*:\/\//i.test(u)).sort();
+    clientVersion = list.length ? fnv(list.join('|')) : '';
+  } catch { clientVersion = ''; }
+}
+
+export class ApiError extends Error { constructor(msg, status, data) { super(msg); this.status = status; this.data = data; } }
+
+export async function api(path, { method = 'GET', body, timeout = 20000, raw = false, headers: extra = {} } = {}) {
+  const headers = { 'Content-Type': 'application/json', ...extra };
+  const t = token(); if (t) headers.Authorization = `Bearer ${t}`;
+  if (clientVersion) headers['X-Client-Version'] = clientVersion;
+  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), timeout);
+  let res;
+  try { res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: ctl.signal }); }
+  catch (e) { throw new ApiError(e.name === 'AbortError' ? "So'rov vaqti tugadi. Internetni tekshiring." : "Internet aloqasi yo'q", 0); }
+  finally { clearTimeout(timer); }
+  if (raw && res.ok) return res;
+  let data = {}; try { data = await res.json(); } catch { data = {}; }
+  if (!res.ok) {
+    if (res.status === 401 && !path.startsWith('/api/auth/login')) { clearSession(); location.hash = '#/login'; }
+    if (res.status === 423 && /^BOT_/.test(data.error || '')) { bus.emit('botlock', data); }
+    if (res.status === 409 && data.code === 'CLIENT_OUTDATED') { await loadClientVersion(); }
+    throw new ApiError(data.message || data.error || `Xatolik (${res.status})`, res.status, data);
+  }
+  return data;
+}
+
+// ── Oddiy hodisalar shinasi ──────────────────────────────────────────────────
+export const bus = {
+  h: {}, on(e, f) { (this.h[e] ||= []).push(f); }, emit(e, d) { (this.h[e] || []).forEach(f => f(d)); }
+};
+
+// ── Holat (store) ─────────────────────────────────────────────────────────────
+export const store = { user: null, state: null, cab: null, loadedAt: 0, extra: {} };
+
+export async function loadMe() {
+  const r = await api('/api/auth/me'); store.user = r.user; store.impersonatedBy = r.impersonatedBy;
+  localStorage.setItem('mv_currentUser', JSON.stringify(r.user)); return r.user;
+}
+export async function loadState(force = false) {
+  if (!force && store.state && Date.now() - store.loadedAt < 60000) return store.state;
+  store.state = await api('/api/state', { timeout: 30000 }); store.loadedAt = Date.now();
+  store.cab = cabinetOf(store.user, store.state);
+  return store.state;
+}
+// Bir martalik so'rovlar keshi (sahifa almashganda qayta yuklanmasin)
+export async function cached(key, fn, ttl = 60000) {
+  const c = store.extra[key];
+  if (c && Date.now() - c.at < ttl) return c.v;
+  const v = await fn(); store.extra[key] = { v, at: Date.now() }; return v;
+}
+export function dropCache(prefix) { for (const k of Object.keys(store.extra)) if (k.startsWith(prefix)) delete store.extra[k]; }
+
+// ── Kabinet (rol) aniqlash — CRM users.role + HR xodim roli bo'yicha ─────────
+export const CAB_NAMES = { admin: 'Rahbariyat', rop: 'ROP', sales: 'Sotuv menejeri', teacher: "O'qituvchi", asst: 'Yordamchi ustoz', rec: 'Qabulxona administratori', target: 'Targetolog', hr: 'HR menejer' };
+export function cabinetOf(user, state) {
+  const r = String(user?.role || '').toLowerCase();
+  const emp = (state?.hrEmployees || []).find(e => e.login && user && String(e.login).toLowerCase() === String(user.email).toLowerCase());
+  const hr = String(emp?.role || '').toLowerCase();
+  if (['admin', 'boshliq', 'boshqaruvchi'].includes(r)) return 'admin';
+  if (r === 'rop' || hr === 'rop') return 'rop';
+  if (r === 'sales_manager' || hr.startsWith('sotuv')) return 'sales';
+  if (r === 'administrator' || hr === 'administrator') return 'rec';
+  if (r === 'yordamchi' || hr === 'yordamchi') return 'asst';
+  if (r === 'teacher') {
+    const t = (state?.teachers || []).find(x => x.login && String(x.login).toLowerCase() === String(user.email).toLowerCase());
+    return t?.type === 'yordamchi' ? 'asst' : 'teacher';
+  }
+  if (r === 'targetolog' || ['targetolog', 'marketolog'].includes(hr)) return 'target';
+  if (r === 'hr' || hr === 'hr' || hr.startsWith('hr-')) return 'hr';
+  if (hr.includes('oqituvchi') || hr === 'head-of-teachers') return 'teacher';
+  return 'admin' === r ? 'admin' : 'teacher';
+}
+export const isLead = cab => ['admin', 'rop'].includes(cab);
+
+// ── Router (hash) ─────────────────────────────────────────────────────────────
+const routes = [];
+export function route(pattern, handler, opts = {}) {
+  const keys = []; const re = new RegExp('^' + pattern.replace(/:(\w+)/g, (_, k) => { keys.push(k); return '([^/]+)'; }) + '$');
+  routes.push({ re, keys, handler, opts });
+}
+export function go(path, replace = false) { if (replace) location.replace('#' + path); else location.hash = path; }
+export function back(fallback = '/') { if (history.length > 1 && sessionStorage.getItem('jm_nav') === '1') history.back(); else go(fallback, true); }
+export function match(path) {
+  for (const r of routes) { const m = path.match(r.re); if (m) { const p = {}; r.keys.forEach((k, i) => p[k] = decodeURIComponent(m[i + 1])); return { r, p }; } }
+  return null;
+}
+
+// ── UI yordamchilar ─────────────────────────────────────────────────────────
+let toastT;
+export function toast(msg, err = false) {
+  const el = $('#toast'); el.textContent = msg; el.className = 'on' + (err ? ' err' : '');
+  clearTimeout(toastT); toastT = setTimeout(() => el.className = '', 2600);
+}
+export function sheet(html, { onMount } = {}) {
+  const root = $('#sheet-root');
+  root.innerHTML = `<div class="sheet-bg" data-close></div><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div>`;
+  const close = () => { root.innerHTML = ''; };
+  root.querySelector('[data-close]').onclick = close;
+  root.querySelectorAll('[data-x]').forEach(b => b.onclick = close);
+  onMount?.(root.querySelector('.sheet'), close);
+  return close;
+}
+export function confirmSheet(title, text, okLabel = 'Tasdiqlash', danger = false) {
+  return new Promise(res => {
+    const close = sheet(`<h3>${esc(title)}</h3><div style="font-size:14px;color:var(--muted);line-height:1.5">${esc(text)}</div>
+      <div style="display:flex;gap:10px"><button class="btn s" data-no>Bekor qilish</button><button class="btn ${danger ? 'd' : 'p'}" data-yes>${esc(okLabel)}</button></div>`,
+      { onMount: (el, c) => { el.querySelector('[data-no]').onclick = () => { c(); res(false); }; el.querySelector('[data-yes]').onclick = () => { c(); res(true); }; } });
+    void close;
+  });
+}
+
+// Raqam va sana formatlari
+export const fmt = n => { const x = Math.round(Number(n) || 0); return (x < 0 ? '−' : '') + String(Math.abs(x)).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); };
+export const money = n => fmt(n) + " so'm";
+const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+const WD = ['Yakshanba', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba'];
+export const todayStr = () => { const d = new Date(); return `${WD[d.getDay()]}, ${d.getDate()}-${MONTHS[d.getMonth()]}`; };
+export const iso = (d = new Date()) => { const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000); return z.toISOString().slice(0, 10); };
+export const monthKey = (d = new Date()) => iso(d).slice(0, 7);
+export const monthName = (m = new Date().getMonth()) => MONTHS[m];
+export function dateLabel(v) {
+  if (!v) return '—'; const d = new Date(v); if (isNaN(d)) return String(v);
+  const t = new Date(); const diff = Math.floor((new Date(iso(t)) - new Date(iso(d))) / 86400000);
+  const hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  const hasTime = String(v).length > 10;
+  if (diff === 0) return hasTime ? hm : 'Bugun';
+  if (diff === 1) return 'Kecha';
+  return `${d.getDate()}-${MONTHS[d.getMonth()]}${hasTime && diff < 7 ? ' ' + hm : ''}`;
+}
+export const initials = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase();
+export const phoneMask = p => { const d = String(p || '').replace(/\D/g, ''); if (d.length < 9) return p || '—'; const s = d.slice(-9); return `+998 ${s.slice(0, 2)} ${s.slice(2, 5)} ${s.slice(5, 7)} ${s.slice(7)}`; };
+export const debounce = (f, ms = 250) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => f(...a), ms); }; };

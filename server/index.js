@@ -132,7 +132,11 @@ const corsOptionsDelegate = (req, cb) => {
         return cb(null, { origin: true, credentials: false });
     }
     const origin = req.headers.origin;
-    if (!origin || ALLOWED_ORIGINS.includes(origin)) {
+    // O'zimizning domen (masalan /jamoa ilovasining type="module" skriptlari
+    // brauzer tomonidan Origin sarlavhasi bilan so'raladi) — har doim ruxsat.
+    let sameHost = false;
+    try { sameHost = !!origin && new URL(origin).host === req.headers.host; } catch { sameHost = false; }
+    if (!origin || sameHost || ALLOWED_ORIGINS.includes(origin)) {
         return cb(null, { origin: true, credentials: true });
     }
     cb(new Error(`CORS: ${origin} ruxsat etilmagan`));
