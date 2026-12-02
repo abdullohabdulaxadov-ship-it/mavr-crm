@@ -4,6 +4,7 @@
 //   • o'quvchi:            Mavr School, Mavr Students
 //   • har qanday xodim:    Mavr School, Mavr Students, Mavr Updates, Mavr Family
 //   • Boshqaruv guruhi:    rahbariyat, ROP, HR, marketolog
+//   • ROP qo'shimcha:      Sotuv bo'limi, Exchange, Ustozlar, Yordamchi ustozlar (hammasi)
 //   • rahbariyat qo'shimcha: Sotuv bo'limi, Exchange, Yordamchi ustozlar
 //   • sotuv menejeri:      Sotuv bo'limi, Exchange
 //   • ustoz:               Ustozlar, Exchange
@@ -19,10 +20,10 @@ const CHATS = [
     { key: 'updates', title: 'Mavr Updates', invite: 'https://t.me/+7iuzHFyhSWRhNjRl', match: ['mavr updates', 'updates', 'yangiliklar'], audience: ['staff'] },
     { key: 'family', title: 'Mavr Family', invite: 'https://t.me/+1V_eiK0SF-BiMzky', match: ['mavr family', 'family'], audience: ['staff'] },
     { key: 'boshqaruv', title: 'Boshqaruv', invite: 'https://t.me/+jKh_al9vINRlZmI1', match: ['boshqaruv', 'management', 'rahbariyat'], audience: ['admin', 'rop', 'hr', 'marketing'] },
-    { key: 'sotuv', title: "Sotuv bo'limi", invite: 'https://t.me/+OLHGfLSRGMU2ZThl', match: ["sotuv bo'limi", 'sotuv', 'sales'], audience: ['admin', 'sales'] },
-    { key: 'exchange', title: 'Exchange', invite: 'https://t.me/+BwpZTWcpmUk1NDMy', match: ['exchange'], audience: ['admin', 'sales', 'teacher', 'assistant'] },
-    { key: 'ustozlar', title: 'Ustozlar', invite: 'https://t.me/+StBTwB32mRY5NGY1', match: ['ustozlar', 'teachers'], audience: ['teacher', 'assistant'] },
-    { key: 'yordamchilar', title: 'Yordamchi ustozlar', invite: 'https://t.me/+S1cJXAMeyZpmMDBi', match: ['yordamchi ustozlar', 'yordamchi', 'assistant'], audience: ['admin', 'assistant'] },
+    { key: 'sotuv', title: "Sotuv bo'limi", invite: 'https://t.me/+OLHGfLSRGMU2ZThl', match: ["sotuv bo'limi", 'sotuv', 'sales'], audience: ['admin', 'rop', 'sales'] },
+    { key: 'exchange', title: 'Exchange', invite: 'https://t.me/+BwpZTWcpmUk1NDMy', match: ['exchange'], audience: ['admin', 'rop', 'sales', 'teacher', 'assistant'] },
+    { key: 'ustozlar', title: 'Ustozlar', invite: 'https://t.me/+StBTwB32mRY5NGY1', match: ['ustozlar', 'teachers'], audience: ['rop', 'teacher', 'assistant'] },
+    { key: 'yordamchilar', title: 'Yordamchi ustozlar', invite: 'https://t.me/+S1cJXAMeyZpmMDBi', match: ['yordamchi ustozlar', 'yordamchi', 'assistant'], audience: ['admin', 'rop', 'assistant'] },
 ];
 
 const OK_TTL = 3 * 60 * 1000; // chat_member yangilanishi kelsa darhol tozalanadi
