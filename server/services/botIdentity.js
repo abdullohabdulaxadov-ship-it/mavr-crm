@@ -13,12 +13,12 @@
 
 const { pool } = require('../db');
 
-const BOT_ROLES = ['admin', 'rop', 'sales', 'teacher', 'reception', 'employee', 'student'];
+const BOT_ROLES = ['admin', 'rop', 'sales', 'teacher', 'assistant', 'reception', 'employee', 'student'];
 
 const BOT_ROLE_LABELS = {
     admin: 'Rahbariyat', rop: 'Sotuv bo\'limi rahbari', sales: 'Sotuv menejeri',
     teacher: 'O\'qituvchi', employee: 'Xodim', student: 'O\'quvchi',
-    reception: 'Qabulxona administratori',
+    reception: 'Qabulxona administratori', assistant: 'Yordamchi ustoz',
 };
 
 // hr_employees.role → bot roli
@@ -28,7 +28,8 @@ const HR_ROLE_TO_BOT = {
     oqituvchi: 'teacher',
     'ingliz-oqituvchi': 'teacher',
     'rus-oqituvchi': 'teacher',
-    yordamchi: 'teacher',
+    // Yordamchi ustoz — o'z menyusi: mashg'ulotlari + guruhlari (2026-12-03)
+    yordamchi: 'assistant',
     'head-of-teachers': 'teacher',
     marketolog: 'employee',
     targetolog: 'employee',
@@ -45,8 +46,8 @@ const USER_ROLE_TO_BOT = {
     // 5-vazifa: Boshqaruvchi — rahbariyat menyusi; Administrator — xodim menyusi (botdagi
     // rahbariyat hisobotida davomat va sotuv tahlili bor — ular HR / Analitika ma'lumoti)
     boshqaruvchi: 'admin', administrator: 'reception',
-    // Yordamchi ustoz — botda ustoz menyusi
-    yordamchi: 'teacher',
+    // Yordamchi ustoz — o'z menyusi (mashg'ulotlar, eslatmalar)
+    yordamchi: 'assistant',
 };
 
 // ── Jadvallar ───────────────────────────────────────────────────────────────
@@ -348,6 +349,11 @@ async function rememberSent(kind, dedupeKey, chatId = 0) {
     return rowCount > 0;
 }
 
+async function wasSent(kind, dedupeKey) {
+    const { rowCount } = await pool.query('SELECT 1 FROM bot_sent WHERE kind = $1 AND dedupe_key = $2 LIMIT 1', [String(kind), String(dedupeKey)]);
+    return rowCount > 0;
+}
+
 async function forgetSent(kind, dedupeKey) {
     await pool.query('DELETE FROM bot_sent WHERE kind = $1 AND dedupe_key = $2', [String(kind), String(dedupeKey)]);
 }
@@ -383,6 +389,7 @@ module.exports = {
     deactivateGroup,
     listGroups,
     rememberSent,
+    wasSent,
     forgetSent,
     cleanupSent,
 };

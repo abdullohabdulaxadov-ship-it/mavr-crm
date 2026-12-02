@@ -15457,7 +15457,8 @@ function renderSettings() {
 // odamlar va bot qo'shilgan guruhlar.
 const BOT_ROLE_LABELS = {
     admin: 'Rahbariyat', rop: "Sotuv bo'limi rahbari", sales: 'Sotuv menejeri',
-    teacher: "O'qituvchi", employee: 'Xodim', student: "O'quvchi",
+    teacher: "O'qituvchi", assistant: 'Yordamchi ustoz', reception: 'Qabulxona administratori',
+    employee: 'Xodim', student: "O'quvchi",
 };
 const BOT_NOTIFY_LABELS = {
     workdayStart: 'Ish boshlanishi xabari', workdayEnd: 'Ish yakuni eslatmasi',
@@ -15468,6 +15469,7 @@ const BOT_NOTIFY_LABELS = {
     dailyReport: 'Kunlik katta hisobot', studentPayment: "O'quvchiga to'lov eslatmasi",
     studentAbsence: "O'quvchiga davomat ogohlantirishi", leaveRequests: "Ruxsat so'rovlari",
     groupDailySummary: 'Kun yakuni (umumiy guruhga)', groupSalesSummary: "Kunlik sotuv natijasi (sotuv guruhiga)",
+    assistantSessions: "Yordamchi ustozga: yangi yozilish, bekor, eslatma",
 };
 const _bot = { status: null, users: [], groups: [], loading: false };
 

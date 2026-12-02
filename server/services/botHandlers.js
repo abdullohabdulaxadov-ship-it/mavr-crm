@@ -54,6 +54,8 @@ const BTN = {
     myVisits: '📋 Davomatim',
     // qabulxona
     academicToday: "🎓 Akademik bo'lim",
+    // yordamchi ustoz
+    mySessions: "🗓 Mashg'ulotlarim",
 };
 
 const LIVE_LABELS = {
@@ -97,6 +99,7 @@ const MENUS = {
     rop: [[BTN.deptToday, BTN.deptManagers], [BTN.deptLeads, BTN.deptAttendance], [BTN.attendance, BTN.myPenalties], [BTN.mySalary, BTN.leaveRequest], [BTN.profile, BTN.help]],
     sales: [[BTN.mySales, BTN.myKpi], [BTN.myTasks, BTN.attendance], [BTN.mySalary, BTN.myPenalties], [BTN.leaveRequest, BTN.profile], [BTN.help]],
     teacher: [[BTN.schedule, BTN.lessonAttendance], [BTN.attendance, BTN.myPenalties], [BTN.mySalary, BTN.leaveRequest], [BTN.profile, BTN.help]],
+    assistant: [[BTN.mySessions, BTN.schedule], [BTN.attendance, BTN.myPenalties], [BTN.mySalary, BTN.leaveRequest], [BTN.profile, BTN.help]],
     reception: [[BTN.deptToday, BTN.deptLeads], [BTN.academicToday, BTN.cash], [BTN.attendance, BTN.myPenalties], [BTN.mySalary, BTN.leaveRequest], [BTN.profile, BTN.help]],
     employee: [[BTN.attendance, BTN.myPenalties], [BTN.mySalary, BTN.leaveRequest], [BTN.profile, BTN.help]],
     student: [[BTN.myLessons, BTN.myPayments], [BTN.myVisits, BTN.profile], [BTN.help]],
@@ -137,6 +140,7 @@ function helpText(botUser) {
         [BTN.myPayments]: 'to\'lov holati, qarz va keyingi to\'lov sanasi',
         [BTN.myVisits]: 'shu oydagi darslarga qatnashuvingiz',
         [BTN.profile]: 'CRM\'dagi ma\'lumotlaringiz',
+        [BTN.mySessions]: "bugungi va keyingi 7 kundagi yordamchi mashg'ulotlaringiz: o'quvchi, vaqt, mavzu",
         [BTN.academicToday]: "bugungi guruh darslari, davomat belgilanishi va yordamchi ustoz mashg'ulotlari",
     };
     for (const row of rows) {
@@ -466,6 +470,35 @@ async function scheduleText(botUser) {
         for (const g of day.groups) lines.push(`• ${esc(g.name)} — ${data.groupDaysText(g.days)} · ${esc(g.timeStart || '')}–${esc(g.timeEnd || '')}`);
     }
     lines.push('', `<i>Jami o'quvchilaringiz: ${day.students.length} ta</i>`);
+    return lines.join('\n');
+}
+
+// Yordamchi ustoz: bugungi va keyingi 7 kundagi mashg'ulotlari
+const SESSION_STATUS = { booked: '🕒 Kutilmoqda', done: "✅ O'tdi", missed: '🔴 Kelmadi', cancelled: '🚫 Bekor' };
+async function assistantSessionsText(botUser) {
+    if (!botUser.employee_id) return "Bu bo'lim faqat yordamchi ustozlar uchun.";
+    const assist = require('./assistantSessions');
+    const today = penalties.todayTashkent();
+    const end = new Date(`${today}T00:00:00Z`);
+    end.setUTCDate(end.getUTCDate() + 7);
+    const list = (await assist.listBookings({ assistantId: botUser.employee_id, from: today, to: end.toISOString().slice(0, 10) }))
+        .filter(b => b.status !== 'cancelled');
+    const lines = [`🗓 <b>Mashg'ulotlarim</b> (${assist.SESSION_MINUTES} daqiqadan)`, ''];
+    if (!list.length) {
+        lines.push("Keyingi 7 kunda hali hech kim yozilmagan.", '',
+            "Bo'sh vaqtlaringizni CRM → «Yordamchi mashg'ulotlari» bo'limida belgilang — o'quvchilar ilovadan yoziladi.");
+        return lines.join('\n');
+    }
+    let day = '';
+    for (const b of list) {
+        if (b.date !== day) {
+            day = b.date;
+            lines.push(`${lines.length > 2 ? '\n' : ''}<b>${b.date === today ? 'Bugun' : formatDate(b.date)}</b>`);
+        }
+        lines.push(`• ${esc(b.start)}–${esc(b.end)} — <b>${esc(b.studentName || "O'quvchi")}</b> · ${SESSION_STATUS[b.status] || esc(b.status)}`
+            + (b.topic ? `\n   Mavzu: ${esc(b.topic)}` : ''));
+    }
+    lines.push('', "Mashg'ulotdan keyin CRM'da «O'tdi» yoki «Kelmadi» deb belgilang.");
     return lines.join('\n');
 }
 
@@ -1045,6 +1078,7 @@ const SECTIONS = {
     [BTN.myPayments]: studentPaymentsText,
     [BTN.myVisits]: studentAttendanceText,
     [BTN.academicToday]: academicTodayText,
+    [BTN.mySessions]: assistantSessionsText,
 };
 
 // Har bir tugma qaysi rollarga ochiq — boshqa rol o'sha matnni yozsa ham javob bermaydi
@@ -1269,6 +1303,7 @@ module.exports = {
     helpText,
     profileText,
     attendanceText,
+    assistantSessionsText,
     salesText,
     kpiText,
     tasksText,

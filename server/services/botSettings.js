@@ -25,6 +25,8 @@ const DEFAULT_BOT_SETTINGS = {
         leadReminders: true, lessonReminder: true, attendanceNotMarked: true,
         paymentCreated: true, salesWin: true, groupMotivation: false, dailyReport: true,
         studentPayment: true, studentAbsence: true, leaveRequests: true,
+        // Yordamchi ustoz: yangi yozilish, bekor qilish, mashg'ulotdan oldin eslatma
+        assistantSessions: true,
         // Kun yakunida guruhlarga xabar — standart holatda o'chiq
         groupDailySummary: false, groupSalesSummary: false,
     },
