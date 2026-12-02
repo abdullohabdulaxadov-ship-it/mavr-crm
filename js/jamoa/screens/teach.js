@@ -17,12 +17,14 @@ route('/groups', async ({ q }) => {
   const d = await groupsList();
   const st = q.st || 'active';
   const all = d.groups || [];
-  const list = all.filter(g => st === 'all' || g.status === st).sort((a, b) => (a.timeStart || '').localeCompare(b.timeStart || ''));
+  const F = await import('./groupflow.js');
+  const list = F.applyGroupFilter(all.filter(g => st === 'all' || g.status === st).sort((a, b) => (a.timeStart || '').localeCompare(b.timeStart || '')));
+  const fOn = Object.entries(F.groupFilter()).some(([k, v]) => k !== 'pinTop' && v);
   const canAdd = ['admin', 'rop'].includes(store.cab);
-  const html = `${tophead('Guruhlar', `${all.filter(g => g.status === 'active').length} ta faol guruh`, canAdd ? iconbtn('plus', 'Yangi guruh', '#/groups/new') : '')}
+  const html = `${tophead('Guruhlar', `${all.filter(g => g.status === 'active').length} ta faol guruh`, `${iconbtn('filter', 'Filtrlar', '', fOn, 'data-flt')}${canAdd ? iconbtn('plus', 'Yangi guruh', '#/groups/new') : ''}`)}
     ${chips([['active', 'Faol', all.filter(g => g.status === 'active').length], ['upcoming', 'Ochilishi kutilmoqda', all.filter(g => g.status === 'upcoming').length], ['finished', 'Tugatilgan', all.filter(g => g.status === 'finished').length], ['all', 'Hammasi', all.length]], st, 'st')}
     ${list.length ? list.map(gcard).join('') : empty("Guruh yo'q", 'calendar')}`;
-  return { html, mount(el) { el.querySelectorAll('[data-st]').forEach(b => b.onclick = () => go('/groups?st=' + b.dataset.st, true)); } };
+  return { html, mount(el) { el.querySelectorAll('[data-st]').forEach(b => b.onclick = () => go('/groups?st=' + b.dataset.st, true)); el.querySelector('[data-flt]').onclick = () => F.groupFilterSheet(); } };
 });
 function gcard(g) {
   const n = g.counts?.active ?? g.counts?.active ?? 0;
@@ -37,33 +39,47 @@ route('/group/:id', async ({ id, q }) => {
   const tab = q.t || 'stu';
   const d = await api(`/api/groups/${encodeURIComponent(id)}`);
   const g = d.group; const mem = (d.members || []).filter(m => m.status !== 'archived');
+  const manage = ['admin', 'rop'].includes(store.cab); const mark = manage || ['teacher', 'asst'].includes(store.cab);
   let body = '';
   if (tab === 'stu') {
-    body = card(mem.map(m => row(avatar(m.name, 40, { bg: STU_G }), m.name, [phoneMask(m.phone), m.status === 'frozen' ? 'Muzlatilgan' : '', m.missed30 >= (d.risk?.threshold || 3) ? `${m.missed30} ta qoldirgan` : ''].filter(Boolean).join(' · '), balPill({ amount: m.balance }), `#/student/${encodeURIComponent(m.studentId)}`)).join('') || empty("Guruhda o'quvchi yo'q"), 'tight');
+    body = card(mem.map(m => row(avatar(m.name, 40, { bg: STU_G }), m.name, [phoneMask(m.phone), m.status === 'frozen' ? 'Muzlatilgan' : '', m.missed30 >= (d.risk?.threshold || 3) ? `${m.missed30} ta qoldirgan` : ''].filter(Boolean).join(' · '), balPill({ amount: m.balance }), '', `data-mem="${esc(m.id)}"`)).join('') || empty("Guruhda o'quvchi yo'q"), 'tight');
   } else if (tab === 'att') {
     return attendanceScreen(id, q, d);
   } else if (tab === 'grades') {
     const gr = await api(`/api/groups/${encodeURIComponent(id)}/grades?month=${monthKey()}`).catch(() => ({}));
     const marks = gr.grades || gr.marks || [];
     body = card(sect(`Baholar · ${monthName()}`) + mem.map(m => { const my = marks.filter(x => x.studentId === m.studentId); const avg = my.length ? (my.reduce((a, x) => a + Number(x.score || x.grade || 0), 0) / my.length).toFixed(1) : '—';
-      return row(avatar(m.name, 36, { bg: STU_G }), m.name, `${my.length} ta baho`, `<b style="font-size:16px;color:${C.brand}">${avg}</b>`, '', `data-gr="${esc(m.studentId)}"`); }).join(''), 'tight');
+      return row(avatar(m.name, 36, { bg: STU_G }), m.name, `${my.length} ta baho · bosib baho qo'ying`, `<b style="font-size:16px;color:${C.brand}">${avg}</b>`, '', `data-gr="${esc(m.studentId)}"`); }).join(''), 'tight');
   } else if (tab === 'exams') {
     const ex = await api(`/api/groups/${encodeURIComponent(id)}/exams`).catch(() => ({}));
     const list = ex.exams || [];
-    body = card(sect('Imtihonlar') + (list.map(e => row(tile('file', C.vio, T.vio, 34), e.title || e.name || 'Imtihon', dateLabel(e.date), pill(`${(e.results || []).length}/${mem.length}`))).join('') || `<div style="font-size:13px;color:${C.muted}">Imtihon yo'q</div>`), 'tight');
+    store.extra.gexams = list;
+    body = card(sect('Imtihonlar', mark ? "Qo'shish" : '', '', 'data-exadd') + (list.map(e => row(tile('file', C.vio, T.vio, 34), e.title || e.name || 'Imtihon', dateLabel(e.date), pill(`${Object.keys(e.results || {}).length}/${mem.length}`), '', mark ? `data-ex="${esc(e.id)}"` : '')).join('') || `<div style="font-size:13px;color:${C.muted}">Imtihon yo'q</div>`), 'tight');
   } else if (tab === 'mat') {
     const mt = await api(`/api/groups/${encodeURIComponent(id)}/materials`).catch(() => ({}));
     const list = mt.materials || [];
-    body = card(sect('Materiallar') + (list.map(m => row(tile('book', C.brand, T.brand, 34), m.title || m.name || 'Material', dateLabel(m.createdAt), chev(), m.url || '')).join('') || `<div style="font-size:13px;color:${C.muted}">Material yo'q</div>`), 'tight');
+    body = card(sect('Materiallar', mark ? "Qo'shish" : '', '', 'data-matadd') + (list.map(m => row(tile('book', C.brand, T.brand, 34), m.title || m.name || 'Material', dateLabel(m.createdAt), chev(), m.url || '')).join('') || `<div style="font-size:13px;color:${C.muted}">Material yo'q</div>`), 'tight');
   } else if (tab === 'hist') {
     body = card(sect('Tarix') + ((d.events || []).slice(0, 60).map(e => row(tile('clock', C.muted, T.grey, 32), e.text || e.kind, [dateLabel(e.createdAt), e.actor].filter(Boolean).join(' · '))).join('') || `<div style="font-size:13px;color:${C.muted}">Bo'sh</div>`), 'tight');
   }
-  const html = `${backhead(g.name)}
+  const pinned = (g.pinnedBy || []).includes(store.user?.id);
+  const html = `${backhead(g.name, `${iconbtn('flag', pinned ? 'Mahkamlangan' : 'Mahkamlash', '', pinned, 'data-pin')}${manage ? iconbtn('sms', 'Xabar yuborish', '', false, 'data-sms') + iconbtn('note', 'Tahrirlash', `#/group/${encodeURIComponent(id)}/edit`) + iconbtn('plus', "Talaba qo'shish", '', false, 'data-add') : ''}`)}
     ${card(`<div style="display:flex;gap:8px;flex-wrap:wrap">${pill(g.status === 'active' ? 'Faol' : g.status === 'upcoming' ? 'Kutilmoqda' : 'Tugatilgan', g.status === 'active' ? C.ok : C.warn, g.status === 'active' ? T.ok : T.warn)}${pill(`${mem.length} o'quvchi`, C.vio, T.vio)}</div>
       ${kv("O'qituvchi", staffName(g.teacherId) || '—')}${g.secondTeacherId ? kv('Yordamchi', staffName(g.secondTeacherId)) : ''}${kv('Kunlar', daysLabel(g))}${kv('Vaqt', g.timeStart ? `${g.timeStart}–${endTime(g.timeStart, g.duration)}` : '—')}${kv('Davr', `${g.startDate || '—'} → ${g.endDate || '—'}`)}`, '', 'gap:8px')}
     ${chips([['stu', "O'quvchilar"], ['att', 'Davomat'], ['grades', 'Baholar'], ['exams', 'Imtihonlar'], ['mat', 'Materiallar'], ['hist', 'Tarix']], tab, 't')}
     ${body}`;
-  return { nobar: true, html, mount(el) { el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => go(`/group/${encodeURIComponent(id)}?t=${b.dataset.t}`, true)); } };
+  return { nobar: true, html, async mount(el) {
+    el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => go(`/group/${encodeURIComponent(id)}?t=${b.dataset.t}`, true));
+    const F = await import('./groupflow.js');
+    el.querySelectorAll('[data-mem]').forEach(b => b.onclick = () => F.memberActions(g, mem.find(m => m.id === b.dataset.mem)));
+    el.querySelectorAll('[data-gr]').forEach(b => b.onclick = () => mark && F.gradeSheet(g, mem.find(m => m.studentId === b.dataset.gr)));
+    el.querySelector('[data-exadd]') && (el.querySelector('[data-exadd]').onclick = () => F.examAdd(g));
+    el.querySelectorAll('[data-ex]').forEach(b => b.onclick = () => F.examResults(g, (store.extra.gexams || []).find(e => e.id === b.dataset.ex), mem.filter(m => m.status === 'active')));
+    el.querySelector('[data-matadd]') && (el.querySelector('[data-matadd]').onclick = () => F.materialAdd(g));
+    el.querySelector('[data-sms]') && (el.querySelector('[data-sms]').onclick = () => F.groupSms(g, d));
+    el.querySelector('[data-add]') && (el.querySelector('[data-add]').onclick = () => F.addMember(g, d));
+    el.querySelector('[data-pin]').onclick = async () => { try { await api(`/api/groups/${encodeURIComponent(id)}/pin`, { method: 'POST', body: {} }); dropCache('groups'); dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) { toast(e.message, true); } };
+  } };
 });
 
 // ── Davomat (bitta guruh, bitta dars kuni) ─────────────────────────────────
@@ -118,20 +134,6 @@ route('/timetable', async ({ q }) => {
     ${chips([1, 2, 3, 4, 5, 6, 7].map(n => [String(n), WD[n]]), String(wd), 'd')}
     ${list.length ? list.map(g => `<div class="card g" style="flex-direction:row;align-items:center;gap:12px;padding:12px 14px"><div style="width:54px;text-align:center"><div style="font-weight:800;font-size:16px">${esc(g.timeStart || '')}</div><div style="font-size:11.5px;color:${C.muted}">${esc(endTime(g.timeStart, g.duration))}</div></div><div style="width:3px;align-self:stretch;border-radius:2px;background:${C.brand}"></div><a href="#/group/${encodeURIComponent(g.id)}" style="flex:1;min-width:0;color:var(--navy)"><div style="font-weight:700">${esc(g.name)}</div><div style="font-size:12.5px;color:${C.muted}">${esc(staffName(g.teacherId))}${g.roomId ? ' · ' + esc(rooms.find(r => r.id === g.roomId)?.name || '') : ''}</div></a></div>`).join('') : empty("Bu kunda dars yo'q", 'calendar')}`;
   return { html, mount(el) { el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => go('/timetable?d=' + b.dataset.d, true)); } };
-});
-
-// ── Yangi guruh ─────────────────────────────────────────────────────────────
-route('/groups/new', async () => {
-  const d = await groupsList(); const set = d.settings || {};
-  const teachers = (store.state.hrEmployees || []).filter(e => /oqituvchi|teacher|yordamchi|head/i.test(e.role || '')).map(e => [e.id, e.name]);
-  return { nobar: true, html: `${backhead('Yangi guruh')}${card(`${field('Guruh nomi', 'id="nm" maxlength="40"')}${select('Kurs', (set.courses || []).filter(c => !c.archived).map(c => [c.id, c.name]), '', 'id="cr"')}${select("O'qituvchi", teachers.length ? teachers : (store.state.teachers || []).map(t => [t.id, t.name]), '', 'id="tc"')}
-    ${select('Dars kunlari', [['toq', 'Du-Chor-Ju (toq)'], ['juft', 'Se-Pay-Sha (juft)'], ['daily', 'Har kuni']], 'toq', 'id="dy"')}${field('Boshlanish vaqti', 'id="tm" type="time" value="14:00"')}${select('Xona', [['', '—'], ...(set.rooms || []).map(r => [r.id, r.name])], '', 'id="rm"')}
-    ${field('Boshlanish sanasi', `id="sd" type="date" value="${iso()}"`)}${field('Tugash sanasi', 'id="ed" type="date"')}`, '', 'gap:12px')}${btn('Guruh yaratish', 'plus', 'p', 'data-ok')}`,
-    mount(el) { el.querySelector('[data-ok]').onclick = async () => {
-      const v = s => el.querySelector(s).value;
-      try { const r = await api('/api/groups', { method: 'POST', body: { group: { name: v('#nm'), courseId: v('#cr'), teacherId: v('#tc'), days: v('#dy'), timeStart: v('#tm'), roomId: v('#rm'), startDate: v('#sd'), endDate: v('#ed') } } });
-        dropCache('groups'); toast('Guruh yaratildi'); go(`/group/${encodeURIComponent(r.group?.id || r.id)}`, true); } catch (e) { toast(e.message, true); }
-    }; } };
 });
 
 // ── Yordamchi ustoz: mashg'ulotlar va bo'sh vaqt ───────────────────────────
