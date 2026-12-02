@@ -14,15 +14,15 @@ const { pool } = require('../db');
 const tg = require('./telegramApi');
 
 const CHATS = [
-    { key: 'school', title: 'Our School', invite: 'https://t.me/MavrSchool', username: '@MavrSchool', match: ['our school', 'mavr school', 'mavrschool'], audience: ['student', 'staff'] },
-    { key: 'students', title: 'Our Students', invite: 'https://t.me/+m7xP6TcNbOZjZTZl', match: ['our students'], audience: ['student', 'staff'] },
-    { key: 'updates', title: 'Mavr Updates', invite: 'https://t.me/+7iuzHFyhSWRhNjRl', match: ['mavr updates', 'updates'], audience: ['staff'] },
+    { key: 'school', title: 'Our School', invite: 'https://t.me/MavrSchool', username: '@MavrSchool', match: ['our school', 'mavr school', 'mavrschool', 'school'], audience: ['student', 'staff'] },
+    { key: 'students', title: 'Our Students', invite: 'https://t.me/+m7xP6TcNbOZjZTZl', match: ['our students', 'students'], audience: ['student', 'staff'] },
+    { key: 'updates', title: 'Mavr Updates', invite: 'https://t.me/+7iuzHFyhSWRhNjRl', match: ['mavr updates', 'updates', 'yangiliklar'], audience: ['staff'] },
     { key: 'family', title: 'Mavr Family', invite: 'https://t.me/+1V_eiK0SF-BiMzky', match: ['mavr family', 'family'], audience: ['staff'] },
-    { key: 'boshqaruv', title: 'Boshqaruv', invite: 'https://t.me/+jKh_al9vINRlZmI1', match: ['boshqaruv'], audience: ['admin', 'rop', 'hr', 'marketing'] },
-    { key: 'sotuv', title: "Sotuv bo'limi", invite: 'https://t.me/+OLHGfLSRGMU2ZThl', match: ["sotuv bo'limi", 'sotuv bo‘limi', 'sotuv'], audience: ['admin', 'sales'] },
+    { key: 'boshqaruv', title: 'Boshqaruv', invite: 'https://t.me/+jKh_al9vINRlZmI1', match: ['boshqaruv', 'management', 'rahbariyat'], audience: ['admin', 'rop', 'hr', 'marketing'] },
+    { key: 'sotuv', title: "Sotuv bo'limi", invite: 'https://t.me/+OLHGfLSRGMU2ZThl', match: ["sotuv bo'limi", 'sotuv', 'sales'], audience: ['admin', 'sales'] },
     { key: 'exchange', title: 'Exchange', invite: 'https://t.me/+BwpZTWcpmUk1NDMy', match: ['exchange'], audience: ['admin', 'sales', 'teacher', 'assistant'] },
-    { key: 'ustozlar', title: 'Ustozlar', invite: 'https://t.me/+StBTwB32mRY5NGY1', match: ['ustozlar'], audience: ['teacher', 'assistant'] },
-    { key: 'yordamchilar', title: 'Yordamchi ustozlar', invite: 'https://t.me/+S1cJXAMeyZpmMDBi', match: ['yordamchi ustozlar', 'yordamchi'], audience: ['admin', 'assistant'] },
+    { key: 'ustozlar', title: 'Ustozlar', invite: 'https://t.me/+StBTwB32mRY5NGY1', match: ['ustozlar', 'teachers'], audience: ['teacher', 'assistant'] },
+    { key: 'yordamchilar', title: 'Yordamchi ustozlar', invite: 'https://t.me/+S1cJXAMeyZpmMDBi', match: ['yordamchi ustozlar', 'yordamchi', 'assistant'], audience: ['admin', 'assistant'] },
 ];
 
 const OK_TTL = 3 * 60 * 1000; // chat_member yangilanishi kelsa darhol tozalanadi
@@ -67,8 +67,10 @@ async function resolvedChats(force = false) {
     const map = s.map || {};
     const { rows: groups } = await pool.query('SELECT chat_id, title FROM bot_groups WHERE active = TRUE').catch(() => ({ rows: [] }));
     const used = new Set(Object.values(map).map(String));
-    const out = [];
-    for (const c of CHATS) {
+    // Aniqroq nomlilar birinchi: "Assistant Teachers Group" Ustozlar emas, Yordamchi ustozlar
+    const PRIORITY = ['yordamchilar', 'students', 'school', 'updates', 'family', 'boshqaruv', 'sotuv', 'exchange', 'ustozlar'];
+    const byKey = {};
+    for (const c of [...CHATS].sort((a, b) => PRIORITY.indexOf(a.key) - PRIORITY.indexOf(b.key))) {
         let chatId = map[c.key] ? String(map[c.key]) : '';
         let title = '';
         if (!chatId) {
@@ -81,8 +83,9 @@ async function resolvedChats(force = false) {
             try { const chat = await tg.call('getChat', { chat_id: c.username }); if (chat?.id) { chatId = String(chat.id); title = chat.title || ''; } } catch { /* bot hali qo'shilmagan */ }
         }
         if (chatId && !title) title = groups.find(g => String(g.chat_id) === chatId)?.title || '';
-        out.push({ ...c, chatId, chatTitle: title });
+        byKey[c.key] = { ...c, chatId, chatTitle: title };
     }
+    const out = CHATS.map(c => byKey[c.key]);
     resolvedCache = { at: Date.now(), value: out };
     return out;
 }
