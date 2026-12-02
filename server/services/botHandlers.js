@@ -10,7 +10,7 @@
 
 const tg = require('./telegramApi');
 const ident = require('./botIdentity');
-const clockster = require('./clockster');
+const davomat = require('./davomat');
 const attendanceQuery = require('./attendanceQuery');
 const penalties = require('./penalties');
 const salaryPayroll = require('./salaryPayroll').createService({ pool: require('../db').pool });
@@ -229,12 +229,14 @@ async function mySalaryText(botUser) {
 
 async function attendanceText(botUser) {
     if (botUser.kind !== 'employee' || !botUser.employee_id) return "Bu bo'lim faqat xodimlar uchun.";
-    if (!clockster.config().token) return 'Clockster hali ulanmagan — davomat ma\'lumoti yo\'q.';
-    const today = clockster.localNow().date;
+    if (!(await davomat.isActive())) return davomat.NOT_ACTIVE_TEXT;
+    const today = davomat.localNow().date;
     const day = await attendanceQuery.employeeDay(botUser.employee_id, today);
     if (!day) return "CRM'da sizning xodim yozuvingiz topilmadi. Administratorga murojaat qiling.";
-    if (!day.employee.clocksterUserId) {
-        return 'Siz Clockster (Face ID) xodimiga hali bog\'lanmagansiz — administrator «Davomat → Sozlamalar»da bog\'lashi kerak.';
+    if (day.employee.faceState !== 'approved') {
+        return day.employee.faceState === 'pending'
+            ? 'Yuz namunangiz rahbariyat tasdig\'ini kutmoqda. Tasdiqlangach davomatni CRM\'dagi «Davomat belgilash» orqali belgilaysiz.'
+            : 'Yuz namunangiz hali yo\'q — CRM\'ni telefoningizda oching va «Davomat belgilash» bo\'limida yuzingizni ro\'yxatdan o\'tkazing.';
     }
 
     const s = day.summary;
@@ -407,7 +409,7 @@ function attendanceListText(title, rows) {
 }
 
 async function deptAttendanceText() {
-    if (!clockster.config().token) return 'Clockster hali ulanmagan.';
+    if (!(await davomat.isActive())) return davomat.NOT_ACTIVE_TEXT;
     const a = await data.attendanceToday('sales');
     const head = `Sotuv bo'limi davomati — ${formatDate(a.date)}`;
     const board = a.board;
@@ -631,7 +633,7 @@ async function adminCashText() {
 }
 
 async function adminAttendanceText() {
-    if (!clockster.config().token) return 'Clockster hali ulanmagan.';
+    if (!(await davomat.isActive())) return davomat.NOT_ACTIVE_TEXT;
     const a = await data.attendanceToday();
     const b = a.board;
     return `${attendanceListText(`Davomat — ${formatDate(a.date)}`, a.rows)}\n\n<i>Ishda ${b.working}/${b.total} · o'z vaqtida ${b.onTime} · kechikkan ${b.late} · kelmagan ${b.absent}</i>`;

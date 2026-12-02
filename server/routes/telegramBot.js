@@ -18,7 +18,7 @@ const { authRequired } = require('../middleware/auth');
 const tg = require('../services/telegramApi');
 const ident = require('../services/botIdentity');
 const { getBotSettings, saveBotSettings } = require('../services/botSettings');
-const { localNow: clocksterNow } = require('../services/clockster');
+const { localNow: davomatNow } = require('../services/davomat');
 const { handleUpdate } = require('../services/botHandlers');
 const scheduler = require('../services/botScheduler');
 
@@ -121,7 +121,7 @@ router.post('/run-jobs', async (req, res) => {
     try {
         const at = String(req.body?.at || '').trim();
         const m = /^(\d{1,2}):(\d{2})$/.exec(at);
-        const now = m ? { date: String(req.body?.date || '') || clocksterNow().date, minutes: Number(m[1]) * 60 + Number(m[2]) } : undefined;
+        const now = m ? { date: String(req.body?.date || '') || davomatNow().date, minutes: Number(m[1]) * 60 + Number(m[2]) } : undefined;
         const result = await scheduler.runTick({ now, only: req.body?.only || '', force: Boolean(req.body?.force) });
         res.json(result);
     } catch (err) {

@@ -8,7 +8,7 @@
 
 const { pool } = require('../db');
 const attendanceQuery = require('./attendanceQuery');
-const clockster = require('./clockster');
+const davomat = require('./davomat');
 const botSettings = require('./botSettings');
 const { REASONS: PENALTY_REASONS, lateAmount } = require('./salaryPenaltyRules');
 const { randomUUID } = require('node:crypto');
@@ -244,8 +244,9 @@ async function recordLatePenalty({ employeeId, date, minutes, amount, rule, note
             ? { ...rowToPenalty(previous), newlyCreated: false } : null;
         let sum = Number(amount);
         if (rule) {
-            // Charge the first registered active late once per month. Clockster
-            // may deliver an older punch later; it must not get a second first rate.
+            // Charge the first registered active late once per month. A Face ID
+            // mark may arrive (manual mark) later; it must not get a second first rate.
+            // (was: may deliver an older punch later; it must not get a second first rate.
             const { rows: [prior] } = await client.query(`SELECT count(*)::int AS n FROM staff_penalties
                 WHERE employee_id=$1 AND kind='late' AND status='active'
                     AND date >= date_trunc('month',$2::date)::date
@@ -275,10 +276,10 @@ async function recalcLatePenalties(date = todayTashkent()) {
     if (!isDate(date)) throw badRequest("Sana noto'g'ri");
     const rule = (await botSettings.getBotSettings()).penalties;
     if (!rule.lateEnabled) return { date, created: 0, skipped: 'disabled' };
-    if (!clockster.config().token) return { date, created: 0, skipped: 'clockster' };
+    if (!(await davomat.isActive())) return { date, created: 0, skipped: 'faceid' };
     const { settings, staff, dataSince } = await attendanceQuery.loadContext();
-    const now = clockster.localNow();
-    const ids = staff.map(s => s.clocksterUserId).filter(Boolean);
+    const now = davomat.localNow();
+    const ids = staff.map(s => s.trackId).filter(Boolean);
     if (!ids.length) return { date, created: 0, skipped: 'no-staff' };
     const grouped = attendanceQuery.groupMarks(await attendanceQuery.loadMarks(date, date, ids));
     let created = 0;
@@ -298,7 +299,7 @@ async function recalcLatePenalties(date = todayTashkent()) {
 let timer = null;
 function startPenaltyScheduler() {
     if (timer || process.env.PENALTY_SCHEDULER === 'off'
-        || process.env.SALARY_CLOCKSTER_PENALTIES !== 'on') return;
+        || process.env.SALARY_LATE_PENALTIES !== 'on') return;
     timer = setInterval(() => {
         const today = todayTashkent();
         recalcLatePenalties(today)

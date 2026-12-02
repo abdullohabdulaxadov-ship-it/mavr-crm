@@ -1,27 +1,25 @@
-// HR — «Davomat va vaqt nazorati» API'si (Clockster integratsiyasi, server/services/clockster.js).
+// HR — «Davomat va vaqt nazorati» API'si. Belgilar Mavr'ning o'z Face ID tizimidan (server/services/faceAttendance,
+// xodim telefonida yuz + Mavr binosi lokatsiyasi). 2026-12-02 da Clockster integratsiyasi olib tashlandi.
 //
-//   GET  /api/attendance/status            — ulanish holati (token, oxirgi sinxron, xato)
-//   POST /api/attendance/sync              — hozir sinxronlash (xodimlar + 7 kun)
-//   GET  /api/attendance/settings          — grafiklar, ta'tillar, bog'lanishlar
+//   GET  /api/attendance/status            — Face ID holati (tasdiqlangan yuzlar, bugungi belgilar)
+//   GET  /api/attendance/settings          — grafiklar, ta'tillar
 //   PUT  /api/attendance/settings          — saqlash (tekshirib, normallashtirib)
-//   GET  /api/attendance/clockster-users   — Clockster xodimlari (bog'lash uchun)
 //   GET  /api/attendance/day?date=         — jonli doska: vidjetlar + har xodim bo'yicha kun
 //   GET  /api/attendance/range?from=&to=&dept=&status=  — jadval / eksport (kun × xodim)
 //   GET  /api/attendance/employee/:id?month=YYYY-MM     — shaxsiy kartochka: kalendar, rasmlar, jami
 //   GET  /api/attendance/feed?date=&limit=  — jonli faollik lentasi
-//   GET  /api/attendance/stream            — SSE: punch / sync / sync-error / settings hodisalari
-//   POST /api/clockster/webhook            — Clockster webhook (imzo tekshiriladi, JWT'siz)
+//   GET  /api/attendance/stream            — SSE: mark / face / settings hodisalari
+// Face ID'ning o'zi (yuz namunasi, belgilash, bino lokatsiyasi): /api/face-attendance (routes/faceAttendance.js).
 //
 // Ko'rish va sozlash: admin, boshliq (CRM'da HR bo'limi shu rollarga ochiq).
 
 const express = require('express');
 const { authRequired } = require('../middleware/auth');
 const { pool } = require('../db');
-const clockster = require('../services/clockster');
+const davomat = require('../services/davomat');
 const calc = require('../services/attendanceCalc');
 
 const router = express.Router();
-const webhookRouter = express.Router();
 
 const ATTENDANCE_ROLES = new Set(['admin', 'boshliq']);
 function attendanceAccess(req, res, next) {
@@ -45,27 +43,17 @@ router.use(authRequired, attendanceAccess);
 
 router.get('/status', async (req, res) => {
     try {
-        const { rows } = await pool.query('SELECT COUNT(*)::int AS n FROM attendance_marks WHERE local_date = $1', [clockster.localNow().date]);
-        const cusers = await clockster.getClocksterUsers();
-        res.json({ ...clockster.getStatus(), marksToday: rows[0]?.n || 0, clocksterUsers: cusers.users.length, clocksterUsersSyncedAt: cusers.syncedAt });
+        const { rows } = await pool.query('SELECT COUNT(*)::int AS n FROM face_att_marks WHERE ok AND local_date = $1', [davomat.localNow().date]);
+        res.json({ ...(await davomat.getStatus()), marksToday: rows[0]?.n || 0 });
     } catch (err) {
         console.error('GET /api/attendance/status', err);
         res.status(500).json({ error: 'Holatni olishda xatolik' });
     }
 });
 
-router.post('/sync', async (req, res) => {
-    const result = await clockster.pollOnce({ full: true });
-    if (result.reason === 'not_configured') return res.status(409).json({ error: "Clockster API token hali sozlanmagan (.env → CLOCKSTER_TOKEN)" });
-    if (result.reason === 'rate_budget') return res.status(429).json({ error: `Clockster API limiti tugashiga yaqin — ${result.waitSeconds} soniyadan keyin qayta urinib ko'ring` });
-    if (result.skipped) return res.status(409).json({ error: 'Sinxronlash allaqachon ketmoqda — bir oz kuting' });
-    if (!result.ok) return res.status(502).json({ error: result.error });
-    res.json(result);
-});
-
 router.get('/settings', async (req, res) => {
     try {
-        res.json({ settings: await clockster.getSettings(), departments: calc.ATTENDANCE_DEPARTMENTS.map(({ key, label }) => ({ key, label })), defaults: calc.DEFAULT_SCHEDULE });
+        res.json({ settings: await davomat.getSettings(), departments: calc.ATTENDANCE_DEPARTMENTS.map(({ key, label }) => ({ key, label })), defaults: calc.DEFAULT_SCHEDULE });
     } catch (err) {
         console.error('GET /api/attendance/settings', err);
         res.status(500).json({ error: 'Sozlamalarni olishda xatolik' });
@@ -74,7 +62,7 @@ router.get('/settings', async (req, res) => {
 
 router.put('/settings', async (req, res) => {
     try {
-        const settings = await clockster.saveSettings(req.body?.settings || req.body || {}, req.user?.email || req.user?.id || '');
+        const settings = await davomat.saveSettings(req.body?.settings || req.body || {}, req.user?.email || req.user?.id || '');
         res.json({ settings });
     } catch (err) {
         console.error('PUT /api/attendance/settings', err);
@@ -82,22 +70,13 @@ router.put('/settings', async (req, res) => {
     }
 });
 
-router.get('/clockster-users', async (req, res) => {
-    try {
-        res.json(await clockster.getClocksterUsers());
-    } catch (err) {
-        console.error('GET /api/attendance/clockster-users', err);
-        res.status(500).json({ error: "Clockster xodimlarini olishda xatolik" });
-    }
-});
-
 router.get('/day', async (req, res) => {
     try {
-        const now = clockster.localNow();
+        const now = davomat.localNow();
         const date = dateParam(req.query.date, now.date);
         const { settings, staff, dataSince } = await loadContext();
-        const linked = staff.filter(s => s.clocksterUserId);
-        const grouped = groupMarks(await loadMarks(date, date, linked.map(s => s.clocksterUserId)));
+        const linked = staff.filter(s => s.faceState === 'approved');
+        const grouped = groupMarks(await loadMarks(date, date, linked.map(s => s.trackId)));
         const rows = linked.map(s => {
             const summary = daySummary(s, grouped, date, now, settings.dedupeSeconds, dataSince);
             return { employee: publicEmployee(s), schedule: s.schedule, scheduleText: scheduleText(s.schedule), summary };
@@ -109,7 +88,7 @@ router.get('/day', async (req, res) => {
             board: calc.summarizeBoard(rows.map(r => r.summary)),
             rows,
             unlinked: staff.length - linked.length,
-            status: clockster.getStatus(),
+            status: await davomat.getStatus(),
         });
     } catch (err) {
         console.error('GET /api/attendance/day', err);
@@ -119,7 +98,7 @@ router.get('/day', async (req, res) => {
 
 router.get('/range', async (req, res) => {
     try {
-        const now = clockster.localNow();
+        const now = davomat.localNow();
         const to = dateParam(req.query.to, now.date);
         const from = dateParam(req.query.from, to);
         if (from > to) return res.status(400).json({ error: "Boshlanish sanasi tugash sanasidan keyin bo'lmasin" });
@@ -127,8 +106,8 @@ router.get('/range', async (req, res) => {
         const dept = String(req.query.dept || '');
         const status = String(req.query.status || '');
         const { settings, staff, dataSince } = await loadContext();
-        const linked = staff.filter(s => s.clocksterUserId && (!dept || dept === 'all' || s.deptKey === dept));
-        const grouped = groupMarks(await loadMarks(from, to, linked.map(s => s.clocksterUserId)));
+        const linked = staff.filter(s => s.faceState === 'approved' && (!dept || dept === 'all' || s.deptKey === dept));
+        const grouped = groupMarks(await loadMarks(from, to, linked.map(s => s.trackId)));
         const rows = [];
         for (let date = to; date >= from; date = calc.addDays(date, -1)) {
             for (const s of linked) {
@@ -149,7 +128,7 @@ router.get('/range', async (req, res) => {
 
 router.get('/employee/:id', async (req, res) => {
     try {
-        const now = clockster.localNow();
+        const now = davomat.localNow();
         const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(req.query.month || '')) ? String(req.query.month) : now.date.slice(0, 7);
         const { settings, staff, dataSince } = await loadContext();
         const s = staff.find(x => x.id === String(req.params.id));
@@ -157,7 +136,7 @@ router.get('/employee/:id', async (req, res) => {
         const from = `${month}-01`;
         const [y, m] = month.split('-').map(Number);
         const to = `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
-        const grouped = groupMarks(await loadMarks(from, to, s.clocksterUserId ? [s.clocksterUserId] : []));
+        const grouped = groupMarks(await loadMarks(from, to, [s.trackId]));
         const days = [];
         for (let date = from; date <= to; date = calc.addDays(date, 1)) {
             const { schedule, ...summary } = daySummary(s, grouped, date, now, settings.dedupeSeconds, dataSince);
@@ -185,17 +164,16 @@ router.get('/employee/:id', async (req, res) => {
 
 router.get('/feed', async (req, res) => {
     try {
-        const now = clockster.localNow();
+        const now = davomat.localNow();
         const date = dateParam(req.query.date, now.date);
         const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 40));
-        const { settings, staff, byClockster } = await loadContext();
-        const byCid = new Map(staff.filter(s => s.clocksterUserId).map(s => [s.clocksterUserId, s]));
+        const { settings, staff } = await loadContext();
+        const byId = new Map(staff.map(s => [s.trackId, s]));
         const grouped = groupMarks(await loadMarks(date, date));
         const items = [];
         for (const [key, marks] of grouped) {
-            const cid = Number(key.split('|')[0]);
-            const s = byCid.get(cid);
-            const cu = byClockster.get(cid);
+            const id = key.split('|')[0];
+            const s = byId.get(id);
             const kept = calc.dedupeMarks(marks, settings.dedupeSeconds);
             let prev = null;
             for (const { mark, t } of kept) {
@@ -210,14 +188,14 @@ router.get('/feed', async (req, res) => {
                     location: mark.location?.title || '',
                     photo: mark.photoUrl || '',
                     employeeId: s?.id || '',
-                    name: s?.name || cu?.name || mark.userName || `Clockster #${cid}`,
-                    avatar: s?.avatar || cu?.photo || '',
+                    name: s?.name || mark.userName || id,
+                    avatar: s?.avatar || '',
                     linked: Boolean(s),
                 });
                 prev = mark.status;
             }
         }
-        items.sort((a, b) => b.minutes - a.minutes || b.id - a.id);
+        items.sort((a, b) => b.minutes - a.minutes || String(b.id).localeCompare(String(a.id)));
         res.json({ date, items: items.slice(0, limit) });
     } catch (err) {
         console.error('GET /api/attendance/feed', err);
@@ -227,14 +205,14 @@ router.get('/feed', async (req, res) => {
 
 // ── Jonli kanal (SSE) ───────────────────────────────────────────────────────
 const streamClients = new Set();
-clockster.bus.on('event', event => {
+davomat.bus.on('event', event => {
     const chunk = `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
     for (const res of streamClients) {
         try { res.write(chunk); } catch { /* uzilgan ulanish 'close' da o'chiriladi */ }
     }
 });
 
-router.get('/stream', (req, res) => {
+router.get('/stream', async (req, res) => {
     if (streamClients.size >= 200) return res.status(503).json({ error: "Jonli ulanishlar soni to'lgan" });
     res.status(200).set({
         'Content-Type': 'text/event-stream; charset=utf-8',
@@ -243,7 +221,7 @@ router.get('/stream', (req, res) => {
         'X-Accel-Buffering': 'no',
     });
     res.flushHeaders();
-    res.write(`retry: 5000\nevent: hello\ndata: ${JSON.stringify({ type: 'hello', status: clockster.getStatus() })}\n\n`);
+    res.write(`retry: 5000\nevent: hello\ndata: ${JSON.stringify({ type: 'hello', status: await davomat.getStatus().catch(() => ({})) })}\n\n`);
     streamClients.add(res);
     const heartbeat = setInterval(() => { try { res.write(': ping\n\n'); } catch { /* ignore */ } }, 20000);
     req.on('close', () => {
@@ -252,21 +230,4 @@ router.get('/stream', (req, res) => {
     });
 });
 
-// ── Clockster webhook ───────────────────────────────────────────────────────
-webhookRouter.post('/webhook', (req, res) => {
-    const { webhookSecret } = clockster.config();
-    if (!webhookSecret) return res.status(503).json({ error: 'Webhook sozlanmagan' });
-    const ok = clockster.verifyWebhookSignature({
-        rawBody: req.rawBody,
-        timestamp: req.get('X-Clockster-Timestamp'),
-        signature: req.get('X-Clockster-Signature'),
-        secret: webhookSecret,
-    });
-    if (!ok) return res.status(400).json({ error: "Imzo noto'g'ri yoki muddati o'tgan" });
-    const delivery = req.get('X-Clockster-Delivery') || (req.body?.id !== undefined ? `id:${req.body.id}` : '');
-    const fresh = clockster.rememberDelivery(delivery);
-    res.status(202).json({ ok: true, duplicate: !fresh });
-    if (fresh) setImmediate(() => { clockster.handleWebhookEvent(req.body).catch(err => console.warn('[clockster webhook]', err.message)); });
-});
-
-module.exports = { router, webhookRouter };
+module.exports = { router };

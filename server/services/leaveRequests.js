@@ -10,7 +10,7 @@
 
 const { pool, getHrEmployeesData } = require('../db');
 const calc = require('./attendanceCalc');
-const clockster = require('./clockster');
+const davomat = require('./davomat');
 const tg = require('./telegramApi');
 
 // Sozlamalarni o'zgartirish bitta tranzaksiyada (qatorni `FOR UPDATE` bilan qulflab) bajariladi —
@@ -219,7 +219,7 @@ async function patchAttendanceLeaves(employeeId, change) {
         `, [JSON.stringify(saved)]);
         return saved;
     });
-    clockster.bus.emit('event', { type: 'settings' });
+    davomat.bus.emit('event', { type: 'settings' });
     return settings;
 }
 

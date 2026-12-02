@@ -1,7 +1,7 @@
-// HR davomat moduli (Clockster integratsiyasi) — sof hisoblash funksiyalari, tashqi bog'liqliksiz.
+// HR davomat moduli (Mavr Face ID) — sof hisoblash funksiyalari, tashqi bog'liqliksiz.
 // Server (hisobotlar, jonli doska) va testlar shu faylni ishlatadi.
 //
-// Clockster belgisi (GET /company/v3/attendance): { id, user_id, datetime: '2026-09-19T08:02:15+05:00',
+// Davomat belgisi (Face ID, server/services/faceAttendance): { id, user_id, datetime: '2026-09-19T08:02:15+05:00',
 // status: 'in' | 'out' | 'break', source, attachments: [{ url }] }. `datetime` — belgi qo'yilgan joydagi
 // devor soati va uning offseti, shuning uchun sana va vaqt satrning o'zidan o'qiladi (qayta
 // hisoblanmaydi). Topshiriqdagi turlar bilan moslik: in → check_in / lunch_in (tanaffusdan keyin),
@@ -30,7 +30,7 @@ const DEFAULT_SCHEDULE = Object.freeze({
 const DEFAULT_DEDUPE_SECONDS = 120;
 
 // Kunlik natija (hisobot, kalendar) va jonli holat (bugungi doska) nomlari
-// 'no-data' — kuzatuv (Clockster sinxroni) boshlanishidan oldingi, belgisiz kun: «kelmadi» deb hisoblanmaydi
+// 'no-data' — kuzatuv (birinchi Face ID belgisi) boshlanishidan oldingi, belgisiz kun: «kelmadi» deb hisoblanmaydi
 const DAY_RESULTS = ['on-time', 'late', 'absent', 'day-off', 'leave', 'not-arrived', 'future', 'no-data'];
 const LIVE_STATUSES = ['working', 'late', 'lunch', 'left', 'absent', 'not-arrived', 'day-off', 'leave', 'no-data'];
 
@@ -169,7 +169,7 @@ function markKind(status, previousStatus) {
 }
 
 // Bir kunlik hisob. options: { date, marks (shu xodim va shu kun), schedule, leaves, today, nowMinutes, dedupeSeconds,
-//   dataSince — shu sanadan oldingi belgisiz kunlar 'no-data' (Clockster ma'lumoti hali olinmagan davr) }
+//   dataSince — shu sanadan oldingi belgisiz kunlar 'no-data' (Face ID hali ishga tushmagan davr) }
 // Natija: { date, firstIn, lastOut, workedMinutes, lunchMinutes, lunchOverMinutes, lateMinutes,
 //           earlyLeaveMinutes, missingCheckout, isDayOff, onLeave, result, liveStatus, marks: [...] }
 function summarizeDay(options) {
@@ -300,8 +300,7 @@ function departmentOfRole(role) {
 }
 
 // HR sozlamalari (json_data 'attendanceSettings'): umumiy grafik, bo'lim va xodim grafiklari,
-// ta'tillar, Clockster bog'lanishlari (CRM xodim id → clockster_user_id; bitta Clockster
-// xodimi faqat bitta CRM xodimiga) va takroriy belgilar oynasi.
+// ta'tillar, eski Clockster bog'lanishlari (links — endi ishlatilmaydi, faqat saqlanadi) va takroriy belgilar oynasi.
 function normalizeAttendanceSettings(raw) {
     const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
     const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});

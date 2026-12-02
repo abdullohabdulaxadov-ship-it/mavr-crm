@@ -20,7 +20,7 @@
 const tg = require('./telegramApi');
 const ident = require('./botIdentity');
 const { getBotSettings } = require('./botSettings');
-const clockster = require('./clockster');
+const davomat = require('./davomat');
 const penalties = require('./penalties');
 const data = require('./botData');
 const handlers = require('./botHandlers');
@@ -217,7 +217,7 @@ async function jobLeadReminders(ctx) {
 
 // Kechikish: Face ID belgisiga qarab xodimning o'ziga (jarima summasi sozlamada bo'lsa qo'shiladi)
 async function jobLateArrivals(ctx) {
-    if (!ctx.settings.notify.latePenalty || !clockster.config().token) return 0;
+    if (!ctx.settings.notify.latePenalty || !(await davomat.isActive())) return 0;
     // 4-bosqich: jarima CRM'dagi «Jarimalar» bo'limiga ham yoziladi (kuniga bir marta)
     let board;
     try { board = await data.attendanceToday(); } catch { return 0; }
@@ -381,7 +381,7 @@ async function runTick(options = {}) {
     if (!settings.enabled && !options.force) return { skipped: true, reason: 'disabled' };
     if (!tg.isConfigured()) return { skipped: true, reason: 'not_configured' };
     state.running = true;
-    const now = options.now || clockster.localNow();
+    const now = options.now || davomat.localNow();
     const ctx = { settings, now };
     const actions = [];
     try {
@@ -413,7 +413,7 @@ function start() {
     if (!tg.isConfigured()) return;
     state.timer = setInterval(() => {
         runTick().catch(err => console.error('[bot] rejalashtiruvchi xatosi:', err.message));
-        const today = clockster.localNow().date;
+        const today = davomat.localNow().date;
         if (cleanupDay !== today) {
             cleanupDay = today;
             state.sentToday = 0;

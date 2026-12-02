@@ -5,7 +5,7 @@
 // vaqti bo'yicha olinadi (server UTC da ishlaydi), brauzerdagi mahalliy vaqt emas.
 
 const { pool, getLeads, getHrEmployeesData, LEAD_LANGUAGES } = require('../db');
-const clockster = require('./clockster');
+const davomat = require('./davomat');
 const calc = require('./attendanceCalc');
 const attendanceQuery = require('./attendanceQuery');
 const paymentMethods = require('./paymentMethods');
@@ -14,7 +14,7 @@ const TZ = 'Asia/Tashkent';
 
 // ── Sana yordamchilari (hammasi Toshkent bo'yicha) ──────────────────────────
 function todayKey() {
-    return clockster.localNow().date;
+    return davomat.localNow().date;
 }
 
 // ISO vaqt yoki 'YYYY-MM-DD' → Toshkentdagi kun
@@ -24,7 +24,7 @@ function dateKeyOf(value) {
     if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
     const d = new Date(s);
     if (Number.isNaN(d.getTime())) return '';
-    return clockster.localNow(TZ, d).date;
+    return davomat.localNow(TZ, d).date;
 }
 
 // Dushanbadan boshlanadigan hafta
@@ -260,9 +260,9 @@ async function ropOverview() {
 // ── Davomat (bo'lim yoki hamma) ─────────────────────────────────────────────
 async function attendanceToday(deptKey = null) {
     const { settings, staff, dataSince } = await attendanceQuery.loadContext();
-    const now = clockster.localNow();
+    const now = davomat.localNow();
     const list = deptKey ? staff.filter(s => s.deptKey === deptKey) : staff;
-    const ids = list.map(s => s.clocksterUserId).filter(Boolean);
+    const ids = list.map(s => s.trackId).filter(Boolean);
     const grouped = attendanceQuery.groupMarks(await attendanceQuery.loadMarks(now.date, now.date, ids));
     const rows = list.map(s => ({
         employee: s,
