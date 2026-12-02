@@ -33,8 +33,11 @@ router.get('/me', studentAuthOptional, async (req, res) => {
         const { rows: held } = groupIds.length ? await pool.query(
             `SELECT group_id, to_char(date, 'YYYY-MM-DD') AS date FROM study_attendance
               WHERE group_id = ANY($1) GROUP BY group_id, date ORDER BY date`, [groupIds]) : { rows: [] };
+        const botGate = require('../services/botGate');
+        const bot = await botGate.statusForStudent(sid).catch(() => ({ linked: true, blocked: false }));
         res.json({
             studentId: sid,
+            bot: { required: botGate.isEnabled(), linked: !!bot.linked, blocked: !!bot.blocked, botUrl: await botGate.botLink('app').catch(() => '') },
             groups: groups.map(g => ({
                 id: g.id,
                 name: g.data?.name || '',

@@ -218,6 +218,7 @@ async function linkBotUser({ telegramId, chatId, phone, username, person }) {
         RETURNING *
     `, [telegramId, chatId, prettyPhone(phone), phoneKeyOf(phone), person.kind, person.role,
         person.employeeId, person.studentId, person.userId, person.name, username || '', person.active]);
+    require('./botGate').invalidate();
     return rows[0];
 }
 
@@ -235,10 +236,12 @@ async function setBotState(telegramId, state) {
 
 async function markBlocked(telegramId, blocked = true) {
     await pool.query('UPDATE bot_users SET blocked = $2, updated_at = NOW() WHERE telegram_id = $1', [telegramId, blocked]);
+    require('./botGate').invalidate();
 }
 
 async function unlinkBotUser(telegramId) {
     await pool.query('DELETE FROM bot_users WHERE telegram_id = $1', [telegramId]);
+    require('./botGate').invalidate();
 }
 
 async function listBotUsers() {

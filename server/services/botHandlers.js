@@ -1037,6 +1037,14 @@ async function handleUpdate(update) {
 // Bot guruhga qo'shilgan/chiqarilgan — guruh ro'yxati CRM sozlamalarida ko'rinadi
 async function handleChatMember(event) {
     const chat = event.chat || {};
+    // Shaxsiy suhbat: odam botni bloklasa/o'chirsa — CRM qulflanadi (bot majburiyati), qayta yoqsa — ochiladi
+    if (chat.type === 'private') {
+        const status = event.new_chat_member?.status || '';
+        const telegramId = event.from?.id || chat.id;
+        if (['kicked', 'left'].includes(status)) await ident.markBlocked(telegramId, true);
+        else if (status === 'member') await ident.markBlocked(telegramId, false);
+        return null;
+    }
     if (!['group', 'supergroup', 'channel'].includes(chat.type)) return null;
     const status = event.new_chat_member?.status || '';
     if (['member', 'administrator'].includes(status)) {
