@@ -25,13 +25,13 @@ function isRestrictedAdministrator(req) {
     return req?.user?.realRole === 'administrator';
 }
 
-function signToken(user) {
+// impersonatedBy: admin xodim kabinetiga kirganda — token qisqa (4 soat) va
+// kim kirgani tokenda saqlanadi (req.user.imp), CRM tepasida ko'rsatiladi.
+function signToken(user, { impersonatedBy = null } = {}) {
     const jti = randomUUID();
-    const token = jwt.sign(
-        { id: user.id, email: user.email, role: user.role, jti },
-        JWT_SECRET,
-        { expiresIn: '7d' }
-    );
+    const payload = { id: user.id, email: user.email, role: user.role, jti };
+    if (impersonatedBy) payload.imp = { id: impersonatedBy.id, name: impersonatedBy.name || '' };
+    const token = jwt.sign(payload, JWT_SECRET, { expiresIn: impersonatedBy ? '4h' : '7d' });
     return { token, jti };
 }
 

@@ -78,7 +78,7 @@
                 return `<tr>
                     <td>${esc(fmtDate(b.date))}</td><td>${esc(b.start)}–${esc(b.end)}</td>
                     ${showAssistant ? `<td>${esc(b.assistantName)}</td>` : ''}
-                    <td>${esc(b.studentName || b.studentId)}${b.studentPhone ? `<div style="font-size:11px;color:var(--text-muted)">${esc(b.studentPhone)}</div>` : ''}</td>
+                    <td>${esc(b.studentName || b.studentId)}${b.topic ? `<div style="font-size:11px;color:var(--text-muted)">Mavzu: ${esc(b.topic)}</div>` : ''}${b.studentPhone ? `<div style="font-size:11px;color:var(--text-muted)">${esc(b.studentPhone)}</div>` : ''}</td>
                     <td><span style="color:${color};font-weight:600">${esc(label)}</span>${b.note ? `<div style="font-size:11px;color:var(--text-muted)">${esc(b.note)}</div>` : ''}</td>
                     <td style="white-space:nowrap">${actions}</td></tr>`;
             }).join('')}</tbody></table></div>`;

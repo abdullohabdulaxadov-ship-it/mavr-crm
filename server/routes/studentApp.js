@@ -96,8 +96,8 @@ router.get('/assistant', studentAuthOptional, async (req, res) => {
 router.post('/assistant/book', studentAuthOptional, async (req, res) => {
     if (!req.studentId) return res.status(401).json({ error: 'Kirish talab qilinadi' });
     try {
-        const { assistantId, date, start } = req.body || {};
-        const booking = await assistant.book({ studentId: req.studentId, assistantId, date, start, createdBy: 'student' });
+        const { assistantId, date, start, topic } = req.body || {};
+        const booking = await assistant.book({ studentId: req.studentId, assistantId, date, start, topic, createdBy: 'student' });
         res.status(201).json({ booking });
     } catch (err) { sendErr(res, err, 'POST /api/student-app/assistant/book'); }
 });

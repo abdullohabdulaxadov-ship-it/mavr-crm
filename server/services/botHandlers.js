@@ -51,6 +51,8 @@ const BTN = {
     myLessons: '📅 Darslarim',
     myPayments: "💳 To'lovlarim",
     myVisits: '📋 Davomatim',
+    // qabulxona
+    academicToday: "🎓 Akademik bo'lim",
 };
 
 const LIVE_LABELS = {
@@ -89,6 +91,7 @@ const MENUS = {
     rop: [[BTN.deptToday, BTN.deptManagers], [BTN.deptLeads, BTN.deptAttendance], [BTN.attendance, BTN.myPenalties], [BTN.mySalary, BTN.leaveRequest], [BTN.profile, BTN.help]],
     sales: [[BTN.mySales, BTN.myKpi], [BTN.myTasks, BTN.attendance], [BTN.mySalary, BTN.myPenalties], [BTN.leaveRequest, BTN.profile], [BTN.help]],
     teacher: [[BTN.schedule, BTN.lessonAttendance], [BTN.attendance, BTN.myPenalties], [BTN.mySalary, BTN.leaveRequest], [BTN.profile, BTN.help]],
+    reception: [[BTN.deptToday, BTN.deptLeads], [BTN.academicToday, BTN.cash], [BTN.attendance, BTN.myPenalties], [BTN.mySalary, BTN.leaveRequest], [BTN.profile, BTN.help]],
     employee: [[BTN.attendance, BTN.myPenalties], [BTN.mySalary, BTN.leaveRequest], [BTN.profile, BTN.help]],
     student: [[BTN.myLessons, BTN.myPayments], [BTN.myVisits, BTN.profile], [BTN.help]],
 };
@@ -128,6 +131,7 @@ function helpText(botUser) {
         [BTN.myPayments]: 'to\'lov holati, qarz va keyingi to\'lov sanasi',
         [BTN.myVisits]: 'shu oydagi darslarga qatnashuvingiz',
         [BTN.profile]: 'CRM\'dagi ma\'lumotlaringiz',
+        [BTN.academicToday]: "bugungi guruh darslari, davomat belgilanishi va yordamchi ustoz mashg'ulotlari",
     };
     for (const row of rows) {
         for (const btn of row) {
@@ -370,6 +374,24 @@ async function deptManagersText() {
             `   bugun ${data.money(m.today.sum)} · ${m.today.deals} bitim`,
             `   oylik ${data.money(m.month.sum)} · ochiq lidlar ${m.open} ta`);
     }
+    return lines.join('\n');
+}
+
+// Qabulxona: markazning bugungi akademik holati (hamma guruhlar)
+async function academicTodayText() {
+    const a = await data.academicToday();
+    const lines = [`<b>Akademik bo'lim — ${formatDate(a.date)}</b>`, ''];
+    if (!a.groups.length) lines.push("Bugun guruh darsi yo'q.");
+    else {
+        lines.push(`<b>Bugungi guruhlar: ${a.groups.length} ta</b>`);
+        for (const g of a.groups) {
+            const mark = g.marked >= g.members && g.members ? '✅' : g.marked ? '🟡' : '⏳';
+            lines.push(`${mark} <b>${esc(g.name)}</b> ${esc(g.timeStart || '')}${g.teacher ? ` · ${esc(g.teacher)}` : ''} — davomat ${g.marked}/${g.members}`);
+        }
+    }
+    const b = a.assistant;
+    lines.push('', "<b>Yordamchi ustoz mashg'ulotlari</b>",
+        b.total ? `Bugun: ${b.total} ta · o'tdi ${b.done} · kelmadi ${b.missed} · kutilmoqda ${b.booked}` : "Bugun yozilgan o'quvchi yo'q.");
     return lines.join('\n');
 }
 
@@ -1014,6 +1036,7 @@ const SECTIONS = {
     [BTN.myLessons]: studentLessonsText,
     [BTN.myPayments]: studentPaymentsText,
     [BTN.myVisits]: studentAttendanceText,
+    [BTN.academicToday]: academicTodayText,
 };
 
 // Har bir tugma qaysi rollarga ochiq — boshqa rol o'sha matnni yozsa ham javob bermaydi

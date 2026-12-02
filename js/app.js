@@ -237,7 +237,7 @@ const ROLE_TABS = {
     teacher:       ['dashboard', 'students', 'timetable', 'teachers-section', 'guides', 'student-app', 'guruhlar'],
     // Yordamchi ustoz: alohida kabinet — o'z mashg'ulotlari va bo'sh vaqtlari,
     // qolgan ustoz bo'limlari (davomat, o'quvchilar) avvalgidek.
-    yordamchi:     ['dashboard', 'assistant-sessions', 'students', 'teachers-section', 'guides', 'student-app', 'guruhlar'],
+    yordamchi:     ['dashboard', 'assistant-sessions', 'students', 'timetable', 'teachers-section', 'guides', 'student-app', 'guruhlar'],
     employee:      ['student-app', 'guides'],
     hr:            ['dashboard', 'hr', 'guides']
 };
@@ -32081,6 +32081,15 @@ function migrateHrCredentials() {
     if (changed) saveHrEmployees(emps);
 }
 
+// Admin xodim kabinetiga kirib tekshiradi (js/impersonate.js). Administrator
+// (qabulxona) va adminlarning o'z kabinetlari bundan mustasno — server ham tekshiradi.
+function canImpersonateEmployee(emp) {
+    const user = getCurrentUser();
+    if (user?.role !== 'admin' || isRestrictedAdministrator(user)) return false;
+    if (!emp?.login || emp.status === 'inactive') return false;
+    return !['boshqaruvchi'].includes(emp.role) && typeof window.startImpersonation === 'function';
+}
+
 function renderHrEmployeeCard(emp) {
     const initials = getUserInitials(emp.name);
     const roleLabel = HR_ROLE_MAP[emp.role] || emp.role;
@@ -32096,6 +32105,10 @@ function renderHrEmployeeCard(emp) {
                 <svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/></svg>
             </button>
             <div class="emp-menu-dropdown" id="empMenu_${emp.id}" hidden>
+                ${canImpersonateEmployee(emp) ? `<button class="emp-menu-item" data-emp-impersonate="${escapeHtml(emp.login)}">
+                    <svg viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>
+                    Kabinetiga kirish
+                </button>` : ''}
                 <button class="emp-menu-item" data-emp-edit="${emp.id}">
                     <svg viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                     Tahrirlash
@@ -32189,6 +32202,12 @@ function renderHrEmployees() {
     });
 
     // Edit
+    grid.querySelectorAll('[data-emp-impersonate]').forEach(btn => {
+        btn.addEventListener('click', e => {
+            e.stopPropagation();
+            window.startImpersonation(btn.dataset.empImpersonate);
+        });
+    });
     grid.querySelectorAll('[data-emp-edit]').forEach(btn => {
         btn.addEventListener('click', e => {
             e.stopPropagation();

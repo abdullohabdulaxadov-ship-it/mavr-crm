@@ -56,6 +56,7 @@ function ensureTables() {
             CREATE UNIQUE INDEX IF NOT EXISTS assistant_bookings_slot_live
                 ON assistant_bookings (assistant_id, date, start_time) WHERE status <> 'cancelled';
             CREATE INDEX IF NOT EXISTS assistant_bookings_student ON assistant_bookings (student_id, date);
+            ALTER TABLE assistant_bookings ADD COLUMN IF NOT EXISTS topic TEXT NOT NULL DEFAULT '';
         `).catch(err => { ready = null; throw err; });
     }
     return ready;
@@ -221,13 +222,13 @@ function bookingRow(r) {
     return {
         id: r.id, assistantId: r.assistant_id, assistantName: r.assistant_name || '',
         studentId: r.student_id, studentName: r.student_name || '', studentPhone: r.student_phone || '',
-        date: r.date, start: r.start_time, end: r.end_time, status: r.status, note: r.note || '',
+        date: r.date, start: r.start_time, end: r.end_time, status: r.status, note: r.note || '', topic: r.topic || '',
     };
 }
 
 const BOOKING_SELECT = `
     SELECT b.id, b.assistant_id, b.student_id, to_char(b.date,'YYYY-MM-DD') AS date, b.start_time, b.end_time,
-           b.status, b.note, e.name AS assistant_name, s.name AS student_name, s.phone AS student_phone
+           b.status, b.note, b.topic, e.name AS assistant_name, s.name AS student_name, s.phone AS student_phone
       FROM assistant_bookings b
       LEFT JOIN hr_employees e ON e.id = b.assistant_id
       LEFT JOIN students s ON s.id = b.student_id`;
@@ -250,7 +251,7 @@ async function studentOverview(studentId) {
     };
 }
 
-async function book({ studentId, assistantId, date, start, createdBy = 'student' }) {
+async function book({ studentId, assistantId, date, start, topic = '', createdBy = 'student' }) {
     await ensureTables();
     if (!isDate(date) || !isTime(start)) throw fail("Sana yoki vaqt noto'g'ri");
     const groups = await studentEnglishGroups(studentId);
@@ -281,9 +282,9 @@ async function book({ studentId, assistantId, date, start, createdBy = 'student'
         let id;
         try {
             const { rows } = await client.query(
-                `INSERT INTO assistant_bookings (assistant_id, student_id, date, start_time, end_time, created_by)
-                 VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-                [assistantId, String(studentId), date, start, toTime(s + SESSION_MINUTES), createdBy]);
+                `INSERT INTO assistant_bookings (assistant_id, student_id, date, start_time, end_time, created_by, topic)
+                 VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+                [assistantId, String(studentId), date, start, toTime(s + SESSION_MINUTES), createdBy, String(topic || '').trim().slice(0, 200)]);
             id = rows[0].id;
         } catch (err) {
             if (err.code === '23505') throw fail("Bu vaqtni boshqa o'quvchi band qildi, boshqasini tanlang", 409);
