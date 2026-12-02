@@ -13,14 +13,13 @@ const { guardPatch: guardLegacyCashPatch } = require('./services/legacyCashGuard
 const { checkLeadAgainstStudentLinks, checkLeadDeletion, verifyStudents,
     verifyLeadConversionTransition } = require('./services/linkedLeadCashGuard');
 
-// 142-ish qayta ish 8: ilova yopiq bo'lsa ham (haqiqiy OS/brauzer darajasidagi)
-// bildirishnoma yetkazish uchun Web Push VAPID kalitlari — .env orqali
-// almashtirish mumkin, lekin qo'shimcha sozlashsiz ham ishlashi uchun bir
-// martalik generatsiya qilingan qiymatlar standart sifatida ishlatiladi.
-const VAPID_PUBLIC_KEY = process.env.VAPID_PUBLIC_KEY
-    || 'BLKXuHiH8pcCr1YMhQ9xTCSz6pCam_ntLlckzdK1nZH335qYIh99Q4yvtQJfDPrDqZoYouMcTxdrdw7_KHIXBpk';
-const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY
-    || 'kaNy2-IlX42QM4etyHidLD3PidQUcNUxo-3Vh0T2mvY';
+// Web Push VAPID kalitlari faqat muhit o'zgaruvchilaridan olinadi (Railway Variables).
+// Kodda standart qiymat saqlanmaydi.
+const VAPID_PUBLIC_KEY = process.env.VAPID_PUBLIC_KEY;
+const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY;
+if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) {
+    throw new Error('VAPID_PUBLIC_KEY va VAPID_PRIVATE_KEY o\'zgaruvchilari o\'rnatilmagan');
+}
 webpush.setVapidDetails('mailto:support@mavriyat.uz', VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
 
 // Kutubxona (Grammatika/So'zlar/Talaffuz/Speaking/Podkastlar/Kitoblar) — appning
