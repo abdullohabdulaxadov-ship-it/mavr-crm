@@ -142,7 +142,7 @@ async function jobWorkdayEnd(ctx) {
 
 // Dars oldi eslatmasi va «davomat belgilanmadi» turtkisi
 async function jobLessons(ctx) {
-    const teachers = await ident.recipientsByRole(['teacher']);
+    const teachers = await ident.recipientsByRole(['teacher', 'assistant']);
     if (!teachers.length) return 0;
     let count = 0;
     for (const user of teachers) {
@@ -361,7 +361,50 @@ async function jobGroupMotivation(ctx) {
     return await sendOnceToChat('group-motivation', ctx.now.date, ctx.settings.mainGroupChatId, text) ? 1 : 0;
 }
 
+// Yordamchi ustoz: yangi yozilish / bekor qilish (har biri bir marta) va mashg'ulotdan oldin eslatma
+async function jobAssistantSessions(ctx) {
+    if (!ctx.settings.notify.assistantSessions) return 0;
+    const assistants = await ident.recipientsByRole(['assistant']);
+    if (!assistants.length) return 0;
+    const assist = require('./assistantSessions');
+    const byId = new Map(assistants.filter(u => u.employee_id).map(u => [String(u.employee_id), u]));
+    const end = new Date(`${ctx.now.date}T00:00:00Z`);
+    end.setUTCDate(end.getUTCDate() + assist.BOOK_AHEAD_DAYS);
+    let list;
+    try { list = await assist.listBookings({ from: ctx.now.date, to: end.toISOString().slice(0, 10) }); } catch { return 0; }
+    const day = d => (d === ctx.now.date ? 'bugun' : d.split('-').reverse().join('.'));
+    let count = 0;
+    for (const b of list) {
+        const user = byId.get(String(b.assistantId));
+        if (!user) continue;
+        const who = tg.escapeHtml(b.studentName || "O'quvchi");
+        if (b.status === 'booked') {
+            const text = ["🆕 <b>Sizga yangi o'quvchi yozildi</b>", '',
+                `O'quvchi: <b>${who}</b>${b.studentPhone ? ` · ${tg.escapeHtml(b.studentPhone)}` : ''}`,
+                `Vaqt: <b>${day(b.date)}, ${b.start}–${b.end}</b>`,
+                ...(b.topic ? [`Mavzu: ${tg.escapeHtml(b.topic)}`] : []),
+                '', 'Mavzuga oldindan tayyorlanib keling.'].join('\n');
+            if (await sendOnce('assist-booked', String(b.id), user, text)) count += 1;
+            const start = hhmmToMinutes(b.start);
+            if (b.date === ctx.now.date && start !== null && ctx.now.minutes >= start - 15 && ctx.now.minutes < start) {
+                const soon = [`⏰ <b>Mashg'ulotga ${Math.max(0, start - ctx.now.minutes)} daqiqa qoldi</b>`, '',
+                    `O'quvchi: <b>${who}</b> · ${b.start}–${b.end}`, b.topic ? `Mavzu: ${tg.escapeHtml(b.topic)}` : '']
+                    .filter(Boolean).join('\n');
+                if (await sendOnce('assist-soon', String(b.id), user, soon)) count += 1;
+            }
+        } else if (b.status === 'cancelled') {
+            // Faqat oldin «yozildi» xabari borgan bo'lsa — bekor qilingani haqida ham aytiladi
+            if (!await ident.wasSent('assist-booked', String(b.id))) continue;
+            const text = ["🚫 <b>Mashg'ulot bekor qilindi</b>", '',
+                `O'quvchi: <b>${who}</b>`, `Vaqt: ${day(b.date)}, ${b.start}–${b.end}`, '', "Bu vaqt yana bo'sh — boshqa o'quvchi yozilishi mumkin."].join('\n');
+            if (await sendOnce('assist-cancelled', String(b.id), user, text)) count += 1;
+        }
+    }
+    return count;
+}
+
 const JOBS = [
+    ['assistant-sessions', jobAssistantSessions],
     ['workday-start', jobWorkdayStart],
     ['workday-end', jobWorkdayEnd],
     ['lessons', jobLessons],
@@ -442,6 +485,6 @@ module.exports = {
     runTick,
     start,
     getSchedulerStatus,
-    _jobs: { jobWorkdayStart, jobWorkdayEnd, jobLessons, jobLeadReminders, jobLateArrivals,
+    _jobs: { jobAssistantSessions, jobWorkdayStart, jobWorkdayEnd, jobLessons, jobLeadReminders, jobLateArrivals,
         jobManualPenalties, jobPayments, jobDailyReport, jobGroupMotivation },
 };
