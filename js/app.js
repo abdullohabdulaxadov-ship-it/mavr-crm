@@ -6015,6 +6015,8 @@ function renderProfileEditSection(user) {
                             <h4>Yangi rasm yuklash</h4>
                             <input type="file" id="profileAvatarInput" accept="image/jpeg,image/png,image/webp" hidden>
                             <button type="button" class="btn-primary-sm" id="profileAvatarBtn">Rasm tanlash</button>
+                            <button type="button" class="btn-ghost" id="profileTeamAvatarBtn" style="margin-left:8px">Jamoa avatarlari</button>
+                            <div id="profileTeamAvatars" hidden style="display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:8px;margin:10px 0;max-width:420px"></div>
                             ${user.avatar ? '<button type="button" class="btn-danger-sm" id="profileAvatarRemove" style="margin-left:8px">O\'chirish</button>' : ''}
                             <p>Kamida 400×400 px tavsiya etiladi. JPG, PNG yoki WebP formatlari qabul qilinadi.</p>
                         </div>` : ''}
@@ -6297,6 +6299,31 @@ function bindProfileEvents() {
     if (avatarBtn && avatarInput) {
         avatarBtn.addEventListener('click', () => avatarInput.click());
         avatarInput.addEventListener('change', handleProfileAvatarUpload);
+    }
+
+    // Jamoa avatarlari (Mavr xodimlari uchun 30 ta tayyor avatar: 15 erkak, 15 ayol)
+    const teamBtn = document.getElementById('profileTeamAvatarBtn');
+    const teamGrid = document.getElementById('profileTeamAvatars');
+    if (teamBtn && teamGrid) {
+        teamBtn.addEventListener('click', () => {
+            if (!teamGrid.childElementCount) {
+                const names = [...Array(15)].map((_, i) => `m${String(i + 1).padStart(2, '0')}`)
+                    .concat([...Array(15)].map((_, i) => `f${String(i + 1).padStart(2, '0')}`));
+                teamGrid.innerHTML = names.map(n => `<button type="button" data-team-avatar="${n}" title="Avatar" style="border:0;padding:0;background:none;cursor:pointer;border-radius:50%"><img src="/images/team/${n}.webp" alt="" loading="lazy" style="width:56px;height:56px;border-radius:50%;object-fit:cover;display:block"></button>`).join('');
+            }
+            teamGrid.hidden = !teamGrid.hidden;
+        });
+        teamGrid.addEventListener('click', async ev => {
+            const b = ev.target.closest('[data-team-avatar]');
+            if (!b) return;
+            try {
+                const blob = await fetch(`/images/team/${b.dataset.teamAvatar}.webp`).then(r => r.blob());
+                const file = new File([blob], `${b.dataset.teamAvatar}.webp`, { type: blob.type || 'image/webp' });
+                await handleProfileAvatarUpload({ target: { files: [file], value: '' } });
+            } catch (err) {
+                showNotification('Xatolik', err.message || 'Avatar tanlanmadi', 'error');
+            }
+        });
     }
 
     const removeBtn = document.getElementById('profileAvatarRemove');
