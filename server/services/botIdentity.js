@@ -43,6 +43,8 @@ const USER_ROLE_TO_BOT = {
     // 5-vazifa: Boshqaruvchi — rahbariyat menyusi; Administrator — xodim menyusi (botdagi
     // rahbariyat hisobotida davomat va sotuv tahlili bor — ular HR / Analitika ma'lumoti)
     boshqaruvchi: 'admin', administrator: 'employee',
+    // Yordamchi ustoz — botda ustoz menyusi
+    yordamchi: 'teacher',
 };
 
 // ── Jadvallar ───────────────────────────────────────────────────────────────

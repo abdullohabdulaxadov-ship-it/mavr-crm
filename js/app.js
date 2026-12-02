@@ -85,7 +85,7 @@ function persistCurrentTab() {
 }
 
 // 5-vazifa: «admin» — asosiy rahbar hisobi; «Administrator» — alohida, cheklangan rol
-const ROLE_LABELS = { admin: 'Admin', administrator: 'Administrator', boshqaruvchi: 'Boshqaruvchi', teacher: 'Ustoz' };
+const ROLE_LABELS = { admin: 'Admin', administrator: 'Qabulxona administratori', boshqaruvchi: 'Boshqaruvchi', teacher: 'Ustoz', yordamchi: 'Yordamchi ustoz' };
 
 // 5-vazifa: Administrator ko'rmaydigan bo'limlar (rasmda belgilangan: Marketing, HR, Analitika)
 const ADMINISTRATOR_HIDDEN_TABS = new Set(['marketing', 'hr', 'analitika']);
@@ -98,7 +98,8 @@ function isTabBlockedForUser(tab, user = getCurrentUser()) {
 function hrRoleToLoginRole(role) {
     if (role === 'rop') return 'rop';
     if (role === 'sotuv-menejeri' || role === 'sotuv_menejeri') return 'sales_manager';
-    if (isMainTeacherRole(role) || role === 'yordamchi') return 'teacher';
+    if (role === 'yordamchi') return 'yordamchi';
+    if (isMainTeacherRole(role)) return 'teacher';
     if (role === 'targetolog') return 'targetolog';
     if (role === 'administrator') return 'administrator';
     if (role === 'boshqaruvchi') return 'boshqaruvchi';
@@ -234,6 +235,9 @@ const ROLE_TABS = {
     // faqat shu ikki bo'limga (Davomat, O'quvchini tekshirish) cheklaydi,
     // avvalgi tor ruxsat saqlanib qoladi.
     teacher:       ['dashboard', 'students', 'timetable', 'teachers-section', 'guides', 'student-app', 'guruhlar'],
+    // Yordamchi ustoz: alohida kabinet — o'z mashg'ulotlari va bo'sh vaqtlari,
+    // qolgan ustoz bo'limlari (davomat, o'quvchilar) avvalgidek.
+    yordamchi:     ['dashboard', 'assistant-sessions', 'students', 'teachers-section', 'guides', 'student-app', 'guruhlar'],
     employee:      ['student-app', 'guides'],
     hr:            ['dashboard', 'hr', 'guides']
 };
@@ -304,7 +308,7 @@ function applyRoleBasedAccess(user) {
         return;
     }
 
-    const allowed = ROLE_TABS[role] ?? ROLE_TABS.employee;
+    const allowed = ROLE_TABS[getRealRole(user)] ?? ROLE_TABS[role] ?? ROLE_TABS.employee;
     const allowedSet = new Set(allowed);
 
     // Barcha elementlarni yashir (Sozlamalar guruhi bundan mustasno)
@@ -1266,6 +1270,7 @@ function renderTab(tab) {
         case 'hr': renderHr(); break;
         case 'finance': renderFinance(); break;
         case 'guides': renderMyGuides(); break;
+        case 'assistant-sessions': renderAssistantSessions(); break;
         case 'guruhlar': renderGuruhlar(); break;
     }
     if (typeof renderNotificationPanel === 'function') renderNotificationPanel();
@@ -27489,8 +27494,9 @@ function collectPaymentOnboardingData(modalBody) {
     }
 
     const teachers = getItem(STORAGE_KEYS.teachers, []);
-    const assistantTeacherId = getVal('onboardAssistantTeacherId');
-    if (!assistantTeacherId) return { error: "Yordamchi o'qituvchini tanlang", target: '#onboardAssistantTeacherId' };
+    // Yordamchi ustoz endi umumiy: o'quvchi Student App'da istalgan yordamchining
+    // bo'sh vaqtiga o'zi yoziladi — shu sabab bu yerda tanlash ixtiyoriy.
+    const assistantTeacherId = getVal('onboardAssistantTeacherId') || '';
     const contractLabel = getSurveyOptionLabel(LEAD_CONTRACT_TYPES, contractType.value);
     const courseLevelLabel = getSurveyOptionLabel(LEAD_COURSE_LEVELS, courseLevel.value);
     const teacherName = teachers.find(t => t.id === teacherId)?.name || '';
@@ -27609,7 +27615,7 @@ function openPaymentOnboardingModal(lang, leadId, options = {}) {
         <section class="lead-survey-section">
             ${renderTeacherScheduleSection(asosiyTeachers)}
             <div class="lead-survey-field">
-                <label for="onboardAssistantTeacherId">Yordamchi o'qituvchi</label>
+                <label for="onboardAssistantTeacherId">Yordamchi o'qituvchi <span style="font-weight:400;color:var(--text-muted)">(ixtiyoriy — o'quvchi ilovada o'zi tanlaydi)</span></label>
                 <select id="onboardAssistantTeacherId" class="form-select">
                     ${renderOnboardTeacherOptions(yordamchiTeachers, 'Yordamchi o\'qituvchi biriktirilsin')}
                 </select>
@@ -31854,7 +31860,7 @@ const HR_ROLE_MAP = {
     'targetolog': 'Targetolog',
     'head-of-teachers': 'Head of Teachers',
     // 5-vazifa
-    'administrator': 'Administrator',
+    'administrator': 'Qabulxona administratori',
     'boshqaruvchi': 'Boshqaruvchi'
 };
 
@@ -31868,7 +31874,7 @@ const HR_ROLE_MAP_MODAL = {
     'targetolog': 'Targetolog',
     'head-of-teachers': 'Head of Teachers',
     // 5-vazifa: Administrator — Marketing / HR / Analitikasiz; Boshqaruvchi — admin bilan bir xil
-    'administrator': 'Administrator',
+    'administrator': 'Qabulxona administratori',
     'boshqaruvchi': 'Boshqaruvchi'
 };
 

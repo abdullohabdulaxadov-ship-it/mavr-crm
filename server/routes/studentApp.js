@@ -73,4 +73,40 @@ router.post('/refresh', studentAuthOptional, async (req, res) => {
     }
 });
 
+// ── Yordamchi ustoz mashg'ulotlari (o'quvchi tomoni) ─────────────────────────
+// Ingliz tili o'quvchisi yordamchi ustozlarning bo'sh vaqtlarini ko'radi va
+// haftasiga ko'pi bilan 3 marta 30 daqiqalik mashg'ulotga yoziladi.
+const assistant = require('../services/assistantSessions');
+
+function sendErr(res, err, label) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    console.error(label, err);
+    return res.status(500).json({ error: 'Server xatoligi' });
+}
+
+router.get('/assistant', studentAuthOptional, async (req, res) => {
+    if (!req.studentId) return res.status(401).json({ error: 'Kirish talab qilinadi' });
+    try {
+        const overview = await assistant.studentOverview(req.studentId);
+        overview.slots = overview.eligible ? await assistant.freeSlots({ from: req.query.from }) : [];
+        res.json(overview);
+    } catch (err) { sendErr(res, err, 'GET /api/student-app/assistant'); }
+});
+
+router.post('/assistant/book', studentAuthOptional, async (req, res) => {
+    if (!req.studentId) return res.status(401).json({ error: 'Kirish talab qilinadi' });
+    try {
+        const { assistantId, date, start } = req.body || {};
+        const booking = await assistant.book({ studentId: req.studentId, assistantId, date, start, createdBy: 'student' });
+        res.status(201).json({ booking });
+    } catch (err) { sendErr(res, err, 'POST /api/student-app/assistant/book'); }
+});
+
+router.delete('/assistant/book/:id', studentAuthOptional, async (req, res) => {
+    if (!req.studentId) return res.status(401).json({ error: 'Kirish talab qilinadi' });
+    try {
+        res.json(await assistant.cancelByStudent(req.studentId, req.params.id));
+    } catch (err) { sendErr(res, err, 'DELETE /api/student-app/assistant/book/:id'); }
+});
+
 module.exports = router;

@@ -8,11 +8,15 @@ const JWT_SECRET = process.env.JWT_SECRET || 'mavriyat-dev-secret-change-in-prod
 // Huquq tekshiruvlari req.user.role bo'yicha ishlaydi — ikkala rol uchun u 'admin' bo'ladi;
 // asl rol req.user.realRole da saqlanadi.
 const ADMIN_ALIAS_ROLES = new Set(['boshqaruvchi', 'administrator']);
+// Yordamchi ustoz — alohida rol (o'z kabineti, bo'sh vaqt va mashg'ulotlar), lekin
+// mavjud ustoz huquqlari (davomat va h.k.) saqlanishi uchun tekshiruvlarda 'teacher'.
+const TEACHER_ALIAS_ROLES = new Set(['yordamchi']);
 
 function applyRoleAlias(user) {
     if (!user) return user;
     user.realRole = user.role;
     if (ADMIN_ALIAS_ROLES.has(user.role)) user.role = 'admin';
+    else if (TEACHER_ALIAS_ROLES.has(user.role)) user.role = 'teacher';
     return user;
 }
 

@@ -231,6 +231,7 @@ app.use('/api/public/sales', publicSalesApiRoutes);
 app.use('/api/hr', hrRoutes);
 // Mavr English o'quvchi ilovasi — faqat o'qish (o'quvchi tokeni bilan)
 app.use('/api/student-app', require('./routes/studentApp'));
+app.use('/api/assistant-sessions', require('./routes/assistantSessions'));
 app.use('/api/schools/finance', createSchoolFinanceRouter({
     authRequired: require('./middleware/auth').authRequired,
     pool: require('./db').pool,
