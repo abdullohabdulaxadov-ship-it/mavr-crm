@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#16233B">
+    <title>Davomat — Mavr</title>
+    <link rel="icon" href="images/mavr-icon.png" type="image/png">
+    <link rel="apple-touch-icon" href="images/mavr-icon.png">
+    <style>
+        :root { --brand: #27519F; --navy: #16233B; --bg: #EEF2F8; --ok: #1F9D61; --warn: #D98A1A; --bad: #D64545; --muted: #6B778C; }
+        * { box-sizing: border-box; }
+        html, body { margin: 0; min-height: 100%; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif; color: var(--navy);
+            background: radial-gradient(120% 70% at 0% 0%, #DCE7FB 0%, transparent 60%), radial-gradient(90% 60% at 100% 10%, #E6E1FA 0%, transparent 55%), var(--bg);
+            padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
+        .wrap { max-width: 440px; margin: 0 auto; }
+        header { display: flex; align-items: center; gap: 12px; margin: 4px 2px 18px; }
+        header img { width: 40px; height: 40px; border-radius: 12px; }
+        header h1 { font-size: 20px; margin: 0; letter-spacing: -.2px; }
+        header p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+        .card { background: rgba(255,255,255,.72); backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%);
+            border: 1px solid rgba(255,255,255,.9); border-radius: 22px; box-shadow: 0 10px 30px rgba(22,35,59,.08); padding: 18px; margin-bottom: 14px; }
+        .muted { color: var(--muted); font-size: 13px; }
+        .center { text-align: center; }
+        .clock { font-size: 40px; font-weight: 700; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
+        .timeline { list-style: none; padding: 0; margin: 10px 0 0; }
+        .timeline li { display: flex; justify-content: space-between; padding: 10px 2px; border-top: 1px solid rgba(22,35,59,.07); font-size: 15px; }
+        .timeline li:first-child { border-top: 0; }
+        .timeline b { font-variant-numeric: tabular-nums; }
+        .btn { display: block; width: 100%; border: 0; border-radius: 16px; padding: 16px; font-size: 17px; font-weight: 650; cursor: pointer;
+            color: #fff; background: linear-gradient(135deg, #3568C4 0%, #27519F 55%, #1D3E7D 100%); box-shadow: 0 8px 20px rgba(39,81,159,.3); margin-top: 10px; }
+        .btn.out { background: linear-gradient(135deg, #3B4B66, #16233B); box-shadow: 0 8px 20px rgba(22,35,59,.25); }
+        .btn.break { background: #fff; color: var(--navy); box-shadow: inset 0 0 0 1.5px rgba(22,35,59,.15); }
+        .btn.quiet { background: transparent; color: var(--brand); box-shadow: none; }
+        .btn:disabled { opacity: .5; }
+        .pill { display: inline-block; padding: 5px 11px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+        .pill.ok { background: #E3F5EC; color: var(--ok); } .pill.warn { background: #FDF1DE; color: var(--warn); } .pill.bad { background: #FBE7E7; color: var(--bad); } .pill.idle { background: #EDF1F7; color: var(--muted); }
+        .stage { position: relative; width: 100%; aspect-ratio: 3 / 4; border-radius: 22px; overflow: hidden; background: #0C1424; }
+        .stage video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+        .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+        .oval { stroke: rgba(255,255,255,.9); }
+        .count { position: absolute; inset: 0; display: grid; place-items: center; font-size: 84px; font-weight: 800; color: #fff; text-shadow: 0 4px 20px rgba(0,0,0,.4); pointer-events: none; }
+        .turn { position: absolute; top: 46%; font-size: 54px; color: #fff; text-shadow: 0 2px 12px rgba(0,0,0,.5); }
+        .turn[data-dir="left"] { left: 14px; } .turn[data-dir="right"] { right: 14px; }
+        .flash { animation: flash .25s; } @keyframes flash { from { filter: brightness(2.2); } to { filter: none; } }
+        .prompt { text-align: center; font-weight: 600; margin: 14px 0 0; min-height: 22px; }
+        .loading { display: flex; align-items: center; gap: 12px; justify-content: center; padding: 28px 8px; color: var(--muted); text-align: center; }
+        .spinner { width: 22px; height: 22px; border: 3px solid rgba(39,81,159,.2); border-top-color: var(--brand); border-radius: 50%; animation: spin 1s linear infinite; flex: none; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .big { width: 74px; height: 74px; border-radius: 50%; display: grid; place-items: center; margin: 6px auto 10px; font-size: 38px; color: #fff; }
+        .big.ok { background: var(--ok); } .big.bad { background: var(--bad); }
+        h2 { font-size: 20px; margin: 4px 0 6px; }
+        .steps { margin: 10px 0 0; padding-left: 20px; color: var(--navy); font-size: 14px; line-height: 1.6; }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <header>
+        <img src="images/mavr-icon.png" alt="Mavr">
+        <div><h1>Davomat</h1><p id="who">Yuklanmoqda…</p></div>
+    </header>
+    <main id="app"><div class="card loading"><span class="spinner"></span>Yuklanmoqda…</div></main>
+    <p class="muted center">Mavr o'quv markazi · Face ID + bino lokatsiyasi</p>
+</div>
+<script src="js/davomat-faceid.js"></script>
+</body>
+</html>

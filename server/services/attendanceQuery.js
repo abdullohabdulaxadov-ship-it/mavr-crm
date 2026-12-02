@@ -54,7 +54,7 @@ async function loadMarks(from, to, trackIds = null) {
         datetime: r.datetime,
         status: r.status,
         source: r.source || '',
-        location: { title: r.source === 'manual' ? `Qo'lda: ${r.note}` : 'Mavr binosi' },
+        location: { title: r.source === 'manual' ? `Sabab: ${r.note}` : 'Mavr binosi' },
         photoUrl: r.photo_url || '',
         userName: '',
     }));

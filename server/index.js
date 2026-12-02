@@ -356,7 +356,7 @@ app.get(['/student', '/student/*'], (req, res, next) => {
 // Ilgari /server/db.js yoki /mavr-kids/arizalar/... kabi fayllarni havolani
 // bilgan istalgan odam yuklab olishi mumkin edi (statik server butun ildizni
 // tarqatardi). Dotfile'lar (.env) express tomonidan allaqachon berilmaydi.
-const YOPIQ_YOLLAR = /^\/(server|data|scripts|integrations|mavr-kids|hr-bot|arizalar|node_modules)(\/|$)/i;
+const YOPIQ_YOLLAR = /^\/(server|data|scripts|integrations|mavr-kids|hr-bot|arizalar|node_modules|vendor)(\/|$)/i;
 app.use((req, res, next) => {
     if (YOPIQ_YOLLAR.test(req.path)) return res.status(404).send('Sahifa topilmadi');
     next();

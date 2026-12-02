@@ -70,6 +70,6 @@ async function isActive() {
     return Boolean(r?.on);
 }
 
-const NOT_ACTIVE_TEXT = "Face ID davomat hali ishga tushmagan — xodimlar CRM'dagi «Davomat belgilash» bo'limida yuz namunasini topshirishi kerak.";
+const NOT_ACTIVE_TEXT = "Face ID davomat hali ishga tushmagan — xodimlar telefonida mavriyat.uz/davomat sahifasini ochib, yuz namunasini topshirishi kerak.";
 
 module.exports = { bus, TIMEZONE, NOT_ACTIVE_TEXT, isActive, localNow, initAttendanceSchema, getSettings, saveSettings, getTrackingSince, getStatus };

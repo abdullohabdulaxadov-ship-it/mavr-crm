@@ -235,8 +235,8 @@ async function attendanceText(botUser) {
     if (!day) return "CRM'da sizning xodim yozuvingiz topilmadi. Administratorga murojaat qiling.";
     if (day.employee.faceState !== 'approved') {
         return day.employee.faceState === 'pending'
-            ? 'Yuz namunangiz rahbariyat tasdig\'ini kutmoqda. Tasdiqlangach davomatni CRM\'dagi «Davomat belgilash» orqali belgilaysiz.'
-            : 'Yuz namunangiz hali yo\'q — CRM\'ni telefoningizda oching va «Davomat belgilash» bo\'limida yuzingizni ro\'yxatdan o\'tkazing.';
+            ? 'Yuz namunangiz rahbariyat tasdig\'ini kutmoqda. Tasdiqlangach davomatni telefoningizda mavriyat.uz/davomat sahifasida belgilaysiz.'
+            : 'Yuz namunangiz hali yo\'q — telefoningizda mavriyat.uz/davomat sahifasini oching va yuzingizni ro\'yxatdan o\'tkazing.';
     }
 
     const s = day.summary;
