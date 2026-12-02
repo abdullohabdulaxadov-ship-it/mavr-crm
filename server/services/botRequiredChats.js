@@ -74,9 +74,9 @@ async function resolvedChats(force = false) {
         let chatId = map[c.key] ? String(map[c.key]) : '';
         let title = '';
         if (!chatId) {
-            // Avval to'liq nom, keyin kalit so'z bo'yicha (bir chat ikki talabga tushmasin)
-            const byExact = groups.find(g => !used.has(String(g.chat_id)) && c.match.slice(0, 1).concat([norm(c.title)]).includes(norm(g.title)));
-            const byWord = byExact || groups.find(g => !used.has(String(g.chat_id)) && c.match.some(m => norm(g.title).includes(m)));
+            // Faqat nomi aynan mos kelsa (taxminiy moslash noto'g'ri chatga qulflab qo'yishi mumkin) —
+            // boshqa hollarda rahbariyat Sozlamalar → Telegram bot'da chatni o'zi tanlaydi
+            const byWord = groups.find(g => !used.has(String(g.chat_id)) && norm(g.title) === norm(c.title));
             if (byWord) { chatId = String(byWord.chat_id); title = byWord.title; used.add(chatId); }
         }
         if (!chatId && c.username) {

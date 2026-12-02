@@ -122,7 +122,7 @@ async function statusForStudent(studentId, { force = false } = {}) {
 
 // Qulfdan qat'i nazar ochiq yo'llar: kirish/chiqish, bot holati, webhooklar, ommaviy API
 const OPEN_PREFIXES = [
-    '/api/auth', '/api/bot-link', '/api/bot/webhook', '/api/public', '/api/telephony',
+    '/api/auth', '/api/bot-link', '/api/bot', '/api/public', '/api/telephony',
     '/api/meta', '/api/telegram', '/api/student-app', '/api/clockster', '/api/face-attendance',
 ];
 
