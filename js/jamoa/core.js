@@ -77,7 +77,7 @@ export function cabinetOf(user, state) {
   const emp = (state?.hrEmployees || []).find(e => e.login && user && String(e.login).toLowerCase() === String(user.email).toLowerCase());
   const hr = String(emp?.role || '').toLowerCase();
   if (['admin', 'boshliq'].includes(r)) return 'admin';
-  if (r === 'boshqaruvchi') return 'manager';
+  if (r === 'boshqaruvchi') return window.MAVR_ROLE_MENU?.BOSHQARUVCHI_AS === 'admin' ? 'admin' : 'manager';
   if (r === 'tozalovchi' || hr === 'tozalovchi') return 'cleaner';
   if (r === 'rop' || hr === 'rop') return 'rop';
   if (r === 'sales_manager' || hr.startsWith('sotuv')) return 'sales';

@@ -111,12 +111,11 @@ router.post('/', webhookSecretRequired, async (req, res) => {
     }
 });
 
-// V2 (D-Z3): Qabulxona (administrator) va Boshqaruvchi lidlarni faqat ko'radi — ular serverda
-// 'admin' taxallusi bilan keladi, shuning uchun asl rol (realRole) bo'yicha ham tekshiriladi.
-const LEAD_READ_ONLY_REAL_ROLES = new Set(['administrator', 'boshqaruvchi']);
+// V2 (D-Z3): Qabulxona (administrator) va Boshqaruvchi serverda 'admin' taxallusi bilan keladi —
+// lidni o'zgartirish huquqi js/roleMenu.js matritsasidan (asl rol bo'yicha) olinadi.
 function leadMutationRequired(req, res, next) {
     if (!['admin', 'rop', 'boshliq', 'sales_manager'].includes(req.user?.role)
-        || LEAD_READ_ONLY_REAL_ROLES.has(req.user?.realRole)) {
+        || !ROLE_MENU.can(ROLE_MENU.roleKeyOf(req.user), 'leads.stage')) {
         return res.status(403).json({ error: 'Lidlarni o\'zgartirish uchun ruxsat yo\'q' });
     }
     next();
@@ -124,7 +123,7 @@ function leadMutationRequired(req, res, next) {
 
 // Lidni o'chirish — faqat admin (asl rol admin yoki boshliq)
 function leadDeleteRequired(req, res, next) {
-    if (!['admin', 'boshliq'].includes(req.user?.realRole || req.user?.role)) {
+    if (!ROLE_MENU.can(ROLE_MENU.roleKeyOf(req.user), 'leads.delete')) {
         return res.status(403).json({ error: "Lidni o'chirish faqat admin uchun" });
     }
     next();

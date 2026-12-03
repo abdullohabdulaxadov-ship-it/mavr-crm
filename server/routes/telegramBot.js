@@ -26,11 +26,12 @@ const scheduler = require('../services/botScheduler');
 const router = express.Router();          // boshqaruv (JWT)
 const webhookRouter = express.Router();   // Telegram (JWT'siz)
 
+const ROLE_MENU = require('../../js/roleMenu');
 const BOT_ADMIN_ROLES = new Set(['admin', 'boshliq']);
 function botAdminAccess(req, res, next) {
     // 5-vazifa: bot sozlamalari xodimlar ro'yxati va intizom (jarima) qoidalarini o'z ichiga oladi — HR ishi
     // V2 (D-Z3): Sozlamalar faqat admin — Boshqaruvchi ham kirmaydi
-    if (['administrator', 'boshqaruvchi'].includes(req.user?.realRole)) return res.status(403).json({ error: "Bot sozlamalariga ruxsat yo'q" });
+    if (!ROLE_MENU.can(ROLE_MENU.roleKeyOf(req.user), 'settings')) return res.status(403).json({ error: "Bot sozlamalariga ruxsat yo'q" });
     if (BOT_ADMIN_ROLES.has(req.user?.role)) return next();
     return res.status(403).json({ error: "Bot sozlamalariga ruxsat yo'q" });
 }

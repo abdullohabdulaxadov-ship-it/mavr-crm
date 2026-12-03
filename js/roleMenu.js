@@ -23,10 +23,15 @@
         tozalovchi: 'Tozalovchi',
     };
 
+    // Boshqaruvchi roli QAYSI huquqlar bilan ishlaydi — yagona sozlash nuqtasi.
+    // 'boshqaruvchi' — D-Z3 matritsasi (cheklangan: lidlarni faqat ko'radi, Sozlamalarsiz);
+    // 'admin' — eski xatti-harakat (admin bilan to'liq bir xil). Abdulloh tasdig'i kutilmoqda.
+    const BOSHQARUVCHI_AS = 'boshqaruvchi';
+
     // users.role (yoki asl realRole) → kanonik kalit
     const LOGIN_ROLE_TO_KEY = {
         admin: 'admin', boshliq: 'admin',
-        boshqaruvchi: 'boshqaruvchi',
+        boshqaruvchi: BOSHQARUVCHI_AS,
         rop: 'rop',
         sales_manager: 'sotuv',
         teacher: 'ustoz',
@@ -212,7 +217,7 @@
     }
 
     return {
-        ROLES, LOGIN_ROLE_TO_KEY, ITEMS, MENUS, JAMOA_TABS, PERMS, PLACEHOLDERS,
+        ROLES, LOGIN_ROLE_TO_KEY, BOSHQARUVCHI_AS, ITEMS, MENUS, JAMOA_TABS, PERMS, PLACEHOLDERS,
         roleKeyOf, can, itemsFor, desktopTabsFor, jamoaMoreFor,
     };
 });
