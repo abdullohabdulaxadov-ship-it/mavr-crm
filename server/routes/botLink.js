@@ -11,7 +11,7 @@ router.get('/status', authRequired, async (req, res) => {
         const status = await botGate.statusForUser(req.user.id, { force: req.query.force === '1' });
         const ready = !!(await botGate.botUsername().catch(() => ''));
         res.json({ enabled: botGate.isEnabled() && ready, linked: !!status.linked,
-            complete: status.linked && status.complete !== false, missing: status.missing || [], blocked: !!status.blocked, username: status.username || '' });
+            complete: status.linked && status.complete !== false, missing: status.missing || [], required: status.required || [], blocked: !!status.blocked, username: status.username || '' });
     } catch (err) {
         console.error('[bot-link] status xatosi:', err.message);
         res.json({ enabled: botGate.isEnabled(), linked: true, blocked: false });
