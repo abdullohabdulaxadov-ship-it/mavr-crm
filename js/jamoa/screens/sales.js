@@ -89,7 +89,7 @@ export function leadActionSheet(l) {
   const lang = l.language || 'english'; const canEdit = ['admin', 'rop', 'sales'].includes(store.cab); const id = l.id;
   const items = [
     ['admin', 'rop'].includes(store.cab) ? ['users', 'Menejer biriktirish', 'asg', C.brand, T.brand] : null,
-    canEdit ? ['right', "Boshqa bosqichga o'tkazish", 'stg', C.vio, T.vio] : null,
+    canEdit ? ['flag', "Boshqa bosqichga o'tkazish", 'stg', C.vio, T.vio] : null,
     ['sms', 'SMS xabar yuborish', 'sms', C.ok, T.ok],
     ['send', 'Telegramdan xabar yozish', 'tg', '#0088CC', 'rgba(0,136,204,0.12)'],
     canEdit ? ['send', "Boshqa bo'limga o'tkazish", 'dep', C.warn, T.warn] : null,
@@ -389,6 +389,6 @@ route('/books', async ({ q }) => {
     <div style="display:flex"><span style="height:24px;padding:0 10px;border-radius:12px;background:rgba(39,81,159,.1);color:${C.brand};font-size:12px;font-weight:600;display:flex;align-items:center">Manzil: ${esc(b.address || '—')}</span></div>
     <div style="display:flex;align-items:center;gap:12px;font-size:12.5px;color:${C.muted}"><span style="display:flex;align-items:center;gap:4px">${svg('chat', 15)}${(b.comments || []).length}</span><span style="display:flex;align-items:center;gap:4px">${svg('book', 15)}${b.booksCount ?? b.qty ?? 0}</span><span style="margin-left:auto">${esc(b.source || 'Organik')}</span></div></button>`;
   return { mount(el) { courseNav(el, '/books'); el.querySelectorAll('[data-bst]').forEach(b => b.onclick = () => go(`/books?lang=${lang}&st=${b.dataset.bst}`, true)); el.querySelectorAll('[data-bk]').forEach(b => b.onclick = async () => (await import('./extraflow.js')).bookCard(Number(b.dataset.bk))); },
-    html: `${tophead('Kitob yetkazish', "Sotuv bo'limi")}${courseChips(lang)}${chips(ST.map(([k, l]) => [k, `${l} · ${cnt(k)}`]), stg, 'bst')}${list.length ? list.map(card2).join('') : empty("Bu bosqichda o'quvchi yo'q", 'plane')}` };
+    html: `${tophead('Kitob yetkazish', "Sotuv bo'limi", ['admin', 'rop', 'sales'].includes(store.cab) ? iconbtn('plus', "Kitob yetkazishga qo'shish", '#/students') : '')}${courseChips(lang)}${chips(ST.map(([k, l]) => [k, `${l} · ${cnt(k)}`]), stg, 'bst')}${list.length ? list.map(card2).join('') : empty("Bu bosqichda o'quvchi yo'q", 'plane')}` };
 });
 export { inMonth };

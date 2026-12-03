@@ -194,7 +194,7 @@ async function groupForm(g = {}) {
   const set = (await groupsList()).settings || {};
   const emp = (store.state.hrEmployees || []).filter(e => e.status !== 'inactive');
   const tch = (emp.length ? emp.filter(e => /oqituvchi|teacher|yordamchi|head|ustoz/i.test(e.role || e.position || '')) : store.state.teachers || []).map(e => [e.id, e.name]);
-  return `${field('Nomi', 'id="nm" maxlength="40" placeholder="A-4"', g.name || '')}${select('Kurs', (set.courses || []).filter(c => !c.archived || c.id === g.courseId).map(c => [c.id, `${c.name} · ${fmt(c.price || 0)}`]), g.courseId || '', 'id="cr"')}
+  return `${field('Nomi', 'id="nm" maxlength="40" placeholder="A-4"', g.name || '')}${select('Kurs', (set.courses || []).filter(c => !c.archived || c.id === g.courseId).map(c => [c.id, c.name]), g.courseId || '', 'id="cr"')}
     ${select("O'qituvchi", [['', '—'], ...tch], g.teacherId || '', 'id="tc"')}${select('Ikkinchi ustoz', [['', '—'], ...tch], g.secondTeacherId || '', 'id="t2"')}
     <div class="grid2">${select('Kunlar', [['toq', 'Toq kunlar'], ['juft', 'Juft kunlar'], ['daily', 'Har kuni']], g.days || 'toq', 'id="dy"')}${field('Boshlanish vaqti', `id="tm" type="time" value="${esc(g.timeStart || '14:00')}"`)}</div>
     <div class="grid2">${select('Dars davomiyligi', [60, 75, 90, 120, 150, 180].map(n => [String(n), n + ' daqiqa']), String(g.duration || 90), 'id="du"')}${select('Xona', [['', '—'], ...(set.rooms || []).map(r => [r.id, r.name + (r.capacity ? ` (${r.capacity})` : '')])], g.roomId || '', 'id="rm"')}</div>
@@ -220,7 +220,7 @@ route('/groups/new', async () => ({ nobar: true, html: `${backhead('Yangi guruh'
   mount(el) { wirePlus(el); el.querySelector('[data-ok]').onclick = () => saveGroup(el); } }));
 route('/group/:id/edit', async ({ id }) => {
   const d = await api(G(id));
-  return { nobar: true, html: `${backhead('Guruhni tahrirlash')}${card(await groupForm(d.group), '', 'gap:12px')}${btn('Saqlash', 'check', 'p', 'data-ok')}${store.cab === 'admin' ? btn("Guruhni o'chirish", 'x', 's', 'data-del') : ''}`,
+  return { nobar: true, html: `${backhead('Guruh')}<div class="f2">${await groupForm(d.group)}</div>${btn('Saqlash', 'check', 'p', 'data-ok')}${store.cab === 'admin' ? btn("Guruhni o'chirish", 'x', 's', 'data-del') : ''}`,
     mount(el) { wirePlus(el); el.querySelector('[data-ok]').onclick = () => saveGroup(el, id);
       el.querySelector('[data-del]') && (el.querySelector('[data-del]').onclick = async () => { if (!confirm(`«${d.group.name}» guruhi o'chirilsinmi?`)) return; try { await api(G(id), { method: 'DELETE' }); dropCache('groups'); toast("O'chirildi"); go('/groups', true); } catch (e) { toast(e.message, true); } }); } };
 });

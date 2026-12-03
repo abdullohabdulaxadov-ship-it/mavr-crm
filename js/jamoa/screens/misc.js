@@ -24,11 +24,11 @@ route('/marketing', async ({ q }) => {
   const days = Object.keys(month).sort().reverse();
   const canEdit = ['admin', 'rop', 'target'].includes(store.cab);
   const ddmm = d => d.slice(8, 10) + '.' + d.slice(5, 7);
-  const html = `${tophead('Marketing', 'Target monitoringi', canEdit ? iconbtn('note', "Qo'lda kiritish", '', false, 'data-man') + iconbtn('target', 'Oylik reja', '', false, 'data-tplan') : '')}
+  const html = `${tophead('Marketing', 'Target monitoringi', canEdit ? iconbtn('plus', "Qo'shish", '', false, 'data-plus') : '')}
     ${chips([['t', 'Target monitoringi'], ['k', 'Kontent reja'], ['r', 'Raqobatchilar tahlili'], ['s', 'Statistika'], ['sms', 'SMS rassilka']], 't', 'mk')}
     <div style="display:flex;gap:10px;align-items:flex-end"><div style="flex:1;min-width:0">${select('Oy', mOpts, mk, 'id="mo"')}</div><div style="flex:1;min-width:0">${seg([['english', 'Ingliz'], ['russian', 'Rus'], ['pmt', 'PMT']], lang, 'l')}</div></div>
     <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${M.map(([ic, t, p, f]) => `<div style="background:rgba(255,255,255,.75);border-radius:16px;padding:11px 12px;display:flex;flex-direction:column;gap:6px">${tile(ic, C.brand, T.brand, 28)}<div style="font-size:12.5px;font-weight:700">${t}</div><div style="display:flex;gap:14px;font-size:11.5px;color:${C.muted}"><span>Plan <b style="color:${C.navy}">${p}</b></span><span>Fakt <b style="color:${C.navy}">${f}</b></span></div></div>`).join('')}</div>
-    ${card(`<div class="sect"><h2>Kunlik reklama ma'lumotlari</h2>${canEdit ? `<button type="button" class="chip on" data-add style="height:32px">+ Kiritish</button>` : ''}</div>
+    ${card(`<div class="sect"><h2>Kunlik reklama ma'lumotlari</h2>${canEdit ? `<button type="button" data-add style="border:0;background:none;color:${C.brand};font-size:13px;font-weight:600">+ Kiritish</button>` : ''}</div>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;font-size:11.5px;font-weight:700;color:${C.muted};text-transform:uppercase;padding:0 4px"><span>Sana</span><span>Sarf ($)</span><span>Lidlar</span></div>
       ${(days.length ? days : [iso(), iso(new Date(Date.now() - 864e5))].filter(d => d.startsWith(mk))).map(d => `<div ${canEdit ? `data-day="${d}"` : ''} style="display:grid;grid-template-columns:1fr 1fr 1fr;font-size:14px;padding:10px 4px;border-top:1px solid rgba(22,35,59,.07)"><b>${ddmm(d)}</b><span>${month[d] ? '$' + Number(month[d].budget || 0).toFixed(2) : '—'}</span><span>${month[d] ? month[d].leadCount || 0 : '—'}</span></div>`).join('')}`, '', 'gap:6px')}`;
   return { html, mount(el) { el.querySelector('[data-tplan]') && (el.querySelector('[data-tplan]').onclick = async () => (await import('./extraflow.js')).targetPlan());
@@ -41,6 +41,7 @@ route('/marketing', async ({ q }) => {
         try { await api('/api/state', { method: 'PATCH', body: { targetDailyAdSpend: next } }); store.state.targetDailyAdSpend = next; close(); toast('Saqlandi'); dispatchEvent(new HashChangeEvent('hashchange')); } catch (err) { toast(err.message, true); }
       } }); };
     el.querySelector('[data-add]') && (el.querySelector('[data-add]').onclick = async () => (await import('./finalflow.js')).targetDaily());
+    el.querySelector('[data-plus]') && (el.querySelector('[data-plus]').onclick = () => sheet(`<h3>Qo'shish</h3><button type="button" class="opt" data-pa="d">Kunlik reklama ma'lumoti</button><button type="button" class="opt" data-pa="p">Oylik reja (Plan)</button><button type="button" class="opt" data-pa="m">Ko'rsatkichni qo'lda kiritish</button>`, { onMount: (s2, c) => s2.querySelectorAll('[data-pa]').forEach(x => x.onclick = async () => { c(); x.dataset.pa === 'd' ? (await import('./finalflow.js')).targetDaily() : x.dataset.pa === 'p' ? (await import('./extraflow.js')).targetPlan() : (await import('./extraflow.js')).manualMetric(); }) }));
     el.querySelector('[data-man]') && (el.querySelector('[data-man]').onclick = async () => (await import('./extraflow.js')).manualMetric());
     el.querySelectorAll('[data-day]').forEach(b => b.onclick = async () => (await import('./finalflow.js')).targetDaily(b.dataset.day));
   } };

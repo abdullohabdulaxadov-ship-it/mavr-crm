@@ -380,9 +380,9 @@ export function reminderSheet(l) {
   const quick = [['1 soatdan keyin', () => new Date(Date.now() + 3600e3)], ['Bugun 18:00', () => at(18)], ['Ertaga 10:00', () => at(10, 0, 1)], ['Dushanba', mon]];
   const loc = d => { const z = new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString(); return [z.slice(0, 10), z.slice(11, 16)]; };
   const [d0, t0] = loc(at(10, 0, 1));
-  open(`${titleRow("Eslatma qo'yish", l.name || '')}<div style="font-size:13px;font-weight:700">Tez tanlash</div><div class="chips" style="flex-wrap:wrap">${quick.map(([q], i) => `<button type="button" class="chip" data-q="${i}">${q}</button>`).join('')}</div>
+  open(`${titleRow("Eslatma qo'yish", l.name || '')}<div style="font-size:13px;font-weight:700">Tez tanlash</div><div class="chips" style="flex-wrap:wrap">${quick.map(([q], i) => `<button type="button" class="chip ${i === 2 ? 'on' : ''}" data-q="${i}">${q}</button>`).join('')}</div>
     <div class="grid2">${field('Kun', `id="rd" type="date" value="${d0}"`)}${field('Vaqt', `id="rt" type="time" value="${t0}"`)}</div>${area('Izoh', 'id="rn" rows="2" placeholder="Masalan: level test vaqtini tasdiqlash"')}
-    <div style="font-size:12.5px;color:${C.muted};line-height:1.45">Eslatma izohlar tarixida qizil rangda saqlanadi va vaqti kelganda botdan xabar keladi</div>${foot('Saqlash', 'bell')}`, ctx => {
+    <div style="font-size:12.5px;color:${C.muted};line-height:1.45">Eslatma izohlar tarixida qizil rangda saqlanadi va vaqti kelganda botdan xabar keladi</div>${foot('Eslatmani saqlash', 'bell')}`, ctx => {
     const s = ctx.s;
     s.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { const [d, t] = loc(quick[b.dataset.q][1]()); s.querySelector('#rd').value = d; s.querySelector('#rt').value = t; s.querySelectorAll('[data-q]').forEach(x => x.classList.toggle('on', x === b)); });
     s.querySelector('[data-ok]').onclick = () => {

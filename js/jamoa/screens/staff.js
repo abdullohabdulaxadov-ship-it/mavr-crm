@@ -215,12 +215,13 @@ route('/profile', async () => {
   const u = store.user; const full = ['admin', 'rop'].includes(store.cab);
   const done = Math.round([u.name, u.phone, u.avatar, u.location, u.bio].filter(Boolean).length / 5 * 100);
   const html = `${backhead('Profil')}
-    <div style="display:flex;align-items:center;gap:12px">${avatar(u.name, 60, { src: u.avatar })}<div style="flex:1"><div style="font-size:18px;font-weight:700">${esc(u.name)}</div><div style="font-size:13px;color:${C.muted}">${esc(CAB_NAMES[store.cab] || '')}</div></div></div>
-    ${card(`<div style="display:flex;justify-content:space-between;font-size:13px;font-weight:600"><span>Profil to'ldirilgan: ${done}%</span><a href="#/profile/edit" style="font-size:13px">To'ldirish</a></div>${bar(done, done >= 100 ? C.ok : C.brand, 8)}`, '', 'gap:8px')}
+    <div style="display:flex;align-items:center;gap:12px">${avatar(u.name, 60, { src: u.avatar })}<div style="flex:1"><div style="font-size:18px;font-weight:700">${esc(u.name)}</div><div style="font-size:13px;color:${C.muted}">${esc(CAB_NAMES[store.cab] || '')}</div><div style="font-size:12.5px;color:${done >= 100 ? C.ok : C.brand};font-weight:600;margin-top:2px">Profil to'ldirilgan: ${done}%</div></div></div>
     <div class="lbl">Profil</div>
-    ${card(pm('note', 'Profilni tahrirlash', '#/profile/edit') + pm('wallet', 'Mening maoshim', '#/salary') + pm('bell', 'Bildirishnomalar', '#/profile/notifs') + pm('fingerprint', 'Mening kunim (Face ID)', '#/myday') + pm('alert', 'Jarimalarim', '#/my-penalties'), 'tight')}
+    ${card(pm('note', 'Profilni tahrirlash', '#/profile/edit') + pm('wallet', 'Mening maoshim', '#/salary') + pm('bell', 'Bildirishnomalar', '#/profile/notifs'), 'tight')}
     <div class="lbl">Xavfsizlik · Muloqot · Kuzatuv</div>
-    ${card(pm('lock', 'Parol', '#/profile/password') + pm('mobile', 'Sessiyalar', '#/profile/sessions') + pm('chat', "Qo'llab-quvvatlash", '#/support') + (full ? pm('users', 'Maqsaddoshlar suhbati', '#/profile/peers') + pm('chart', "O'quvchi faoliyati", '#/profile/activity') : '') + pm('cal', "Ruxsat so'rash", '#/leave'), 'tight')}
+    ${card(pm('lock', 'Parol', '#/profile/password') + pm('mobile', 'Sessiyalar', '#/profile/sessions') + pm('chat', "Qo'llab-quvvatlash", '#/support') + (full ? pm('users', 'Maqsaddoshlar suhbati', '#/profile/peers') + pm('chart', "O'quvchi faoliyati", '#/profile/activity') : ''), 'tight')}
+    <div class="lbl">Qo'shimcha</div>
+    ${card(pm('fingerprint', 'Mening kunim (Face ID)', '#/myday') + pm('alert', 'Jarimalarim', '#/my-penalties') + pm('cal', "Ruxsat so'rash", '#/leave'), 'tight')}
     <button type="button" class="btn g" style="color:${C.bad}" data-out>${svg('logout', 18)}Chiqish</button>
     <div style="display:flex;flex-direction:column;align-items:center;gap:4px;margin-top:6px;opacity:.7">${logo(90, '#94A3B8', '#94A3B8')}<div style="font-size:11.5px;color:${C.muted}">Mavr o'quv markazi · Andijon</div></div>`;
   return { nobar: true, html, mount(el) { el.querySelector('[data-out]').onclick = async () => { if (await confirmSheet('Chiqish', 'Hisobdan chiqasizmi?', 'Chiqish', true)) logout(); }; } };

@@ -139,7 +139,7 @@ route('/attendance', async () => {
   const wd = todayWd();
   const mine = (d.groups || []).filter(g => g.status === 'active');
   const today = mine.filter(g => (g.weekdays || []).includes(wd)).sort((a, b) => (a.timeStart || '').localeCompare(b.timeStart || ''));
-  const html = `${tophead('Davomat', todayStr())}
+  const html = `${tophead('Davomat', todayStr(), iconbtn('cal', 'Oylik jadval', '#/timetable/month'))}
     ${today.length ? card(sect('Bugungi darslar') + today.map(g => row(tile('check', C.ok, T.ok, 38), g.name, `${g.timeStart || ''}–${endTime(g.timeStart, g.duration)} · ${g.counts?.active ?? ''} o'quvchi`, chev(), `#/group/${encodeURIComponent(g.id)}?t=att`)).join(''), 'tight') : empty("Bugun dars yo'q", 'calendar')}
     ${card(sect('Boshqa guruhlar') + mine.filter(g => !today.includes(g)).map(g => row(tile('users', C.vio, T.vio, 36), g.name, `${daysLabel(g)} · ${g.timeStart || ''}`, chev(), `#/group/${encodeURIComponent(g.id)}?t=att`)).join(''), 'tight')}`;
   return { html };

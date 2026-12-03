@@ -66,7 +66,7 @@ export function adminHome2() {
   const won = m => L.filter(l => l.status === 'tolov-yopildi' && String(l.paymentClosedSurvey?.closedDate || l.closedDate || '').slice(0, 7) === m).length;
   const g = won(prev) ? Math.round((won(mk) - won(prev)) / won(prev) * 100) : (won(mk) ? 100 : 0);
   const att = store.state.mainAttendance || {}; const keys = Object.keys(att).filter(k => k.startsWith(mk)); const filled = keys.length ? Math.min(100, Math.round(keys.filter(k => Object.keys(att[k] || {}).length).length / keys.length * 100)) : 0;
-  return `<div style="text-align:center;font-size:12px;color:${C.muted}">${svg('right', 12)} Pastga suring</div>
+  return `
     ${card(sect('Voronka', `Jami ${L.length} ta lid`, '#/sales/stats') + ST.map(([id, l]) => `<div style="display:flex;flex-direction:column;gap:3px"><div style="display:flex;justify-content:space-between;font-size:13px"><span>${l}</span><b>${cnt(id)}</b></div>${bar(cnt(id) / mx * 100, id === 'tolov-yopildi' ? C.ok : C.brand, 7)}</div>`).join('') + `<div style="display:flex;justify-content:space-between;font-size:13px;color:${C.muted}"><span>Sifatsiz lidlar (jami)</span><b>${cnt('sifatsiz-lidlar')}</b></div>`, '', 'gap:8px')}
     ${grid([kpi(`${g >= 0 ? '+' : ''}${g}%`, "O'sish ko'rsatkichi", g >= 0 ? C.ok : C.bad, 'chart', g >= 0 ? T.ok : T.bad), kpi(`${filled}%`, 'Davomat to\'ldirish', C.brand, 'check')])}
     ${card(sect("O'quvchilar o'sishi") + `<div style="font-size:13.5px;color:${C.muted}">Bu oy o'tgan oyga nisbatan · ${g >= 0 ? '+' : ''}${g}% ${g >= 0 ? "o'sdi" : 'kamaydi'}</div>` + sect('Vazifalar progressi') + `<div style="display:flex;justify-content:space-between;font-size:13px"><span>Davomat to'ldirish</span><b>${filled}%</b></div>${bar(filled, C.brand, 8)}`, '', 'gap:8px')}`;

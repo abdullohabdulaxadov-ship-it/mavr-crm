@@ -50,7 +50,7 @@ async function adminHome() {
     <div class="sect"><h2>Sotuv menejerlari reytingi</h2><span style="font-size:13px;color:${C.muted};font-weight:600">Yopilgan sotuvlar</span></div>
     ${listCard(st.length ? st.map((m, i) => `<a href="#/rating" style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07);color:${C.navy}"><span style="width:26px;height:26px;border-radius:13px;background:${['#F59E0B', '#94A3B8', '#C2410C'][i]};color:#fff;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center">${i + 1}</span>${avatar(m.name, 36, { src: m.avatar })}<div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600">${esc(m.name)}</div><div style="font-size:12.5px;color:${C.muted}">${m.deals} ta · ${fmt(m.sum)}</div></div></a>`) : [`<div style="font-size:13px;color:${C.muted};padding:10px 0">Bu oyda sotuv yo'q</div>`])}`;
   const F2 = await import('./finalflow.js');
-  return { html: html + F2.adminHome2() };
+  return { html: html + `<a href="#/home/more" class="btn g" style="background:rgba(255,255,255,.85);color:var(--navy)">${svg('chart', 18)}Batafsil statistika</a>` };
 }
 
 // ── ROP ─────────────────────────────────────────────────────────────────────
@@ -167,7 +167,7 @@ async function recHome() {
 async function targetHome() {
   const L = allLeads(); const T2 = L.filter(l => l.leadType === 'target' || /target/i.test(l.source || ''));
   const mt = T2.filter(l => inMonth(l.createdAt)); const sold = mt.filter(l => l.status === 'tolov-yopildi');
-  const html = `${tophead('Bosh sahifa', 'Targetolog', iconbtn('bell', 'Bildirishnomalar', '#/notif', notifCount() > 0))}
+  const html = `${head()}
     ${card(statCard('Target statistikasi', [statBox('Target lidlar', mt.length), statBox('Yopilgan sotuvlar', sold.length, C.ok), statBox('Konversiya', (mt.length ? Math.round(sold.length / mt.length * 100) : 0) + '%'), statBox('Sotuv summasi', fmt(sold.reduce((a, l) => a + closedAmount(l), 0)) + " so'm", C.ok)]), '', 'gap:12px')}
     ${listCard([todoRow('target', '#DB2777', 'rgba(219,39,119,0.10)', 'Target monitoringi', '', null, '#/marketing'), todoRow('chat', C.brand, T.brand, 'Lidlar (faqat ko\'rish)', '', null, '#/leads'), todoRow('sms', C.vio, T.vio, 'SMS rassilka', '', null, '#/sms')])}`;
   return { html };
@@ -177,7 +177,7 @@ async function targetHome() {
 async function hrHome() {
   const [att, cand] = await Promise.all([api('/api/attendance/day').catch(() => null), api('/api/hr/candidates').catch(() => null)]);
   const b = att?.board || {};
-  const html = `${tophead('Bosh sahifa', 'HR menejer', iconbtn('bell', 'Bildirishnomalar', '#/notif', notifCount() > 0))}
+  const html = `${head()}
     ${statCard('', [statBox('Bugun ishda / jami', `${b.atWork ?? b.arrived ?? 0} / ${b.expected ?? b.total ?? (store.state.hrEmployees || []).length}`), statBox('Kechikkanlar', b.late ?? 0, C.warn), statBox('Yuz tasdiq kutmoqda', att?.status?.facesPending ?? 0, C.bad), statBox('Yangi nomzodlar', (cand?.candidates || []).length, C.brand)])}
     ${listCard([['users', C.brand, T.brand, 'Xodimlar', '#/hr'], ['clock', C.ok, T.ok, 'Face ID davomat', '#/hr/attendance'], ['fingerprint', '#0E7490', 'rgba(14,116,144,0.12)', 'Yuz namunalari', '#/hr/faces'], ['brief', C.warn, T.warn, 'Vakansiya', '#/hr/vacancy'], ['alert', C.bad, T.bad, 'Jarimalar', '#/hr/penalties'], ['cal', C.vio, T.vio, 'Ruxsatlar', '#/hr/leaves']].map(([ic, c, bg, t, h]) => todoRow(ic, c, bg, t, '', null, h)))}`;
   return { html };
@@ -197,6 +197,7 @@ const MENU = {
   hr: [['HR', [['users', 'Xodimlar', '#/hr'], ['clock', 'Davomat', '#/hr/attendance', C.ok, T.ok], ['brief', 'Vakansiya', '#/hr/vacancy', C.warn, T.warn], ['cal', 'Ruxsatlar', '#/hr/leaves'], ['alert', 'Jarimalar', '#/hr/penalties', C.bad, T.bad], ['org', 'Org Struktura', '#/hr/org', C.vio, T.vio], ['fingerprint', 'Face ID', '#/hr/faces'], ['file', "Yo'riqnomalar", '#/guides', C.muted, 'rgba(75,88,112,0.12)'], ['file', 'Shartnomalar', '#/soon/shartnoma', C.muted, 'rgba(75,88,112,0.12)']]]],
 };
 const EXTRA_M = ['#/settings/bot', '#/schools', '#/books'];
+route('/home/more', async () => { const F2 = await import('./finalflow.js'); return { nobar: true, html: backhead('Batafsil statistika') + F2.adminHome2() }; });
 route('/menu', async () => {
   const groups = MENU[store.cab] || MENU.teacher;
   const html = `${tophead("Bo'limlar", "Rolingizga ochiq bo'limlar", iconbtn('search', 'Qidirish', '#/search'))}
