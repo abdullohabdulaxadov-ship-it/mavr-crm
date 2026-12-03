@@ -50,7 +50,8 @@ async function adminHome() {
     <div class="sect"><h2>Sotuv menejerlari reytingi</h2><span style="font-size:13px;color:${C.muted};font-weight:600">Yopilgan sotuvlar</span></div>
     ${listCard(st.length ? st.map((m, i) => `<a href="#/rating" style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07);color:${C.navy}"><span style="width:26px;height:26px;border-radius:13px;background:${['#F59E0B', '#94A3B8', '#C2410C'][i]};color:#fff;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center">${i + 1}</span>${avatar(m.name, 36, { src: m.avatar })}<div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600">${esc(m.name)}</div><div style="font-size:12.5px;color:${C.muted}">${m.deals} ta · ${fmt(m.sum)}</div></div></a>`) : [`<div style="font-size:13px;color:${C.muted};padding:10px 0">Bu oyda sotuv yo'q</div>`])}`;
   const F2 = await import('./finalflow.js');
-  return { html: html + `<a href="#/home/more" class="btn g" style="background:rgba(255,255,255,.85);color:var(--navy)">${svg('chart', 18)}Batafsil statistika</a>` };
+  const F2m = await import('./finalflow.js');
+  return { html: html + `<div style="text-align:center;font-size:12px;color:${C.muted}">Pastga suring</div>` + F2m.adminHome2() };
 }
 
 // ── ROP ─────────────────────────────────────────────────────────────────────

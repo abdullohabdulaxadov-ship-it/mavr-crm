@@ -20,8 +20,9 @@ route('/appadmin', async ({ q }) => {
   let body = '';
   if (top === 'stats') {
     const v = (mc.videos || []).length, d = (mc.documents || []).length, p = (mc.documents || []).filter(x => /\.(ppt|pptx)$/i.test(x.fileUrl || '')).length, t = (mc.documents || []).filter(x => x.type === 'textbook').length;
-    body = `${grid([kpi(v, 'Videodarslar', C.vio, 'eye', T.vio), kpi(d, 'PDF va hujjatlar', C.brand, 'file'), kpi(t, 'Darsliklar', C.ok, 'book', T.ok), kpi((mc.lessons || []).length, 'Darslar', C.warn, 'grad', T.warn)])}
-      ${card(`<div class="tbl"><div class="tr th" style="grid-template-columns:1fr 60px"><span>Tur</span><span style="text-align:right">Soni</span></div>${[['Videodarslar', v], ['PDF va hujjatlar', d - p], ['Prezentatsiyalar', p], ['Darsliklar', t]].map(([a, b]) => `<div class="tr" style="grid-template-columns:1fr 60px"><span>${a}</span><b style="text-align:right">${b}</b></div>`).join('')}<div class="tr" style="grid-template-columns:1fr 60px"><b>Jami</b><b style="text-align:right">${v + d}</b></div></div>`)}`;
+    body = `${grid([kpi(v, 'Videodarslar', C.vio, 'eye', T.vio), kpi(d, 'PDF va hujjatlar', C.brand, 'file'), kpi(t, 'Darsliklar', C.ok, 'book', T.ok)], 3)}
+      <div class="lbl">Kontent</div>
+      ${card(sect('Kontent taqsimoti') + `<div class="tbl"><div class="tr th" style="grid-template-columns:1fr 60px"><span>Tur</span><span style="text-align:right">Soni</span></div>${[['Videodarslar', v], ['PDF va hujjatlar', d - p], ['Prezentatsiyalar', p], ['Darsliklar', t]].map(([a, b]) => `<div class="tr" style="grid-template-columns:1fr 60px"><span>${a}</span><b style="text-align:right">${b}</b></div>`).join('')}<div class="tr" style="grid-template-columns:1fr 60px"><b>Jami</b><b style="text-align:right">${v + d}</b></div></div>`)}`;
   } else if (tab === 'dars') {
     const list = lessons.filter(l => (l.kind || l.type || 'main') === kd || (kd === 'main' && !['bonus', 'exam'].includes(l.kind || l.type)));
     body = `<div class="chips" style="flex:none">${kinds.map(([k, l]) => `<button type="button" class="chip ${k === kd ? 'on' : ''}" data-k="${k}">${l}</button>`).join('')}</div>
