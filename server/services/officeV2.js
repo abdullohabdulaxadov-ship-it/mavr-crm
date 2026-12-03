@@ -28,18 +28,29 @@ const ROOMS = [
     { id: '14', label: '14 · Yordamchi', x: 86.51, y: 58.55, w: 10.81, h: 26.96, kind: 'ofis', cap: 4 },
 ];
 const ROLE_ROOM = { admin: '15', boshqaruvchi: '6', rop: '13', sotuv: '13', ustoz: '11', yordamchi: '14', qabulxona: 'qabulxona', hr: '15', target: '12', tozalovchi: 'kirish' };
-// Sprite: juft — erkak, toq — ayol (sp0/1 stol, sp2/3 telefon, sp4/5 doska, sp10 qahva, sp11 qabulxona, sp8/9 yurish)
+// Sprite: juft — erkak, toq — ayol, 'n' — neytral (jins kiritilmagan) (sp0/1 stol, sp2/3 telefon, sp4/5 doska, sp10 qahva, sp11 qabulxona, sp8/9 yurish)
 const ROLE_SPRITE = { sotuv: 0, rop: 2, admin: 2, boshqaruvchi: 2, ustoz: 4, yordamchi: 4, qabulxona: 0, hr: 0, target: 0, tozalovchi: 8 };
 const BUBBLE = { sotuv: '📞 sotuvda', rop: '📊 reyting', admin: '👀 onlayn ofis', boshqaruvchi: '💰 kassa', ustoz: '☕ darsi yoʻq', yordamchi: '🧪 test', qabulxona: '💰 kitob puli', hr: '🗂 HR', target: '📈 target', tozalovchi: '🧹 tozalash' };
+
+// Sotuv xonalari ROP jamoasi bo'yicha: 3-xona — Abdulloh Rizayev jamoasi, 13-xona — Sayyidislom jamoasi
+const TEAM_ROOMS = [[/abdulloh\s*r/i, '3'], [/sayyidislom/i, '13']];
+function teamRoomOf(empId, teams, empName) {
+    if (!empId) return null;
+    const ropId = teams[empId] ? empId : Object.keys(teams).find(r => (teams[r] || []).includes(empId));
+    if (!ropId) return null;
+    const name = empName.get(ropId) || '';
+    return (TEAM_ROOMS.find(([re]) => re.test(name)) || [null, '13'])[1];
+}
 
 function genderOf(e) {
     const g = String(e?.gender || '').toLowerCase();
     if (/^(f|ayol|female|woman|a)/.test(g)) return 'f';
     if (/^(m|erkak|male|man|e)/.test(g)) return 'm';
-    const first = String(e?.name || '').trim().split(/\s+/)[0].toLowerCase();
-    return /(a|xon|gul|oy|niso|bonu|nur)$/.test(first) && !/^(muso|iso|yahyo|mustafo|musa|mirzo)$/.test(first) ? 'f' : 'm';
+    // Jins HR kartasida to'ldirilmagan — ism bo'yicha taxmin qilinmaydi, neytral odamcha
+    return '';
 }
 function spriteOf(roleKey, gender, roleRaw) {
+    if (!gender) return 'n'; // images/v2/spn.png — neytral (jins kiritilmagan)
     let n = ROLE_SPRITE[roleKey] ?? 0;
     if (roleRaw === 'administrator' && gender === 'f') return 11;
     return n + (gender === 'f' ? 1 : 0);
@@ -72,6 +83,9 @@ async function snapshot(pool, deps) {
         pool.query(`SELECT id, manager_id, updated_at FROM leads WHERE deleted_at IS NULL AND status = 'tolov-yopildi' AND (updated_at AT TIME ZONE 'Asia/Tashkent')::date = $1::date ORDER BY updated_at DESC LIMIT 30`, [now.date]).catch(() => ({ rows: [] })),
         botData.attendanceToday().catch(() => ({ rows: [] })),
     ]);
+    const teams = await require('./leadBoard').getTeams(pool).catch(() => ({}));
+    const empName = new Map(empsR.rows.map(e => [e.id, e.name || '']));
+    const roomOf = (key, empId) => (['sotuv', 'rop'].includes(key) && teamRoomOf(empId, teams, empName)) || ROLE_ROOM[key] || 'kirish';
     const active = new Set(sessR.rows.map(r => r.user_id));
     const byLogin = new Map(empsR.rows.filter(e => e.login).map(e => [String(e.login).toLowerCase(), e]));
     const live = new Map(board.rows.map(r => [r.employee.id, r.summary]));
@@ -84,7 +98,7 @@ async function snapshot(pool, deps) {
         const s = e ? live.get(e.id) : null;
         const gender = genderOf(e || u);
         people.push({ id: u.id, empId: e?.id || '', name: e?.name || u.name, role: MENU.ROLES[key] || key, roleKey: key, avatar: u.avatar || '',
-            gender, sprite: spriteOf(key, gender, u.role), room: ROLE_ROOM[key] || 'kirish', status: statusOf(s?.liveStatus, active.has(u.id)),
+            gender, sprite: spriteOf(key, gender, u.role), room: roomOf(key, e?.id), status: statusOf(s?.liveStatus, active.has(u.id)),
             since: s?.firstIn || '', late: s?.lateMinutes || 0, dept: ['sotuv', 'rop'].includes(key) ? 'sotuv' : ['ustoz', 'yordamchi'].includes(key) ? 'talim' : 'ofis' });
     }
     // CRM login'i yo'q, lekin Face ID belgisi bor xodimlar (masalan sotuv menejerlari)
@@ -94,7 +108,7 @@ async function snapshot(pool, deps) {
         if (!s || statusOf(s.liveStatus, false) !== 'ofis') continue;
         const key = /sotuv|sales/.test(e.role) ? 'sotuv' : /rop/.test(e.role) ? 'rop' : /teacher|ustoz/.test(e.role) ? 'ustoz' : 'tozalovchi';
         const gender = genderOf(e);
-        people.push({ id: '', empId: e.id, name: e.name, role: MENU.ROLES[key], roleKey: key, avatar: '', gender, sprite: spriteOf(key, gender), room: ROLE_ROOM[key],
+        people.push({ id: '', empId: e.id, name: e.name, role: MENU.ROLES[key], roleKey: key, avatar: '', gender, sprite: spriteOf(key, gender), room: roomOf(key, e.id),
             status: 'ofis', since: s.firstIn || '', late: s.lateMinutes || 0, dept: ['sotuv', 'rop'].includes(key) ? 'sotuv' : key === 'ustoz' ? 'talim' : 'ofis' });
     }
     const userOfEmp = new Map(people.filter(p => p.empId).map(p => [p.empId, p]));
@@ -129,4 +143,4 @@ async function office(pool, user, deps) {
     };
 }
 
-module.exports = { ROOMS, ROLE_ROOM, genderOf, spriteOf, canSeeEvent, statusOf, office, _reset: () => { cache = { at: 0, data: null }; } };
+module.exports = { teamRoomOf, ROOMS, ROLE_ROOM, genderOf, spriteOf, canSeeEvent, statusOf, office, _reset: () => { cache = { at: 0, data: null }; } };

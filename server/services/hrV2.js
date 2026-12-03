@@ -298,7 +298,7 @@ async function staffProfile(pool, user, id) {
     const admin = isAdmin(user);
     const reveals = admin ? (await pool.query('SELECT field, actor_name, at FROM staff_sensitive_reveals WHERE employee_id = $1 ORDER BY at DESC LIMIT 20', [e.id])).rows : [];
     return {
-        month, employee: { id: e.id, name: e.name, role: e.role, department: e.department || '', phone: e.phone || '', login: e.login || '', startDate: e.start_date || e.join_date || '', birthDate: e.birth_date || '', address: e.address || '', status: e.status || 'active' },
+        month, employee: { id: e.id, name: e.name, role: e.role, department: e.department || '', phone: e.phone || '', login: e.login || '', startDate: e.start_date || e.join_date || '', birthDate: e.birth_date || '', address: e.address || '', status: e.status || 'active', gender: ['erkak', 'ayol'].includes(e.gender) ? e.gender : '' },
         salary: row ? { kind: row.kind, gross: row.gross, penalties: row.penalties, net: row.net, breakdown: row.breakdown, payDate: sal.payDate } : null,
         crmTime: crmTime(sessions),
         sessions: sessions.map(s => ({ id: s.id, userAgent: s.user_agent, ip: s.ip, createdAt: s.created_at, lastSeen: s.last_seen, mobile: isMobileUA(s.user_agent) })),
@@ -306,8 +306,19 @@ async function staffProfile(pool, user, id) {
         penalties: { total: pen.total, count: pen.count, items: pen.penalties },
         sensitive: Object.fromEntries(Object.entries(SENSITIVE).map(([k, col]) => [k, mask(k, e[col])])),
         reveals: reveals.map(r => ({ field: r.field, actor: r.actor_name, at: r.at })),
-        can: { reveal: admin, impersonate: admin && Boolean(u), manualFace: admin, endSession: true },
+        can: { reveal: admin, impersonate: admin && Boolean(u), manualFace: admin, endSession: true, gender: admin },
     };
+}
+
+// «Jinsi» — HR kartasida admin to'ldiradi (onlayn ofis odamchasi shunga qarab; bo'sh bo'lsa neytral)
+async function setGender(pool, user, id, gender) {
+    requireAdmin(user);
+    const g = String(gender || '');
+    if (!['erkak', 'ayol', ''].includes(g)) throw httpError(400, "Jins noto'g'ri");
+    const r = await pool.query('UPDATE hr_employees SET gender = $2 WHERE id = $1', [String(id), g]);
+    if (!r.rowCount) throw httpError(404, 'Xodim topilmadi');
+    try { require('./officeV2')._reset(); } catch { /* ixtiyoriy */ }
+    return { ok: true, gender: g };
 }
 
 async function reveal(pool, user, id, field, actor) {
@@ -330,5 +341,5 @@ async function endSession(pool, user, id, sessionId) {
     return { ok: true };
 }
 
-module.exports = { ensureTables, listRules, addRule, setLateEffective, myPenalties, dispute, listDisputes, decide, history, guardCancel, logEvent,
+module.exports = { setGender, ensureTables, listRules, addRule, setLateEffective, myPenalties, dispute, listDisputes, decide, history, guardCancel, logEvent,
     staffProfile, reveal, endSession, crmTime, mask, isAdmin, isHrOrAdmin, money };

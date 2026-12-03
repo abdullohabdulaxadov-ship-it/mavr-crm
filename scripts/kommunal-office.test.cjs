@@ -44,12 +44,37 @@ test('Kommunal: qulf oxirgi kun 12:00 dan, eslatma 1–2 kun oldin', () => {
     assert.match(k.reminderText('31-dekabr'), /sugʻurta/);
 });
 
+test('Kommunal qulfi serverda: boshqaruvchi API 423, kommunal/kirish/davomat ochiq', async () => {
+    const k = require('../server/services/kommunalV2');
+    k.dropLockCache();
+    const pool = { query: async () => ({ rows: [] }) };
+    const mw = k.lockMiddleware({ pool, jwtVerify: t => JSON.parse(t), localNow: () => ({ date: '2026-12-31', minutes: 13 * 60 }) });
+    const run = (url, role, method = 'GET') => new Promise(resolve => {
+        const req = { originalUrl: url, method, headers: { authorization: 'Bearer ' + JSON.stringify({ id: 'u1', role }) } };
+        const res = { status: c => ({ json: b => resolve({ code: c, body: b }) }) };
+        mw(req, res, () => resolve({ code: 'next' }));
+    });
+    assert.equal((await run('/api/leads', 'boshqaruvchi')).code, 423);
+    assert.equal((await run('/api/hr/employees', 'boshqaruvchi', 'POST')).code, 423);
+    for (const u of ['/api/v2/kommunal', '/api/v2/kommunal/reading', '/api/auth/me', '/api/attendance/today', '/api/face-attendance/x', '/api/upload/image', '/api/state'])
+        assert.equal((await run(u, 'boshqaruvchi')).code, 'next', u);
+    assert.equal((await run('/api/leads', 'admin')).code, 'next');
+    k.dropLockCache();
+});
+
 test('Onlayn ofis: jins, sprite, holat, lenta ko\'rinishi', () => {
     const o = require('../server/services/officeV2');
     assert.equal(o.genderOf({ gender: 'ayol' }), 'f');
-    assert.equal(o.genderOf({ name: 'Nilufar Karimova' }), 'm'); // 'r' bilan tugaydi — jins maydoni bo'lmasa taxmin
-    assert.equal(o.genderOf({ name: 'Fotimaxon' }), 'f');
-    assert.equal(o.genderOf({ name: 'Iso' }), 'm');
+    // Jins kiritilmagan — ism bo'yicha taxmin yo'q, neytral sprite
+    assert.equal(o.genderOf({ name: 'Fotimaxon' }), '');
+    assert.equal(o.genderOf({ name: 'Iso' }), '');
+    assert.equal(o.spriteOf('sotuv', ''), 'n');
+    const teams = { r1: ['m1', 'm2'], r2: ['m3'] };
+    const nm = new Map([['r1', 'Abdulloh Rizayev'], ['r2', 'Sayyidislom Faxriddinov']]);
+    assert.equal(o.teamRoomOf('m1', teams, nm), '3');
+    assert.equal(o.teamRoomOf('r1', teams, nm), '3');
+    assert.equal(o.teamRoomOf('m3', teams, nm), '13');
+    assert.equal(o.teamRoomOf('x', teams, nm), null);
     assert.equal(o.spriteOf('sotuv', 'f'), 1);
     assert.equal(o.spriteOf('ustoz', 'm'), 4);
     assert.equal(o.spriteOf('qabulxona', 'f', 'administrator'), 11);
