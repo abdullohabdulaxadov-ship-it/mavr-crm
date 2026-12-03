@@ -11,6 +11,7 @@ import './screens/studentflow.js';
 import './screens/acadflow.js';
 import './screens/finflow.js';
 import './screens/faceflow.js';
+import './screens/extraflow.js';
 import { impersonationBar } from './screens/hrflow.js';
 import './screens/staff.js';
 import './screens/finance.js';

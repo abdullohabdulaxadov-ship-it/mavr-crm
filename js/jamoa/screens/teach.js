@@ -130,7 +130,7 @@ route('/timetable', async ({ q }) => {
   const wd = Number(q.d || todayWd());
   const list = (d.groups || []).filter(g => g.status === 'active' && (g.weekdays || []).includes(wd)).sort((a, b) => (a.timeStart || '').localeCompare(b.timeStart || ''));
   const rooms = d.settings?.rooms || [];
-  const html = `${tophead('Dars jadvali', WDF[wd])}
+  const html = `${tophead('Dars jadvali', WDF[wd], iconbtn('cal', 'Oylik jadval', '#/timetable/month'))}
     ${chips([1, 2, 3, 4, 5, 6, 7].map(n => [String(n), WD[n]]), String(wd), 'd')}
     ${list.length ? list.map(g => `<div class="card g" style="flex-direction:row;align-items:center;gap:12px;padding:12px 14px"><div style="width:54px;text-align:center"><div style="font-weight:800;font-size:16px">${esc(g.timeStart || '')}</div><div style="font-size:11.5px;color:${C.muted}">${esc(endTime(g.timeStart, g.duration))}</div></div><div style="width:3px;align-self:stretch;border-radius:2px;background:${C.brand}"></div><a href="#/group/${encodeURIComponent(g.id)}" style="flex:1;min-width:0;color:var(--navy)"><div style="font-weight:700">${esc(g.name)}</div><div style="font-size:12.5px;color:${C.muted}">${esc(staffName(g.teacherId))}${g.roomId ? ' · ' + esc(rooms.find(r => r.id === g.roomId)?.name || '') : ''}</div></a></div>`).join('') : empty("Bu kunda dars yo'q", 'calendar')}`;
   return { html, mount(el) { el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => go('/timetable?d=' + b.dataset.d, true)); } };
@@ -142,11 +142,12 @@ route('/bookings', async () => {
   const list = r.bookings || r.items || [];
   const up = list.filter(b => !['cancelled', 'done', 'completed'].includes(b.status)).sort((a, b) => String(a.date + a.time).localeCompare(String(b.date + b.time)));
   const html = `${tophead("Mashg'ulotlar", 'Yozilgan o\'quvchilar')}
-    ${r.error ? empty(r.error) : up.length ? card(up.map(b => row(avatar(b.studentName, 40, { bg: STU_G }), b.studentName || "O'quvchi", `${dateLabel(b.date)} · ${b.time || b.slot || ''}${b.topic ? ' · ' + b.topic : ''}`, `<div style="display:flex;gap:6px"><button class="ib g" style="width:36px;height:36px;color:${C.ok}" data-done="${esc(b.id)}" aria-label="O'tkazildi">${svg('check', 16)}</button><button class="ib g" style="width:36px;height:36px;color:${C.bad}" data-cancel="${esc(b.id)}" aria-label="Bekor">${svg('x', 16)}</button></div>`)).join(''), 'tight') : empty("Hozircha yozilgan mashg'ulot yo'q", 'calendar')}`;
+    ${r.error ? empty(r.error) : up.length ? card(up.map((b, i) => row(avatar(b.studentName, 40, { bg: STU_G }), b.studentName || "O'quvchi", `${dateLabel(b.date)} · ${b.time || b.slot || ''}${b.topic ? ' · ' + b.topic : ''}`, `<div style="display:flex;gap:6px"><button class="ib g" style="width:36px;height:36px;color:${C.ok}" data-done="${esc(b.id)}" aria-label="O'tkazildi">${svg('check', 16)}</button><button class="ib g" style="width:36px;height:36px;color:${C.bad}" data-cancel="${esc(b.id)}" aria-label="Bekor">${svg('x', 16)}</button></div>`, '', `data-bkg="${i}"`)).join(''), 'tight') : empty("Hozircha yozilgan mashg'ulot yo'q", 'calendar')}`;
   return { html, mount(el) {
     const upd = async (id, status) => { try { await api(`/api/assistant-sessions/bookings/${encodeURIComponent(id)}`, { method: 'PATCH', body: { status } }); toast('Saqlandi'); dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) { toast(e.message, true); } };
     el.querySelectorAll('[data-done]').forEach(b => b.onclick = () => upd(b.dataset.done, 'done'));
     el.querySelectorAll('[data-cancel]').forEach(b => b.onclick = () => upd(b.dataset.cancel, 'cancelled'));
+    el.querySelectorAll('[data-bkg]').forEach(b => b.onclick = async ev => { if (ev.target.closest('[data-done],[data-cancel]')) return; (await import('./extraflow.js')).asstSession(up[Number(b.dataset.bkg)]); });
   } };
 });
 route('/slots', async () => {
