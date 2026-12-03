@@ -1348,6 +1348,7 @@ async function handleMessage(message) {
 }
 
 module.exports = {
+    notifyLeaveApprovers,
     BTN,
     MENUS,
     RESULT_LABELS,

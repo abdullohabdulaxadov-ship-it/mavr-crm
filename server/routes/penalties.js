@@ -64,6 +64,13 @@ async function notifyEmployee(employeeId, text) {
 const money = n => `${String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} so'm`;
 const safe = value => require('../services/telegramApi').escapeHtml(String(value || ''));
 
+// O'z-o'ziga xizmat (Jamoa App «Jarimalarim»): xodim faqat o'zining jarimalarini ko'radi
+router.get('/me', authRequired, handle('GET /api/penalties/me', async req => {
+    const emp = await require('../services/faceAttendance').employeeOf(require('../db').pool, req.user);
+    if (!emp) throw Object.assign(new Error('Sizning akkauntingiz HR xodimiga biriktirilmagan'), { status: 403 });
+    return penalties.listPenalties({ month: String(req.query.month || ''), employeeId: emp.id, kind: '', status: '' });
+}));
+
 router.use(authRequired, withActor, access);
 
 router.get('/', handle('GET /api/penalties', req => penalties.listPenalties({

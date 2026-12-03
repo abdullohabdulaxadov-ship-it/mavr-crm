@@ -44,6 +44,29 @@ const handle = (where, fn) => async (req, res) => {
 // Qarordan keyin: xodimga xabar + rahbarlardagi tugmali xabarni yopish (javob kutilmaydi)
 const announce = request => leaves.announceDecision(request).catch(() => {});
 
+// O'z-o'ziga xizmat (Jamoa App «Ruxsat so'rash»): xodim faqat O'ZINING so'rovlarini ko'radi va faqat o'zi
+// uchun «kutilmoqda» so'rov yaratadi. Xodim login orqali hr_employees'ga bog'lanadi (Face ID bilan bir xil).
+async function ownEmployee(req) {
+    const emp = await require('../services/faceAttendance').employeeOf(pool, req.user);
+    if (!emp) throw Object.assign(new Error('Sizning akkauntingiz HR xodimiga biriktirilmagan. Rahbariyat bilan bog\u2018laning'), { status: 403 });
+    return emp;
+}
+router.get('/me', authRequired, handle('GET /api/leaves/me', async req => {
+    const emp = await ownEmployee(req);
+    return leaves.listRequests({ month: String(req.query.month || ''), status: '', employeeId: emp.id, kind: '' });
+}));
+router.post('/me', authRequired, clientVersionRequired, withActor, handle('POST /api/leaves/me', async req => {
+    const emp = await ownEmployee(req);
+    const b = req.body || {};
+    const request = await leaves.createRequest({ employeeId: emp.id, kind: b.kind, from: b.from, to: b.to, reason: b.reason },
+        { source: 'app', createdBy: req.actorName || emp.name, status: 'pending' });
+    try {
+        const bot = require('../services/botHandlers');
+        if (typeof bot.notifyLeaveApprovers === 'function') await bot.notifyLeaveApprovers({ role: req.user?.role || '', telegram_id: 0, name: emp.name }, request);
+    } catch { /* bot sozlanmagan — rahbarlar CRM'da ko'radi */ }
+    return { ok: true, request };
+}));
+
 router.use(authRequired, withActor, access);
 
 router.get('/', handle('GET /api/leaves', req => leaves.listRequests({
