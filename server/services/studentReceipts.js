@@ -15,7 +15,7 @@ function checked(row, studentId) {
     if (!object(s) || row.snapshot_version !== 1 || s.version !== 1 || s.fiscal !== false
         || s.studentId !== studentId || s.groupId !== row.group_id || s.transactionId !== String(row.payment_id)
         || !Number.isSafeInteger(s.amount) || s.amount < 1000 || s.amount !== Number(row.amount)
-        || row.kind !== 'payment' || !METHODS.includes(s.method)
+        || row.kind !== 'payment' || ![...METHODS, 'yonda'].includes(s.method)
         || !/^\d{4}-\d{2}-\d{2}$/.test(s.paidDate || '') || s.paidDate !== row.date
         || typeof s.studentName !== 'string' || !s.studentName.trim() || s.studentName.length > 200
         || typeof s.issuerName !== 'string' || !s.issuerName.trim() || s.issuerName.length > 120

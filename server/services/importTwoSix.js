@@ -7,6 +7,8 @@ const { randomBytes } = require('crypto');
 const { pool } = require('../db');
 const db = require('../db');
 const sg = require('./studyGroups');
+const receiptSnapshot = require('./receiptSnapshot');
+const { randomUUID } = require('crypto');
 
 const PRICE = 660000;
 const ACTOR = "2+6 jadvalidan import";
@@ -52,7 +54,7 @@ function sameName(a, b) {
 const groupNameFor = n => (Number(n) === 7 ? 'A-7' : `A${Number(n)}`);
 const today = () => sg.todayTashkent();
 
-async function run({ rows, attendance, dryRun = true }, actorName = ACTOR) {
+async function run({ rows, attendance, dryRun = true }, actorName = ACTOR, actorId = 'import') {
     if (!Array.isArray(rows) || !rows.length || rows.length > 500) throw Object.assign(new Error("Qatorlar noto'g'ri"), { status: 400 });
     const T = today();
     const report = { dryRun, counts: {}, created: { leads: 0, students: 0, members: 0, groups: [], teachers: [] },
@@ -244,9 +246,16 @@ async function run({ rows, attendance, dryRun = true }, actorName = ACTOR) {
                 const { rows: dupPay } = await client.query(`SELECT 1 FROM study_ledger WHERE student_id = $1 AND kind = 'payment'
                     AND voided_at IS NULL AND amount = $2 AND method = 'yonda'`, [student.id, amount]);
                 if (dupPay.length) continue;
-                await client.query(`INSERT INTO study_ledger (student_id, group_id, member_id, kind, amount, date, method, note, created_by)
-                    VALUES ($1,$2,$3,'payment',$4,$5::date,'yonda',$6,$7)`,
+                const { rows: [entry] } = await client.query(`INSERT INTO study_ledger (student_id, group_id, member_id, kind, amount, date, method, note, created_by)
+                    VALUES ($1,$2,$3,'payment',$4,$5::date,'yonda',$6,$7) RETURNING id::text`,
                 [student.id, group.id, member.id, amount, date, `2+6 — ${label} to'lovi (Yonda orqali)`, actorName]);
+                // Kassa jurnali talabi: har to'lovga operatsiya va chek (ota-onaga yuborilmaydi — tarixiy to'lov)
+                await client.query('INSERT INTO study_cash_operations(ledger_id,kind,actor_id) VALUES($1,$2,$3)', [entry.id, 'payment', String(actorId)]);
+                const snapshot = { version: 1, fiscal: false, issuerName: 'Mavriyat', studentId: student.id, studentName: student.name || r.n,
+                    groupId: group.id, groupName: group.name, courseName: 'Ingliz tili (2+6)', amount, method: 'yonda', paidDate: date,
+                    transactionId: entry.id, cashierId: String(actorId), cashierName: actorName.slice(0, 120), capturedAt: new Date().toISOString() };
+                await client.query(`INSERT INTO study_receipts(id,payment_ledger_id,snapshot_version,snapshot,snapshot_hash) VALUES($1,$2,1,$3::jsonb,$4)`,
+                    [randomUUID(), entry.id, receiptSnapshot.canonicalJson(snapshot), receiptSnapshot.digest(snapshot)]);
                 report.payments++;
             }
             // ---- Davomat

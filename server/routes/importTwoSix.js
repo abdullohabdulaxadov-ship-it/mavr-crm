@@ -9,7 +9,7 @@ router.post('/two-six', authRequired, express.json({ limit: '2mb' }), async (req
     try {
         const body = req.body || {};
         res.json(await importer.run({ rows: body.rows, attendance: body.attendance, dryRun: body.dryRun !== false },
-            `2+6 import (${req.user.name || req.user.email || req.user.id})`));
+            `2+6 import (${req.user.name || req.user.email || req.user.id})`, req.user.id));
     } catch (err) {
         console.error('[import-26]', err);
         res.status(err.status || 500).json({ error: err.message });
