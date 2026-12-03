@@ -126,14 +126,49 @@ route('/attendance', async () => {
 
 // ── Dars jadvali (hafta) ────────────────────────────────────────────────────
 route('/timetable', async ({ q }) => {
-  const d = await groupsList();
-  const wd = Number(q.d || todayWd());
-  const list = (d.groups || []).filter(g => g.status === 'active' && (g.weekdays || []).includes(wd)).sort((a, b) => (a.timeStart || '').localeCompare(b.timeStart || ''));
-  const rooms = d.settings?.rooms || [];
-  const html = `${tophead('Dars jadvali', WDF[wd], iconbtn('cal', 'Oylik jadval', '#/timetable/month'))}
-    ${chips([1, 2, 3, 4, 5, 6, 7].map(n => [String(n), WD[n]]), String(wd), 'd')}
-    ${list.length ? list.map(g => `<div class="card g" style="flex-direction:row;align-items:center;gap:12px;padding:12px 14px"><div style="width:54px;text-align:center"><div style="font-weight:800;font-size:16px">${esc(g.timeStart || '')}</div><div style="font-size:11.5px;color:${C.muted}">${esc(endTime(g.timeStart, g.duration))}</div></div><div style="width:3px;align-self:stretch;border-radius:2px;background:${C.brand}"></div><a href="#/group/${encodeURIComponent(g.id)}" style="flex:1;min-width:0;color:var(--navy)"><div style="font-weight:700">${esc(g.name)}</div><div style="font-size:12.5px;color:${C.muted}">${esc(staffName(g.teacherId))}${g.roomId ? ' · ' + esc(rooms.find(r => r.id === g.roomId)?.name || '') : ''}</div></a></div>`).join('') : empty("Bu kunda dars yo'q", 'calendar')}`;
-  return { html, mount(el) { el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => go('/timetable?d=' + b.dataset.d, true)); } };
+  const lang = q.l || 'english';
+  const LANGS = [['english', 'Ingliz tili'], ['russian', 'Rus tili'], ['pmt', 'PMT']];
+  const subjOf = x => String(x.subject || x.language || x.direction || 'english').toLowerCase();
+  const me = store.user || {};
+  let ts = (store.state.teachers || []).filter(t => !t.type || t.type === 'asosiy' || t.type === 'main');
+  if (store.cab === 'teacher' && me.linkedTeacherId) ts = ts.filter(t => t.id === me.linkedTeacherId);
+  const tsL = ts.filter(t => subjOf(t).startsWith(lang.slice(0, 3)) || (lang === 'english' && !t.subject && !t.language));
+  const t = tsL.find(x => x.id === q.t) || tsL[0];
+  const base = new Date(); const mon = new Date(base); mon.setDate(base.getDate() - ((base.getDay() + 6) % 7));
+  const week = Array.from({ length: 6 }, (_, i) => { const d = new Date(mon); d.setDate(mon.getDate() + i); return { wd: i + 1, d, key: iso(d) }; });
+  const wd = Number(q.d || Math.min(todayWd(), 6));
+  const expand = d => { d = Number(d); return [1, 3, 5].includes(d) ? [1, 3, 5] : [2, 4, 6].includes(d) ? [2, 4, 6] : [d]; };
+  const wdShort = ['', 'Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya'];
+  const workDays = t ? [...new Set((t.workSlots || []).map(k => Number(String(k).split('_')[0])).concat(Object.keys(t.workHours || {}).map(Number)))].filter(Boolean).sort() : [];
+  const short = n => { const p = String(n || '').trim().split(/\s+/); return p.length > 1 ? `${p[0]} ${p[1][0]}.` : p[0] || "O'quvchi"; };
+  const entries = [];
+  if (t) {
+    (store.state.students || []).forEach(st => { if (st.teacherId !== t.id || st.lessonDayOfWeek == null || !st.lessonTime) return; if (!expand(st.lessonDayOfWeek).includes(wd)) return; if (['archived', 'left', 'frozen'].includes(st.status || st.lifecycle)) return;
+      entries.push({ time: String(st.lessonTime).slice(0, 5), dur: Number(st.lessonDuration || t.lessonDuration || 15), name: st.name, kind: st.source === 'lead' ? 'lead' : 'stu', id: st.id }); });
+  }
+  const toMin = x => { const [h, m] = x.split(':').map(Number); return h * 60 + m; }, toT = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const ws = t && (t.workSlots || []).length ? new Set(t.workSlots) : null;
+  const wh = t?.workHours?.[wd];
+  const start = wh?.from ? toMin(wh.from) : 8 * 60, end = wh?.to ? toMin(wh.to) : 20 * 60;
+  const rows = []; let m = start;
+  while (m < end) { const tm = toT(m); const e = entries.find(x => x.time === tm);
+    if (e) { const sty = e.kind === 'lead' ? `background:${C.navy};color:#fff` : e.dur >= 60 ? `background:#EDE9FE;color:${C.vio}` : e.dur >= 30 ? `background:#DCFCE7;color:${C.ok}` : `background:#FEF3C7;color:${C.warn}`;
+      rows.push(`<div style="display:flex;align-items:center;gap:10px;padding:4px 0"><span style="width:46px;font-size:13px;font-weight:700;color:${C.muted}">${tm}</span><a href="#/student/${encodeURIComponent(e.id)}" style="flex:1;min-height:38px;border-radius:11px;${sty};font-size:13px;font-weight:700;display:flex;align-items:center;padding:0 12px;border:1px solid rgba(22,35,59,.08)">${e.kind === 'lead' ? 'Lid (sotuv)' : e.dur + ' daq'} · ${esc(short(e.name))}</a></div>`);
+      m += Math.max(15, e.dur); continue; }
+    const off = ws && !ws.has(`${wd}_${tm}`);
+    if (!off) rows.push(`<div style="display:flex;align-items:center;gap:10px;padding:4px 0"><span style="width:46px;font-size:13px;font-weight:700;color:${C.muted}">${tm}</span><span style="flex:1;height:38px;border-radius:11px;background:rgba(255,255,255,.85);color:${C.muted};font-size:13px;font-weight:700;display:flex;align-items:center;padding:0 12px;border:1px solid rgba(22,35,59,.08)">Bo'sh</span></div>`);
+    m += 15; }
+  const dayBtns = week.map(x => `<button type="button" data-d="${x.wd}" style="flex:1;height:56px;border-radius:16px;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;${x.wd === wd ? `background:${C.brand};color:#fff` : `background:rgba(255,255,255,.65);color:${C.navy}`}"><span style="font-size:11.5px;font-weight:600;opacity:.85">${wdShort[x.wd]}</span><span style="font-size:17px;font-weight:800">${x.d.getDate()}</span></button>`).join('');
+  const html = `${tophead('Dars jadvali', `Oylik jadval — ${monthName()} ${base.getFullYear()}`, ['admin', 'rop'].includes(store.cab) ? `<button type="button" class="ib g" data-ws aria-label="Tahrirlash">${svg('note', 18)}</button>` : iconbtn('cal', 'Oylik jadval', '#/timetable/month'))}
+    ${store.cab === 'teacher' ? '' : seg(LANGS, lang, 'l')}
+    ${t ? `<label style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:${C.muted}">Ustoz<select id="tt" style="height:50px;padding:0 14px;border-radius:16px;background:rgba(255,255,255,.85);border:1px solid rgba(22,35,59,.1);font-size:15px;font-weight:500;color:${C.navy}">${tsL.map(x => `<option value="${esc(x.id)}" ${x.id === t.id ? 'selected' : ''}>${esc(x.name)}${x.id === t.id && workDays.length ? ' · ' + workDays.map(n => wdShort[n]).join(', ') : ''}</option>`).join('')}</select></label>` : ''}
+    <div style="display:flex;gap:6px">${dayBtns}</div>
+    ${!t ? empty("Bu yo'nalishda ustoz yo'q", 'calendar') : rows.length ? `<div class="card g" style="padding:10px;gap:0">${rows.join('')}</div>` : empty("Bu kunda ish vaqti belgilanmagan", 'calendar')}`;
+  return { html, mount(el) { const nav = p => go('/timetable?' + new URLSearchParams({ l: lang, t: t?.id || '', d: wd, ...p }), true);
+    el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => nav({ d: b.dataset.d }));
+    el.querySelectorAll('[data-l]').forEach(b => b.onclick = () => nav({ l: b.dataset.l, t: '' }));
+    el.querySelector('#tt') && (el.querySelector('#tt').onchange = e => nav({ t: e.target.value }));
+    el.querySelector('[data-ws]') && (el.querySelector('[data-ws]').onclick = async () => (await import('./extraflow.js')).teacherSchedule(t?.id)); } };
 });
 
 // ── Yordamchi ustoz: mashg'ulotlar va bo'sh vaqt ───────────────────────────
