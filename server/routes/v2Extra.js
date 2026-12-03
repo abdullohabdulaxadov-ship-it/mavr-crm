@@ -47,4 +47,35 @@ r.post('/penalty-disputes/:id/decide', ...w, h('POST decide', async req => hr.de
 r.get('/hr/staff/:id', authRequired, h('GET staff', req => hr.staffProfile(pool, req.user, req.params.id)));
 r.post('/hr/staff/:id/reveal', ...w, h('POST reveal', async req => hr.reveal(pool, req.user, req.params.id, String(req.body?.field || ''), await actor(req))));
 r.delete('/hr/staff/:id/sessions/:sid', ...w, h('DEL staff session', req => hr.endSession(pool, req.user, req.params.id, req.params.sid)));
+
+// 8-bosqich: Kommunal, boshqaruvchi/tozalovchi kabinetlari, onlayn ofis
+const kom = require('../services/kommunalV2');
+const officeSvc = require('../services/officeV2');
+const davomat = require('../services/davomat');
+const botData = require('../services/botData');
+const toMin = t => Number(String(t).slice(0, 2)) * 60 + Number(String(t).slice(3, 5));
+// Hozir dars bo'layotgan guruhlar (xona raqami bo'yicha) — tozalovchi va onlayn ofis uchun
+async function lessonsNow() {
+    const now = davomat.localNow();
+    const wd = ((new Date(now.date + 'T00:00:00Z').getUTCDay() + 6) % 7) + 1;
+    const { rows } = await pool.query(`SELECT g.id, g.data, (SELECT COUNT(*) FROM study_group_members m WHERE m.group_id = g.id AND m.status = 'active')::int AS n
+        FROM study_groups g WHERE g.deleted_at IS NULL`).catch(() => pool.query('SELECT id, data, 0 AS n FROM study_groups WHERE deleted_at IS NULL'));
+    return rows.map(x => ({ id: x.id, n: x.n, ...(x.data || {}) }))
+        .filter(g => !g.archived && g.roomId && g.timeStart && (g.weekdays || []).includes(wd) && toMin(g.timeStart) <= now.minutes && now.minutes < toMin(g.timeStart) + (g.duration || 90))
+        .map(g => ({ room: String(g.roomId).replace(/^room-/, ''), name: g.name || '', students: g.n || 0, until: g.timeStart }));
+}
+r.get('/kommunal', authRequired, h('GET kommunal', req => kom.overview(pool, req.user, String(req.query.month || ''), davomat.localNow())));
+r.put('/kommunal/reading', ...w, h('PUT kommunal reading', async req => { const res = await kom.saveReading(pool, req.user, req.body, await actor(req)); return res; }));
+r.put('/kommunal/settings', ...w, h('PUT kommunal settings', req => kom.saveFixed(pool, req.user, req.body)));
+r.get('/kommunal/lock', authRequired, h('GET kommunal lock', async req => {
+    if (!kom.isManager(req.user)) return { locked: false };
+    const s = await kom.getSettings(pool, davomat.localNow().date.slice(0, 7));
+    return kom.lockState(davomat.localNow(), await kom.readingsAll(pool), s.since);
+}));
+r.get('/cleaning', authRequired, h('GET cleaning', async () => {
+    const lessons = await lessonsNow();
+    return { ...(await kom.cleaning(pool, davomat.localNow().date, lessons.map(l => l.room))), lessons };
+}));
+r.put('/cleaning/:room', ...w, h('PUT cleaning', async req => kom.markClean(pool, req.user, davomat.localNow().date, req.params.room, req.body?.done !== false, await actor(req))));
+r.get('/office', authRequired, h('GET office', async req => ({ ...(await officeSvc.office(pool, req.user, { davomat, botData })), lessons: await lessonsNow() })));
 module.exports = r;

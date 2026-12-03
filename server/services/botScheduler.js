@@ -21,6 +21,7 @@ const tg = require('./telegramApi');
 const ident = require('./botIdentity');
 const { getBotSettings } = require('./botSettings');
 const davomat = require('./davomat');
+const { pool } = require('../db');
 const penalties = require('./penalties');
 const data = require('./botData');
 const handlers = require('./botHandlers');
@@ -428,6 +429,23 @@ async function jobAssistantSessions(ctx) {
     return count;
 }
 
+
+// 8-bosqich: oyning oxirgi kunidan 1–2 kun oldin boshqaruvchiga hisoblagich rasmlari eslatmasi (enabled ga bo'ysunadi)
+async function jobKommunalReminder(ctx) {
+    const kom = require('./kommunalV2');
+    if (ctx.now.minutes < 10 * 60) return 0;
+    const all = await kom.readingsAll(pool);
+    const st = kom.lockState(ctx.now, all, '');
+    if (!st.remind) return 0;
+    const month = ctx.now.date.slice(0, 7);
+    const MON = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+    const deadline = `${kom.lastDay(month)}-${MON[Number(month.slice(5)) - 1]}`;
+    const { rows } = await pool.query(`SELECT b.* FROM bot_users b JOIN users u ON u.id = b.user_id WHERE u.role = 'boshqaruvchi' AND b.active AND NOT b.blocked`);
+    let count = 0;
+    for (const user of rows) if (await sendOnce('kommunal', `${ctx.now.date}:${user.telegram_id}`, user, kom.reminderText(deadline))) count += 1;
+    return count;
+}
+
 const JOBS = [
     ['assistant-sessions', jobAssistantSessions],
     ['workday-start', jobWorkdayStart],
@@ -441,6 +459,7 @@ const JOBS = [
     ['daily-report', jobDailyReport],
     ['daily-groups', jobDailyGroups],
     ['group-motivation', jobGroupMotivation],
+    ['kommunal-reminder', jobKommunalReminder],
 ];
 
 // Bitta tsikl. `options.now` — sinov uchun ({date, minutes}); `options.only` — bitta ish nomi.
@@ -513,5 +532,5 @@ module.exports = {
     start,
     getSchedulerStatus,
     _jobs: { jobAssistantSessions, jobWorkdayStart, jobWorkdayEnd, jobLessons, jobLeadReminders, jobLateArrivals,
-        jobManualPenalties, jobPayments, jobDailyReport, jobGroupMotivation },
+        jobManualPenalties, jobPayments, jobDailyReport, jobGroupMotivation, jobKommunalReminder },
 };

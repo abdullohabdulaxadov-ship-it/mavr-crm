@@ -6,7 +6,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --test scripts/leads-v2.test.cjs scripts/twosix-books.test.cjs scripts/salary-rooms.test.cjs scripts/hr-penalties.test.cjs",
+    "test": "node --test scripts/leads-v2.test.cjs scripts/twosix-books.test.cjs scripts/salary-rooms.test.cjs scripts/hr-penalties.test.cjs scripts/kommunal-office.test.cjs",
     "lint": "node scripts/lint.cjs",
     "test:schools": "node --test scripts/schools.test.cjs",
     "test:school-finance": "node --test scripts/school-finance.test.cjs scripts/school-finance-api.test.cjs scripts/school-finance-projection.test.cjs scripts/school-finance-ui.test.cjs scripts/school-finance-controller.test.cjs",
