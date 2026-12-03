@@ -1,6 +1,11 @@
 // Ikonkalar (kanvasdagi bilan bir xil)
 export const IC = {
-"home": "<path d=\"M3 9.5L12 3l9 6.5V20a1 1 0 01-1 1H4a1 1 0 01-1-1V9.5z\"></path><path d=\"M9 21v-9h6v9\"></path>",
+"bolt": "<path d=\"M13 2L4 14h7l-1 8 9-12h-7z\"></path>",
+"user": "<circle cx=\"12\" cy=\"8\" r=\"4\"></circle><path d=\"M4 21c.8-4 4-6 8-6s7.2 2 8 6\"></path>",
+"home": "<path d=\"M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z\"></path>",
+"trend": "<path d=\"M3 17l6-6 4 4 8-8\"></path><path d=\"M15 7h6v6\"></path>",
+"cardw": "<rect x=\"3\" y=\"6\" width=\"18\" height=\"14\" rx=\"3\"></rect><path d=\"M3 10h18M16 15h2\"></path>",
+"idcard": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"3\"></rect><circle cx=\"9\" cy=\"10\" r=\"2\"></circle><path d=\"M5.5 17c.6-2 2-3 3.5-3s2.9 1 3.5 3M15 10h3M15 14h3\"></path>",
 "chat": "<path d=\"M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z\"></path>",
 "grad": "<path d=\"M22 10v6M2 10l10-5 10 5-10 5z\"></path><path d=\"M6 12v5c0 1.1 2.7 3 6 3s6-1.9 6-3v-5\"></path>",
 "coin": "<path d=\"M12 1v22M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6\"></path>",

@@ -11,9 +11,9 @@ button{cursor:pointer;border:0;background:none;padding:0}
 .h{font-family:"Space Grotesk",Inter,system-ui,sans-serif}
 .bg{position:fixed;inset:0;overflow:hidden;z-index:0;pointer-events:none}
 .bg i{position:absolute;border-radius:50%}
-.bg i:nth-child(1){width:340px;height:340px;left:-130px;top:-110px;background:#3568C4;filter:blur(90px);opacity:.38}
-.bg i:nth-child(2){width:300px;height:300px;right:-150px;top:260px;background:#5EC8F2;filter:blur(90px);opacity:.38}
-.bg i:nth-child(3){width:280px;height:280px;left:20px;bottom:-90px;background:#A78BFA;filter:blur(100px);opacity:.30}
+.bg i:nth-child(1){width:620px;height:620px;left:-160px;top:-220px;background:#3568C4;filter:blur(140px);opacity:.30}
+.bg i:nth-child(2){width:520px;height:520px;right:-120px;top:180px;background:#5EC8F2;filter:blur(140px);opacity:.30}
+.bg i:nth-child(3){width:520px;height:520px;left:520px;bottom:-260px;background:#A78BFA;filter:blur(150px);opacity:.24}
 #app{position:relative;z-index:1;max-width:520px;margin:0 auto;min-height:100%}
 .scr{padding:calc(var(--safe-t) + 18px) 16px calc(var(--safe-b) + 112px);display:flex;flex-direction:column;gap:14px;animation:rise .28s ease both}
 .scr.nobar{padding-bottom:calc(var(--safe-b) + 30px)}

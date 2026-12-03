@@ -51,14 +51,16 @@ async function adminHome() {
     cached('home:debt', () => api('/api/students?pageSize=1&balanceState=debt').catch(() => null)),
   ]);
   const st = mgrStats().slice(0, 3); const mSold = L.filter(l => l.status === 'tolov-yopildi' && inMonth(l.paymentClosedSurvey?.closedDate || l.closedDate || l.updatedAt));
-  const html = `${head()}
-    <a href="#/leads" class="rise" style="border-radius:24px;padding:16px 18px;background:linear-gradient(135deg,#0EA5E9,#0369A1);color:#fff;display:flex;flex-direction:column;gap:6px"><div style="font-size:18px;font-weight:800">Sotuv jarayonini kuzating</div><div style="font-size:13px;opacity:.9">Yangi lidlar, sinov darslari va yopilgan sotuvlar holati</div><div style="font-size:12px;font-weight:800;letter-spacing:.5px">SOTUV BO'LIMIGA O'TISH →</div></a>
-    ${grid([kpi(stu?.pagination?.totalItems ?? '—', "O'quvchilar soni", C.brand, 'grad', T.brand, '#/students'), kpi(mSold.length, 'Sotuvlar soni', C.vio, 'check', T.vio, '#/rating'), kpi(fmt(mSold.reduce((a, l) => a + closedAmount(l), 0)), 'Sotuv summasi', C.ok, 'coin', T.ok, '#/plan'), kpi((store.state.hrEmployees || []).length || '—', 'Xodimlar soni', C.warn, 'users', T.warn, '#/hr')])}
-    <div class="sect"><h2>Sotuv menejerlari reytingi</h2><span style="font-size:13px;color:${C.muted};font-weight:600">Yopilgan sotuvlar</span></div>
-    ${listCard(st.length ? st.map((m, i) => `<a href="#/rating" style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07);color:${C.navy}"><span style="width:26px;height:26px;border-radius:13px;background:${['#F59E0B', '#94A3B8', '#C2410C'][i]};color:#fff;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center">${i + 1}</span>${avatar(m.name, 36, { src: m.avatar })}<div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600">${esc(m.name)}</div><div style="font-size:12.5px;color:${C.muted}">${m.deals} ta · ${fmt(m.sum)}</div></div></a>`) : [`<div style="font-size:13px;color:${C.muted};padding:10px 0">Bu oyda sotuv yo'q</div>`])}`;
-  const F2 = await import('./finalflow.js');
-  const F2m = await import('./finalflow.js');
-  return { html: html + `<div style="text-align:center;font-size:12px;color:${C.muted}">Pastga suring</div>` + F2m.adminHome2() };
+  // J-AdminHome kanvasi: sarlavha, 2 KPI, «Sotuv · yopilgan», boshqaruv qatorlari
+  const r2 = (a, sub, b, h) => `<a href="${h || '#'}" style="display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:28px;padding:8px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px;color:#16233B"><span style="min-width:0">${a}<div style="font-size:11.5px;color:#4A5873">${sub}</div></span><b style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">${b}${h ? ` <span style="color:#9AA6BD">›</span>` : ''}</b></a>`;
+  const k2 = (l, v, sub) => `<div class="g" style="border-radius:18px;padding:12px"><div style="font-size:11px;font-weight:700;color:#33415C;text-transform:uppercase">${l}</div><div class="h" style="font-size:20px;font-weight:700">${esc(v)}</div><div style="font-size:11.5px;color:#27519F;font-weight:600">${esc(sub)}</div></div>`;
+  const ts = (await cached('home:ts', () => api('/api/twosix/summary').catch(() => null)));
+  const html = `<div style="display:flex;align-items:center;gap:12px"><div style="flex:1;min-width:0"><div style="font-size:13px;color:#4B5870;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(todayStr())} · rahbariyat</div><div style="font-size:19px;font-weight:700">${esc(titleLine())}</div></div>${iconbtn('bell', 'Bildirishnomalar', '#/notif', notifCount() > 0)}</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${k2("O'quvchilar", stu?.pagination?.totalItems ?? '—', '')}${k2('Sotuvlar', mSold.length, `${fmt(mSold.reduce((a, l) => a + closedAmount(l), 0))} soʻm`)}</div>
+    <section class="g" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">Sotuv · yopilgan</b>${st.map(m => r2(esc(m.name), `${fmt(m.sum)} soʻm`, `${m.deals} ta`)).join('') || r2('—', '', '0 ta')}</section>
+    <section class="g" style="border-radius:20px;padding:14px">${r2('Boshqaruvchi kabineti', 'oyni yopish · kommunal · inkassatsiya', 'kommunal', '#/kommunal')}${r2('Moliya · kassa bugun', 'maoshlar · 2+6 subsidiya', `${fmt(cashToday)} soʻm`, '#/finance')}${r2('2+6 dasturi', 'tasdiqlandi · toʻlov qildi · 70% xavfi', `${ts?.total ?? '—'} oʻquvchi`, '#/twosix')}</section>`;
+  void today; void gr; void att; void debt;
+  return { html };
 }
 
 // ── ROP ─────────────────────────────────────────────────────────────────────
