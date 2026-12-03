@@ -137,7 +137,8 @@ function scopeWhere(scope, params) {
 }
 
 // ── Doska ───────────────────────────────────────────────────────────────────
-const COURSE_IDS = new Set(STAGES.COURSES.map(c => c.id));
+// PMT ham alohida til sifatida saqlanadi (Lidlar dropdown'ida yo'q, lekin voronka uchun filtrlanadi)
+const COURSE_IDS = new Set([...STAGES.COURSES.map(c => c.id), 'pmt']);
 
 function buildFilters(query, scope) {
     const params = [];
@@ -170,8 +171,15 @@ function buildFilters(query, scope) {
     const reasons = list(query.reason);
     if (reasons.length) { params.push(reasons); where.push(`cancel_reason = ANY($${params.length})`); }
     const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
-    if (isDate(query.from)) { params.push(query.from); where.push(`created_at >= $${params.length}::date`); }
-    if (isDate(query.to)) { params.push(query.to); where.push(`created_at < ($${params.length}::date + 1)`); }
+    if (query.basis === 'assigned') {
+        // «Biriktirilgan kun» — menejerga biriktirilgan sana (bo'lmasa CRM'ga tushgan kun)
+        const d = `left(COALESCE(NULLIF(extra_data->>'managerAssignedAt',''), NULLIF(extra_data->>'assignedAt',''), to_char(created_at,'YYYY-MM-DD')),10)`;
+        if (isDate(query.from)) { params.push(query.from); where.push(`${d} >= $${params.length}`); }
+        if (isDate(query.to)) { params.push(query.to); where.push(`${d} <= $${params.length}`); }
+    } else {
+        if (isDate(query.from)) { params.push(query.from); where.push(`created_at >= $${params.length}::date`); }
+        if (isDate(query.to)) { params.push(query.to); where.push(`created_at < ($${params.length}::date + 1)`); }
+    }
     return { params, where };
 }
 

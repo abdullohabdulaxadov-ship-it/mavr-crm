@@ -101,7 +101,7 @@
         app:         { label: 'Mobil ilova', ic: 'mobile', desktop: { tab: 'student-app' }, jamoa: '/appadmin' },
         bookings:    { label: 'Bronlar', ic: 'cal', desktop: { tab: 'assistant-sessions' }, jamoa: '/bookings' },
         slots:       { label: "Bo'sh vaqt", ic: 'clock', desktop: { tab: 'assistant-sessions' }, jamoa: '/slots' },
-        certs:       { label: 'Sertifikat', ic: 'file', desktop: { tab: 'twosix', ctx: { twosixView: 'certs' } }, jamoa: '/certs' },
+        certs:       { label: 'Sertifikat', ic: 'file', jic: 'award', desktop: { tab: 'twosix', ctx: { twosixView: 'certs' } }, jamoa: '/certs' },
         guides:      { label: "Yo'riqnomalar", ic: 'file', desktop: { tab: 'guides' }, jamoa: '/guides' },
         cabinet:     { label: 'Mening kabinetim', ic: 'note', jic: 'user', desktop: { tab: 'profile' }, jamoa: '/profile' },
         // 7-bosqich
