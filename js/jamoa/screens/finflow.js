@@ -47,8 +47,9 @@ const METH = [['cash', 'Naqd pul'], ['card', 'Plastik karta'], ['bank', 'Bank hi
 route('/student/:id/refunds', async ({ id }) => {
   const o = await api(`/api/students/${encodeURIComponent(id)}/refund-options`).catch(e => ({ error: e.message }));
   const reqs = o.requests || []; const st = { pending: ['Kutilmoqda', C.warn, T.warn], approved: ['Tasdiqlandi', C.ok, T.ok], rejected: ['Rad etildi', C.bad, T.bad] };
-  return { nobar: true, html: `${backhead("Qaytarish so'rovlari")}${o.error ? card(`<div style="font-size:13px;color:${C.muted}">${esc(o.error)}</div>`) : reqs.length ? card(reqs.map(r => { const s = st[r.state] || [r.state, C.muted, T.grey];
-      return row(tile('coin', C.bad, T.bad, 36), `${fmt(r.amount)} so'm`, [r.reason, r.requestedBy || r.requestedByName, dateLabel(r.requestedAt)].filter(Boolean).join(' · '), pill(s[0], s[1], s[2]), '', r.state === 'pending' && o.canApprove ? `data-rq="${esc(r.id)}"` : ''); }).join(''), 'tight') : card(`<div style="font-size:13px;color:${C.muted}">So'rov yo'q</div>`)}`,
+  const head = `<div class="bh"><button type="button" class="ib g" data-back aria-label="Talaba kassasi">${svg('back', 20)}</button><div style="flex:1;min-width:0"><div style="font-size:12.5px;color:${C.muted};font-weight:600">Talaba kassasi</div><h1 class="h">Qaytarish so'rovlari</h1></div><div style="width:44px"></div></div>`;
+  return { nobar: true, html: `${head}${o.error ? card(`<div style="font-size:13px;color:${C.muted}">${esc(o.error)}</div>`) : reqs.length ? card(reqs.map(r => { const s = st[r.state] || [r.state, C.muted, T.grey];
+      return row(tile('coin', C.bad, T.bad, 36), `${o.student?.name || 'Talaba'} · ${fmt(r.amount)}`, [r.requestedByName || r.requestedBy || r.reason, dateLabel(r.requestedAt)].filter(Boolean).join(' · '), pill(s[0], s[1], s[2]), '', r.state === 'pending' && o.canApprove ? `data-rq="${esc(r.id)}"` : ''); }).join(''), 'tight') : card(`<div style="font-size:13px;color:${C.muted}">So'rov yo'q</div>`)}`,
     mount(el) {
       el.querySelectorAll('[data-rq]').forEach(b => b.onclick = () => { const r = reqs.find(x => String(x.id) === b.dataset.rq);
         open(`<h3>Qaytarish qarori</h3>${card(kv('Summa', fmt(r.amount) + " so'm", C.bad) + kv('Sabab', r.reason || '—') + kv('Sana', dateLabel(r.requestedAt)), '', 'gap:6px')}${select('Qaytarish usuli', METH, 'cash', 'id="mt"')}${area('Izoh (majburiy)', 'id="rs" rows="2"')}
@@ -124,14 +125,42 @@ export function bonusAdd() {
       try { await api('/api/state', { method: 'PATCH', body: { bonusHistory: next } }); store.state.bonusHistory = next; close(); toast('Bonus belgilandi'); refresh(); } catch (err) { toast(err.message, true); bt.disabled = false; } };
   });
 }
+// CRM bonus konfiguratsiyasi (js/app.js DAILY/WEEKLY/MONTHLY/RANK_BONUSES) + admin o'zgartirishlari (state.bonusData)
+const BONUS_CFG = [
+  ['obed', 'kunlik', 1800000], ['obed30', 'kunlik', 2500000], ['obed60', 'kunlik', 3000000],
+  ['kitob', 'haftalik', 0, 1], ['kino', 'haftalik', 0, 2], ['restoran', 'haftalik', 0, 3],
+  ['iphone', 'oylik', 120000000], ['macbook', 'oylik', 160000000], ['pul2000', 'oylik', 220000000], ['umra', 'oylik', 300000000],
+  ['rank1', 'orinli', 37950000, 1], ['rank2', 'orinli', 36300000, 2], ['rank3', 'orinli', 36300000, 3]];
+const PER = { kunlik: 'kunlik', haftalik: 'har hafta', oylik: 'oylik', orinli: "oylik o'rin" };
+async function bonusProgress() {
+  const S = await import('./sales.js'); const me = S.myManagerId();
+  const d = new Date(); const wk = new Date(d); wk.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  const day = S.mgrStats(undefined, iso()), week = S.mgrStats(undefined, iso(wk)), month = S.mgrStats();
+  const mine = list => list.find(x => x.id === me); const rank = list => { const i = list.filter(x => x.sum > 0).findIndex(x => x.id === me); return i < 0 ? null : i + 1; };
+  return { me, day: mine(day)?.sum || 0, month: mine(month)?.sum || 0, weekRank: rank(week), monthRank: rank(month) };
+}
 route('/bonuses', async ({ q }) => {
-  const tab = q.t || 'won'; const admin = ['admin', 'rop'].includes(store.cab);
+  const tab = q.t || 'list'; const admin = ['admin', 'rop'].includes(store.cab);
   const mName = id => (store.state.salesManagers || []).find(m => m.id === id)?.name || 'Menejer';
   const hist = (store.state.bonusHistory || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  const body = tab === 'won'
-    ? (hist.length ? card(hist.slice(0, 80).map(h => row(avatar(h.managerName || mName(h.managerId), 40), h.managerName || mName(h.managerId), `${bonusL(h.bonusId) || h.title || 'Bonus'} · ${dateLabel(h.date)}${h.note ? ' · ' + h.note : ''}`, h.amount ? `<b style="color:${C.ok}">+${fmt(h.amount)}</b>` : pill('🏆', C.warn, T.warn), '', admin ? `data-del="${esc(h.id)}"` : '')).join(''), 'tight') : empty("Hali bonus berilmagan", 'trophy'))
-    : card(BONUSES.map(([id, l]) => row(tile('trophy', C.warn, T.warn, 34), bonusL(id), (store.state.bonusData || {})[id]?.desc || '')).join(''), 'tight');
-  return { nobar: true, html: `${backhead('Bonus olganlar', admin ? `<button type="button" class="ib g" data-add aria-label="Bonus belgilash">${svg('plus', 20)}</button>` : '')}
+  let body;
+  if (tab === 'won') body = hist.length ? card(hist.slice(0, 80).map(h => row(avatar(h.managerName || mName(h.managerId), 40), h.managerName || mName(h.managerId), `${bonusL(h.bonusId) || h.title || 'Bonus'} · ${dateLabel(h.date)}${h.note ? ' · ' + h.note : ''}`, h.amount ? `<b style="color:${C.ok}">+${fmt(h.amount)}</b>` : pill('🏆', C.warn, T.warn), '', admin ? `data-del="${esc(h.id)}"` : '')).join(''), 'tight') : empty("Hali bonus berilmagan", 'trophy');
+  else {
+    const P = await bonusProgress().catch(() => ({}));
+    const bd = store.state.bonusData || {};
+    body = card(BONUS_CFG.map(([id, cat, thr0, rk]) => {
+      const o = bd[id] || {}; const thr = Number(o.threshold ?? thr0) || 0; const prize = o.prize || (id.startsWith('rank') ? BONUSES.find(b => b[0] === id)?.[1].split('· ')[1] : '');
+      let st = '';
+      if (P.me) {
+        if (cat === 'haftalik') st = P.weekRank ? (P.weekRank <= rk ? pill(`#${P.weekRank}`, C.ok, T.ok) : pill(`#${P.weekRank}`, C.muted, T.grey)) : pill('—', C.muted, T.grey);
+        else if (cat === 'orinli') st = P.monthRank ? pill(`#${P.monthRank}`, P.monthRank === rk && P.month >= thr ? C.ok : C.muted, P.monthRank === rk && P.month >= thr ? T.ok : T.grey) : pill('—', C.muted, T.grey);
+        else { const v = cat === 'kunlik' ? P.day : P.month; const pc = thr ? Math.floor(v / thr * 100) : 0; st = v > thr && thr ? pill('Bajarildi', C.ok, T.ok) : pill(`${pc}%`, C.brand, T.brand); }
+      }
+      const sub = [prize, thr && cat !== 'haftalik' ? `${fmt(thr)} so'm · ${PER[cat]}` : PER[cat]].filter(Boolean).join(' · ');
+      return row(tile('trophy', C.warn, T.warn, 34), (bd[id]?.label || bonusL(id)), sub, st);
+    }).join(''), 'tight') + (P.me ? '' : `<div style="font-size:12.5px;color:${C.muted};text-align:center">Foiz va o'rin faqat sotuv menejeri kabinetida ko'rinadi</div>`);
+  }
+  return { html: `${backhead('Bonuslar', admin ? `<button type="button" class="ib g" data-add aria-label="Bonus belgilash">${svg('plus', 20)}</button>` : '')}
     <div class="seg" role="tablist"><button type="button" class="${tab === 'list' ? 'on' : ''}" data-t="list">Bonuslar</button><button type="button" class="${tab === 'won' ? 'on' : ''}" data-t="won">Olganlar</button></div>${body}`,
     mount(el) {
       el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => go('/bonuses?t=' + b.dataset.t, true));
