@@ -312,7 +312,7 @@ ${sect('Bugun darslar', lessons.map(l => `<div style="display: flex; gap: 12px; 
                 <div class="rb">${les ? `<span class="les">${esc(les.name)}${les.students ? ` · ${les.students}` : ''}</span>` : ''}${ps.slice(0, 3).map(p => personHtml(p, p._i)).join('')}${ps.length > 3 ? `<span class="more">+${ps.length - 3}</span>` : ''}${!ps.length && !les && r.kind === 'dars' ? '<span class="free">boʻsh</span>' : ''}</div></div>`;
         }).join('');
         const empty = !d.people.length ? '<div class="v2o-emptyof"><b>Hozir ofisda hech kim yoʻq</b><span>Face ID belgisi yoki faol sessiya paydo boʻlganda odamchalar shu yerda koʻrinadi.</span></div>' : '';
-        const feed = d.events.length ? d.events.map(e => `<div class="fe"><span class="av">${esc(initials(e.name))}</span><span class="tx"><b>${esc(e.name)}</b> ${esc(e.text)}</span><span class="tm">${esc(e.time)}</span></div>`).join('') : '<div class="fe-empty">—</div>';
+        const feed = d.events.length ? d.events.map(e => `<div class="fe"><span class="av">${esc(initials(e.name))}</span><span class="tx"><b>${esc(String(e.name).split(' ')[0])}</b> <span style="opacity:.85">${esc(e.text)}</span></span><span class="tm">${esc(e.time)}</span></div>`).join('') : '<div class="fe-empty">—</div>';
         const top = d.people.filter(p => p.status === 'ofis').slice(0, 5);
         return `<div class="v2o-of-plan">
             <div class="map"><img src="${IMG}office3.jpg" alt="Mavr ofisi qavat rejasi" class="plan">${rooms}${empty}</div>
