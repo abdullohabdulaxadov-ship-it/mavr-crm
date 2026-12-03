@@ -26,7 +26,9 @@ import './screens/misc.js';
 export const TABS = Object.fromEntries(Object.entries(CAB_TO_ROLE).map(([cab, key]) => [cab, window.MAVR_ROLE_MENU.JAMOA_TABS[key]]));
 
 function tabbar(path) {
-  const tabs = TABS[store.cab] || TABS.teacher;
+  // Boshqaruvchi: huquqlari admin, lekin pastki panel kanvasdagidek (Bugun·Kassa·Kommunal·Kabinet·Ko'proq)
+  const isBosh = String(store.user?.role || '').toLowerCase() === 'boshqaruvchi';
+  const tabs = (isBosh ? TABS.manager : TABS[store.cab]) || TABS.teacher;
   // Eng uzun mos keluvchi yo'l faol bo'ladi
   let best = -1, bestLen = -1;
   tabs.forEach(([, , h], i) => { if ((path === h || (h !== '/' && path.startsWith(h + '/')) || (h !== '/' && path === h)) && h.length > bestLen) { best = i; bestLen = h.length; } });
