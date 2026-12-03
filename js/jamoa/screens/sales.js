@@ -220,22 +220,44 @@ route('/plan', async ({ q }) => {
   const st = mgrStats(mk);
   const plans = store.state.individualSalesPlans || {};
   const planOf = id => { const y = plans[id] || {}; if (y[mk]) return y[mk]; const prior = Object.keys(y).filter(k => /^\d{4}-\d{2}$/.test(k) && k <= mk).sort().pop(); return prior ? y[prior] : (typeof y.totalAmount === 'number' ? y : { totalAmount: 0, dealsCount: 0 }); };
-  let body;
+  let body, planCalc = () => {};
   if (mode === 'ind') {
     const ids = store.cab === 'sales' ? [myManagerId()] : st.map(m => m.id);
     body = ids.map(id => { const s = st.find(m => m.id === id) || { name: mgrName(id), deals: 0, sum: 0 }; const p = planOf(id); const pct = p.totalAmount ? Math.round(s.sum / p.totalAmount * 100) : 0;
       return card(`<div style="display:flex;align-items:center;gap:10px">${avatar(s.name, 40)}<div style="flex:1"><div style="font-weight:700">${esc(s.name || 'Menejer')}</div><div style="font-size:12.5px;color:${C.muted}">${s.deals} / ${p.dealsCount || 0} bitim</div></div><b style="font-size:18px;color:${pct >= 100 ? C.ok : C.brand}">${pct}%</b></div>${bar(pct, pct >= 100 ? C.ok : C.brand)}${kv('Reja', money(p.totalAmount || 0))}${kv('Fakt', money(s.sum), C.ok)}`, '', 'gap:8px'); }).join('') || empty("Reja belgilanmagan");
+  } else if ((q.pf || 'plan') === 'plan') {
+    const team = store.state.salesPlan || {};
+    const lp = team.english || team || {};
+    const P = { m: lp.managers || st.length || 12, l: lp.leadsPerDay || 15, d: lp.days || 30, c: lp.leadCost || 9500, a: lp.avgCheck || 1500000, k1: lp.convMin || 4.5, k2: lp.convAvg || 5, k3: lp.convMax || 5.5 };
+    const per = q.per || 'all';
+    const inp = (k, l) => `<label style="display:flex;flex-direction:column;gap:4px;font-size:11.5px;font-weight:600;color:${C.muted}">${l}<input data-pk="${k}" inputmode="decimal" value="${P[k] >= 1000 ? fmt(P[k]) : String(P[k]).replace('.', ',')}" style="height:40px;border-radius:12px;border:1px solid rgba(22,35,59,.1);background:rgba(255,255,255,.85);padding:0 10px;font-size:14px;font-weight:600;color:${C.navy};min-width:0;width:100%;box-sizing:border-box"></label>`;
+    const chip = (v, l) => `<button type="button" data-per="${v}" style="flex:none;height:36px;padding:0 14px;border-radius:18px;font-size:13px;font-weight:600;white-space:nowrap;${per === v ? `background:${C.navy};color:#fff;border:1px solid ${C.navy}` : `background:rgba(255,255,255,.6);color:${C.navy};border:1px solid rgba(255,255,255,.9)`}">${l}</button>`;
+    const tile = (k, l, ok) => `<div style="background:rgba(255,255,255,.75);border-radius:16px;padding:11px 12px"><div style="font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:${C.muted}">${l}</div><div data-o="${k}" style="font-size:19px;font-weight:800;margin-top:3px;color:${ok ? C.ok : C.navy}">—</div></div>`;
+    body = `${seg([['plan', 'Plan'], ['fakt', 'Fakt']], 'plan', 'pf')}
+      ${card(`<h2 style="margin:0;font-size:16px;font-weight:700">Parametrlar</h2><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${inp('m', 'Menejer soni')}${inp('l', 'Lid (1 menejerga, kunlik)')}${inp('d', 'Muddat (kun)')}${inp('c', "Lid narxi (so'm)")}${inp('a', "O'rtacha chek (so'm)")}${inp('k1', 'Konversiya — min (%)')}${inp('k2', "Konversiya — o'rtacha (%)")}${inp('k3', "Konversiya — zo'r (%)")}</div>`, '', 'gap:12px')}
+      <div style="display:flex;gap:8px;overflow-x:auto">${chip('all', 'Oylik jami')}${chip('1', '1–10')}${chip('2', '10–20')}${chip('3', '20–30')}</div>
+      ${card(`<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${tile('leads', 'Lidlar')}${tile('bud', 'Budjet')}${tile('deals', "Sotuv (o'rt.)", 1)}${tile('rev', "Tushum (o'rt.)", 1)}</div><div data-o="range" style="font-size:12.5px;color:${C.muted}"></div>`, '', 'gap:10px')}`;
+    planCalc = el => { const num = k => Number(String(el.querySelector(`[data-pk="${k}"]`).value).replace(/\s/g, '').replace(',', '.')) || 0;
+      const calc = () => { const days = per === 'all' ? num('d') : Math.min(10, num('d')); const leads = num('m') * num('l') * days; const bud = leads * num('c');
+        const d = k => Math.round(leads * num(k) / 100); const mln = v => v >= 1e6 ? (Math.round(v / 1e5) / 10).toString().replace('.', ',') + ' mln' : fmt(v);
+        const o = k => el.querySelector(`[data-o="${k}"]`);
+        o('leads').textContent = fmt(leads); o('bud').textContent = mln(bud); o('deals').textContent = d('k2') + ' ta'; o('rev').textContent = mln(d('k2') * num('a'));
+        o('range').textContent = `Min ${d('k1')} ta · ${mln(d('k1') * num('a'))}  —  Zo'r ${d('k3')} ta · ${mln(d('k3') * num('a'))}`; };
+      el.querySelectorAll('[data-pk]').forEach(i => i.oninput = calc); calc();
+      el.querySelectorAll('[data-per]').forEach(b => b.onclick = () => go('/plan?v=team&pf=plan&per=' + b.dataset.per, true));
+      el.querySelectorAll('[data-pf]').forEach(b => b.onclick = () => go('/plan?v=team&pf=' + b.dataset.pf, true)); };
   } else {
     const team = store.state.salesPlan || {};
     const lp = team.english || team || {};
     const fact = st.reduce((a, m) => a + m.sum, 0), deals = st.reduce((a, m) => a + m.deals, 0), leads = st.reduce((a, m) => a + m.leads, 0);
     const planSum = Object.keys(plans).reduce((a, id) => a + (Number(planOf(id).totalAmount) || 0), 0);
     const pct = planSum ? Math.round(fact / planSum * 100) : 0;
-    body = `<div class="hero gd"><span class="lbl">${esc(monthName())} · jamoaviy reja</span><div class="big">${pct}%</div>${bar(pct, '#86EFAC')}<div class="mini"><div><b>${fmt(fact)}</b><span>fakt</span></div><div><b>${fmt(planSum)}</b><span>reja</span></div><div><b>${deals}</b><span>bitim</span></div></div></div>
+    body = `${seg([['plan', 'Plan'], ['fakt', 'Fakt']], 'fakt', 'pf')}<div class="hero gd"><span class="lbl">${esc(monthName())} · jamoaviy fakt</span><div class="big">${pct}%</div>${bar(pct, '#86EFAC')}<div class="mini"><div><b>${fmt(fact)}</b><span>fakt</span></div><div><b>${fmt(planSum)}</b><span>reja</span></div><div><b>${deals}</b><span>bitim</span></div></div></div>
       ${grid([kpi(leads, 'Lidlar (oy)', C.brand, 'chat'), kpi(leads ? (deals / leads * 100).toFixed(1) + '%' : '0%', 'Konversiya', C.ok, 'target', T.ok), kpi(fmt(lp.leadCost || 9500), "Lid narxi", C.warn, 'mega', T.warn), kpi(fmt(lp.avgCheck || 1500000), "O'rtacha chek", C.vio, 'coin', T.vio)])}`;
+    planCalc = el => el.querySelectorAll('[data-pf]').forEach(b => b.onclick = () => go('/plan?v=team&pf=' + b.dataset.pf, true));
   }
-  return { html: `${tophead('Sotuv rejasi', monthName() + ' oyi', `${iconbtn('chart', 'Voronka', '#/sales/stats')}${['admin', 'rop'].includes(store.cab) ? iconbtn('note', 'Parametrlar', '', false, 'data-pp') : ''}`)}${store.cab !== 'sales' ? seg([['team', 'Jamoaviy reja'], ['ind', 'Individual reja']], mode, 'v') : ''}${body}`,
-    mount(el) { el.querySelectorAll('[data-v]').forEach(b => b.onclick = () => go('/plan?v=' + b.dataset.v, true)); el.querySelector('[data-pp]') && (el.querySelector('[data-pp]').onclick = async () => (await import('./extraflow.js')).planParams()); } };
+  return { html: `${tophead('Sotuv rejasi', 'Lid, konversiya va budjet asosida prognoz', `${iconbtn('chart', 'Voronka', '#/sales/stats')}${['admin', 'rop'].includes(store.cab) ? iconbtn('note', 'Parametrlar', '', false, 'data-pp') : ''}`)}${store.cab !== 'sales' ? seg([['team', 'Jamoaviy reja'], ['ind', 'Individual reja']], mode, 'v') : ''}${body}`,
+    mount(el) { planCalc(el); el.querySelectorAll('[data-v]').forEach(b => b.onclick = () => go('/plan?v=' + b.dataset.v, true)); el.querySelector('[data-pp]') && (el.querySelector('[data-pp]').onclick = async () => (await import('./extraflow.js')).planParams()); } };
 });
 
 // ── Skriptlar ───────────────────────────────────────────────────────────────
