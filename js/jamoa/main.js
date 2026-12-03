@@ -26,7 +26,7 @@ import './screens/misc.js';
 export const TABS = Object.fromEntries(Object.entries(CAB_TO_ROLE).map(([cab, key]) => [cab, window.MAVR_ROLE_MENU.JAMOA_TABS[key]]));
 
 // Kanvasning 2-avlod (J2) ekranlari keng fon dog'larida chizilgan — shu yo'llarda fon ham shunday
-const WIDE_BG = /^\/(kommunal|leads|rec\/asst|bookmoney|hr\/staff|my-penalties|twosix|acad\/trial|office)(\/|$)/;
+const WIDE_BG = /^\/(kommunal|leads|rec\/asst|bookmoney|hr\/staff|hr\/penalty-rules|my-penalties|twosix|acad\/trial|office)(\/|$)/;
 function wideBg(path) {
   if (path === '/') return ['hr', 'cleaner', 'manager', 'rec'].includes(store.cab);
   if (path === '/attendance') return store.cab === 'teacher';

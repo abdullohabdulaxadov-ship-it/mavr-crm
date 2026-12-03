@@ -37,7 +37,7 @@ const ruleTitle = r => r.id === 'late-first' ? 'Kechikish · oyda 1-chi' : r.id 
 route('/hr/penalty-rules', async () => {
   const [d, disp] = await Promise.all([api('/api/v2/penalty-rules'), isHr() ? api('/api/v2/penalty-disputes').catch(() => ({ items: [] })) : { items: [] }]);
   const html = `${STYLE}${head('Kimga, qancha, nima uchun', 'Jarima qoidalari')}
-    ${sec(d.rules.map(r => row(ruleTitle(r), ruleSub(r), r.nextAmount ? `${fmt(r.amount)} / ${fmt(r.nextAmount)}` : fmt(r.amount))).join(''))}
+    ${sec(d.rules.map(r => row(ruleTitle(r), ruleSub(r), r.nextAmount ? `${fmt(r.amount)} / ${fmt(r.nextAmount)}` : fmt(r.amount))).join('') + (d.rules.some(r => r.mode === 'manual') ? '' : row('Boshqa sabab', 'Qoʻlda · sabab + dalil', '—')))}
     ${isHr() ? bigBtn('Yangi qoida', 'data-new') : ''}
     ${disp.items.length ? sec(disp.items.map(x => row(`${esc(x.employeeName || '—')} · ${d5(x.date)}`, esc(x.text), `<button type="button" data-dec="${esc(x.id)}" style="border:0;background:transparent;color:#27519F;font-weight:700">Qaror ›</button>`)).join(''), 'Eʼtirozlar') : ''}
     ${note('Avto jarimani bekor qilish — xodim kartasida, faqat HR/admin, sabab bilan. Uydan ishlash (ruxsat bilan) kechikish hisoblanmaydi.')}`;
