@@ -51,6 +51,8 @@ export const field = (label, attrs = '', value = '') => `<div class="fld"><label
 export const area = (label, attrs = '', value = '') => `<div class="fld"><label>${esc(label)}</label><textarea class="inp" ${attrs}>${esc(value)}</textarea></div>`;
 export const select = (label, opts, value = '', attrs = '') => `<div class="fld"><label>${esc(label)}</label><select class="inp" ${attrs}>${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(value) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
 export const search = (ph = 'Qidirish', value = '') => `<label class="search g">${svg('search', 18)}<input type="search" placeholder="${esc(ph)}" value="${esc(value)}" data-search aria-label="${esc(ph)}"></label>`;
+// Kanvasdagi bo'sh holat kartasi: tile-ikonka + sarlavha + izoh (+ tugma)
+export const emptyBox = (title, sub = '', ic = 'file', action = '') => `<div class="card g" style="border-radius:24px;padding:16px;gap:12px"><div style="display:flex;flex-direction:column;align-items:center;gap:8px;padding:22px 0;text-align:center"><div aria-hidden="true" style="width:54px;height:54px;border-radius:17px;background:${T.brand};color:${C.brand};display:flex;align-items:center;justify-content:center">${svg(ic, 27)}</div><div style="font-size:16px;font-weight:700">${esc(title)}</div>${sub ? `<div style="font-size:13px;color:${C.muted}">${esc(sub)}</div>` : ''}</div>${action}</div>`;
 export const empty = (text, img = '') => `<div class="empty">${img ? `<img src="${IMG(img)}" alt="">` : ''}${esc(text)}</div>`;
 export const skel = (n = 3) => Array.from({ length: n }, () => '<div class="skel"></div>').join('');
 export const mtile = (ic, label, href, color = C.brand, tint = T.brand, badge = '') =>

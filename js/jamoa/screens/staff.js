@@ -1,6 +1,6 @@
 // HR va xodim: xodimlar, davomat, vakansiya, ruxsatlar, jarimalar, tuzilma, Face ID; profil
 import { route, store, api, esc, toast, sheet, go, fmt, money, dateLabel, phoneMask, iso, monthKey, monthName, loadMe, confirmSheet, CAB_NAMES } from '../core.js';
-import { statBox, statCard, maskPhone, langLine, tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, iconbtn, bar, IMG, logo } from '../ui.js';
+import { statBox, statCard, maskPhone, langLine, tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, emptyBox, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, iconbtn, bar, IMG, logo } from '../ui.js';
 import { logout } from '../main.js';
 
 const emps = () => (store.state.hrEmployees || []).filter(e => !e.archived && e.status !== 'archived');
@@ -163,11 +163,11 @@ route('/hr/org', async () => {
   const byP = {}; org.forEach(n => (byP[n.parentId || ''] ||= []).push(n));
   const walk = (p, dep) => (byP[p] || []).flatMap(n => [[n, dep], ...walk(n.id, dep + 1)]);
   const nodes = walk('', 0);
-  const html = `${tophead('Tashkiliy tuzilma', "Asosiy rahbardan har bir pozitsiyagacha")}
+  const html = `${tophead('Tashkiliy tuzilma', "Asosiy rahbardan har bir pozitsiyagacha", can ? iconbtn('plus', "Lavozim qo'shish", '', false, 'data-root') : '')}
     ${nodes.length ? card(nodes.map(([n, dep]) => { const nm = n.employeeId ? empName(n.employeeId) : (n.manualName || "Bo'sh o'rin"); return `<div style="padding-left:${dep * 16}px">${row(avatar(nm, 36), nm, n.title || '', '', n.employeeId ? `#/hr/emp/${encodeURIComponent(n.employeeId)}` : '')}</div>`; }).join(''), 'tight')
-      : `${empty('Tashkiliy tuzilma hali yaratilmagan', 'users')}${hint('Eng yuqori lavozimdan (masalan, Bosh direktor) boshlang')}${can ? btn("Asosiy rahbar qo'shish", 'plus', 'p', 'data-root') : ''}`}`;
+      : emptyBox('Tashkiliy tuzilma hali yaratilmagan', 'Eng yuqori lavozimdan (masalan, Bosh direktor) boshlang', 'file', can ? btn("Asosiy rahbar qo'shish", 'plus', 'p', 'data-root') : '')}`;
   return { html, mount(el) {
-    el.querySelector('[data-root]') && (el.querySelector('[data-root]').onclick = () => sheet(`<h3>Asosiy rahbar</h3>${field('Lavozim', 'id="tt" placeholder="Bosh direktor"')}${select('Xodim', [['', "Bo'sh o'rin"], ...emps().map(x => [x.id, x.name])], '', 'id="em"')}<div class="grid2">${btn('Bekor qilish', '', 's', 'data-x')}${btn('Saqlash', 'check', 'p', 'data-ok')}</div>`, { onMount: (s2, close) => {
+    el.querySelectorAll('[data-root]').forEach(rb => rb.onclick = () => sheet(`<h3>Asosiy rahbar</h3>${field('Lavozim', 'id="tt" placeholder="Bosh direktor"')}${select('Xodim', [['', "Bo'sh o'rin"], ...emps().map(x => [x.id, x.name])], '', 'id="em"')}<div class="grid2">${btn('Bekor qilish', '', 's', 'data-x')}${btn('Saqlash', 'check', 'p', 'data-ok')}</div>`, { onMount: (s2, close) => {
       s2.querySelector('[data-x]').onclick = close;
       s2.querySelector('[data-ok]').onclick = async ev => { const title = s2.querySelector('#tt').value.trim(); if (!title) return toast('Lavozimni yozing', true); const b = ev.currentTarget; b.disabled = true;
         const next = [...org, { id: 'org' + Date.now(), parentId: null, title, employeeId: s2.querySelector('#em').value || null, manualName: '' }];
