@@ -64,6 +64,7 @@ export function studentActions(id, d) {
     perm.canTakePayment ? ['wallet', "To'lov qo'shish", 'pay', C.ok, T.ok] : null,
     perm.canManualDebit ? ['alert', 'Qarzdorlikka kiritish', 'debt', C.warn, T.warn] : null,
     perm.canRequestRefund ? ['coin', "To'lovni qaytarish", 'ref', C.bad, T.bad] : null,
+    perm.canRequestRefund ? ['clock', "Qaytarish so'rovlari", `#/student/${encodeURIComponent(id)}/refunds`, C.warn, T.warn] : null,
     perm.canViewReceipts ? ['file', 'Cheklar va PDF', `#/student/${encodeURIComponent(id)}/receipts`, C.brand, T.brand] : null,
     perm.canWriteNotes ? ['bell', 'Eslatmalar', 'rem', C.vio, T.vio] : null,
     perm.canArchive ? ['box', "Guruh a'zoligini arxivlash", 'arc', C.bad, T.bad] : null

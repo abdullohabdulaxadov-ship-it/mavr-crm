@@ -9,6 +9,7 @@ import './screens/leadflow.js';
 import './screens/groupflow.js';
 import './screens/studentflow.js';
 import './screens/acadflow.js';
+import './screens/finflow.js';
 import { impersonationBar } from './screens/hrflow.js';
 import './screens/staff.js';
 import './screens/finance.js';

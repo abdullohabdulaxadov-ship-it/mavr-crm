@@ -10,6 +10,7 @@ const CF_CATS = { kirim: ['Sotuv', 'Ichki sotuv', 'Boshqa kirim'], chiqim: ['Oyl
 
 route('/finance', async ({ q }) => {
   const tab = q.t || 'sum';
+
   const mk = monthKey();
   const sales = allLeads().filter(l => l.status === 'tolov-yopildi' && inMonth(l.paymentClosedSurvey?.closedDate || l.closedDate));
   const salesSum = sales.reduce((a, l) => a + closedAmount(l), 0);
@@ -19,6 +20,7 @@ route('/finance', async ({ q }) => {
   if (tab === 'sum') {
     body = `<div class="hero gd rise"><span class="lbl">${esc(monthName())} · sotuv tushumi</span><div class="big">${fmt(salesSum)} <span style="font-size:15px;opacity:.8">so'm</span></div><div class="mini"><div><b>${sales.length}</b><span>sotuv</span></div><div><b>${fmt(inSum)}</b><span>kirim</span></div><div><b>${fmt(outSum)}</b><span>chiqim</span></div></div></div>
       ${grid([kpi(fmt(inSum - outSum), 'Sof foyda (Cash flow)', inSum - outSum >= 0 ? C.ok : C.bad, 'chart', inSum - outSum >= 0 ? T.ok : T.bad, '#/finance?t=cf'), kpi('Maoshlar', 'Xodimlar hisobi', C.brand, 'wallet', T.brand, '#/finance?t=sal'), kpi('Qarzdorlar', "O'quvchilar qarzi", C.bad, 'alert', T.bad, '#/students?b=debt'), kpi('Bonus', 'Bonus va avans', C.vio, 'trophy', T.vio, '#/finance?t=bonus')])}
+      ${store.cab === 'admin' ? card(row(tile('send', C.brand, T.brand, 34), 'Ota-onaga chek yuborish', 'Telegram / SMS sozlamasi', chev(), '', 'data-rcs'), 'tight') : ''}
       ${card(sect("Tez orada") + ["To'lovlar", 'Moliyaviy reja', 'Xarajatlar', 'KPI'].map(x => row(tile('clock', C.muted, T.grey, 34), x, "CRM'da tayyorlanmoqda", pill('Tez orada', C.warn, T.warn))).join(''), 'tight')}`;
   } else if (tab === 'cf') {
     const list = cfMonth().slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
@@ -29,13 +31,17 @@ route('/finance', async ({ q }) => {
     const o = await api('/api/salaries/options').catch(e => ({ error: e.message }));
     const people = [...(o.employees || []), ...(o.managers || [])];
     body = o.error ? empty(o.error) : people.length ? card(people.map(p => row(avatar(p.name, 38, { src: p.avatar || '' }), p.name, p.roleLabel || p.role || '', chev(), `#/salary/${encodeURIComponent(p.kind || 'employee')}/${encodeURIComponent(p.id)}`)).join(''), 'tight') : empty("Maosh sozlangan xodim yo'q", 'wallet');
+  } else if (tab === 'kpi') {
+    body = (await import('./finflow.js')).kpiTab(q.kl || 'english');
   } else if (tab === 'bonus') {
     const hist = (store.state.bonusHistory || []).slice().reverse();
     body = hist.length ? card(hist.slice(0, 60).map(b => row(tile('trophy', C.warn, T.warn, 34), b.employeeName || b.managerName || b.name || 'Xodim', [b.title || b.type, dateLabel(b.date || b.createdAt)].filter(Boolean).join(' · '), `<b style="color:${C.ok}">+${fmt(b.amount)}</b>`)).join(''), 'tight') : empty("Bonus yoki avans yo'q", 'trophy');
   }
-  const html = `${tophead('Moliya', `${monthName()} oyi`)}${chips([['sum', 'Umumiy'], ['cf', 'Cash flow'], ['sal', 'Maoshlar'], ['bonus', 'Bonus va avans']], tab, 't')}${body}`;
+  const html = `${tophead('Moliya', `${monthName()} oyi`)}${chips([['sum', "To'lovlar"], ['sal', 'Maoshlar'], ['kpi', 'KPI'], ['cf', 'Cash Flow (eski)'], ['bonus', 'Bonus va avans'], ['plan', 'Moliyaviy reja'], ['exp', 'Xarajatlar']], tab, 't')}${body}`;
   return { html, mount(el) {
-    el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => go('/finance?t=' + b.dataset.t, true));
+    el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => ['plan', 'exp'].includes(b.dataset.t) ? go('/soon/fin') : go('/finance?t=' + b.dataset.t, true));
+    el.querySelectorAll('[data-kl]').forEach(b => b.onclick = () => go('/finance?t=kpi&kl=' + b.dataset.kl, true));
+    el.querySelector('[data-rcs]') && (el.querySelector('[data-rcs]').onclick = async () => (await import('./finflow.js')).receiptSettings());
     el.querySelector('[data-addcf]') && (el.querySelector('[data-addcf]').onclick = () => cfSheet());
   } };
 });
@@ -60,7 +66,7 @@ route('/salary/:kind/:id', async ({ kind, id }) => {
   const r = await api(`/api/salaries/employees/${encodeURIComponent(id)}?start=${start}&end=${end}&kind=${encodeURIComponent(kind)}`).catch(e => ({ error: e.message }));
   if (r.error) return { nobar: true, html: backhead('Maosh') + empty(r.error) };
   const lines = r.lines || r.items || r.breakdown || [];
-  return { nobar: true, html: `${backhead(r.employee?.name || r.name || 'Maosh')}
+  return { nobar: true, html: `${backhead(r.employee?.name || r.name || 'Maosh', ['admin'].includes(store.cab) ? iconbtn('coin', 'Stavka', `#/salary/${encodeURIComponent(kind)}/${encodeURIComponent(id)}/rate`) : '')}
     <div class="hero gd"><span class="lbl">${esc(monthName())} · hisoblangan</span><div class="big">${fmt(r.total ?? r.net ?? 0)} <span style="font-size:15px;opacity:.8">so'm</span></div></div>
     ${lines.length ? card(sect('Tafsilot') + lines.map(l => kv(l.label || l.title || l.kind, `${Number(l.amount) < 0 ? '' : '+'}${fmt(l.amount)}`, Number(l.amount) < 0 ? C.bad : C.ok)).join(''), '', 'gap:8px') : ''}` };
 });

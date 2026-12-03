@@ -255,8 +255,10 @@ route('/debtors', async () => {
   const rows = (data?.balances || data?.items || data || []);
   const list = (Array.isArray(rows) ? rows : []).filter(r => Number(r.balance ?? r.amount ?? 0) < 0).sort((a, b) => (a.balance ?? a.amount) - (b.balance ?? b.amount));
   const tot = list.reduce((a, r) => a + Math.abs(Number(r.balance ?? r.amount ?? 0)), 0);
-  return { html: `${backhead('Qarzdorlar')}<div class="hero gd"><span class="lbl">Umumiy qarz</span><div class="big">${fmt(tot)} <span style="font-size:15px;opacity:.8">so'm</span></div><div style="font-size:13px;opacity:.8">${list.length} ta o'quvchi</div></div>
-    ${list.length ? card(list.map(r => row(avatar(r.studentName || r.name, 40, { bg: 'linear-gradient(135deg,#5EC8F2,#3568C4)' }), r.studentName || r.name || "O'quvchi", r.groupName || r.group || '', pill(fmt(r.balance ?? r.amount), C.bad, T.bad), r.studentId ? `#/student/${encodeURIComponent(r.studentId)}` : '')).join(''), 'tight') : empty("Qarzdor yo'q 🎉", 'trophy')}` };
+  return { mount(el) { el.querySelector('[data-dadd]') && (el.querySelector('[data-dadd]').onclick = async () => (await import('./finflow.js')).debtAdd());
+      el.querySelectorAll('[data-dr]').forEach(b => b.onclick = async () => (await import('./finflow.js')).debtorEdit(list[Number(b.dataset.dr)])); },
+    html: `${backhead('Qarzdorlar', ['admin', 'rop'].includes(store.cab) ? iconbtn('plus', 'Qarzdorlikka kiritish', '', false, 'data-dadd') : '')}<div class="hero gd"><span class="lbl">Umumiy qarz</span><div class="big">${fmt(tot)} <span style="font-size:15px;opacity:.8">so'm</span></div><div style="font-size:13px;opacity:.8">${list.length} ta o'quvchi</div></div>
+    ${list.length ? card(list.map((r, i) => row(avatar(r.studentName || r.name, 40, { bg: 'linear-gradient(135deg,#5EC8F2,#3568C4)' }), r.studentName || r.name || "O'quvchi", r.groupName || r.group || '', pill(fmt(r.balance ?? r.amount), C.bad, T.bad), '', `data-dr="${i}"`)).join(''), 'tight') : empty("Qarzdor yo'q 🎉", 'trophy')}` };
 });
 
 // ── Maktablar ───────────────────────────────────────────────────────────────
@@ -266,12 +268,6 @@ route('/schools', async ({ q }) => {
   const list = sch.filter(s => !t || JSON.stringify(s).toLowerCase().includes(t));
   return { html: `${backhead('Maktablar')}${search('Maktab nomi yoki tuman', q.s || '')}${list.length ? card(list.slice(0, 100).map(s => row(tile('flag', C.brand, T.brand, 36), s.name || s.title || 'Maktab', [s.district, s.region, s.director].filter(Boolean).join(' · '), s.phone ? `<a class="ib g" style="width:36px;height:36px" href="tel:${esc(s.phone)}" aria-label="Qo'ng'iroq">${svg('phone', 16)}</a>` : '')).join(''), 'tight') : empty("Maktablar ro'yxati bo'sh")}`,
     mount(el) { el.querySelector('[data-search]').oninput = debounce(e => go('/schools?s=' + encodeURIComponent(e.target.value), true), 350); } };
-});
-
-// ── Bonuslar ────────────────────────────────────────────────────────────────
-route('/bonuses', async () => {
-  const hist = (store.state.bonusHistory || []).slice().reverse();
-  return { html: `${backhead('Bonuslar')}${hist.length ? card(hist.slice(0, 60).map(b => row(tile('trophy', C.warn, T.warn, 36), b.title || b.name || b.employeeName || 'Bonus', [b.managerName || b.employeeName, dateLabel(b.date || b.createdAt)].filter(Boolean).join(' · '), `<b style="color:${C.ok}">+${fmt(b.amount || 0)}</b>`)).join(''), 'tight') : empty("Hali bonus berilmagan", 'trophy')}` };
 });
 
 // ── Kitoblar yetkazib berish ────────────────────────────────────────────────
