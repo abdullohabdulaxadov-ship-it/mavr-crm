@@ -233,15 +233,18 @@
     }
 
     async function statsHtml() {
+        // D-S5: kanvas markupi — voronka, lid manbalari, 3 KPI
         const f = await api('/api/leads/funnel?' + query());
         const max = Math.max(1, f.total);
-        const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
-        return `<div class="g v2-panel"><h2>Voronka · ${esc(courseLabel(S.course))}</h2>
-            ${f.steps.map((s, i) => `<div class="v2-fstep"><span>${esc(s.label)}</span><div><div class="bar" style="width:${Math.max(1, s.count / max * 100)}%"></div></div><span class="v">${s.count} <small style="color:#4A5873;font-weight:500">${i ? pct(s.count, f.steps[i - 1].count) : ''}</small></span></div>`).join('')}
-            <div class="v2-fstep drop"><span>${esc(f.dropped.label)}</span><div><div class="bar" style="width:${Math.max(1, f.dropped.count / max * 100)}%"></div></div><span class="v">${f.dropped.count} <small style="color:#4A5873;font-weight:500">${pct(f.dropped.count, f.total)}</small></span></div>
-        </div>
-        <div class="g v2-panel"><h2>Chiqib ketish sabablari</h2>
-            <div class="v2-list">${f.dropped.reasons.map(r => `<div><span style="flex:1">${esc(r.reason)}</span><b>${r.count}</b></div>`).join('') || '<div>—</div>'}</div></div>`;
+        const pc = (a, b) => b ? Math.round(a / b * 100) : 0;
+        const bar = (l, n) => `<div style="display: flex; align-items: center; gap: 14px"><span style="width: 170px; font-size: 13.5px">${esc(l)}</span><div style="flex: 1; height: 34px; border-radius: 10px; background: rgba(39,81,159,0.08)"><div style="width: ${Math.max(4, pc(n, max))}%; height: 34px; border-radius: 10px; background: linear-gradient(90deg,#27519F,#3E7BDB); display: flex; align-items: center; padding-left: 12px; color: #FFFFFF; font-weight: 700; font-size: 13px; box-sizing: border-box">${n}</div></div><span style="width: 52px; text-align: right; font-weight: 700">${pc(n, max)}%</span></div>`;
+        const kv = (a, b) => `<div style="display: flex; justify-content: space-between; padding: 10px 0; border-top: 1px solid rgba(22,35,59,0.07); font-size: 13.5px"><span>${esc(a)}</span><b>${b}</b></div>`;
+        const kpi = (l, v, sub, img) => `<div class="g rise" style="position: relative; border-radius: 22px; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow: hidden">${img ? `<img src="images/v2/${img}" alt="" class="fl" style="position: absolute; right: 12px; top: 10px; width: 54px; height: 54px; animation-delay: -2s">` : ''}<span style="font-size: 12px; font-weight: 600; color: #4A5873; text-transform: uppercase; letter-spacing: .04em; padding-right: 56px">${l}</span><span class="h" style="font-size: 28px; font-weight: 700; color: #16233B">${esc(v)}</span><span style="font-size: 12.5px; color: #27519F; font-weight: 600">${esc(sub)}</span></div>`;
+        const r0 = f.dropped.reasons[0]; const last = f.steps[f.steps.length - 1];
+        return `<div style="display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px"><section class="g" style="border-radius: 24px; padding: 20px 22px; "><div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px"><h2 class="h" style="margin: 0; font-size: 18px">Sotuv voronkasi · ${esc(courseLabel(S.course))}</h2><span style="font-size: 13px; color: #4A5873">bosqichdan bosqichga</span></div><div style="display: grid; gap: 12px">${f.steps.map(s => bar(s.label, s.count)).join('')}${bar(f.dropped.label, f.dropped.count)}</div></section>
+<section class="g" style="border-radius: 24px; padding: 20px 22px; "><div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px"><h2 class="h" style="margin: 0; font-size: 18px">Lid manbalari</h2></div>${(f.sources || []).map(x => kv(x.source, x.count)).join('') || kv('—', '—')}</section></div>
+<div style="display: grid; grid-template-columns: repeat(3,1fr); gap: 16px">${kpi('Rad etish sababi #1', r0 ? r0.reason : '—', `Bekor qilgan ${f.dropped.count} ta lid bo'yicha`)}${kpi('Birinchi aloqa tezligi', '—', "lid kelgandan qo'ng'iroqqacha")}${kpi("Lid → to'lov", `${pc(last.count, max)}%`, `${last.count} / ${f.total}`, 'funnel.png')}</div>
+<section class="g" style="border-radius: 24px; padding: 20px 22px; "><div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px"><h2 class="h" style="margin: 0; font-size: 18px">Chiqib ketish sabablari</h2></div>${f.dropped.reasons.map(r => kv(r.reason, r.count)).join('') || kv('—', '—')}</section>`;
     }
     function statsKindChips() {
         const kinds = [['umumiy', 'Umumiy (hamma lidlar)'], ['2+6', '2+6 dasturi'], ['schools', 'Muassasalar']];
@@ -325,8 +328,12 @@
         const keepSearch = document.activeElement?.id === 'v2LeadSearch';
         document.body.classList.toggle('v2-leads-board', S.view === 'board'); // «Onlayn ofis» tugmasi faqat shu yerda (D-K9b)
         if (S.view === 'stats') {
-            shell().setTitle(S.statsKind === '2+6' ? "Sotuv bo'limi" : 'Statistika', S.statsKind === '2+6' ? "Yordamchi ustozlar yechgan testlar → sertifikat zaxirasi → o'quvchilar" : 'Lidlar voronkasi va chiqib ketish sabablari');
-            root.innerHTML = `<div class="v2-page">${tabsHtml('stats')}${statsKindChips()}${S.statsKind === 'umumiy' ? toolbar() : ''}<div id="v2Body" style="display:grid;gap:14px"><div class="v2-empty">Yuklanmoqda…</div></div></div>`;
+            shell().setTitle("Sotuv bo'limi", S.statsKind === '2+6' ? "Yordamchi ustozlar yechgan testlar → sertifikat zaxirasi → o'quvchilar" : "Voronka — lid biriktirilgan kun bo'yicha");
+            const chev = '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
+            const fb = (t, id = '') => `<button type="button" class="g" ${id ? `id="${id}"` : ''} style="height: 40px; padding: 0 14px; border-radius: 13px; font-size: 13.5px; font-weight: 600; color: #16233B; display: flex; align-items: center; gap: 6px">${t}${chev}</button>`;
+            const MON = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+            const filt = `<div style="display: flex; gap: 8px">${fb('Barcha menejerlar', 'v2FilterBtn')}${fb(`Sana: ${MON[new Date().getMonth()]}`)}${fb('Hisob: biriktirilgan kun')}</div>`;
+            root.innerHTML = `<div class="v2-page">${tabsHtml('stats')}${statsKindChips()}${S.statsKind === 'umumiy' ? filt : ''}<div id="v2Body" style="display:grid;gap:14px"><div class="v2-empty">Yuklanmoqda…</div></div></div>`;
             bindCommon(root);
             const body = root.querySelector('#v2Body');
             try { body.innerHTML = S.statsKind === '2+6' ? await window.TwoSixV2.statsHtml() : await statsHtml(); window.TwoSixV2?.bindStats?.(body); }

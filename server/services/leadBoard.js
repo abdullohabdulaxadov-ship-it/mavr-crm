@@ -239,9 +239,11 @@ async function funnel(pool, user, query = {}) {
     const scope = await scopeFor(pool, user);
     const { params, where } = buildFilters({ ...query, q: '', reason: '' }, scope);
     const whereSql = where.join(' AND ');
-    const [counts, reasons] = await Promise.all([
+    const [counts, reasons, sources] = await Promise.all([
         pool.query(`SELECT stage, COUNT(*)::int AS n FROM leads WHERE ${whereSql} GROUP BY stage`, params),
         pool.query(`SELECT cancel_reason, COUNT(*)::int AS n FROM leads WHERE ${whereSql} AND stage = 'bekor' GROUP BY cancel_reason ORDER BY n DESC`, params),
+        // D-S5: lid manbalari (eng ko'p 5 tasi)
+        pool.query(`SELECT COALESCE(NULLIF(source, ''), '—') AS source, COUNT(*)::int AS n FROM leads WHERE ${whereSql} GROUP BY 1 ORDER BY n DESC LIMIT 5`, params).catch(() => ({ rows: [] })),
     ]);
     const c = Object.fromEntries(counts.rows.map(r => [r.stage, r.n]));
     // Voronka kumulyativ: keyingi bosqichga o'tgan lid oldingisidan ham o'tgan hisoblanadi
@@ -263,6 +265,7 @@ async function funnel(pool, user, query = {}) {
             reasons: reasons.rows.map(r => ({ reason: r.cancel_reason || '—', count: r.n })),
         },
         total: yangi,
+        sources: sources.rows.map(r => ({ source: r.source, count: r.n })),
     };
 }
 
