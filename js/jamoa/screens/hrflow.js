@@ -108,36 +108,37 @@ route('/hr/emp/:id/edit', async ({ id }) => {
 // ── J-HRFaceSettings: bino, radius, IP, bosh burish ────────────────────────
 route('/hr/face-settings', async () => {
   const d = await api('/api/face-attendance/settings'); const st = d.settings || {}; const o = st.office || st;
-  const faces = await api('/api/face-attendance/faces').catch(() => ({ faces: [] }));
-  return { nobar: true, html: `${backhead('Davomat sozlamalari')}
+  return { nobar: true, html: `${backhead('Davomat sozlamalari', `<button type="button" class="ib g" data-link aria-label="Xodimlar uchun havola">${svg('send', 20)}</button>`)}
+    <div class="seg" role="tablist"><button type="button" role="tab" class="on" aria-selected="true">Bino</button><button type="button" role="tab" data-tabx aria-selected="false">Xodimlar</button></div>
     ${card(`<div class="sect"><h2>Mavr binosi (lokatsiya)</h2></div>${field('Nomi', 'id="nm"', o.name || 'Mavr binosi')}
       <div class="grid2">${field('Kenglik (lat)', 'id="la" inputmode="decimal"', o.lat ?? '')}${field('Uzunlik (lng)', 'id="ln" inputmode="decimal"', o.lng ?? '')}</div>${field('Radius (metr)', 'id="rd" type="number"', o.radius ?? 150)}
       <div class="grid2">${btn('Hozirgi joyimni bino deb olish', 'flag', 's sm', 'data-geo')}<a class="btn s sm" data-map target="_blank" rel="noopener" href="https://maps.google.com/?q=${esc(o.lat || '')},${esc(o.lng || '')}">${svg('globe', 16)}Xaritada ko'rish</a></div>
-      ${area('Ofis IP manzillari (ixtiyoriy, har qatorda bittadan)', 'id="ip" rows="2"', (st.officeIps || []).join('\n'))}<div style="font-size:12px;color:${C.muted}">Sizning IP: ${esc(d.yourIp || '—')}</div>
+      ${area('Ofis IP manzillari (ixtiyoriy)', 'id="ip" rows="2" placeholder="Har qatorda bittadan"', (st.officeIps || []).join('\n'))}<div style="font-size:12px;color:${C.muted}">Sizning IP: ${esc(d.yourIp || '—')}</div>
       <label class="opt"><input type="checkbox" id="tr" ${st.checkTurnDirection !== false ? 'checked' : ''} style="width:18px;height:18px"><span>Bosh aynan ko'rsatilgan tomonga burilsin</span></label>`, '', 'gap:10px')}
-    ${btn('Saqlash', 'check', 'p', 'data-ok')}
-    ${card(`<div class="sect"><h2>Xodimlar</h2></div>` + ((faces.faces || []).map(f => row(avatar(f.employeeName || '—', 36), f.employeeName || '—', dateLabel(f.createdAt || f.reviewedAt), pill(f.status === 'approved' ? 'Tasdiqlangan' : f.status === 'pending' ? 'Kutilmoqda' : 'Rad etilgan', f.status === 'approved' ? C.ok : f.status === 'pending' ? C.warn : C.bad, f.status === 'approved' ? T.ok : f.status === 'pending' ? T.warn : T.bad), '', f.status === 'pending' ? `data-face="${esc(f.id)}"` : '')).join('') || `<div style="font-size:13px;color:${C.muted}">Yuz namunalari yo'q</div>`), 'tight')}
-    ${btn('Xodimlar uchun havola', 'send', 's', 'data-link')}`,
+    ${btn('Saqlash', 'check', 'p', 'data-ok')}`,
     mount(el) {
+      el.querySelector('[data-tabx]').onclick = () => go('/hr/faces', true);
       el.querySelector('[data-geo]').onclick = () => { if (!navigator.geolocation) return toast("Joylashuv aniqlanmadi", true);
         navigator.geolocation.getCurrentPosition(p => { el.querySelector('#la').value = p.coords.latitude.toFixed(6); el.querySelector('#ln').value = p.coords.longitude.toFixed(6); toast(`Aniqlik: ±${Math.round(p.coords.accuracy)} m`); }, err => toast(err.message, true), { enableHighAccuracy: true, timeout: 15000 }); };
       el.querySelector('[data-ok]').onclick = async ev => { const b = ev.currentTarget; b.disabled = true;
         const office = { name: el.querySelector('#nm').value.trim(), lat: Number(el.querySelector('#la').value), lng: Number(el.querySelector('#ln').value), radius: Number(el.querySelector('#rd').value) || 150 };
         try { await api('/api/face-attendance/settings', { method: 'PUT', body: { settings: { ...st, office, officeIps: el.querySelector('#ip').value.split(/\s+/).filter(Boolean), checkTurnDirection: el.querySelector('#tr').checked } } }); toast('Saqlandi'); refresh(); } catch (err) { toast(err.message, true); b.disabled = false; } };
-      el.querySelectorAll('[data-face]').forEach(b => b.onclick = () => facePhoto((faces.faces || []).find(f => String(f.id) === b.dataset.face)));
       el.querySelector('[data-link]').onclick = () => faceLink();
     } };
 });
 
 // ── J-HRFacePhoto: yuz namunasini ko'rish va qaror ─────────────────────────
 export async function facePhoto(f) {
-  const ids = [].concat(f.photoIds || f.photos || (f.photoId ? [f.photoId] : [f.id]));
-  open(`<h3>${esc(f.employeeName || 'Xodim')} — yuz namunasi</h3><div style="font-size:13px;color:${C.muted}">${ids.length} ta rasm · ${dateLabel(f.createdAt)} yuborilgan</div><div class="grid2" data-ph>${ids.map(() => '<div class="skel" style="aspect-ratio:3/4;border-radius:16px"></div>').join('')}</div>
-    <div class="grid2">${btn('Rad etish', 'x', 'd', 'data-no')}${btn('Tasdiqlash', 'check', 'p', 'data-ok')}</div>`, async (s, close) => {
+  if (!f) return;
+  const ids = [].concat(f.photoIds || (f.photoId ? [f.photoId] : []));
+  const nm = f.name || f.employeeName || 'Xodim';
+  const pend = (f.state || f.status) === 'pending';
+  open(`<h3>${esc(nm)} — yuz namunasi</h3><div style="font-size:13px;color:${C.muted}">${ids.length} ta rasm · ${dateLabel(f.updatedAt || f.createdAt)}</div><div class="grid2" data-ph>${ids.map(() => '<div class="skel" style="aspect-ratio:3/4;border-radius:16px"></div>').join('') || `<div class="empty">Rasm yo'q</div>`}</div>
+    ${pend ? `<div class="grid2">${btn('Rad etish', 'x', 'd', 'data-no')}${btn('Tasdiqlash', 'check', 'p', 'data-ok')}</div>` : `<div class="grid2">${btn('Yopish', '', 's', 'data-x')}<div></div></div>`}`, async (s, close) => {
+    const rv = async (decision, b) => { b.disabled = true; try { await api(`/api/face-attendance/faces/${encodeURIComponent(f.id)}/review`, { method: 'POST', body: { decision } }); close(); toast(decision === 'approve' ? 'Tasdiqlandi' : 'Rad etildi'); refresh(); } catch (err) { toast(err.message, true); b.disabled = false; } };
+    s.querySelector('[data-ok]') && (s.querySelector('[data-ok]').onclick = ev => rv('approve', ev.currentTarget)); s.querySelector('[data-no]') && (s.querySelector('[data-no]').onclick = ev => rv('reject', ev.currentTarget));
     const urls = await Promise.all(ids.map(id => api(`/api/face-attendance/photos/${encodeURIComponent(id)}`, { raw: true }).then(r => r.blob()).then(b => URL.createObjectURL(b)).catch(() => '')));
-    s.querySelector('[data-ph]').innerHTML = urls.map(u => u ? `<img src="${u}" alt="Yuz namunasi" style="width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:16px">` : `<div class="empty">Rasm yo'q</div>`).join('');
-    const rv = async (decision, b) => { b.disabled = true; try { await api(`/api/face-attendance/faces/${encodeURIComponent(f.id)}/review`, { method: 'POST', body: { decision } }); close(); toast(decision === 'approved' ? 'Tasdiqlandi' : 'Rad etildi'); refresh(); } catch (err) { toast(err.message, true); b.disabled = false; } };
-    s.querySelector('[data-ok]').onclick = ev => rv('approved', ev.currentTarget); s.querySelector('[data-no]').onclick = ev => rv('rejected', ev.currentTarget);
+    if (ids.length) s.querySelector('[data-ph]').innerHTML = urls.map(u => u ? `<img src="${u}" alt="Yuz namunasi" style="width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:16px">` : `<div class="empty">Rasm yo'q</div>`).join('');
   });
 }
 
