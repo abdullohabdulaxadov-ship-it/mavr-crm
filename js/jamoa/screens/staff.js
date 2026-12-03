@@ -110,7 +110,8 @@ route('/hr/vacancy', async ({ q }) => {
   const list = all.filter(c => (c.stage || c.status) === st);
   const html = `${tophead('Vakansiya', `${all.length} ta nomzod`, iconbtn('filter', 'Filtr', '', false, 'data-vf'))}
     ${chips(stages.map(s => [s.id, `${s.label} · ${cnt(s.id)}`]), st, 'st')}
-    ${list.length ? card(list.map(c => row(avatar(c.name, 40), c.name || 'Kandidat', [c.vacancy || c.position, phoneMask(c.phone), dateLabel(c.createdAt)].filter(Boolean).join(' · '), chev(), '', `data-c="${esc(c.id)}"`)).join(''), 'tight') : empty("Bu bosqichda kandidat yo'q", 'rocket')}`;
+    ${list.length ? list.map(c => { const nm = c.fullName || c.name || 'Kandidat'; const dt = c.createdAt ? new Date(c.createdAt) : null;
+      return `<button type="button" class="g" data-c="${esc(c.id)}" style="border-radius:18px;padding:12px;display:flex;flex-direction:column;gap:4px;text-align:left;color:${C.navy};width:100%"><div style="display:flex;align-items:center;gap:10px">${avatar(nm, 36, { src: c.photoUrl, bg: 'linear-gradient(135deg,#A78BFA,#7C3AED)' })}<div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700">${esc(nm)}</div><div style="font-size:12px;color:${C.brand};font-weight:600">${esc(c.vacancyName || c.vacancy || '—')}</div></div></div><div style="font-size:12px;color:${C.muted}">${esc([c.address, c.birthYear, dt && !isNaN(dt) ? `${String(dt.getDate()).padStart(2, '0')}.${String(dt.getMonth() + 1).padStart(2, '0')}` : ''].filter(Boolean).join(' · ') || '—')}</div></button>`; }).join('') : empty("Bu bosqichda kandidat yo'q", 'rocket')}`;
   return { html, mount(el) { el.querySelector('[data-vf]') && (el.querySelector('[data-vf]').onclick = () => sheet(`<h3>Bosqich</h3>${stages.map(x => `<button type="button" class="opt ${x.id === st ? 'on' : ''}" data-vs="${esc(x.id)}">${esc(x.label)} · ${cnt(x.id)}</button>`).join('')}`, { onMount: (s2, c) => s2.querySelectorAll('[data-vs]').forEach(x => x.onclick = () => { c(); go('/hr/vacancy?st=' + x.dataset.vs, true); }) }));
     el.querySelectorAll('[data-st]').forEach(b => b.onclick = () => go('/hr/vacancy?st=' + b.dataset.st, true));
     el.querySelectorAll('[data-c]').forEach(b => b.onclick = async () => (await import('./hrflow.js')).candidateSheet(all.find(x => String(x.id) === b.dataset.c), stages));
@@ -377,16 +378,20 @@ route('/profile/sessions', async () => {
 // CRM'da xodim ↔ qo'llab-quvvatlash chat API'si yo'q (faqat o'quvchi ilovasidagi demo «support» thread bor).
 // Shu sababli suhbat ko'rinishi: yuborish @mavr_support Telegram chatini matn bilan ochadi; xabarlar tarixi saqlanmaydi.
 route('/support', async () => {
-  const bub = (t, mine, time = '') => `<div style="align-self:${mine ? 'flex-end' : 'flex-start'};max-width:80%;padding:10px 13px;border-radius:18px;${mine ? `background:${C.brand};color:#fff;border-bottom-right-radius:6px` : 'background:rgba(255,255,255,.85);border-bottom-left-radius:6px'};font-size:14.5px;line-height:1.4">${esc(t)}${time ? `<div style="font-size:11px;opacity:.7;margin-top:3px;text-align:right">${esc(time)}</div>` : ''}</div>`;
+  // Yuborilgan xabarlar shu qurilmada saqlanadi (javob Telegram'da @mavr_support'dan keladi)
+  const KEY = 'mv_support_log'; let log = []; try { log = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { log = []; }
+  const hm = d => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const bub = (t, mine, time = '') => `<div style="display:flex;justify-content:${mine ? 'flex-end' : 'flex-start'}"><div style="max-width:82%;padding:10px 12px;border-radius:18px;background:${mine ? C.brand : 'rgba(255,255,255,.88)'};color:${mine ? '#fff' : C.navy};font-size:14px;line-height:1.4;box-shadow:0 2px 8px rgba(22,35,59,.06)">${esc(t)}${time ? `<div style="font-size:10.5px;opacity:.7;text-align:right;margin-top:3px">${esc(time)}</div>` : ''}</div></div>`;
   const html = `${backhead("Qo'llab-quvvatlash")}
-    <div data-chat style="display:flex;flex-direction:column;gap:8px;flex:1">${bub("Assalomu alaykum! Qanday yordam kerak? Ilova yoki CRM bo'yicha savol, xato yoki taklifingizni yozing.", false)}</div>
-    <div style="font-size:12px;color:${C.muted};text-align:center">Xabar Telegram'da @mavr_support chatida ochiladi — javob o'sha yerga keladi</div>
-    <div style="position:sticky;bottom:calc(env(safe-area-inset-bottom) + 8px);display:flex;gap:8px;align-items:flex-end"><textarea class="inp" data-msg rows="1" placeholder="Xabar yozing…" aria-label="Xabar" style="flex:1;min-height:48px;max-height:120px;resize:none;padding-top:13px"></textarea><button type="button" class="ib" data-send aria-label="Yuborish" style="width:48px;height:48px;background:${C.brand};color:#fff">${svg('send', 20)}</button></div>`;
+    <div data-chat style="display:flex;flex-direction:column;gap:8px;padding-bottom:70px">${bub('Assalomu alaykum! Qanday yordam kerak?', false)}${log.slice(-40).map(m => bub(m.t, true, m.h)).join('')}</div>
+    <div style="position:fixed;left:50%;transform:translateX(-50%);width:min(100%,520px);box-sizing:border-box;padding:0 16px;bottom:calc(var(--safe-b) + 26px);display:flex;gap:8px;align-items:center;z-index:5"><label class="g" style="flex:1;height:50px;border-radius:16px;display:flex;align-items:center;padding:0 14px"><input type="text" data-msg placeholder="Xabar yozing..." aria-label="Xabar" style="flex:1;min-width:0;border:0;outline:0;background:transparent;font-size:15px"></label><button type="button" data-send aria-label="Yuborish" style="width:50px;height:50px;border-radius:16px;background:${C.brand};color:#fff;display:flex;align-items:center;justify-content:center">${svg('send', 20)}</button></div>`;
   return { nobar: true, html, mount(el) {
     const ta = el.querySelector('[data-msg]');
-    el.querySelector('[data-send]').onclick = () => { const t = ta.value.trim(); if (!t) return ta.focus();
-      const now = new Date(); el.querySelector('[data-chat]').insertAdjacentHTML('beforeend', bub(t, true, `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`));
-      window.open('https://t.me/mavr_support?text=' + encodeURIComponent(t), '_blank'); ta.value = ''; };
+    const send = () => { const t = ta.value.trim(); if (!t) return ta.focus(); const h = hm(new Date());
+      el.querySelector('[data-chat]').insertAdjacentHTML('beforeend', bub(t, true, h));
+      log.push({ t, h }); try { localStorage.setItem(KEY, JSON.stringify(log.slice(-40))); } catch { /* joy yo'q */ }
+      window.open('https://t.me/mavr_support?text=' + encodeURIComponent(t), '_blank'); ta.value = ''; toast("Telegram'da @mavr_support ochildi — javob o'sha yerga keladi"); };
+    el.querySelector('[data-send]').onclick = send; ta.onkeydown = e => { if (e.key === 'Enter') send(); };
   } };
 });
 
