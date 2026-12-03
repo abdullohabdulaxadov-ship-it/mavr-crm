@@ -10,7 +10,7 @@ const roleLine = () => { const c = store.cab, lg = LANG_L[store.user.subject || 
   return { rop: "Sotuv bo'limi rahbari (ROP)", sales: `Sotuv menejeri · ${lg}`, asst: `Yordamchi ustoz · ${lg}`, rec: 'Qabulxona administratori', target: 'Targetolog', hr: 'HR menejer' }[c] || todayStr(); };
 const titleLine = () => store.cab === 'admin' ? `Xush kelibsiz, ${first(store.user.name) || 'Admin'}!` : store.cab === 'teacher' ? `${first(store.user.name)} ustoz` : (store.user.name || '');
 const head = () => `<div class="top">${avatar(store.user.name, 44, { src: store.user.avatar, href: '#/profile', label: 'Mening kabinetim' })}
-  <div class="t"><div class="sub">${esc(roleLine())}</div><div style="font-size:19px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(titleLine())}</div></div>
+  <div class="t"><div class="sub">${esc(roleLine())}</div><div style="font-size:19px;font-weight:700;line-height:1.2;${store.cab === 'admin' ? '' : 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis'}">${esc(titleLine())}</div></div>
   ${store.cab === 'admin' ? iconbtn('search', 'Qidirish', '#/search') : ''}${iconbtn('bell', 'Bildirishnomalar', '#/notif', notifCount() > 0)}</div>`;
 const listCard = items => `<div class="card g" style="padding:6px 14px;gap:0">${items.join('')}</div>`;
 const todoRow = (ic, c, b, t, sub, n, h) => `<a href="${h}" style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07);color:${C.navy}">${tile(ic, c, b, 36)}<div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t)}</div><div style="font-size:12.5px;color:${C.muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(sub)}</div></div>${n != null ? `<span style="min-width:28px;height:28px;border-radius:14px;background:${b};color:${c};font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;padding:0 8px">${n}</span>` : chev()}</a>`;
@@ -229,10 +229,11 @@ route('/notif', async ({ q }) => {
   const list = items.filter(i => f === 'all' || i.k === f).sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 60);
   const day = v => isToday(v) ? 'Bugun' : (iso(new Date(v)) === iso(new Date(Date.now() - 864e5)) ? 'Kecha' : 'Avvalroq');
   const groups = {}; list.forEach(i => (groups[day(i.at)] ||= []).push(i));
-  const html = `${backhead('Bildirishnomalar', sys.length ? `<button type="button" data-readall style="border:0;background:none;color:${C.brand};font-size:13px;font-weight:600">Barchasini o'qildi</button>` : '')}
-    <div class="chips">${[['all', 'Hammasi'], ['lead', 'Lidlar'], ['pay', "To'lovlar"], ['hr', 'HR']].map(([v, l]) => `<button class="chip ${v === f ? 'on' : ''}" data-f="${v}">${l}</button>`).join('')}</div>
-    ${Object.keys(groups).length ? Object.entries(groups).map(([g, arr]) => card(sect(g) + arr.map(i => row(tile(i.ic, i.c, i.t, 40), i.title, i.sub, `<span style="font-size:12px;color:${C.muted}">${dateLabel(i.at)}</span>`, i.href)).join(''), 'tight')).join('') : sysHtml ? '' : empty("Yangi bildirishnoma yo'q", 'bell')}`.replace('<div class="chips">', sysHtml + '<div class="chips">');
-  return { nobar: true, html, mount(el) { el.querySelector('[data-readall]') && (el.querySelector('[data-readall]').onclick = () => { localStorage.setItem('jm_notif_read', JSON.stringify(sys.map(i => i.id))); dispatchEvent(new HashChangeEvent('hashchange')); }); el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => go('/notif?f=' + b.dataset.f, true)); } };
+  const allN = [...sys.map(i => ({ ...i, key: i.id })), ...list.map(i => ({ ...i, key: i.k + '_' + i.href + '_' + i.at }))];
+  const unread = i => !read.includes(i.key);
+  const html = `${backhead('Bildirishnomalar', allN.some(unread) ? `<button type="button" data-readall class="chip" style="height:32px;color:${C.brand}">Barchasini o'qildi</button>` : '')}
+    ${allN.length ? card(allN.map(i => `<a class="row" href="${i.href}">${tile(i.ic, i.c, i.t, 40)}<div class="m"><div class="tt">${esc(i.title)}</div><div class="ss">${esc(i.sub)}</div></div>${unread(i) ? `<span style="width:9px;height:9px;border-radius:5px;background:${C.brand};flex:none"></span>` : (i.at ? `<span style="font-size:12px;color:${C.muted}">${esc(dateLabel(i.at))}</span>` : '')}</a>`).join(''), 'tight') : empty("Yangi bildirishnoma yo'q", 'bell')}`;
+  return { nobar: true, html, mount(el) { el.querySelector('[data-readall]') && (el.querySelector('[data-readall]').onclick = () => { localStorage.setItem('jm_notif_read', JSON.stringify(allN.map(i => i.key))); dispatchEvent(new HashChangeEvent('hashchange')); }); el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => go('/notif?f=' + b.dataset.f, true)); } };
 });
 
 // ── Qidiruv ─────────────────────────────────────────────────────────────────

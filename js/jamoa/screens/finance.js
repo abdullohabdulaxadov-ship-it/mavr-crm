@@ -1,6 +1,6 @@
 // Moliya: umumiy, Cash flow, maoshlar, bonus/avans, stavka, qaytarishlar; Qabulxona kassasi
 import { route, store, api, esc, toast, sheet, go, fmt, money, dateLabel, iso, monthKey, monthName, debounce } from '../core.js';
-import { tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, avatar, tile, svg, C, T, btn, field, select, kv, chev, iconbtn, bar, soon, STU_G } from '../ui.js';
+import { pickRow, tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, avatar, tile, svg, C, T, btn, field, select, kv, chev, iconbtn, bar, soon, STU_G } from '../ui.js';
 import { allLeads, closedAmount, inMonth } from './sales.js';
 import { payFlow, balPill } from './students.js';
 
@@ -8,6 +8,7 @@ const cf = () => store.state.cashFlow || [];
 const cfMonth = (mk = monthKey()) => cf().filter(x => String(x.date || '').slice(0, 7) === mk);
 const CF_CATS = { kirim: ['Sotuv', 'Ichki sotuv', 'Boshqa kirim'], chiqim: ['Oylik (xodim maoshi)', 'Ijara', 'Reklama', 'Kommunal', 'Xo\'jalik', 'Soliq', 'Boshqa chiqim'] };
 
+let pidDefault = '';
 route('/finance', async ({ q }) => {
   const tab = q.t || (store.cab === 'admin' ? 'sal' : 'sum');
 
@@ -30,15 +31,16 @@ route('/finance', async ({ q }) => {
   } else if (tab === 'sal') {
     const o = await api('/api/salaries/options').catch(e => ({ error: e.message }));
     const people = [...(o.employees || []), ...(o.managers || [])];
-    const pid = q.e || people[0]?.id || ''; const P = people.find(p => p.id === pid) || {};
+    const pid = q.e || people[0]?.id || ''; pidDefault = pid; const P = people.find(p => p.id === pid) || {};
     const start = q.s || `${monthKey()}-01`, end = q.en || iso();
     const r = pid ? await api(`/api/salaries/employees/${encodeURIComponent(pid)}?start=${start}&end=${end}&kind=${encodeURIComponent(P.kind || 'employee')}`).catch(e => ({ error: e.message })) : null;
     const dd = v => String(v).slice(8, 10) + '.' + String(v).slice(5, 7);
     const stt = { approved: ['Tasdiqlangan', C.brand, T.brand], paid: ["To'langan", C.ok, T.ok] }[r?.status || r?.payroll?.status] || ['Kutilmoqda', C.warn, T.warn];
     const noRate = r && !r.error && !(r.rate || r.settings?.rate || r.settings?.baseSalary || r.baseSalary || (r.lines || []).some(l => /stavka|oklad|base/i.test(l.kind || l.label || '')));
     body = o.error ? empty(o.error) : !people.length ? empty("Maosh sozlangan xodim yo'q", 'wallet') : `
-      ${card(`${select('Xodim', people.map(p => [p.id, `${p.name}${p.roleLabel || p.role ? ' · ' + String(p.roleLabel || p.role).replace(/-/g, ' ') : ''}`]), pid, 'id="se"')}<div class="grid2">${field('Boshlanish', `id="ss" type="date" value="${start}"`)}${field('Tugash', `id="sn" type="date" value="${end}"`)}</div>${btn('Yangilash', 'check', 's', 'data-upd')}
-        ${store.cab === 'admin' ? `<div class="grid2">${btn('Stavka', 'coin', 's sm', `data-rate="${esc(P.kind || 'employee')}"`)}${btn('Bonus / avans', 'trophy', 's sm', 'data-bon')}</div>` : ''}`, '', 'gap:10px')}
+      ${pickRow('Xodim', `${P.name || '—'}${P.roleLabel || P.role ? ' · ' + String(P.roleLabel || P.role).replace(/-/g, ' ') : ''}`, 'data-pick')}
+      <div class="grid2">${field('Boshlanish', `id="ss" type="date" value="${start}"`)}${field('Tugash', `id="sn" type="date" value="${end}"`)}</div>
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">${btn('Yangilash', '', 'p sm', 'data-upd')}${store.cab === 'admin' ? btn('Stavka', '', 's sm', `data-rate="${esc(P.kind || 'employee')}"`) + btn('Bonus / avans', '', 's sm', 'data-bon') : ''}</div>
       ${r?.error ? empty(r.error) : r ? card(`<div style="display:flex;align-items:center;gap:10px">${avatar(P.name, 40, { src: P.avatar || '' })}<div style="flex:1;min-width:0"><b>${esc(P.name || '')}</b><div style="font-size:12.5px;color:${C.muted}">${esc([P.roleLabel || P.role, `${dd(start)} — ${dd(end)}`].filter(Boolean).join(' · '))}</div></div>${pill(stt[0], stt[1], stt[2])}</div>
         ${noRate ? `<div style="font-size:13px;color:${C.warn};background:${T.warn};border-radius:12px;padding:10px 12px">Tasdiqdan oldin tekshiring: bu xodimga stavka hali belgilanmagan.</div>` : ''}
         ${kv('Hisoblangan', fmt(r.total ?? r.net ?? 0) + " so'm", C.ok)}${(r.lines || r.items || r.breakdown || []).map(l => kv(l.label || l.title || l.kind, `${Number(l.amount) < 0 ? '' : '+'}${fmt(l.amount)}`, Number(l.amount) < 0 ? C.bad : '')).join('')}
@@ -55,9 +57,11 @@ route('/finance', async ({ q }) => {
     el.querySelectorAll('[data-kl]').forEach(b => b.onclick = () => go('/finance?t=kpi&kl=' + b.dataset.kl, true));
     el.querySelector('[data-rcs]') && (el.querySelector('[data-rcs]').onclick = async () => (await import('./finflow.js')).receiptSettings());
     el.querySelector('[data-addcf]') && (el.querySelector('[data-addcf]').onclick = () => cfSheet());
-    el.querySelector('[data-upd]') && (el.querySelector('[data-upd]').onclick = () => go('/finance?' + new URLSearchParams({ t: 'sal', e: el.querySelector('#se').value, s: el.querySelector('#ss').value, en: el.querySelector('#sn').value }), true));
-    el.querySelector('#se') && (el.querySelector('#se').onchange = () => el.querySelector('[data-upd]').click());
-    el.querySelector('[data-rate]') && (el.querySelector('[data-rate]').onclick = () => { const b = el.querySelector('[data-rate]'); go(`/salary/${encodeURIComponent(b.dataset.rate)}/${encodeURIComponent(el.querySelector('#se').value)}/rate`); });
+    const pid0 = q.e || ''; const upd = (e = pid0) => go('/finance?' + new URLSearchParams({ t: 'sal', e, s: el.querySelector('#ss').value, en: el.querySelector('#sn').value }), true);
+    el.querySelector('[data-upd]') && (el.querySelector('[data-upd]').onclick = () => upd(el.querySelector('[data-pick]')?.dataset.cur || pid0));
+    el.querySelector('[data-pick]') && (el.querySelector('[data-pick]').onclick = async () => { const o = await api('/api/salaries/options').catch(() => ({})); const ps = [...(o.employees || []), ...(o.managers || [])];
+      sheet(`<h3>Xodim</h3>${ps.map(p => `<button type="button" class="opt" data-pe="${esc(p.id)}">${esc(p.name)}</button>`).join('')}`, { onMount: (s2, close) => s2.querySelectorAll('[data-pe]').forEach(x => x.onclick = () => { close(); upd(x.dataset.pe); }) }); });
+    el.querySelector('[data-rate]') && (el.querySelector('[data-rate]').onclick = () => { const b = el.querySelector('[data-rate]'); go(`/salary/${encodeURIComponent(b.dataset.rate)}/${encodeURIComponent(q.e || pidDefault)}/rate`); });
     el.querySelector('[data-bon]') && (el.querySelector('[data-bon]').onclick = async () => (await import('./finflow.js')).bonusAdd?.());
   } };
 });

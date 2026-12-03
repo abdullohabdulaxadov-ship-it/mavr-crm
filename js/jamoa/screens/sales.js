@@ -73,6 +73,7 @@ route('/leads', async ({ q }) => {
       el.querySelector('[data-flt]').onclick = () => F.filterSheet();
       el.querySelector('[data-imp]') && (el.querySelector('[data-imp]').onclick = () => F.importSheet(lang));
       el.querySelectorAll('[data-lc]').forEach(b => b.onclick = () => { localStorage.setItem('jm_lang', b.dataset.lc); go('/leads?lang=' + b.dataset.lc, true); });
+      el.querySelectorAll('a.card[href^="#/lead/"]').forEach(a => a.addEventListener('click', ev => { if (ev.target.closest('[data-sel]')) return; ev.preventDefault(); const l = list.find(x => '#/lead/' + encodeURIComponent(x.id) === a.getAttribute('href')); if (l) leadActionSheet(l); }));
       el.querySelectorAll('[data-sel]').forEach(b => b.onclick = ev => { ev.preventDefault(); ev.stopPropagation(); b.classList.toggle('on'); b.style.background = b.classList.contains('on') ? C.brand : ''; });
       if (el.querySelector('[data-lang]')) el.querySelector('[data-lang]').onclick = () => {
         const counts2 = Object.fromEntries(LANGS.map(([k]) => [k, (store.state.leads?.[k] || []).length]));
@@ -83,6 +84,30 @@ route('/leads', async ({ q }) => {
   };
 });
 
+export function leadActionSheet(l) {
+  const lang = l.language || 'english'; const canEdit = ['admin', 'rop', 'sales'].includes(store.cab); const id = l.id;
+  const items = [
+    ['admin', 'rop'].includes(store.cab) ? ['users', 'Menejer biriktirish', 'asg', C.brand, T.brand] : null,
+    canEdit ? ['right', "Boshqa bosqichga o'tkazish", 'stg', C.vio, T.vio] : null,
+    ['sms', 'SMS xabar yuborish', 'sms', C.ok, T.ok],
+    ['send', 'Telegramdan xabar yozish', 'tg', '#0088CC', 'rgba(0,136,204,0.12)'],
+    canEdit ? ['globe', "Boshqa bo'limga o'tkazish", 'dep', C.warn, T.warn] : null,
+    ['chat', `Izohlar (${(l.comments || []).length})`, '#/lead/' + encodeURIComponent(id) + '/comments', C.brand, T.brand],
+    canEdit ? ['bell', 'Eslatma', 'rem', C.bad, T.bad] : null,
+    ['mic', "Qo'ng'iroq yozuvlari", '#/lead/' + encodeURIComponent(id) + '/calls', C.vio, T.vio],
+    ['file', "Lid ma'lumotlari", '#/lead/' + encodeURIComponent(id), C.navy, 'rgba(22,35,59,0.07)'],
+    ['admin', 'rop'].includes(store.cab) ? ['x', "Lidni o'chirish", 'del', C.bad, T.bad] : null
+  ].filter(Boolean);
+  sheet(`<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><h3 style="margin:0">${esc(l.name || 'Lid')}</h3><div style="font-size:13px;color:${C.muted}">${esc(stLabel(l.status))} · ${esc(l.source || 'Organik')}</div></div><button type="button" class="ib g" data-x aria-label="Yopish" style="width:36px;height:36px">${svg('x', 16)}</button></div>
+    <div style="display:flex;flex-direction:column">${items.map(([ic, t, a, c, b]) => row(tile(ic, c, b, 36), t, '', chev(), a.startsWith('#') ? a : '', a.startsWith('#') ? '' : `data-la="${a}"`)).join('')}</div>`, {
+    onMount: (s2, close) => { s2.querySelector('[data-x]').onclick = close; s2.querySelectorAll('a.row').forEach(x => x.addEventListener('click', () => close()));
+      s2.querySelectorAll('[data-la]').forEach(x => x.onclick = async () => { const a = x.dataset.la; close(); const F = await import('./leadflow.js');
+        if (a === 'stg') return stageSheet(l);
+        if (a === 'dep') return sheet(`<h3>Boshqa bo'limga o'tkazish</h3>${LANGS.filter(([k]) => k !== lang).map(([k, t]) => `<button type="button" class="opt" data-d="${k}">${esc(t)}</button>`).join('')}`, { onMount: (s3, c3) => s3.querySelectorAll('[data-d]').forEach(y => y.onclick = async () => { try { await saveLead(y.dataset.d, { ...l, language: y.dataset.d }); c3(); toast("O'tkazildi"); dispatchEvent(new HashChangeEvent('hashchange')); } catch (err) { toast(err.message, true); } }) });
+        if (a === 'del') { if (!(await confirmSheet("Lidni o'chirish", `${l.name || 'Lid'} arxivga o'tkaziladi. Arxivdan qayta tiklash mumkin.`, "O'chirish", true))) return;
+          try { await api(`/api/leads/${encodeURIComponent(l.id)}`, { method: 'DELETE' }); for (const k of Object.keys(store.state.leads || {})) store.state.leads[k] = (store.state.leads[k] || []).filter(z => z.id !== l.id); toast("O'chirildi"); dispatchEvent(new HashChangeEvent('hashchange')); } catch (err) { toast(err.message, true); } return; }
+        ({ tg: F.telegramSheet, sms: F.smsSheet, rem: F.reminderSheet, asg: F.assignSheet })[a]?.(l); }); } });
+}
 function leadCard(l) {
   const ph = String(l.phone || '').replace(/\D/g, ''); const pm = ph.length >= 12 ? `+${ph.slice(0, 3)} ${ph.slice(3, 5)} ••• ${ph.slice(-4, -2)} ${ph.slice(-2)}` : phoneMask(l.phone);
   const rem = (l.reminders || []).length || (l.reminderAt ? 1 : 0); const m = mgrName(l.managerId);
