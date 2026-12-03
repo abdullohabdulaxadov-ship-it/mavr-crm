@@ -1,0 +1,96 @@
+// Ilova ichidagi Face ID davomat (/davomat sahifasi bilan bir xil oqim va server):
+// J-MyDayMarked, FacePending, FaceCamera, FaceOk, FaceFailFace, FaceFailGeo (+ FaceRegister/FaceCheck)
+import { route, api, esc, toast } from '../core.js';
+import { backhead, card, svg, C, T, btn, pill, IMG } from '../ui.js';
+
+const W = 360, H = 480;
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const KIND = { in: ['Keldim', 'p'], break: ['Tushlikka chiqdim', 's'], out: ['Ketdim', 's'] };
+const DONE = { in: 'Kelish belgilandi', break: 'Tushlikka chiqish belgilandi', out: 'Ketish belgilandi' };
+const F = (p, body) => api('/api/face-attendance' + p, body === undefined ? {} : { method: 'POST', body, timeout: 90000 });
+let root = null; // joriy sahifa elementi
+
+const css = `<style>.fstage{position:relative;width:100%;aspect-ratio:3/4;border-radius:26px;overflow:hidden;background:#0C1424}.fstage video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}.fstage svg{position:absolute;inset:0;width:100%;height:100%}
+.fstage .cnt{position:absolute;inset:0;display:grid;place-items:center;font-size:84px;font-weight:800;color:#fff;text-shadow:0 4px 20px rgba(0,0,0,.4);pointer-events:none}.fstage .trn{position:absolute;top:46%;font-size:54px;color:#fff}.fstage .trn[data-dir=left]{left:14px}.fstage .trn[data-dir=right]{right:14px}
+.fstage.flash{animation:ffl .25s}@keyframes ffl{from{filter:brightness(2.2)}to{filter:none}}.fbig{width:84px;height:84px;border-radius:42px;display:grid;place-items:center;color:#fff;font-size:40px;font-weight:800;margin:6px auto}.ftl{display:flex;gap:12px}.ftl .d{display:flex;flex-direction:column;align-items:center}.ftl .d i{width:12px;height:12px;border-radius:6px;margin-top:4px}.ftl .d b{flex:1;width:2px;background:rgba(39,81,159,.2)}</style>`;
+const clock = () => new Date(Date.now() + 5 * 3600000).toISOString().slice(11, 16);
+const center = (big, color, title, text, buttons) => `${css}<div class="card g" style="align-items:center;text-align:center;gap:10px;padding:26px 18px"><div class="fbig" style="background:${color}">${big}</div><h2 style="margin:0;font-size:21px">${esc(title)}</h2>${text}</div>${buttons}`;
+const set = html => { if (root) root.querySelector('[data-face]').innerHTML = html; };
+
+async function home() {
+  set(`<div class="skel" style="height:260px"></div>`);
+  let me; try { me = await F('/me'); } catch (e) { return set(center('!', C.bad, 'Ochib bo\'lmadi', `<div style="color:${C.muted}">${esc(e.message)}</div>`, btn('Qayta urinish', '', 's', 'data-re'))) || wire({ re: home }); }
+  if (me.face === 'none' || me.face === 'rejected') {
+    set(`${css}<div class="lock-hero"><img src="${IMG('facescan')}" alt=""><h1 class="h" style="margin:0;font-size:21px">${me.face === 'rejected' ? 'Yuz namunasi qayta kerak' : "Avval yuzingizni ro'yxatdan o'tkazing"}</h1></div>
+      ${me.face === 'rejected' ? `<div style="text-align:center">${pill('Oldingi rasm rad etilgan', C.bad, T.bad)}</div>` : ''}
+      ${card(`<ol style="margin:0;padding-left:20px;line-height:1.6;font-size:14px"><li>Yorug' joyda turing, ko'zoynak va kepkani yeching.</li><li>Kameraga to'g'ri qarang — 2 ta rasm olinadi.</li><li>Rahbariyat tasdiqlagach, har kuni "Keldim / Ketdim" shu yerda belgilanadi.</li></ol>`)}
+      ${btn("Yuzimni ro'yxatdan o'tkazish", 'fingerprint', 'p', 'data-en')}`); return wire({ en: enroll });
+  }
+  if (me.face === 'pending') { set(center('⏳', C.warn, 'Yuz namunangiz tekshirilmoqda', `<div style="color:${C.muted};font-size:14px;line-height:1.5">Rahbariyat tasdiqlagach shu sahifada «Keldim» tugmasi chiqadi.</div>${pill('Tasdiq kutmoqda', C.warn, T.warn)}`, btn('Yangilash', '', 's', 'data-re'))); return wire({ re: home }); }
+  const tl = (me.today || []).map((m, i, a) => `<div class="ftl"><div class="d"><i style="background:${m.kind === 'out' ? C.muted : m.kind === 'break' ? C.warn : C.ok}"></i>${i < a.length - 1 || me.next?.length ? '<b></b>' : ''}</div><div style="padding-bottom:12px;flex:1"><div style="display:flex;justify-content:space-between"><b>${esc(m.label)}</b><b style="font-family:'Space Grotesk'">${esc(m.time)}</b></div><div style="font-size:12.5px;color:${C.muted}">${m.source === 'manual' ? "Qo'lda belgi" : 'Face ID'}${m.distance != null ? ` · bino ichida (${m.distance} m)` : ''}</div></div></div>`).join('');
+  const nextL = (me.next || []).map(k => KIND[k]?.[0]).filter(Boolean).join(' / ');
+  set(`${css}${card(`<div style="display:flex;align-items:center;justify-content:space-between"><div><div style="font-size:12.5px;color:${C.muted}">Hozir</div><div style="font-size:34px;font-weight:800;font-family:'Space Grotesk'">${clock()}</div></div>${pill('Yuz namunasi tasdiqlangan', C.ok, T.ok)}</div>`)}
+    ${card(`<div class="sect"><h2>Bugun</h2></div>${tl || `<div style="font-size:13px;color:${C.muted}">Bugun hali belgi yo'q.</div>`}${nextL ? `<div class="ftl"><div class="d"><i style="background:transparent;border:2px dashed ${C.brand}"></i></div><div style="color:${C.muted};font-size:13.5px">Keyin: ${esc(nextL)}</div></div>` : ''}`, '', 'gap:4px')}
+    ${(me.next || []).map(k => btn(KIND[k][0], k === 'out' ? 'logout' : 'fingerprint', KIND[k][1], `data-k="${k}"`)).join('')}
+    <div style="text-align:center;font-size:12.5px;color:${C.muted}">${esc(me.office?.name || 'Mavr binosi')} — ${me.office?.radius || 150} m radiusda bo'lishingiz kerak</div>`);
+  root.querySelectorAll('[data-k]').forEach(b => b.onclick = () => check(b.dataset.k, me));
+}
+function wire(map) { for (const [k, fn] of Object.entries(map)) { const el = root?.querySelector(`[data-${k}]`); if (el) el.onclick = fn; } }
+
+function stage(note) {
+  set(`${css}<div class="fstage"><video playsinline muted autoplay></video><svg viewBox="0 0 300 400" aria-hidden="true"><defs><mask id="fm"><rect width="300" height="400" fill="#fff"/><ellipse cx="150" cy="185" rx="104" ry="138" fill="#000"/></mask></defs><rect width="300" height="400" fill="rgba(12,20,36,.55)" mask="url(#fm)"/><ellipse cx="150" cy="185" rx="104" ry="138" fill="none" stroke="rgba(255,255,255,.9)" stroke-width="3"/></svg><div class="cnt" aria-live="assertive"></div><div class="trn" hidden></div></div>
+    <div data-pr style="text-align:center;font-weight:700;font-size:16px" aria-live="polite">${esc(note)}</div><div data-sub style="text-align:center;font-size:13px;color:${C.muted}">Yuzingizni ramka ichiga joylang</div>${btn('Bekor qilish', '', 's', 'data-cancel')}`);
+}
+async function camera() {
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error("Bu brauzer kamerani qo'llab-quvvatlamaydi");
+  let s; try { s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 960 } } }); }
+  catch (e) { throw new Error(e?.name === 'NotAllowedError' ? 'Kameraga ruxsat berilmagan. Sozlamalardan kameraga ruxsat bering.' : e?.name === 'NotFoundError' ? 'Qurilmada kamera topilmadi.' : 'Kamerani ochib bo\'lmadi.'); }
+  const v = root.querySelector('video'); v.srcObject = s;
+  await new Promise(r => { if (v.readyState >= 2) r(); else v.onloadeddata = r; setTimeout(r, 3000); }); await v.play().catch(() => {});
+  return { v, stop: () => s.getTracks().forEach(t => t.stop()) };
+}
+function grab(v) { const c = document.createElement('canvas'); c.width = W; c.height = H; const vw = v.videoWidth || 640, vh = v.videoHeight || 480, r = W / H; let sw = vw, sh = vh, sx = 0, sy = 0; if (vw / vh > r) { sw = vh * r; sx = (vw - sw) / 2; } else { sh = vw / r; sy = (vh - sh) / 2; } c.getContext('2d').drawImage(v, sx, sy, sw, sh, 0, 0, W, H); return c.toDataURL('image/png'); }
+async function countdown(n, prompt, sub = '') { const c = root.querySelector('.cnt'); root.querySelector('[data-pr]').textContent = prompt; if (sub) root.querySelector('[data-sub]').textContent = sub; for (let s = n; s > 0; s--) { c.textContent = s; await wait(1000); } c.textContent = ''; const st = root.querySelector('.fstage'); st.classList.add('flash'); setTimeout(() => st?.classList.remove('flash'), 250); }
+const locate = () => new Promise(r => { if (!navigator.geolocation) return r({ error: 'Joylashuv aniqlanmadi' }); navigator.geolocation.getCurrentPosition(p => r({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }), e => r({ error: e.code === 1 ? 'Joylashuvga ruxsat berilmagan' : 'Joylashuvni aniqlab bo\'lmadi. GPS yoqilganini tekshiring.' }), { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }); });
+function session() { const st = { off: false, cam: null }; st.alive = () => { if (st.off || !root?.isConnected) { st.cam?.stop(); throw Object.assign(new Error('x'), { cancelled: true }); } }; wire({ cancel: () => { st.off = true; st.cam?.stop(); home(); } }); return st; }
+const busy = t => set(`<div class="card g" style="align-items:center;padding:40px 18px;gap:12px"><div class="spin"></div><div style="color:${C.muted}">${esc(t)}</div></div>`);
+
+async function enroll() {
+  stage("Yuz namunasi · Kameraga to'g'ri qarang"); const st = session();
+  try {
+    st.cam = await camera(); st.alive();
+    await countdown(3, "Kameraga to'g'ri qarang", '1-rasm olinmoqda'); st.alive(); const a = grab(st.cam.v);
+    await countdown(2, "Yana bir marta — to'g'ri qarang", '2-rasm olinmoqda'); st.alive(); const b = grab(st.cam.v);
+    st.cam.stop(); st.cam = null; busy('Rasm tekshirilmoqda — 10–20 soniya…');
+    await F('/me/face', { frames: [a, b] }); home();
+  } catch (e) { st.cam?.stop(); if (!e.cancelled) fail(e.message, enroll, 'face'); }
+}
+async function check(kind, me) {
+  stage("Kameraga to'g'ri qarang"); const st = session();
+  try {
+    const geo = locate(); st.cam = await camera(); st.alive();
+    const ch = await F('/me/challenge', {}); st.alive();
+    await countdown(3, "Kameraga to'g'ri qarang"); st.alive(); const front = grab(st.cam.v);
+    const t = root.querySelector('.trn'); t.hidden = false; t.dataset.dir = ch.direction; t.textContent = ch.direction === 'left' ? '⟵' : '⟶';
+    await countdown(2, ch.direction === 'left' ? 'Endi boshingizni sekin CHAPGA buring' : "Endi boshingizni sekin O'NGGA buring"); st.alive(); const turned = grab(st.cam.v);
+    st.cam.stop(); st.cam = null; busy('Joylashuv aniqlanmoqda…'); const loc = await geo;
+    busy('Yuz tekshirilmoqda — 10–20 soniya…');
+    const body = { kind, challenge: ch.id, frame: front, turned, location: loc.error ? null : loc }; let res;
+    for (let i = 0; ; i++) { try { res = await F('/me/check', body); break; } catch (e) { if (e.status !== 503 || i >= 4) throw e; busy('Navbat band — bir necha soniyada qayta tekshiriladi…'); await wait(5000 + i * 3000); } }
+    if (res.ok) { set(center('✓', C.ok, DONE[kind], `<div style="font-size:40px;font-weight:800;font-family:'Space Grotesk'">${esc(res.clock)}</div><div style="font-size:13px;color:${C.muted}">Face ID · ${esc(me.office?.name || 'Mavr binosi')} ichida${res.distance != null ? ` (${res.distance} m)` : ''}</div>`, btn('Yopish', '', 's', 'data-re'))); return wire({ re: home }); }
+    if (res.reason === 'outside' || res.reason === 'no_location') return failGeo(res, me, loc, () => check(kind, me));
+    fail(res.message, () => check(kind, me), 'face');
+  } catch (e) { st.cam?.stop(); if (e.cancelled) return; if (e.data?.code === 'wrong_order' || e.code === 'wrong_order') return home(); fail(e.message, () => check(kind, me), 'face'); }
+}
+function fail(msg, retry, kind) {
+  set(center('!', C.bad, 'Belgilanmadi', `<div style="font-size:14.5px;line-height:1.5">${esc(msg || 'Yuz namunangizga mos kelmadi.')}</div>${kind === 'face' ? `<div style="font-size:13px;color:${C.muted}">Yorug' joyda turing, ko'zoynak va kepkani yeching</div>` : ''}`, `<div class="grid2">${btn('Orqaga', '', 's', 'data-re')}${btn('Qayta urinish', 'check', 'p', 'data-rt')}</div>`));
+  wire({ re: home, rt: retry });
+}
+function failGeo(res, me, loc, retry) {
+  set(center('📍', C.warn, 'Belgilanmadi', `<div style="font-size:14.5px;line-height:1.5">${res.reason === 'no_location' ? esc(loc.error || 'Joylashuv aniqlanmadi') : `Siz ${esc(me.office?.name || 'Mavr binosi')} hududidan tashqaridasiz.`}</div>${res.distance ? `<div style="font-size:13px;color:${C.muted}">Bino markazidan ${res.distance} m · ruxsat etilgan radius ${me.office?.radius || 150} m</div>` : ''}`, `<div class="grid2">${btn('Orqaga', '', 's', 'data-re')}${btn('Qayta urinish', 'check', 'p', 'data-rt')}</div>`));
+  wire({ re: home, rt: retry });
+}
+
+route('/myday', async () => ({ nobar: true, html: `${backhead('Davomat')}<div data-face style="display:flex;flex-direction:column;gap:12px"></div>`,
+  mount(el) { root = el; home().catch(e => toast(e.message, true)); } }));
+export { svg };

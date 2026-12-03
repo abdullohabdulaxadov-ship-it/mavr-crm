@@ -10,6 +10,7 @@ import './screens/groupflow.js';
 import './screens/studentflow.js';
 import './screens/acadflow.js';
 import './screens/finflow.js';
+import './screens/faceflow.js';
 import { impersonationBar } from './screens/hrflow.js';
 import './screens/staff.js';
 import './screens/finance.js';
@@ -61,6 +62,15 @@ function loginScreen() {
 
 // ── Bot qulfi (CRM bilan bir xil qoida: ulanmagan — kirolmaydi) ─────────────
 let lockTimer;
+function botDone(s) {
+  const t = new Date().toTimeString().slice(0, 5);
+  $('#app').innerHTML = `<div class="scr nobar"><div class="lock-hero rise"><div style="width:96px;height:96px;border-radius:48px;background:var(--ok,#15803D);display:grid;place-items:center;color:#fff">${svg('check', 48)}</div><h1 class="h" style="margin:0;font-size:26px">Ulandi!</h1>
+    <div style="font-size:14px;color:var(--muted)">${s.username ? 'Telegram: @' + esc(s.username) + ' · ' : ''}Endi barcha xabarlar botga keladi</div></div>
+    ${card(`<div style="font-size:13px;color:var(--muted)">CRM'ga kirdingiz</div><b>${esc(store.user?.name || '')} · ${esc(CAB_NAMES[store.cab] || '')}</b>
+      <div style="font-size:13px;line-height:1.8"><span style="font-family:monospace">${t}</span> Start bosildi<br><span style="font-family:monospace">${t}</span> Hisobga ulandi — shaxsiy havola orqali, raqamsiz<br><span style="font-family:monospace">${t}</span> Ilova ochildi · ${esc(CAB_NAMES[store.cab] || '')} kabineti</div>`, '', 'gap:6px')}
+    ${btn('Ishni boshlash', 'right', 'p', 'data-go')}</div>`;
+  $('#app').querySelector('[data-go]').onclick = () => boot();
+}
 async function botLock(info) {
   clearInterval(lockTimer);
   const chatsMode = info?.error === 'BOT_CHATS_REQUIRED';
@@ -75,7 +85,8 @@ async function botLock(info) {
       <button type="button" style="font-size:13px;color:var(--muted);text-align:center" data-out>Boshqa hisob bilan kirish</button></div>`;
   } else {
     app.innerHTML = `<div class="scr nobar"><div class="lock-hero rise"><img src="${IMG('lock')}" alt=""><h1 class="h" style="margin:0;font-size:24px">${info?.blocked ? 'Bot bloklangan' : '@mavriy_bot\'ga ulaning'}</h1>
-      <div style="font-size:14px;color:var(--muted);line-height:1.5">${esc(info?.message || "Ilovadan foydalanish uchun Telegram'da @mavriy_bot'ga ulaning: tugmani bosing yoki QR kodni skanerlang va Start bosing.")}</div></div>
+      <div style="font-size:14px;color:var(--muted);line-height:1.5">${info?.blocked ? "Siz @mavriy_bot'ni bloklagansiz yoki o'chirgansiz. CRM qulflandi — botni oching va Start bosing." : esc(info?.message || "Ilovadan foydalanish uchun Telegram'da @mavriy_bot'ga ulaning: tugmani bosing yoki QR kodni skanerlang va Start bosing.")}</div></div>
+      ${info?.blocked ? card(`<div style="font-size:13.5px;line-height:1.5"><b>Vazifa, eslatma, jarima va maosh xabarlari shu botga keladi.</b><br><span style="color:var(--muted)">Botsiz CRM va ilova ochilmaydi.</span></div>`) : ''}
       ${card(`<div class="qr" id="qr"><div class="spin" style="margin:60px auto"></div></div><a class="btn p" id="tg" href="#" target="_blank" rel="noopener" style="pointer-events:none;opacity:.5">${svg('send', 18)}Telegram'da ochish</a>
       <div id="lh" style="text-align:center;font-size:12.5px;color:var(--muted)">Havola 15 daqiqa amal qiladi va faqat bir marta ishlaydi. Telefon raqam kerak emas.</div>`, '', 'align-items:stretch')}
       ${btn("Start bosdim — tekshirish", 'check', 's', 'data-chk')}
@@ -89,11 +100,19 @@ async function botLock(info) {
       } catch (e) { $('#qr').innerHTML = ''; $('#lh').textContent = e.message; }
     };
     mk(); app.querySelector('[data-new]').onclick = mk;
+    const t0 = new Date().toTimeString().slice(0, 8);
+    $('#tg').addEventListener('click', () => {
+      const t1 = new Date().toTimeString().slice(0, 8);
+      $('#lh').innerHTML = `<div class="card g" style="gap:8px;text-align:left"><b style="color:var(--navy)">Ulanmoqda… Start bosilishini kutyapmiz</b>
+        <div style="font-size:13px">CRM'ga kirdingiz: ${esc(store.user?.name || '')} · ${esc(CAB_NAMES[store.cab] || '')}</div>
+        <div style="font-size:12.5px;line-height:1.7"><span style="font-family:monospace">${t0}</span> Shaxsiy havola yaratildi · 15 daqiqa<br><span style="font-family:monospace">${t1}</span> Telegram ochildi<br><span style="font-family:monospace">${t1}</span> Start kutilmoqda…</div>
+        <div style="font-size:12px">Telegram ochildi — pastdagi «Start» tugmasini bosing. Ilova o'zi ochiladi (har 3 soniyada tekshiriladi).</div></div>`;
+    });
   }
   const check = async manual => {
     try {
       const s = await api('/api/bot-link/status' + (manual ? '?force=1' : ''));
-      if (!s.enabled || (s.linked && s.complete)) { clearInterval(lockTimer); boot(); return; }
+      if (!s.enabled || (s.linked && s.complete)) { clearInterval(lockTimer); if (!s.enabled) return boot(); return botDone(s); }
       if (s.linked && !chatsMode) return botLock({ error: 'BOT_CHATS_REQUIRED', missing: s.missing });
       if (manual) $('#lh').textContent = s.linked ? "Hali a'zo bo'lmagansiz: " + (s.missing || []).map(c => c.title).join(', ') : 'Hali ulanmagan. Telegram\'da Start bosing.';
     } catch { /* jim */ }

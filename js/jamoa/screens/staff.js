@@ -145,15 +145,7 @@ route('/hr/faces', async () => {
 });
 
 // ── Mening kunim: Face ID bilan kelish/ketish ───────────────────────────────
-route('/myday', async () => {
-  const me = await api('/api/face-attendance/me').catch(e => ({ error: e.message }));
-  const marks = me.marks || me.today || [];
-  const html = `${backhead('Mening kunim')}
-    <div class="lock-hero"><img src="${IMG('facescan')}" alt=""><h1 class="h" style="margin:0;font-size:22px">${me.error ? "Face ID ulanmagan" : me.faceStatus === 'approved' || me.face?.status === 'approved' ? 'Davomatni belgilash' : "Yuzni ro'yxatdan o'tkazish"}</h1><div style="font-size:14px;color:${C.muted};line-height:1.5">${esc(me.error || "Binoda turganingizda yuzingizni skanerlang — kelgan va ketgan vaqtingiz avtomatik yoziladi.")}</div></div>
-    ${me.error ? '' : `<a class="btn p" href="/davomat">${svg('fingerprint', 18)}Face ID'ni ochish</a>`}
-    ${(Array.isArray(marks) ? marks : []).length ? card(sect('Bugun') + marks.map(m => row(tile(m.kind === 'out' ? 'logout' : 'check', m.kind === 'out' ? C.muted : C.ok, m.kind === 'out' ? T.grey : T.ok, 34), m.kind === 'out' ? 'Ketdi' : 'Keldi', m.time || dateLabel(m.at))).join(''), 'tight') : ''}`;
-  return { nobar: true, html };
-});
+
 
 // ── Mening jarimalarim / maoshim ────────────────────────────────────────────
 route('/salary', async () => {
