@@ -504,35 +504,31 @@ route('/walkin', async ({ q }) => {
 });
 
 // ── Qabulxona: yordamchi ustozlar jadvali (bugun) ───────────────────────────
-route('/rec/asst', async () => {
+route('/rec/asst', async ({ q }) => {
   const [fr, bk, cf] = await Promise.all([api('/api/assistant-sessions/free').catch(e => ({ error: e.message })), api('/api/assistant-sessions/bookings?' + new URLSearchParams({ from: iso(), to: iso() })).catch(() => ({})), api('/api/assistant-sessions/config').catch(() => ({}))]);
   const slots = fr.slots || []; const td = iso();
   const book = (bk.bookings || []).filter(b => b.date === td && b.status !== 'cancelled');
   const fToday = slots.filter(s => s.date === td);
   const names = new Map((cf.assistants || []).map(a => [a.id, a.name])); [...fToday, ...book].forEach(x => x.assistantId && !names.has(x.assistantId) && names.set(x.assistantId, x.assistantName || '—'));
-  const times = [...new Set([...fToday.map(s => s.start), ...book.map(b => b.start)])].sort();
-  const toM = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; }, toT = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-  let cols = []; if (times.length) { for (let m = toM(times[0]); m <= toM(times[times.length - 1]); m += 30) cols.push(toT(m)); }
-  const range = cols.length ? `${cols[0]}–${toT(toM(cols[cols.length - 1]) + 30)}` : "bo'sh vaqt yo'q";
-  const LG = [['Band', C.brand], ["Bo'sh", C.ok], ['Ishlamaydi', 'rgba(22,35,59,.12)']];
-  const cell = (aid, t) => { const b = book.find(x => x.assistantId === aid && x.start === t); if (b) return `<span title="${esc(b.studentName || 'Band')}" style="height:26px;border-radius:7px;background:${C.brand}"></span>`;
-    const f = fToday.find(x => x.assistantId === aid && x.start === t); if (f) return `<button type="button" data-slot='${esc(JSON.stringify({ a: aid, d: td, s: t }))}' aria-label="${esc(t)} bo'sh" style="height:26px;border-radius:7px;border:0;background:${T.ok};box-shadow:inset 0 0 0 1.5px ${C.ok}"></button>`;
-    return `<span style="height:26px;border-radius:7px;background:rgba(22,35,59,.08)"></span>`; };
-  const grid2 = cols.length && names.size ? `<div style="overflow-x:auto"><div style="display:grid;grid-template-columns:110px repeat(${cols.length},minmax(30px,1fr));gap:4px;align-items:center;min-width:${110 + cols.length * 34}px">
-      <span></span>${cols.map(t => `<span style="font-size:10.5px;color:${C.muted};text-align:center">${t.endsWith(':00') ? t : ''}</span>`).join('')}
-      ${[...names].map(([id, n]) => { const fc = fToday.filter(s => s.assistantId === id).length; return `<div style="min-width:0"><div style="font-size:12.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(n)}</div><div style="font-size:11px;color:${fc ? C.ok : C.muted}">${fc} bo'sh</div></div>${cols.map(t => cell(id, t)).join('')}`; }).join('')}
-    </div></div>` : `<div style="font-size:13px;color:${C.muted}">Bugun yordamchi ustozlarning bo'sh vaqti belgilanmagan</div>`;
-  const later = slots.filter(s => s.date !== td);
-  const html = `${tophead('Yordamchi ustozlar', `Bugun · ${range}`, iconbtn('check', 'Oylik davomat', '', false, 'data-aatt'))}
-    <div style="display:flex;gap:14px;font-size:12.5px;color:${C.muted}">${LG.map(([l, c]) => `<span style="display:inline-flex;align-items:center;gap:6px"><i style="width:12px;height:12px;border-radius:4px;background:${c};display:inline-block"></i>${l}</span>`).join('')}</div>
-    ${fr.error ? empty(fr.error) : card(grid2, '', 'gap:8px')}
-    ${card(`<div style="display:flex;gap:10px;align-items:flex-start">${tile('alert', C.warn, T.warn, 34)}<div><div style="font-size:13.5px;font-weight:700">Qoida: haftasiga 3 marta, 30 daqiqa</div><div style="font-size:12.5px;color:${C.muted}">Faqat ingliz tili o'quvchilari · 1 soat oldin yoziladi</div></div></div>`)}
-    ${book.length ? card(sect("Bugungi mashg'ulotlar") + book.map(b => row(avatar(b.studentName, 36, { bg: STU_G }), b.studentName || "O'quvchi", `${b.start || ''} · ${b.assistantName || ''}`, pill(b.status === 'done' ? "O'tdi" : 'Kutilmoqda', b.status === 'done' ? C.ok : C.warn, b.status === 'done' ? T.ok : T.warn))).join(''), 'tight') : ''}
-    ${later.length ? card(sect("Keyingi kunlar — bo'sh vaqtlar") + later.slice(0, 30).map(s => row(tile('clock', C.vio, T.vio, 34), `${dateLabel(s.date)} · ${s.start}`, s.assistantName || '', `<button class="btn p sm" data-slot='${esc(JSON.stringify({ a: s.assistantId, d: s.date, s: s.start }))}'>Yozish</button>`)).join(''), 'tight') : ''}`;
-  return { html, mount(el) { el.querySelectorAll('[data-slot]').forEach(b => b.onclick = async () => {
+  const tab = ['band', 'bosh', 'off'].includes(q.v) ? q.v : 'band';
+  const off = [...names].filter(([id]) => !fToday.some(x => x.assistantId === id) && !book.some(x => x.assistantId === id));
+  const pillS = on => `white-space:nowrap;padding:7px 11px;border-radius:12px;font-size:12px;font-weight:700;background:${on ? C.navy : 'rgba(255,255,255,.7)'};color:${on ? '#fff' : '#33415C'}`;
+  const tag = (t, c, bg) => `<span style="font-size:11.5px;font-weight:700;padding:4px 9px;border-radius:9px;background:${bg};color:${c};white-space:nowrap">${t}</span>`;
+  const it = (l, sub, right) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:28px;box-sizing:content-box;padding:8px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px"><span style="min-width:0">${l}<div style="font-size:11.5px;color:#4A5873">${sub}</div></span>${right}</div>`;
+  const ST = { done: ["O'tdi", C.ok, T.ok], missed: ['Kelmadi', C.bad, T.bad] };
+  const body = tab === 'band' ? book.map(b => it(`${esc(b.assistantName || '—')} · ${esc(b.start || '')}`, `${esc(b.studentName || "O'quvchi")} · ${esc(b.topic || '—')}`, tag(...(ST[b.status] ? ST[b.status] : ['Band', '#fff', C.brand])))).join('')
+    : tab === 'bosh' ? slots.slice(0, 40).map(x => it(`${esc(x.assistantName || '—')} · ${esc(x.start)}`, esc(x.date === td ? 'Bugun' : dateLabel(x.date)), `<button type="button" data-slot='${esc(JSON.stringify({ a: x.assistantId, d: x.date, s: x.start }))}' style="font-size:11.5px;font-weight:700;padding:4px 9px;border-radius:9px;background:${C.ok};color:#fff">Yozish</button>`)).join('')
+    : off.map(([, n]) => it(esc(n), "Bugun bo'sh vaqt belgilanmagan", tag('Ishlamaydi', C.muted, T.grey))).join('');
+  const html = `<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start">${wirehead('Yordamchi ustozlar', "Qabulxona · bugun · faqat ko'rish", iconbtn('bell', 'Bildirishnomalar', '#/notif'))}
+    <div style="display:flex;gap:6px">${[['band', 'Band'], ['bosh', "Bo'sh"], ['off', 'Ishlamaydi']].map(([k, l]) => `<button type="button" data-v="${k}" style="${pillS(k === tab)}">${l}</button>`).join('')}</div>
+    ${fr.error ? empty(fr.error) : `<section class="g" style="border-radius:20px;padding:14px">${body || it('—', '—', '')}</section>`}
+    <section class="g" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">Qoida</b><div style="font-size:12.5px;color:#33415C">Haftasiga 3 marta, 30 daqiqa · faqat ingliz tili o'quvchilari · 1 soat oldin yoziladi · bron faqat sinf xonalariga</div></section>
+    <a href="#/asst/attendance" style="text-align:center;font-size:13px;font-weight:700">Oylik davomat ›</a></div>`;
+  return { html, mount(el) { el.querySelectorAll('[data-v]').forEach(b => b.onclick = () => go('/rec/asst?v=' + b.dataset.v, true));
+    el.querySelectorAll('[data-slot]').forEach(b => b.onclick = async () => {
     const sl = JSON.parse(b.dataset.slot); const src = slots.find(x => x.assistantId === sl.a && x.date === sl.d && x.start === sl.s) || {};
     (await import('./extraflow.js')).timetableEdit({ assistantId: sl.a, date: sl.d, time: sl.s, assistantName: src.assistantName, label: `${dateLabel(sl.d)} ${sl.s}` });
-  }); el.querySelector('[data-aatt]') && (el.querySelector('[data-aatt]').onclick = () => go('/asst/attendance')); } };
+  }); } };
 });
 
 // ── CRM'da "tez orada" bo'limlar ───────────────────────────────────────────
