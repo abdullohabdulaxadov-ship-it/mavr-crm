@@ -965,7 +965,8 @@ function switchTab(tab, ctx = {}) {
         teachersSection: ctx.teachersSection || null,
         studentsSection: tab === 'students' ? (ctx.studentsSection || 'faol') : (_tabContext.studentsSection || 'faol'),
         hrSection: tab === 'hr' ? (ctx.hrSection || 'xodimlar') : (_tabContext.hrSection || 'xodimlar'),
-        financeSection: tab === 'finance' ? (ctx.financeSection || 'tolovlar') : (_tabContext.financeSection || 'tolovlar'),
+        // V2: bo'limsiz «Moliya» — Umumiy (kpi) sahifasi
+        financeSection: tab === 'finance' ? (ctx.financeSection || (document.body.classList.contains('v2') ? 'kpi' : 'tolovlar')) : (_tabContext.financeSection || 'tolovlar'),
         analitikaSection: tab === 'analitika' ? (ctx.analitikaSection || 'hisobotlar') : (_tabContext.analitikaSection || 'hisobotlar'),
         marketingSection: _tabContext.marketingSection || 'target',
         settingsSection: _tabContext.settingsSection || 'archive'
@@ -12693,6 +12694,9 @@ function renderFinance() {
     document.querySelectorAll('[data-finance-lang]').forEach(b =>
         b.classList.toggle('active', b.dataset.financeLang === _financeLang)
     );
+    // V2 (D-F0): «Umumiy» — moliya bosh sahifasi kanvas markupi (bo'lim tanlanmagan yoki 'kpi')
+    if (document.body.classList.contains('v2') && window.V2Ops?.financeHome && (!_tabContext.financeSection || _tabContext.financeSection === 'kpi')) { window.V2Ops.financeHome(); return; }
+    window.V2Ops?.leaveRoot?.('tab-finance');
     switchFinanceSection(_tabContext.financeSection || 'tolovlar');
 }
 
