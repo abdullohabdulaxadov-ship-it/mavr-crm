@@ -76,55 +76,82 @@ function botDone(s) {
     ${btn('Ishni boshlash', 'right', 'p', 'data-go')}</div>`;
   $('#app').querySelector('[data-go]').onclick = () => boot();
 }
+const stepRow = (n, t, sub) => `<div class="row" style="gap:12px"><div class="tile" style="width:32px;height:32px;border-radius:16px;background:rgba(39,81,159,.12);color:#27519F;font-weight:800">${n}</div><div class="m"><div class="tt">${esc(t)}</div>${sub ? `<div class="ss">${esc(sub)}</div>` : ''}</div></div>`;
+const whoCard = () => card(`<div style="font-size:13px;color:var(--muted)">CRM'ga kirdingiz</div><b>${esc(store.user?.name || '')} · ${esc(CAB_NAMES[store.cab] || '')}</b>`, '', 'gap:4px');
+const whyNote = `<div style="text-align:center;font-size:12.5px;color:var(--muted);line-height:1.5"><b>Vazifa, eslatma, jarima va maosh xabarlari shu botga keladi.</b><br>Botsiz CRM va ilova ochilmaydi.</div>`;
 async function botLock(info) {
   clearInterval(lockTimer);
   const chatsMode = info?.error === 'BOT_CHATS_REQUIRED';
   const app = $('#app');
   if (chatsMode) {
     const missing = info.missing || [];
-    app.innerHTML = `<div class="scr nobar"><div class="lock-hero rise"><img src="${IMG('shield')}" alt=""><h1 class="h" style="margin:0;font-size:24px">Oxirgi qadam</h1>
-      <div style="font-size:14px;color:var(--muted);line-height:1.5">Quyidagi kanal va guruhlarga a'zo bo'ling — ilova shundan keyin ochiladi.</div></div>
-      ${card(missing.map(c => `<a class="row" href="${esc(c.invite)}" target="_blank" rel="noopener"><div class="tile" style="width:40px;height:40px;background:rgba(39,81,159,.12);color:#27519F">${svg('send', 20)}</div><div class="m"><div class="tt">${esc(c.title)}</div><div class="ss">Telegram'da ochish</div></div><span class="pill" style="background:#27519F;color:#fff">Qo'shilish</span></a>`).join('') || '<div class="empty">Tekshirilmoqda…</div>', 'tight')}
-      ${btn("Qo'shildim — tekshirish", 'check', 'p', 'data-chk')}
+    const miss = new Set(missing.map(c => c.key || c.title));
+    // Eski server faqat missing qaytarsa — shu bilan ishlaymiz
+    const list = (info.required && info.required.length) ? info.required : missing;
+    const role = CAB_NAMES[store.cab] || 'Sizning rolingiz';
+    app.innerHTML = `<div class="scr nobar"><div class="lock-hero rise"><img src="${IMG('shield')}" alt="">
+      <span class="pill" style="background:rgba(21,128,61,.12);color:var(--ok,#15803D)">Bot ulandi ✓ · oxirgi qadam</span>
+      <h1 class="h" style="margin:0;font-size:24px">Jamoa kanallariga a'zo bo'ling</h1>
+      <div style="font-size:14px;color:var(--muted);line-height:1.5">${esc(role)} uchun shart. A'zo bo'lmaguncha CRM ochilmaydi.</div></div>
+      ${card(list.map(c => { const need = miss.has(c.key || c.title); const typ = c.kind ? `${c.kind}${c.audience ? ' · ' + c.audience : ''}` : (need ? "Telegram'da ochish" : '');
+        return `<${need ? 'a' : 'div'} class="row" ${need ? `href="${esc(c.invite)}" target="_blank" rel="noopener"` : ''}><div class="tile" style="width:40px;height:40px;background:rgba(39,81,159,.12);color:#27519F">${svg(c.kind === 'guruh' ? 'users' : 'send', 20)}</div><div class="m"><div class="tt">${esc(c.title)}</div>${typ ? `<div class="ss">${esc(typ)}</div>` : ''}</div>${need ? `<span class="pill" style="background:#27519F;color:#fff">Qo'shilish</span>` : `<span class="pill" style="background:rgba(21,128,61,.12);color:var(--ok,#15803D)">${svg('check', 13)} a'zo</span>`}</${need ? 'a' : 'div'}>`; }).join('') || '<div class="empty">Tekshirilmoqda…</div>', 'tight')}
+      ${btn("A'zo bo'ldim — tekshirish", 'check', 'p', 'data-chk')}
+      <div style="text-align:center;font-size:12.5px;color:var(--muted)">Har 5 soniyada o'zi tekshiriladi · kanaldan chiqilsa CRM yana qulflanadi</div>
       <div id="lh" style="text-align:center;font-size:13px;color:var(--muted)"></div>
       <button type="button" style="font-size:13px;color:var(--muted);text-align:center" data-out>Boshqa hisob bilan kirish</button></div>`;
   } else {
-    app.innerHTML = `<div class="scr nobar"><div class="lock-hero rise"><img src="${IMG('lock')}" alt=""><h1 class="h" style="margin:0;font-size:24px">${info?.blocked ? 'Bot bloklangan' : '@mavriy_bot\'ga ulaning'}</h1>
-      <div style="font-size:14px;color:var(--muted);line-height:1.5">${info?.blocked ? "Siz @mavriy_bot'ni bloklagansiz yoki o'chirgansiz. CRM qulflandi — botni oching va Start bosing." : esc(info?.message || "Ilovadan foydalanish uchun Telegram'da @mavriy_bot'ga ulaning: tugmani bosing yoki QR kodni skanerlang va Start bosing.")}</div></div>
-      ${info?.blocked ? card(`<div style="font-size:13.5px;line-height:1.5"><b>Vazifa, eslatma, jarima va maosh xabarlari shu botga keladi.</b><br><span style="color:var(--muted)">Botsiz CRM va ilova ochilmaydi.</span></div>`) : ''}
-      ${card(`<div class="qr" id="qr"><div class="spin" style="margin:60px auto"></div></div><a class="btn p" id="tg" href="#" target="_blank" rel="noopener" style="pointer-events:none;opacity:.5">${svg('send', 18)}Telegram'da ochish</a>
-      <div id="lh" style="text-align:center;font-size:12.5px;color:var(--muted)">Havola 15 daqiqa amal qiladi va faqat bir marta ishlaydi. Telefon raqam kerak emas.</div>`, '', 'align-items:stretch')}
-      ${btn("Start bosdim — tekshirish", 'check', 's', 'data-chk')}
-      <button type="button" style="font-size:13px;color:var(--muted);text-align:center" data-new>Yangi havola</button>
-      <button type="button" style="font-size:13px;color:var(--muted);text-align:center" data-out>Boshqa hisob bilan kirish</button></div>`;
+    const blocked = !!info?.blocked;
+    const wide = window.matchMedia('(min-width:700px)').matches; // QR faqat keng ekranda (kompyuterdan skaner qilinadi)
+    app.innerHTML = `<div class="scr nobar"><div id="lk" style="display:flex;flex-direction:column;gap:14px">
+      <div class="lock-hero rise"><img src="${IMG('lock')}" alt=""><h1 class="h" style="margin:0;font-size:24px">${blocked ? "Bot to'xtatilgan" : 'Botga ulaning'}</h1>
+      <div style="font-size:14px;color:var(--muted);line-height:1.5">${blocked ? "Siz @mavriy_bot'ni bloklagansiz yoki o'chirgansiz.<br>CRM qulflandi — botni oching va Start bosing." : "Ishni boshlash uchun @mavriy_bot'da <b>o'z akkauntingizdan</b> Start bosing"}</div></div>
+      ${blocked ? card(`<div class="row"><div class="tile" style="width:40px;height:40px;background:rgba(220,38,38,.1);color:var(--bad)">${svg('send', 20)}</div><div class="m"><div class="tt">Oxirgi xabar yetkazilmadi</div><div class="ss">Bot sizga xabar yubora olmadi — bot bloklangan</div></div></div>
+        <div class="row"><div class="tile" style="width:40px;height:40px;background:rgba(234,88,12,.1);color:#C2410C">${svg('clock', 20)}</div><div class="m"><div class="tt">Ochiq vazifalar kutib turibdi</div><div class="ss">Eslatma va vazifalar botga qayta ulangach keladi</div></div></div>`, 'tight')
+        : whoCard() + card(stepRow(1, "Telegram'da Start bosing", 'Shaxsiy havola — 15 daqiqa amal qiladi, bir marta ishlaydi') + stepRow(2, 'Ilova o\'zi ochiladi') + stepRow(3, 'Telefon raqam yuborish shart emas'), 'tight')}
+      ${wide ? card(`<div class="qr" id="qr"><div class="spin" style="margin:60px auto"></div></div><div style="text-align:center;font-size:12.5px;color:var(--muted)">Telefoningizda QR kodni skanerlang</div>`, '', 'align-items:stretch') : ''}
+      <a class="btn p" id="tg" href="#" target="_blank" rel="noopener" style="pointer-events:none;opacity:.5">${svg('send', 18)}${blocked ? 'Botni qayta ochish va Start' : "Telegram'da Start bosish"}</a>
+      <div id="lh" style="text-align:center;font-size:12.5px;color:var(--muted)"></div>
+      <button type="button" style="font-size:13px;color:var(--brand);font-weight:600;text-align:center" data-new>Yangi havola</button>
+      ${whyNote}</div>
+      <button type="button" style="font-size:13px;color:var(--muted);text-align:center;margin-top:10px" data-out>Boshqa hisob bilan kirish</button></div>`;
+    let t0 = '';
     const mk = async () => {
       try {
         const r = await api('/api/bot-link/create', { method: 'POST', body: {} });
-        const a = $('#tg'); a.href = r.url; a.style.pointerEvents = ''; a.style.opacity = '';
-        $('#qr').innerHTML = r.qr?.path ? `<svg viewBox="-2 -2 ${r.qr.size + 4} ${r.qr.size + 4}" shape-rendering="crispEdges" aria-label="QR kod"><rect x="-2" y="-2" width="${r.qr.size + 4}" height="${r.qr.size + 4}" fill="#fff"/><path d="${r.qr.path}" fill="#16233B"/></svg>` : '';
-      } catch (e) { $('#qr').innerHTML = ''; $('#lh').textContent = e.message; }
+        t0 = new Date().toTimeString().slice(0, 8);
+        const a = $('#tg'); if (!a) return; a.href = r.url; a.style.pointerEvents = ''; a.style.opacity = '';
+        if ($('#qr')) $('#qr').innerHTML = r.qr?.path ? `<svg viewBox="-2 -2 ${r.qr.size + 4} ${r.qr.size + 4}" shape-rendering="crispEdges" aria-label="QR kod"><rect x="-2" y="-2" width="${r.qr.size + 4}" height="${r.qr.size + 4}" fill="#fff"/><path d="${r.qr.path}" fill="#16233B"/></svg>` : '';
+        $('#lh').textContent = '';
+      } catch (e) { if ($('#qr')) $('#qr').innerHTML = ''; if ($('#lh')) $('#lh').textContent = e.message; }
     };
-    mk(); app.querySelector('[data-new]').onclick = mk;
-    const t0 = new Date().toTimeString().slice(0, 8);
+    const bindNew = () => app.querySelectorAll('[data-new]').forEach(b => b.onclick = async () => { await mk(); });
+    mk(); bindNew();
+    // Telegram ochilgach — «Ulanmoqda…» holati (dizayn: J-BotWait)
     $('#tg').addEventListener('click', () => {
-      const t1 = new Date().toTimeString().slice(0, 8);
-      $('#lh').innerHTML = `<div class="card g" style="gap:8px;text-align:left"><b style="color:var(--navy)">Ulanmoqda… Start bosilishini kutyapmiz</b>
-        <div style="font-size:13px">CRM'ga kirdingiz: ${esc(store.user?.name || '')} · ${esc(CAB_NAMES[store.cab] || '')}</div>
-        <div style="font-size:12.5px;line-height:1.7"><span style="font-family:monospace">${t0}</span> Shaxsiy havola yaratildi · 15 daqiqa<br><span style="font-family:monospace">${t1}</span> Telegram ochildi<br><span style="font-family:monospace">${t1}</span> Start kutilmoqda…</div>
-        <div style="font-size:12px">Telegram ochildi — pastdagi «Start» tugmasini bosing. Ilova o'zi ochiladi (har 3 soniyada tekshiriladi).</div></div>`;
+      const url = $('#tg').href; const t1 = new Date().toTimeString().slice(0, 8);
+      $('#lk').innerHTML = `<div class="lock-hero rise"><div class="spin"></div><h1 class="h" style="margin:0;font-size:24px">Ulanmoqda…</h1><div style="font-size:14px;color:var(--muted)">Start bosilishini kutyapmiz</div></div>
+        ${whoCard()}
+        ${card(stepRow(1, "Telegram'da Start bosing", "Telegram ochildi — pastdagi «Start» tugmasini bosing") + stepRow(2, "Ilova o'zi ochiladi", 'Har 3 soniyada tekshiriladi'), 'tight')}
+        ${card(`<div style="font-size:12.5px;line-height:1.8"><span style="font-family:monospace">${t0 || t1}</span> Shaxsiy havola yaratildi · 15 daqiqa<br><span style="font-family:monospace">${t1}</span> Telegram ochildi<br><span style="font-family:monospace">${t1}</span> Start kutilmoqda…</div>`)}
+        <a class="btn p" href="${esc(url)}" target="_blank" rel="noopener">${svg('send', 18)}Telegram'ni qayta ochish</a>
+        <button type="button" style="font-size:13px;color:var(--brand);font-weight:600;text-align:center" data-new>Yangi havola</button>
+        <div id="lh" style="text-align:center;font-size:12.5px;color:var(--muted)">Havola eskirsa yoki boshqa Telegram'da ochilsa — «Yangi havola»</div>`;
+      app.querySelector('#lk [data-new]').onclick = () => botLock(info);
     });
   }
   const check = async manual => {
     try {
       const s = await api('/api/bot-link/status' + (manual ? '?force=1' : ''));
       if (!s.enabled || (s.linked && s.complete)) { clearInterval(lockTimer); if (!s.enabled) return boot(); return botDone(s); }
-      if (s.linked && !chatsMode) return botLock({ error: 'BOT_CHATS_REQUIRED', missing: s.missing });
-      if (manual) $('#lh').textContent = s.linked ? "Hali a'zo bo'lmagansiz: " + (s.missing || []).map(c => c.title).join(', ') : 'Hali ulanmagan. Telegram\'da Start bosing.';
+      if (s.linked && !chatsMode) return botLock({ error: 'BOT_CHATS_REQUIRED', missing: s.missing, required: s.required });
+      if (s.linked && chatsMode && JSON.stringify(s.missing) !== JSON.stringify(info.missing)) return botLock({ error: 'BOT_CHATS_REQUIRED', missing: s.missing, required: s.required });
+      if (manual && $('#lh')) $('#lh').textContent = s.linked ? "Hali a'zo bo'lmagansiz: " + (s.missing || []).map(c => c.title).join(', ') : 'Hali ulanmagan. Telegram\'da Start bosing.';
     } catch { /* jim */ }
   };
-  app.querySelector('[data-chk]').onclick = () => check(true);
+  app.querySelector('[data-chk]')?.addEventListener('click', () => check(true));
   app.querySelector('[data-out]').onclick = logout;
-  lockTimer = setInterval(() => check(false), 4000);
+  // Kanallar: har 5 s (force — a'zolik yangi tekshirilsin); ulanish: har 3 s
+  lockTimer = setInterval(() => check(chatsMode), chatsMode ? 5000 : 3000);
 }
 bus.on('botlock', d => { store.locked = true; botLock(d); });
 
@@ -170,7 +197,7 @@ async function boot() {
     await loadClientVersion();
     await loadMe();
     // Bot holati CRM bilan bir xil: avval tekshiriladi
-    try { const s = await api('/api/bot-link/status'); if (s.enabled && !(s.linked && s.complete)) return botLock(s.linked ? { error: 'BOT_CHATS_REQUIRED', missing: s.missing } : { error: 'BOT_LINK_REQUIRED', blocked: s.blocked }); } catch { /* */ }
+    try { const s = await api('/api/bot-link/status'); if (s.enabled && !(s.linked && s.complete)) return botLock(s.linked ? { error: 'BOT_CHATS_REQUIRED', missing: s.missing, required: s.required } : { error: 'BOT_LINK_REQUIRED', blocked: s.blocked }); } catch { /* */ }
     await loadState(true);
     if (location.hash.startsWith('#/login') || !location.hash) go('/', true);
     document.title = `Mavr Jamoa · ${CAB_NAMES[store.cab] || ''}`;

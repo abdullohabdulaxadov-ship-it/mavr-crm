@@ -4,6 +4,7 @@
 // LeadAssign, LeadComments, LeadReminder, LeadSms, LeadTelegram, LeadRecordings, LeadSurvey, LeadFilter, LeadImport
 import { route, store, api, esc, toast, sheet, go, fmt, dateLabel, phoneMask, iso, loadState } from '../core.js';
 import { backhead, card, sect, row, pill, empty, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, iconbtn } from '../ui.js';
+import { loadXlsx } from './groupflow.js';
 import { saveLead, stLabel, stPill, managers, mgrName, allLeads, LANGS } from './sales.js';
 
 const ME = () => store.user?.name || 'Xodim';
@@ -13,7 +14,7 @@ const refresh = () => dispatchEvent(new HashChangeEvent('hashchange'));
 const LEAD_G = 'linear-gradient(135deg,#5EC8F2,#3568C4)';
 
 // Oyna sarlavhasi: "Lid kartasi" + ism + joriy bosqich (dizayndagidek)
-const head = (l, title, note = '') => `<div style="display:flex;align-items:center;gap:10px">${avatar(l.name, 40, { bg: LEAD_G })}<div style="flex:1;min-width:0"><div style="font-size:12px;color:${C.muted}">Lid kartasi</div><div style="font-weight:700;font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(l.name || 'Ismsiz')}</div></div>${stPill(l.status)}</div>
+export const head = (l, title, note = '') => `<div style="display:flex;align-items:center;gap:10px">${avatar(l.name, 40, { bg: LEAD_G })}<div style="flex:1;min-width:0"><div style="font-size:12px;color:${C.muted}">Lid kartasi</div><div style="font-weight:700;font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(l.name || 'Ismsiz')}</div></div>${stPill(l.status)}</div>
   <h3 style="margin-top:6px">${esc(title)}</h3>${note ? `<div style="font-size:13px;color:${C.muted};line-height:1.45">${note}</div>` : ''}`;
 const opts = (name, items, val = '') => `<div style="display:flex;flex-direction:column;gap:8px">${items.map(([v, lbl]) => `<button type="button" class="opt ${v === val ? 'on' : ''}" data-${name}="${esc(v)}"><span style="width:18px;height:18px;border-radius:9px;border:2px solid currentColor;display:inline-grid;place-items:center;flex:none">${v === val ? '<i style="width:8px;height:8px;border-radius:4px;background:currentColor"></i>' : ''}</span><span style="flex:1">${esc(lbl)}</span></button>`).join('')}</div>`;
 const chipRow = (name, items, val = '') => `<div class="chips" style="flex-wrap:wrap;flex:none">${items.map(([v, lbl]) => `<button type="button" class="chip ${v === val ? 'on' : ''}" data-${name}="${esc(v)}">${esc(lbl)}</button>`).join('')}</div>`;
@@ -313,11 +314,13 @@ export async function paymentFlow(l) {
     <div style="font-size:13px;font-weight:700">To'lov turi</div><div class="seg" role="tablist">${[['full', "To'liq"], ['partial', 'Qisman'], ['installment', 'Nasiya']].map(([v, t], i) => `<button type="button" class="${i ? '' : 'on'}" data-pt="${v}">${t}</button>`).join('')}</div>
     ${select('Guruh', gs.map(g => [g.id, `${g.name} · ${g.timeStart || ''}`]), pre, 'id="gr"')}
     <div data-tarif style="display:flex;justify-content:space-between;padding:12px 14px;border-radius:16px;background:${T.brand};font-weight:600"></div>
-    <div data-part style="display:none;flex-direction:column;gap:10px"><div class="grid2">${field("To'ladi", 'id="pp" type="number" inputmode="numeric"')}${field('Qarz', 'id="pq" type="number" readonly')}</div>${field("Keyingi to'lov", `id="pn" type="date"`)}</div>
+    <div data-sum style="display:flex;justify-content:space-between;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.75);font-weight:600"></div>
+    <div data-part style="display:none;flex-direction:column;gap:10px"><div style="font-size:13px;font-weight:700">Qisman to'lov</div><div class="grid2">${field("To'ladi", 'id="pp" type="number" inputmode="numeric"')}${field('Qarz', 'id="pq" type="number" readonly')}</div>${field("Keyingi to'lov", `id="pn" type="date"`)}</div>
     ${field('Boshlanish sanasi', `id="sd" type="date" value="${iso()}"`)}${foot('Keyingi bosqich')}`, ctx => {
     const s = ctx.s; ctx.st.pt = 'full';
     const g = () => gs.find(x => x.id === s.querySelector('#gr').value);
-    const paint = () => { s.querySelector('[data-tarif]').innerHTML = `<span>Tarif</span><span>Oylik ${fmt(price(g()))}</span>`; s.querySelector('#pq').value = Math.max(0, price(g()) - (Number(s.querySelector('#pp').value) || 0)); s.querySelector('[data-part]').style.display = ctx.st.pt === 'full' ? 'none' : 'flex'; };
+    const paint = () => { s.querySelector('[data-tarif]').innerHTML = `<span>Tarif</span><span>Oylik ${fmt(price(g()))}</span>`; s.querySelector('#pq').value = Math.max(0, price(g()) - (Number(s.querySelector('#pp').value) || 0)); s.querySelector('[data-part]').style.display = ctx.st.pt === 'full' ? 'none' : 'flex';
+      const sum = ctx.st.pt === 'full' ? price(g()) : Number(s.querySelector('#pp').value) || 0; s.querySelector('[data-sum]').innerHTML = `<span>Summa</span><span>${fmt(sum)} so'm</span>`; };
     s.querySelectorAll('[data-pt]').forEach(b => b.onclick = () => { ctx.st.pt = b.dataset.pt; s.querySelectorAll('[data-pt]').forEach(x => x.classList.toggle('on', x === b)); paint(); });
     s.querySelector('#gr').onchange = paint; s.querySelector('#pp').oninput = paint; paint();
     s.querySelector('[data-ok]').onclick = async e => {
@@ -381,7 +384,7 @@ export function reminderSheet(l) {
   const quick = [['1 soatdan keyin', () => new Date(Date.now() + 3600e3)], ['Bugun 18:00', () => at(18)], ['Ertaga 10:00', () => at(10, 0, 1)], ['Dushanba', mon]];
   const loc = d => { const z = new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString(); return [z.slice(0, 10), z.slice(11, 16)]; };
   const [d0, t0] = loc(at(10, 0, 1));
-  open(`${titleRow("Eslatma qo'yish", l.name || '')}<div style="font-size:13px;font-weight:700">Tez tanlash</div><div class="chips" style="flex-wrap:wrap">${quick.map(([q], i) => `<button type="button" class="chip ${i === 2 ? 'on' : ''}" data-q="${i}">${q}</button>`).join('')}</div>
+  open(`${head(l, "Eslatma qo'yish")}<div style="font-size:13px;font-weight:700">Tez tanlash</div><div class="chips" style="flex-wrap:wrap">${quick.map(([q], i) => `<button type="button" class="chip ${i === 2 ? 'on' : ''}" data-q="${i}">${q}</button>`).join('')}</div>
     <div class="grid2">${field('Kun', `id="rd" type="date" value="${d0}"`)}${field('Vaqt', `id="rt" type="time" value="${t0}"`)}</div>${area('Izoh', 'id="rn" rows="2" placeholder="Masalan: level test vaqtini tasdiqlash"')}
     <div style="font-size:12.5px;color:${C.muted};line-height:1.45">Eslatma izohlar tarixida qizil rangda saqlanadi va vaqti kelganda botdan xabar keladi</div>${foot('Eslatmani saqlash', 'bell')}`, ctx => {
     const s = ctx.s;
@@ -421,14 +424,15 @@ export function smsSheet(l) {
 export function telegramSheet(l) {
   const tel = String(l.phone || '').replace(/\D/g, '');
   const add = { Lokatsiya: "Manzil: Andijon, Bobur shoh ko'chasi — https://maps.app.goo.gl/", Narxlar: "Kurs narxi: oyiga 440 000 so'm, haftada 3 dars · 90 daqiqa", 'Kurs haqida': "Mavr o'quv markazi: ingliz tili, PMT, 2+6 dasturi. Darslar guruhda, mobil ilova bilan." };
-  open(`${head(l, 'Telegram xabar')}<div style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:${T.brand}">${svg('send', 18)}<div style="flex:1"><b>${esc(l.telegram || '+' + tel)}</b><div style="font-size:12px;color:${C.muted}">Telegram · raqam bo'yicha</div></div></div>
+  const uname = String(l.telegramUsername || (/^@?[A-Za-z]\w{3,}$/.test(String(l.telegram || '')) ? l.telegram : '') || '').replace(/^@/, '');
+  open(`${head(l, 'Telegram xabar')}<div style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:${T.brand}">${svg('send', 18)}<div style="flex:1;min-width:0"><b>${esc(uname ? '@' + uname : '+' + tel)}</b><div style="font-size:12px;color:${C.muted}">${uname ? "Telegram topildi · raqam bo'yicha" : "Telegram raqam bo'yicha ochiladi"}</div></div>${uname ? pill('Ulangan', C.ok, T.ok) : ''}</div>
     ${area('Xabar', 'id="tx" rows="4"', "Assalomu alaykum! Mavr o'quv markazi. ")}<div style="font-size:13px;font-weight:700">Qo'shish</div><div class="chips" style="flex-wrap:wrap">${Object.keys(add).map(k => `<button type="button" class="chip" data-add="${k}">${k}</button>`).join('')}</div>${foot('Yuborish')}`, ctx => {
     const s = ctx.s, tx = s.querySelector('#tx');
     s.querySelectorAll('[data-add]').forEach(b => b.onclick = () => { tx.value = tx.value.trimEnd() + '\n' + add[b.dataset.add]; });
     s.querySelector('[data-ok]').onclick = async () => {
       const text = tx.value.trim(); if (!text) return;
       try { await navigator.clipboard?.writeText(text); } catch {}
-      window.open(`https://t.me/+${tel}`, '_blank', 'noopener');
+      window.open(uname ? `https://t.me/${uname}` : `https://t.me/+${tel}`, '_blank', 'noopener');
       commit(l, {}, cmt('telegram', `Telegram xabar:\n${text}`), 'Matn nusxalandi — Telegram\'da yuboring', ctx);
     };
   });
@@ -499,7 +503,7 @@ export function applyFilter(list) {
 export function filterSheet() {
   const f = leadFilter();
   sheet(`<h3>Filtr</h3>${store.cab !== 'sales' ? select('Sotuv menejeri', [['', 'Hammasi'], ['-', 'Biriktirilmagan'], ...managers().map(m => [m.id, m.name])], f.mg || '', 'id="fm"') : ''}
-    <div class="grid2">${field('Sanadan', `id="ff" type="date" value="${esc(f.from || '')}"`)}${field('Sanagacha', `id="ft" type="date" value="${esc(f.to || '')}"`)}</div>
+    <div class="fld"><label>Sana oralig'i</label><div style="display:flex;align-items:center;gap:6px"><input class="inp" id="ff" type="date" aria-label="Sanadan" value="${esc(f.from || '')}" style="flex:1;min-width:0"><span style="color:${C.muted}">–</span><input class="inp" id="ft" type="date" aria-label="Sanagacha" value="${esc(f.to || '')}" style="flex:1;min-width:0"></div></div>
     <div style="font-size:13px;font-weight:700">Manba</div>${chipRow('src', ['Target', 'Organik', 'Promo', 'Qabulxona', 'Tavsiya'].map(x => [x, x]))}
     <div style="font-size:13px;font-weight:700">Holat</div>${chipRow('flag', [['rem', 'Eslatmasi bor'], ['nores', 'Javobsiz'], ['today', 'Bugungi'], ['free', 'Biriktirilmagan']], f.flag || '')}
     <div class="grid2">${btn('Tozalash', '', 's', 'data-clr')}${btn("Qo'llash", 'check', 'p', 'data-ok')}</div>`, {
@@ -524,15 +528,19 @@ function parseCsv(text) {
 export function importSheet(lang = 'english') {
   sheet(`<h3>Lidlarni import qilish</h3>${select("Yo'nalish", LANGS, lang, 'id="il"')}${select('Lid turi', [['target', 'Target'], ['organic', 'Organik'], ['promo', 'Promo']], 'target', 'id="it"')}
     ${select('Sotuv menejeri (ixtiyoriy)', [['', 'Biriktirilmagan'], ...managers().map(m => [m.id, m.name])], '', 'id="im"')}
-    <label class="opt" style="cursor:pointer;justify-content:center;border:1.5px dashed ${C.brand}">${svg('file', 18)}<span data-fn>Faylni tanlang (CSV)</span><input type="file" id="if" accept=".csv,text/csv,.txt" hidden></label>
-    <div style="font-size:12.5px;color:${C.muted}">Ustunlar: ism, telefon, manba, izoh. Excel'da «CSV» qilib saqlang. <a href="#" data-sample style="color:${C.brand}">Namuna faylni yuklab olish</a></div><div data-pv></div>
+    <label class="opt" style="cursor:pointer;justify-content:center;border:1.5px dashed ${C.brand}">${svg('file', 18)}<span data-fn>Excel faylni tanlang</span><input type="file" id="if" accept=".xlsx,.xls,.csv,text/csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden></label>
+    <div style="font-size:12.5px;color:${C.muted}">Ustunlar: ism, telefon, manba, izoh (.xlsx yoki CSV). <a href="#" data-sample style="color:${C.brand}">Namuna faylni yuklab olish</a></div><div data-pv></div>
     <div class="grid2">${btn('Bekor qilish', '', 's', 'data-x')}${btn('Tekshirish', 'check', 'p', 'data-ok')}</div>`, {
     onMount: (s, close) => {
       let rows = [], checked = false;
       s.querySelector('[data-x]').onclick = close;
-      s.querySelector('[data-sample]').onclick = e => { e.preventDefault(); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿ism,telefon,manba,izoh\nAli Valiyev,+998901234567,Instagram,10-sinf\n'], { type: 'text/csv' })); a.download = 'lidlar-namuna.csv'; a.click(); };
+      s.querySelector('[data-sample]').onclick = async e => { e.preventDefault(); const a = document.createElement('a'); try { const X = await loadXlsx(); const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['ism', 'telefon', 'manba', 'izoh'], ['Ali Valiyev', '+998901234567', 'Instagram', '10-sinf']]), 'Lidlar'); X.writeFile(wb, 'lidlar-namuna.xlsx'); }
+        catch { a.href = URL.createObjectURL(new Blob(['﻿ism,telefon,manba,izoh\nAli Valiyev,+998901234567,Instagram,10-sinf\n'], { type: 'text/csv' })); a.download = 'lidlar-namuna.csv'; a.click(); } };
       s.querySelector('#if').onchange = async e => { const file = e.target.files[0]; if (!file) return; s.querySelector('[data-fn]').textContent = file.name;
-        rows = parseCsv(await file.text()); if (rows[0] && /ism|name/i.test(rows[0][0])) rows.shift(); checked = false; s.querySelector('[data-ok]').lastChild.textContent = 'Tekshirish'; };
+        try {
+          if (/\.xlsx?$/i.test(file.name)) { const X = await loadXlsx(); const wb = X.read(await file.arrayBuffer(), { type: 'array' }); rows = X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' }).map(r => r.map(c => String(c ?? ''))).filter(r => r.some(c => c.trim())); }
+          else rows = parseCsv(await file.text());
+        } catch (err) { rows = []; return toast(err.message || "Fayl o'qilmadi", true); } if (rows[0] && /ism|name/i.test(rows[0][0])) rows.shift(); checked = false; s.querySelector('[data-ok]').lastChild.textContent = 'Tekshirish'; };
       s.querySelector('[data-ok]').onclick = async e => {
         if (!rows.length) return toast('Faylni tanlang', true);
         const good = rows.filter(r => r[0]?.trim() && String(r[1] || '').replace(/\D/g, '').length >= 9);

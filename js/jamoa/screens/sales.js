@@ -189,18 +189,26 @@ route('/lead/:id', async ({ id }) => {
   };
 });
 
-function stageSheet(l) {
+async function stageSheet(l) {
   const lang = l.language;
-  sheet(`<h3>Bosqich</h3><div style="display:flex;flex-direction:column;gap:8px">${COLS(lang).map(([id, lbl]) => `<button class="opt ${id === l.status ? 'on' : ''}" data-s="${id}"><span style="width:10px;height:10px;border-radius:5px;background:${ST_COLOR(id)[0]}"></span>${esc(lbl)}</button>`).join('')}</div>`, {
-    onMount: (s, close) => s.querySelectorAll('[data-s]').forEach(b => b.onclick = async () => {
-      const st = b.dataset.s; if (st === l.status) return close();
-      if (['tolov-jarayonida', 'tolov-yopildi'].includes(st)) { close(); return paySheet(l, st); }
-      const extra = { status: st, slaStageEnteredAt: new Date().toISOString() };
-      const F = await import('./leadflow.js');
-      if (F.stageFlow(l, st) !== null) return; // oyna ochildi (u o'zi yopadi)
-      try { await saveLead(lang, { ...l, ...extra }); close(); toast(stLabel(st)); dispatchEvent(new HashChangeEvent('hashchange')); }
-      catch (e) { toast(e.message, true); }
-    })
+  const F = await import('./leadflow.js');
+  sheet(`${F.head(l, "Bosqichni o'zgartirish")}<div style="font-size:13px;color:${C.muted}">Hozir: <b style="color:${C.navy}">${esc(stLabel(l.status))}</b></div>
+    <div style="display:flex;flex-direction:column;gap:8px">${COLS(lang).map(([id, lbl]) => `<button type="button" class="opt ${id === l.status ? 'on' : ''}" data-s="${id}"><span style="width:10px;height:10px;border-radius:5px;background:${ST_COLOR(id)[0]}"></span><span style="flex:1">${esc(lbl)}</span></button>`).join('')}</div>
+    <div style="font-size:12.5px;color:${C.muted};line-height:1.45">Ba'zi bosqichlar qo'shimcha ma'lumot so'raydi (test natijasi, to'lov, sabab)</div>
+    <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:8px">${btn('Bekor qilish', '', 'g', 'data-x style="background:rgba(255,255,255,.9);color:var(--navy)"')}${btn('Davom etish', 'right', 'p', 'data-ok')}</div>`, {
+    onMount: (s, close) => {
+      let st = l.status;
+      s.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { st = b.dataset.s; s.querySelectorAll('[data-s]').forEach(x => x.classList.toggle('on', x === b)); });
+      s.querySelector('[data-x]').onclick = close;
+      s.querySelector('[data-ok]').onclick = async e => {
+        if (st === l.status) return close();
+        if (['tolov-jarayonida', 'tolov-yopildi'].includes(st)) { close(); return paySheet(l, st); }
+        close();
+        if (F.stageFlow(l, st) !== null) return; // oyna ochildi (u o'zi yopadi)
+        try { await saveLead(lang, { ...l, status: st, slaStageEnteredAt: new Date().toISOString() }); toast(stLabel(st)); dispatchEvent(new HashChangeEvent('hashchange')); }
+        catch (err) { toast(err.message, true); }
+      };
+    }
   });
 }
 async function paySheet(l, st) {
@@ -332,10 +340,47 @@ route('/scripts', async ({ q }) => {
     ${sc.length ? card(sc.map(x => row(tile('file', C.brand, T.brand, 36), x.title || x.name || `Skript ${x._i + 1}`, x.category || '', chev(), `#/scripts/${x._i}`)).join(''), 'tight')
       : `<div class="card g" style="align-items:center;text-align:center;gap:10px;padding:28px 18px">${tile('file', C.brand, T.brand, 56)}<div style="font-size:17px;font-weight:700">Hozircha skript yo'q</div><div style="font-size:13px;color:${C.muted}">Birinchi artiklni qo'shish uchun «Artikl qo'shish» tugmasini bosing</div>${adm ? btn("Artikl qo'shish", 'plus', 'p', 'data-sa') : ''}</div>`}` };
 });
-route('/scripts/:i', async ({ i }) => {
+// Skript matnini qadamlarga ajratish: CRM'da skript — bitta matn/HTML (content), alohida qadam/e'tiroz maydoni yo'q.
+// Sarlavhalar (h1–h4, "#", "1. ..." qisqa qatorlar) qadam boshlaydi; "Agar mijoz desa / E'tiroz" bo'limi — e'tirozlar.
+function scriptSteps(raw) {
+  const html = String(raw || '');
+  const txt = html.replace(/<h[1-4][^>]*>/gi, '\n\u0001').replace(/<\/(p|div|li|h[1-6])>|<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+  const lines = txt.split('\n').map(x => x.trim()).filter(Boolean);
+  const steps = [], objs = []; let cur = null, inObj = false, intro = [];
+  const OBJ = /agar mijoz|e'?tiroz|etiroz|objection|mijoz desa/i;
+  for (let ln of lines) {
+    const mark = ln.startsWith('\u0001'); ln = ln.replace(/^\u0001/, '').replace(/^#+\s*/, '').trim(); if (!ln) continue;
+    const isHead = mark || /^#+\s/.test(ln) || (/^\d{1,2}[.)]\s+\S/.test(ln) && ln.length <= 60);
+    if (isHead && OBJ.test(ln)) { inObj = true; continue; }
+    if (isHead) { inObj = false; cur = { title: ln.replace(/^\d{1,2}[.)]\s*/, ''), body: [] }; steps.push(cur); continue; }
+    if (inObj) { const m = ln.split(/\s*(?:→|->|—>|=>)\s*/); if (m.length > 1) objs.push({ q: m[0], a: m.slice(1).join(' ') }); else if (ln.startsWith('→') || (objs.length && !objs[objs.length - 1].a)) { if (objs.length) objs[objs.length - 1].a = ln.replace(/^→\s*/, ''); } else objs.push({ q: ln, a: '' }); continue; }
+    (cur ? cur.body : intro).push(ln);
+  }
+  return { steps, objs, intro, plain: lines.map(x => x.replace(/^\u0001/, '')).join('\n') };
+}
+route('/scripts/:i', async ({ i, q }) => {
   const s = (store.state.scripts || [])[Number(i)]; if (!s) return '/scripts';
-  const text = s.content || s.text || s.body || '';
-  return { nobar: true, mount(el) { el.querySelector('[data-se]') && (el.querySelector('[data-se]').onclick = async () => (await import('./extraflow.js')).scriptEdit(Number(i))); }, html: `${backhead(s.title || s.name || 'Skript', ['admin', 'rop'].includes(store.cab) ? iconbtn('note', 'Tahrirlash', '', false, 'data-se') : '')}${card(`<div style="font-size:15px;line-height:1.6;white-space:pre-wrap">${esc(String(text).replace(/<[^>]+>/g, ''))}</div>`)}` };
+  const { steps, objs, intro, plain } = scriptSteps(s.content || s.text || s.body || '');
+  const edit = ['admin', 'rop'].includes(store.cab) ? iconbtn('note', 'Tahrirlash', '', false, 'data-se') : '';
+  const mount = el => { el.querySelector('[data-se]') && (el.querySelector('[data-se]').onclick = async () => (await import('./extraflow.js')).scriptEdit(Number(i))); };
+  const objHtml = objs.length ? sect('Agar mijoz desa…') + card(objs.map(o => `<div style="padding:8px 0;display:flex;flex-direction:column;gap:3px"><div style="font-weight:600">«${esc(o.q.replace(/^[«"]|[»"]$/g, ''))}»</div>${o.a ? `<div style="font-size:13.5px;color:${C.brand}">→ ${esc(o.a)}</div>` : ''}</div>`).join(''), 'tight') : '';
+  const sub = s.subtitle ? `<div style="font-size:13px;color:${C.muted}">${esc(s.subtitle)}</div>` : '';
+  if (steps.length < 2) {
+    // Halol zaxira: matnda qadam sarlavhalari topilmadi — butun matn bitta kartada
+    return { nobar: true, mount, html: `${backhead(s.title || s.name || 'Skript', edit)}${sub}${card(`<div style="font-size:15px;line-height:1.6;white-space:pre-wrap">${esc(plain)}</div>`)}${objHtml}
+      <div style="font-size:12px;color:${C.muted};text-align:center">Qadamlarga bo'lish uchun skriptda sarlavhalar yoki «1. …» qatorlari bo'lishi kerak</div>` };
+  }
+  const k = Math.min(steps.length - 1, Math.max(0, Number(q.s) || 0)); const st = steps[k];
+  const base = `/scripts/${i}?s=`;
+  return { nobar: true, html: `${backhead(s.title || s.name || 'Skript', edit)}${sub}
+    ${intro.length && k === 0 ? `<div style="font-size:13.5px;color:${C.muted};line-height:1.5">${esc(intro.join(' '))}</div>` : ''}
+    <div class="chips">${steps.map((x, n) => `<a class="chip ${n === k ? 'on' : ''}" href="#${base}${n}">${n + 1}. ${esc(x.title.length > 22 ? x.title.slice(0, 21) + '…' : x.title)}</a>`).join('')}</div>
+    ${card(`<div style="font-size:11.5px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:${C.brand}">${k + 1}-qadam · ${esc(st.title)}</div>
+      <div style="font-size:15px;line-height:1.6;white-space:pre-wrap">${esc(st.body.join('\n')) || '—'}</div>`, '', 'gap:8px')}
+    ${objHtml}
+    <div class="grid2">${k > 0 ? `<a class="btn s" href="#${base}${k - 1}">Oldingi</a>` : `<span></span>`}${k < steps.length - 1 ? `<a class="btn p" href="#${base}${k + 1}">Keyingi qadam</a>` : ''}</div>`,
+    mount(el) { mount(el); el.querySelectorAll(`a[href^="#${base}"]`).forEach(a => a.onclick = e => { e.preventDefault(); go(a.getAttribute('href').slice(1), true); }); } };
 });
 
 export const COURSES = [['english', 'Ingliz tili'], ['russian', 'Rus tili'], ['pmt', 'PMT'], ['german', 'Nemis tili'], ['korean', 'Koreys tili'], ['math', 'Matematika'], ['native', 'Ona tili'], ['homework', 'Vazifaga yordam'], ['programming', 'Dasturlash']];
@@ -364,14 +409,79 @@ route('/debtors', async ({ q }) => {
 });
 
 // ── Maktablar ───────────────────────────────────────────────────────────────
+// CRM (app.js leadSchoolRef / schoolLeadCategory) bilan bir xil: lead.pmtInfo → tuman|maktab
+const PRIV = 'xususiy:';
+function schoolRef(l) {
+  const i = l?.pmtInfo; if (!i || typeof i !== 'object') return null;
+  const region = String(i.region || '').trim(), id = String(i.school || '').trim();
+  if (!region || !id || region === "Ma'lum emas") return null;
+  let school = '';
+  if (/^\d{1,3}$/.test(id) && Number(id) >= 1) school = String(Number(id));
+  else if (id === 'xususiy') school = PRIV + ((String(i.privateSchool || '') === 'Boshqa' ? String(i.privateSchoolOther || '') : String(i.privateSchool || '')).replace(/\s+/g, ' ').trim().slice(0, 120) || 'Boshqa');
+  else return null;
+  const g = /^(\d{1,2})/.exec(String(i.grade || '')); const grade = g ? Number(g[1]) : null;
+  return { key: `${region}|${school}`, region, school, grade, letter: String(i.className || '').toUpperCase().slice(0, 1) };
+}
+const schoolName = sc => sc.startsWith(PRIV) ? `Xususiy: ${sc.slice(PRIV.length)}` : `${sc}-maktab`;
+const leadCat = st => st === 'tolov-yopildi' ? 'won' : st === 'muvaffaqiyatsiz-sotuv' ? 'lost' : st === 'sifatsiz-lidlar' ? 'junk' : ['yangi-lidlar', 'boglanishga-urinilmoqda'].includes(st) ? 'new' : 'progress';
+const pct = (a, b) => b ? Math.round(a * 1000 / b) / 10 : 0;
+const SCH_PERIODS = [['all', 'Barcha vaqt'], ['month', 'Bu oy'], ['prev-month', "O'tgan oy"], ['90', 'Oxirgi 90 kun'], ['year', "Joriy o'quv yili"]];
+const SCH_PARTNER = [['all', 'Hamkorlik: barchasi'], ['none', "Aloqa o'rnatilmagan"], ['met', 'Direktor bilan uchrashildi'], ['presentation', "Taqdimot / Master-klass o'tildi"], ['active', 'Faol hamkor maktab']];
+function periodRange(p, now = new Date()) {
+  const y = now.getFullYear(), m = now.getMonth();
+  if (p === 'month') return [new Date(y, m, 1).getTime(), Infinity];
+  if (p === 'prev-month') return [new Date(y, m - 1, 1).getTime(), new Date(y, m, 1).getTime()];
+  if (p === '90') return [now.getTime() - 90 * 864e5, Infinity];
+  if (p === 'year') return [new Date(m >= 8 ? y : y - 1, 8, 1).getTime(), Infinity];
+  return null;
+}
 route('/schools', async ({ q }) => {
-  const raw = store.state.schoolDirectory?.schools || [];
-  const sch = Array.isArray(raw) ? raw : Object.entries(raw).map(([k, v]) => { const [region, num] = k.split('|'); return { ...v, district: region, name: v?.name || (num?.startsWith('xususiy:') ? num.slice(8) : `${num}-maktab`), director: v?.director?.name || '', phone: v?.director?.phone || '' }; });
-  const t = (q.s || '').toLowerCase();
-  const list = sch.filter(s => !t || JSON.stringify(s).toLowerCase().includes(t));
-  const _m = el => { el.querySelector('[data-sch]') && (el.querySelector('[data-sch]').onclick = async () => (await import('./extraflow.js')).schoolAdd()); };
-  return { html: `${backhead('Maktablar', ['admin', 'rop', 'sales'].includes(store.cab) ? iconbtn('plus', "Maktab qo'shish", '', false, 'data-sch') : '')}${search('Maktab nomi yoki tuman', q.s || '')}${list.length ? card(list.slice(0, 100).map(s => row(tile('flag', C.brand, T.brand, 36), s.name || s.title || 'Maktab', [s.district, s.region, typeof s.director === 'string' ? s.director : s.director?.name].filter(Boolean).join(' · '), s.phone ? `<a class="ib g" style="width:36px;height:36px" href="tel:${esc(s.phone)}" aria-label="Qo'ng'iroq">${svg('phone', 16)}</a>` : '')).join(''), 'tight') : empty("Maktablar ro'yxati bo'sh")}`,
-    mount(el) { _m(el); el.querySelector('[data-search]').oninput = debounce(e => go('/schools?s=' + encodeURIComponent(e.target.value), true), 350); } };
+  const recs = (() => { const raw = store.state.schoolDirectory?.schools || {}; return Array.isArray(raw) ? {} : raw; })();
+  const v = { region: q.r || 'all', lang: q.l || 'all', period: q.p || 'all', partner: q.h || 'all' };
+  const range = periodRange(v.period);
+  const leads = allLeads().filter(l => (v.lang === 'all' || l.language === v.lang) && (!range || (t => Number.isFinite(t) && t >= range[0] && t < range[1])(Date.parse(l.createdAt || ''))));
+  const items = leads.map(l => ({ l, ref: schoolRef(l), cat: leadCat(l.status) })).filter(x => x.ref);
+  const stats = new Map();
+  for (const it of items) { const k = it.ref.key; const s0 = stats.get(k) || { key: k, region: it.ref.region, school: it.ref.school, total: 0, won: 0, lost: 0, items: [] }; s0.total++; if (it.cat === 'won') s0.won++; if (it.cat === 'lost') s0.lost++; s0.items.push(it); stats.set(k, s0); }
+  const regions = [...new Set([...items.map(x => x.ref.region), ...Object.keys(recs).map(k => k.split('|')[0])])].filter(Boolean).sort((a, b) => a.localeCompare(b, 'uz'));
+  const langs = [...new Set(allLeads().map(l => l.language))];
+  const hasPartner = Object.values(recs).some(r => r?.partnerStatus && r.partnerStatus !== 'none');
+  // CRM kabi: katalogdagi (Maktablar'da qo'shilgan) maktablar lidsiz bo'lsa ham ro'yxatda
+  for (const k of Object.keys(recs)) if (!stats.has(k) && k.includes('|')) { const [rg, sc] = k.split('|'); if (rg && sc) stats.set(k, { key: k, region: rg, school: sc, total: 0, won: 0, lost: 0, items: [] }); }
+  const rows = [...stats.values()].filter(r => (v.region === 'all' || r.region === v.region) && (v.partner === 'all' || (recs[r.key]?.partnerStatus || 'none') === v.partner)).sort((a, b) => b.total - a.total || (Number(a.school) || 1e4) - (Number(b.school) || 1e4));
+  const fl = rows.flatMap(r => r.items); const won = fl.filter(x => x.cat === 'won').length, lost = fl.filter(x => x.cat === 'lost').length;
+  const partners = rows.filter(r => recs[r.key]?.partnerStatus === 'active').length; const withLeads = rows.filter(r => r.total > 0).length;
+  const qs = o => '/schools?' + new URLSearchParams(Object.entries({ r: v.region, l: v.lang, p: v.period, h: v.partner, ...o }).filter(([, x]) => x && x !== 'all')).toString();
+  const addBtn = ['admin', 'rop', 'sales'].includes(store.cab) ? iconbtn('plus', "Maktab qo'shish", '', false, 'data-sch') : '';
+  const mountAdd = el => { el.querySelector('[data-sch]') && (el.querySelector('[data-sch]').onclick = async () => (await import('./extraflow.js')).schoolAdd()); };
+  // Ichiga kirish — shu maktab lidlari (sinf bo'yicha)
+  if (q.k) {
+    const st = stats.get(q.k); const rec = recs[q.k] || {};
+    const [rg, sc] = q.k.split('|');
+    const its = (st?.items || []).slice().sort((a, b) => (a.ref.grade || 99) - (b.ref.grade || 99) || a.ref.letter.localeCompare(b.ref.letter));
+    const cls = {}; its.forEach(x => { const c = x.ref.grade ? `${x.ref.grade}-${x.ref.letter || '?'}` : 'Sinf noma\'lum'; (cls[c] ||= []).push(x.l); });
+    const ph = rec.director?.phone || rec.director?.phone2 || '';
+    return { nobar: true, mount: mountAdd, html: `${backhead(schoolName(sc || ''))}
+      ${card(`<div style="font-size:13px;color:${C.muted}">${esc(rg || '')}${rec.name ? ' · ' + esc(rec.name) : ''}</div>
+        <div style="font-size:14px;font-weight:600">${st ? `${st.total} lid · ${st.won} o'quvchi · otkaz ${st.lost} · ulush ${pct(st.total, fl.length)}%` : "Filtrda lid yo'q"}</div>
+        ${rec.director?.name || ph ? `<div style="display:flex;align-items:center;gap:8px;font-size:13px"><span style="flex:1">Direktor: ${esc(rec.director?.name || '—')}</span>${ph ? `<a class="ib g" style="width:36px;height:36px" href="tel:${esc(ph)}" aria-label="Qo'ng'iroq">${svg('phone', 16)}</a>` : ''}</div>` : ''}`, '', 'gap:6px')}
+      ${Object.keys(cls).length ? Object.entries(cls).map(([c, ls]) => sect(`${c} · ${ls.length}`) + card(ls.map(leadRow).join(''), 'tight')).join('') : empty("Bu maktabda lid yo'q")}` };
+  }
+  const tk = (l, val, sub, c) => `<div style="background:rgba(255,255,255,.75);border-radius:16px;padding:11px 12px"><div style="font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:${C.muted}">${l}</div><div style="font-size:21px;font-weight:800;margin-top:3px;color:${c || C.navy}">${val}</div><div style="font-size:12px;color:${C.muted}">${sub}</div></div>`;
+  const sel = (key, opts, val, label) => `<select class="inp" data-f="${key}" aria-label="${esc(label)}" style="height:40px;font-size:13.5px;padding:0 10px">${opts.map(([id, t]) => `<option value="${esc(id)}" ${id === val ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+  const filters = [
+    regions.length ? sel('r', [['all', 'Barcha tumanlar'], ...regions.map(r => [r, r])], v.region, 'Tuman') : '',
+    langs.length > 1 ? sel('l', [['all', "Barcha yo'nalishlar"], ...LANGS.filter(([k]) => langs.includes(k))], v.lang, "Yo'nalish") : '',
+    sel('p', SCH_PERIODS, v.period, 'Vaqt'),
+    hasPartner ? sel('h', SCH_PARTNER, v.partner, 'Hamkorlik') : '',
+  ].filter(Boolean);
+  const schCard = r => `<div class="card g" style="padding:12px 14px;gap:6px"><div style="display:flex;align-items:center;gap:10px">${tile('flag', C.brand, T.brand, 36)}<div style="flex:1;min-width:0"><div style="font-weight:700;font-size:15px">${esc(schoolName(r.school))}</div><div style="font-size:12px;color:${C.muted}">${esc(r.region)}</div></div><a class="btn p sm" href="#${qs({ k: r.key })}" style="white-space:nowrap">Ichiga kirish</a></div>
+    <div style="font-size:13px;color:${C.navy}">${r.total} lid · ${r.won} o'quvchi · otkaz ${r.lost} · ulush ${pct(r.total, fl.length)}%</div></div>`;
+  return { html: `${tophead('Maktablar', 'Andijon · tuman → maktab → sinf', addBtn)}
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${tk('Lidi bor maktablar', withLeads, hasPartner ? `${partners} ta faol hamkor` : '&nbsp;')}${tk('Filtrdagi lidlar', fl.length, `${pct(fl.length, leads.length)}%`)}${tk("O'quvchiga aylangan", won, `konversiya ${pct(won, fl.length)}%`, C.ok)}${tk('Otkaz', lost, `${pct(lost, fl.length)}%`, C.bad)}</div>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${filters.join('')}</div>
+    ${rows.length ? rows.slice(0, 100).map(schCard).join('') : empty("Maktabi kiritilgan lid yo'q. Lid kartasida «Maktab ma'lumotlari» to'ldirilganda maktablar shu yerda chiqadi.")}`,
+    mount(el) { mountAdd(el); el.querySelectorAll('[data-f]').forEach(x => x.onchange = () => go(qs({ [x.dataset.f]: x.value }), true)); } };
 });
 
 // ── Kitoblar yetkazib berish ────────────────────────────────────────────────

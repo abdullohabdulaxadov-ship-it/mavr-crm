@@ -75,12 +75,28 @@ function summarize(rows) {
     return { linked: false, blocked: Boolean(blockedRow), username: blockedRow?.username || '', linkedAt: null };
 }
 
+// Ilova ro'yxati uchun: kanal/guruh turi va kimlar uchunligi (botRequiredChats.CHATS dan)
+const CHANNEL_KEYS = new Set(['school', 'students', 'updates']);
+const AUD_NAMES = { student: "o'quvchilar", staff: 'hamma xodim', admin: 'rahbariyat', rop: 'ROP', hr: 'HR', marketing: 'marketing',
+    sales: 'sotuv', teacher: 'ustozlar', assistant: 'yordamchilar', reception: 'qabulxona' };
+function describeChats(list) {
+    let all = [];
+    try { all = require('./botRequiredChats').CHATS || []; } catch { /* */ }
+    return (list || []).map(c => {
+        const d = all.find(x => x.key === c.key);
+        if (!d) return c;
+        const aud = d.audience.includes('student') && d.audience.includes('staff') ? 'hamma uchun'
+            : d.audience.map(a => AUD_NAMES[a] || a).join(', ');
+        return { ...c, kind: CHANNEL_KEYS.has(c.key) ? 'kanal' : 'guruh', audience: aud };
+    });
+}
+
 // Ulangan bo'lsa — majburiy kanal/guruhlar (botRequiredChats.js). missing bo'sh bo'lmasa qulf qoladi.
 async function withChats(status, person, force) {
     if (!status.linked || !person) return { ...status, missing: [], complete: status.linked };
     try {
         const r = await require('./botRequiredChats').check(person, status.telegramId, { force });
-        return { ...status, missing: r.missing, required: r.required, complete: r.missing.length === 0 };
+        return { ...status, missing: r.missing, required: describeChats(r.required), complete: r.missing.length === 0 };
     } catch (err) {
         console.error('[bot-gate] kanal tekshiruvi:', err.message);
         return { ...status, missing: [], complete: true };
@@ -149,6 +165,7 @@ function gateMiddleware(jwtVerify) {
                     error: 'BOT_CHATS_REQUIRED',
                     message: "Oxirgi qadam: quyidagi kanal va guruhlarga a'zo bo'ling — CRM shundan keyin ochiladi.",
                     missing: status.missing || [],
+                    required: status.required || [],
                 });
             }
             return res.status(423).json({
