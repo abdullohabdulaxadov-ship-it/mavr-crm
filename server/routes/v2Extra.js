@@ -45,6 +45,7 @@ r.get('/penalties/:id/history', authRequired, h('GET pen hist', req => hr.histor
 r.get('/penalty-disputes', authRequired, h('GET disputes', req => hr.listDisputes(pool, req.user, String(req.query.status || 'pending'))));
 r.post('/penalty-disputes/:id/decide', ...w, h('POST decide', async req => hr.decide(pool, req.user, req.params.id, req.body, await actor(req))));
 r.get('/hr/staff/:id', authRequired, h('GET staff', req => hr.staffProfile(pool, req.user, req.params.id)));
+r.put('/hr/staff/:id/gender', ...w, h('PUT staff gender', req => hr.setGender(pool, req.user, req.params.id, req.body?.gender)));
 r.post('/hr/staff/:id/reveal', ...w, h('POST reveal', async req => hr.reveal(pool, req.user, req.params.id, String(req.body?.field || ''), await actor(req))));
 r.delete('/hr/staff/:id/sessions/:sid', ...w, h('DEL staff session', req => hr.endSession(pool, req.user, req.params.id, req.params.sid)));
 
@@ -65,7 +66,7 @@ async function lessonsNow() {
         .map(g => ({ room: String(g.roomId).replace(/^room-/, ''), name: g.name || '', students: g.n || 0, until: g.timeStart }));
 }
 r.get('/kommunal', authRequired, h('GET kommunal', req => kom.overview(pool, req.user, String(req.query.month || ''), davomat.localNow())));
-r.put('/kommunal/reading', ...w, h('PUT kommunal reading', async req => { const res = await kom.saveReading(pool, req.user, req.body, await actor(req)); return res; }));
+r.put('/kommunal/reading', ...w, h('PUT kommunal reading', async req => { const res = await kom.saveReading(pool, req.user, req.body, await actor(req)); kom.dropLockCache(); return res; }));
 r.put('/kommunal/settings', ...w, h('PUT kommunal settings', req => kom.saveFixed(pool, req.user, req.body)));
 r.get('/kommunal/lock', authRequired, h('GET kommunal lock', async req => {
     if (!kom.isManager(req.user)) return { locked: false };

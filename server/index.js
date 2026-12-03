@@ -225,6 +225,8 @@ app.use('/api', apiLimit);
 
 // Bot majburiyati (BOT_GATE_ENABLED=1 bo'lsa): @mavriy_bot'ga ulanmagan xodim uchun API 423 qaytaradi
 app.use(require('./services/botGate').gateMiddleware(token => require('jsonwebtoken').verify(token, require('./middleware/auth').JWT_SECRET)));
+// Kommunal qulfi (boshqaruvchi, oy oxiri 12:00 dan 3 rasm yuklanmaguncha) — serverda ham 423
+app.use(require('./services/kommunalV2').lockMiddleware({ pool: require('./db').pool, jwtVerify: token => require('jsonwebtoken').verify(token, require('./middleware/auth').JWT_SECRET), localNow: () => require('./services/davomat').localNow() }));
 app.use('/api/bot-link', require('./routes/botLink'));
 app.use('/api/auth', authRoutes);
 app.use('/api/state', stateRoutes);

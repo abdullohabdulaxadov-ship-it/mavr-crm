@@ -163,4 +163,37 @@ async function markClean(pool, user, day, room, done, name) {
 
 const reminderText = deadline => `📸 Oy oxiri yaqin! Ehtiyot shart hisoblagichlarni bugun ham rasmga olib qoʻying. ${deadline} esdan chiqsa — shu rasmlar ishlatiladi (sugʻurta).`;
 
-module.exports = { METERS, DEFAULTS, CLEAN_ROOMS, compute, lockState, lastDay, prevMonth, overview, saveReading, saveFixed, cleaning, markClean, readingsAll, getSettings, reminderText, isManager, canEdit, ensure };
+
+// Qulf serverda ham: boshqaruvchi qulflangan bo'lsa — faqat kommunal, kirish va davomat API'lari ochiq, qolgani 423.
+// (GET /api/state — ilova qobig'i yuklanishi va qulf ekranini ko'rsatish uchun ochiq qoladi.)
+const LOCK_OPEN = ['/api/v2/kommunal', '/api/v2/my-day', '/api/upload', '/api/auth', '/api/bot-link', '/api/attendance', '/api/face-attendance'];
+let lockCache = { at: 0, v: null };
+const dropLockCache = () => { lockCache = { at: 0, v: null }; };
+function lockMiddleware({ pool, jwtVerify, localNow, ttl = 15000 }) {
+    return async (req, res, next) => {
+        const path = req.originalUrl.split('?')[0];
+        if (!path.startsWith('/api/')) return next();
+        if (LOCK_OPEN.some(p => path === p || path.startsWith(p + '/'))) return next();
+        if (path === '/api/state' && req.method === 'GET') return next();
+        const header = req.headers.authorization || '';
+        if (!header.startsWith('Bearer ')) return next();
+        let payload;
+        try { payload = jwtVerify(header.slice(7)); } catch { return next(); }
+        if (!isManager(payload)) return next();
+        try {
+            if (!lockCache.v || Date.now() - lockCache.at > ttl) {
+                const now = localNow();
+                const s = await getSettings(pool, now.date.slice(0, 7));
+                lockCache = { at: Date.now(), v: lockState(now, await readingsAll(pool), s.since) };
+            }
+            if (!lockCache.v.locked) return next();
+            return res.status(423).json({ error: 'KOMMUNAL_LOCKED', month: lockCache.v.month,
+                message: 'Kabinet qulflangan: 3 ta hisoblagich rasmini yuklang — shundan keyin ochiladi.' });
+        } catch (err) {
+            console.error('[kommunal-lock] tekshiruv xatosi:', err.message);
+            return next();
+        }
+    };
+}
+
+module.exports = { lockMiddleware, dropLockCache, LOCK_OPEN, METERS, DEFAULTS, CLEAN_ROOMS, compute, lockState, lastDay, prevMonth, overview, saveReading, saveFixed, cleaning, markClean, readingsAll, getSettings, reminderText, isManager, canEdit, ensure };
