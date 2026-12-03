@@ -10,7 +10,7 @@ const M = (id, mid) => `${G(id)}/members/${encodeURIComponent(mid)}`;
 const refresh = () => { dropCache('groups'); dispatchEvent(new HashChangeEvent('hashchange')); };
 const foot = (ok = 'Saqlash', danger = false) => `<div class="grid2">${btn('Bekor qilish', '', 's', 'data-x')}${btn(ok, danger ? 'x' : 'check', danger ? 'd' : 'p', 'data-ok')}</div>`;
 const can = () => ['admin', 'rop'].includes(store.cab);
-const ghead = (g, title, sub = '') => `<div style="display:flex;align-items:center;gap:10px">${tile('users', C.vio, T.vio, 40)}<div style="flex:1;min-width:0"><div style="font-weight:700">${esc(g.name)}</div><div style="font-size:12px;color:${C.muted}">${esc(daysLabel(g))} · ${esc(g.timeStart || '')} · ${esc(staffName(g.teacherId) || '')}</div></div></div><h3 style="margin-top:6px">${esc(title)}</h3>${sub ? `<div style="font-size:13px;color:${C.muted}">${sub}</div>` : ''}`;
+const ghead = (g, title, sub = '') => `<div style="display:flex;align-items:center;gap:10px">${tile('users', C.vio, T.vio, 40)}<div style="flex:1;min-width:0"><div style="font-weight:700">${esc(g.name)} ${g.telegramLink ? `<a href="${esc(g.telegramLink)}" target="_blank" rel="noopener" aria-label="Telegram guruh">✈️</a>` : ''}</div><div style="font-size:12px;color:${C.muted}">${esc(daysLabel(g))} · ${esc(g.timeStart || '')} · ${esc(staffName(g.teacherId) || '')}</div></div></div><h3 style="margin-top:6px">${esc(title)}</h3>${sub ? `<div style="font-size:13px;color:${C.muted}">${sub}</div>` : ''}`;
 const REMOVE_REASONS = ["O'qishni tashladi", "Boshqa o'quv markaziga o'tdi", 'Narx qimmatlik qildi', "Vaqt to'g'ri kelmadi", 'Uzoqlik qildi', "O'qishni tugatdi", 'Boshqa'];
 const PAY_METHODS = [['cash', 'Naqd'], ['card', 'Karta'], ['payme', 'Payme'], ['click', 'Click'], ['bank', "Bank o'tkazmasi"]];
 const MAT_KINDS = [['homework', 'Uy vazifasi'], ['video', 'Video'], ['pdf', 'PDF'], ['link', 'Havola']];
@@ -198,6 +198,8 @@ async function groupForm(g = {}) {
     ${select("O'qituvchi", [['', '—'], ...tch], g.teacherId || '', 'id="tc"')}${select('Ikkinchi ustoz', [['', '—'], ...tch], g.secondTeacherId || '', 'id="t2"')}
     <div class="grid2">${select('Kunlar', [['toq', 'Toq kunlar'], ['juft', 'Juft kunlar'], ['daily', 'Har kuni']], g.days || 'toq', 'id="dy"')}${field('Boshlanish vaqti', `id="tm" type="time" value="${esc(g.timeStart || '14:00')}"`)}</div>
     <div class="grid2">${select('Dars davomiyligi', [60, 75, 90, 120, 150, 180].map(n => [String(n), n + ' daqiqa']), String(g.duration || 90), 'id="du"')}${select('Xona', [['', '—'], ...(set.rooms || []).map(r => [r.id, r.name + (r.capacity ? ` (${r.capacity})` : '')])], g.roomId || '', 'id="rm"')}</div>
+    <div class="chips" style="flex:none">${['09:00', '10:30', '14:00', '15:30', '17:00'].map(t => `<button type="button" class="chip" data-slot="${t}">${t}</button>`).join('')}</div>
+    ${field('Telegram havola (majburiy)', 'id="tl" inputmode="url" placeholder="https://t.me/..."', g.telegramLink || '')}
     ${field('Teglar (vergul bilan)', 'id="tg"', (g.tags || []).join(', '))}
     <div class="grid2">${field('Boshlanish sanasi', `id="sd" type="date" value="${esc(g.startDate || iso())}"`)}${field('Tugash sanasi', `id="ed" type="date" value="${esc(g.endDate || '')}"`)}</div>
     <div class="chips" style="flex:none">${[['1', '+1 oy'], ['6', '+6 oy'], ['12', '+1 yil']].map(([n, l]) => `<button type="button" class="chip" data-plus="${n}">${l}</button>`).join('')}</div>
@@ -206,9 +208,9 @@ async function groupForm(g = {}) {
 function readForm(el) {
   const v = s => el.querySelector(s)?.value ?? '';
   return { name: v('#nm').trim(), courseId: v('#cr'), teacherId: v('#tc'), secondTeacherId: v('#t2'), days: v('#dy'), timeStart: v('#tm'), duration: Number(v('#du')), roomId: v('#rm'),
-    tags: v('#tg').split(',').map(x => x.trim()).filter(Boolean), startDate: v('#sd'), endDate: v('#ed'), archived: Boolean(el.querySelector('#ar')?.checked) };
+    tags: v('#tg').split(',').map(x => x.trim()).filter(Boolean), startDate: v('#sd'), endDate: v('#ed'), telegramLink: v('#tl').trim(), archived: Boolean(el.querySelector('#ar')?.checked) };
 }
-function wirePlus(el) { el.querySelectorAll('[data-plus]').forEach(b => b.onclick = () => { el.querySelector('#ed').value = addMonths(el.querySelector('#sd').value, Number(b.dataset.plus)); }); }
+function wirePlus(el) { el.querySelectorAll('[data-slot]').forEach(b => b.onclick = () => { el.querySelector('#tm').value = b.dataset.slot; }); el.querySelectorAll('[data-plus]').forEach(b => b.onclick = () => { el.querySelector('#ed').value = addMonths(el.querySelector('#sd').value, Number(b.dataset.plus)); }); }
 async function saveGroup(el, id) {
   const group = readForm(el);
   const call = force => api(id ? G(id) : '/api/groups', { method: id ? 'PUT' : 'POST', body: { group, force } });

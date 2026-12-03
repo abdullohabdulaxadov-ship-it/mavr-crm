@@ -38,7 +38,13 @@ const DEFAULT_COURSES = [
     ...['russian', 'german', 'korean', 'math', 'native', 'homework', 'programming']
         .map(lang => ({ id: `c-${lang}`, name: LANG_LABELS[lang], lang, price: 0, lessonsPerMonth: 12 })),
 ];
-const DEFAULT_ROOMS = [1, 2, 3, 4, 5].map(n => ({ id: `room-${n}`, name: `Room-${n}`, capacity: null }));
+// 6-bosqich: markazdagi xonalar (har biri 16 o'rin) va dars slotlari
+const V2_ROOM_NUMBERS = [1, 2, 4, 5, 7, 8, 9, 10, 16];
+const ROOM_CAPACITY = 16;
+const LESSON_SLOTS = ['09:00', '10:30', '14:00', '15:30', '17:00'];
+const DEFAULT_ROOMS = V2_ROOM_NUMBERS.map(n => ({ id: `room-${n}`, name: `${n}-xona`, capacity: ROOM_CAPACITY }));
+// Guruhning Telegram havolasi (majburiy): https://t.me/...
+const TELEGRAM_LINK_RE = /^https:\/\/t\.me\/[A-Za-z0-9_+\-/]{3,120}$/;
 
 const text = (value, max) => (value === null || value === undefined || typeof value === 'object'
     ? '' : String(value).replace(/\s+/g, ' ').trim().slice(0, max));
@@ -475,7 +481,10 @@ function normalizeGroupInput(input, settings, { strict = true } = {}) {
     const roomId = text(src.roomId, 40);
     const startDate = isDate(src.startDate) ? src.startDate : '';
     const endDate = isDate(src.endDate) ? src.endDate : '';
+    const telegramLink = text(src.telegramLink, 200);
+    if (telegramLink && !TELEGRAM_LINK_RE.test(telegramLink)) throw badRequest("Telegram havola https://t.me/... ko'rinishida bo'lishi kerak");
     if (strict) {
+        if (!telegramLink) throw badRequest('Guruhning Telegram havolasini kiriting (majburiy)');
         if (!name) throw badRequest('Guruh nomini kiriting');
         if (!course) throw badRequest('Kursni tanlang');
         if (!teacherId) throw badRequest("O'qituvchini tanlang");
@@ -503,6 +512,7 @@ function normalizeGroupInput(input, settings, { strict = true } = {}) {
         tags,
         startDate,
         endDate,
+        telegramLink,
         archived: Boolean(src.archived),
     };
 }
@@ -2417,7 +2427,37 @@ async function importFromModme(rows, actor) {
     });
 }
 
+// 6-bosqich migratsiyasi: saqlangan sozlamalardagi xonalar o'chirilmaydi — yetishmaganlari qo'shiladi,
+// 16 o'rin sig'imi berilmagan xonalarga qo'yiladi. Telegram havolalar (A1–A11) ixtiyoriy xarita bilan yoziladi.
+async function migrateRoomsV2(client = pool) {
+    await ensureStudyTables();
+    const settings = await getSettings(client);
+    const rooms = settings.rooms.map(r => ({ ...r }));
+    let changed = 0;
+    for (const n of V2_ROOM_NUMBERS) {
+        const has = rooms.find(r => r.id === `room-${n}` || String(r.name).replace(/\D/g, '') === String(n));
+        if (!has) { rooms.push({ id: `room-${n}`, name: `${n}-xona`, capacity: ROOM_CAPACITY }); changed++; }
+        else if (!has.capacity) { has.capacity = ROOM_CAPACITY; changed++; }
+    }
+    if (changed) {
+        await client.query(`INSERT INTO json_data (key, data) VALUES ($2, $1) ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data`,
+            [JSON.stringify({ ...settings, rooms, updatedAt: new Date().toISOString(), updatedBy: '6-bosqich migratsiyasi' }), SETTINGS_KEY]);
+    }
+    return changed;
+}
+async function setTelegramLinks(map, client = pool) {
+    let n = 0;
+    for (const [name, link] of Object.entries(map || {})) {
+        if (!TELEGRAM_LINK_RE.test(String(link))) continue;
+        const r = await client.query(`UPDATE study_groups SET data = data || jsonb_build_object('telegramLink', $2::text)
+            WHERE deleted_at IS NULL AND data->>'name' = $1 AND COALESCE(data->>'telegramLink','') = ''`, [name, link]);
+        n += r.rowCount;
+    }
+    return n;
+}
+
 module.exports = {
+    V2_ROOM_NUMBERS, ROOM_CAPACITY, LESSON_SLOTS, TELEGRAM_LINK_RE, migrateRoomsV2, setTelegramLinks,
     groupsForUser, hrIdsForUser, groupLessonFacts,
     GRADE_MIN, GRADE_MAX, MATERIAL_KINDS, EXAM_MAX_SCORE,
     getGrades, setGrade, listExams, createExam, saveExamResults, deleteExam, listMaterials, addMaterial, deleteMaterial,

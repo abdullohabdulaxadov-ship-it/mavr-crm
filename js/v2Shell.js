@@ -138,7 +138,7 @@
         });
         document.querySelector('[data-v2-settings]')?.classList.toggle('active', tab === 'settings');
         if (tab === 'dashboard') setTitle(greeting(), `${dateLine()} · ${ROLE_VIEW[roleKey] || ''}`);
-        else if (!['leads2', 'twosix', 'books2'].includes(tab)) setTitle(best ? MENU.ITEMS[best].label : (tab === 'settings' ? 'Sozlamalar' : tab === 'profile' ? 'Mening kabinetim' : ''), '');
+        else if (!['leads2', 'twosix', 'books2', 'v2page'].includes(tab)) setTitle(best ? MENU.ITEMS[best].label : (tab === 'settings' ? 'Sozlamalar' : tab === 'profile' ? 'Mening kabinetim' : ''), '');
     }
 
     function guard(tab, ctx = {}) {

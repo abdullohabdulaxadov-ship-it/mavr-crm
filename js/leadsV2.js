@@ -88,7 +88,10 @@
     // Lid kartasi (D-S1a2): nom + izoh, oxirgi izoh qatori, menejer · vaqt. Avatar va «→» yo'q.
     function card(it) {
         const meta = [it.phone || null, it.source || null].filter(Boolean).join(' · ') || '—';
-        const reason = it.stage === 'bekor' ? `<span class="v2-tag red">${esc(it.cancelReason || '—')}</span>` : '';
+        // Issiq/Iliq/Sovuq (D-S1a2): oxirgi harakatdan beri — <24 soat issiq, <3 kun iliq, aks holda sovuq
+        const idle = (Date.now() - new Date(it.updatedAt || it.createdAt || 0).getTime()) / 36e5;
+        const temp = idle < 24 ? ['red', 'Issiq'] : idle < 72 ? ['amber', 'Iliq'] : ['cyan', 'Sovuq'];
+        const reason = it.stage === 'bekor' ? `<span class="v2-tag red">${esc(it.cancelReason || '—')}</span>` : `<span class="v2-tag ${temp[0]}">${temp[1]}</span>`;
         return `<article class="g v2-card" tabindex="0" draggable="${canStage()}" data-lead="${esc(it.id)}">
             <div class="t"><div><b>${esc(it.name || '—')}</b><small>${esc(meta)}</small></div>${reason}</div>
             <div class="c"><span>${it.lastComment ? esc(it.lastComment) : 'Izoh yo\'q'}</span></div>

@@ -18,7 +18,9 @@ const DEFAULT_BOT_SETTINGS = {
     salesGroupChatId: '',
     // Kechikish jarimasi: chegaradan keyingi har daqiqa uchun `perMinute`, ustiga `fixed`,
     // kuniga ko'pi bilan `maxPerDay` (0 — cheklov yo'q). Summalar so'mda.
-    penalties: { lateEnabled: false, mode: 'monthly-tier', graceMinutes: 10,
+    // 5-bosqich (Abdulloh): Face ID +5 daqiqadan keyin; oyda 1-chi 30 000, keyingilari 50 000 — hamma rol.
+    // lateEnabled standart holatda o'chiq: admin Bot sozlamalarida yoqadi (jonli bazada darrov jarima yozilmasin)
+    penalties: { lateEnabled: false, mode: 'monthly-tier', graceMinutes: 5,
         firstAmount: 30000, nextAmount: 50000, perMinute: 0, fixed: 0, maxPerDay: 0 },
     notify: {
         workdayStart: true, workdayEnd: true, latePenalty: true, manualPenalty: true,

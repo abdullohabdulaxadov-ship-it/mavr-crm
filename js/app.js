@@ -958,6 +958,7 @@ function switchTab(tab, ctx = {}) {
         leadsView: tab === 'leads2' ? (ctx.leadsView || null) : null,
         twosixView: tab === 'twosix' ? (ctx.twosixView || null) : null,
         booksView: tab === 'books2' ? (ctx.booksView || null) : null,
+        v2page: tab === 'v2page' ? (ctx.v2page || null) : null,
         teachersSection: ctx.teachersSection || null,
         studentsSection: tab === 'students' ? (ctx.studentsSection || 'faol') : (_tabContext.studentsSection || 'faol'),
         hrSection: tab === 'hr' ? (ctx.hrSection || 'xodimlar') : (_tabContext.hrSection || 'xodimlar'),
@@ -1290,6 +1291,7 @@ function renderTab(tab) {
         case 'leads2': window.LeadsV2?.render(_tabContext); break;
         case 'twosix': window.TwoSixV2?.renderCertsPage(_tabContext); break;
         case 'books2': window.BooksV2?.render(_tabContext); break;
+        case 'v2page': window.V2Pages?.render(_tabContext); break;
         case 'student-app': renderStudentApp(); break;
         case 'teachers-section': renderTeachersSection(); break;
         case 'hr-employees': renderHrEmployees(); break;
@@ -38412,7 +38414,7 @@ function renderGroupsListHtml() {
         const counts = g.counts || { active: 0, frozen: 0 };
         return `<div class="grp-row${groupPinned(g) ? ' is-pinned' : ''}" data-grp-open="${escapeHtml(g.id)}" tabindex="0" role="button">
             <div class="grp-cell grp-cell--name">
-                <b>${groupPinned(g) ? '<span class="grp-pin" title="Mahkamlangan">📌</span>' : ''}${escapeHtml(g.name)}</b>
+                <b>${groupPinned(g) ? '<span class="grp-pin" title="Mahkamlangan">📌</span>' : ''}${escapeHtml(g.name)}${g.telegramLink ? ` <a href="${escapeHtml(g.telegramLink)}" target="_blank" rel="noopener" title="Telegram guruh" onclick="event.stopPropagation()">✈️</a>` : ' <span title="Telegram havola yo\'q" style="color:#B42318">✈︎?</span>'}</b>
                 ${status !== 'active' ? `<span class="grp-status grp-status--${status}">${GROUP_STATUS_LABELS[status]}</span>` : ''}
                 ${(g.tags || []).length ? `<span class="grp-tags">${g.tags.map(t => `<i>${escapeHtml(t)}</i>`).join('')}</span>` : ''}
             </div>
@@ -38664,8 +38666,10 @@ async function openStudyGroupForm(groupId, preset = {}) {
             </div>
             <div class="grp-form-grid">
                 <div class="form-group"><label>Kunlar</label><select class="form-select" name="days">${GROUP_DAYS_OPTIONS.map(([id, label]) => `<option value="${id}"${id === g.days ? ' selected' : ''}>${label}</option>`).join('')}</select></div>
-                <div class="form-group"><label>Darsning boshlanish vaqti</label><input type="time" class="form-control" name="timeStart" value="${escapeHtml(g.timeStart)}"></div>
+                <div class="form-group"><label>Darsning boshlanish vaqti</label><input type="time" class="form-control" name="timeStart" value="${escapeHtml(g.timeStart)}">
+                    <div class="grp-quick-dates">${['09:00', '10:30', '14:00', '15:30', '17:00'].map(t => `<button type="button" class="btn-ghost" data-slot="${t}">${t}</button>`).join('')}</div></div>
             </div>
+            <div class="form-group"><label>Guruh Telegram havolasi <span class="grp-optional">(majburiy)</span></label><input class="form-control" name="telegramLink" required placeholder="https://t.me/..." value="${escapeHtml(g.telegramLink || '')}"></div>
             <div class="form-group grp-weekdays" data-weekdays${g.days === 'custom' ? '' : ' hidden'}><label>Hafta kunlari</label><div>${GROUP_WEEKDAYS.map(([n, label]) => `<label class="grp-chip-check"><input type="checkbox" name="weekday" value="${n}"${(g.weekdays || []).includes(n) ? ' checked' : ''}> ${label}</label>`).join('')}</div></div>
             <div class="grp-form-grid">
                 <div class="form-group"><label>Dars davomiyligi</label><select class="form-select" name="duration">${GROUP_DURATIONS.map(n => `<option value="${n}"${n === Number(g.duration || GROUP_DEFAULT_DURATION) ? ' selected' : ''}>${n} daqiqa</option>`).join('')}</select></div>
@@ -38683,6 +38687,11 @@ async function openStudyGroupForm(groupId, preset = {}) {
         `<button type="button" class="btn-primary-sm" id="grpFormSave">Saqlash</button>`, { wide: true });
 
     const form = document.getElementById('grpForm');
+    // 6-bosqich: dars slotlari (09:00 / 10:30 / 14:00 / 15:30 / 17:00)
+    form.querySelectorAll('[data-slot]').forEach(b => b.addEventListener('click', () => {
+        form.elements.timeStart.value = b.dataset.slot;
+        form.elements.timeStart.dispatchEvent(new Event('change', { bubbles: true }));
+    }));
     const read = () => {
         const f = new FormData(form);
         const days = f.get('days');
@@ -38700,6 +38709,7 @@ async function openStudyGroupForm(groupId, preset = {}) {
             tags: String(f.get('tags') || '').split(',').map(t => t.trim()).filter(Boolean),
             startDate: f.get('startDate'),
             endDate: f.get('endDate'),
+            telegramLink: String(f.get('telegramLink') || '').trim(),
             archived: f.get('archived') === 'on',
         };
     };

@@ -66,7 +66,10 @@
         stats:       { label: 'Statistika', ic: 'chart', desktop: { tab: 'leads2', ctx: { leadsView: 'stats' } }, jamoa: '/leads/funnel' },
         rating:      { label: 'Reyting', ic: 'trophy', desktop: { tab: 'sales', ctx: { salesSection: 'rating' } }, jamoa: '/rating' },
         books:       { label: 'Kitoblar', ic: 'book', desktop: { tab: 'books2' }, jamoa: '/bookmoney' },
-        schools:     { label: 'Muassasalar', ic: 'flag', desktop: { tab: 'sales', ctx: { salesSection: 'schools' } }, jamoa: '/schools' },
+        schools:     { label: 'Muassasalar', ic: 'flag', desktop: { tab: 'v2page', ctx: { v2page: 'institutions' } }, jamoa: '/schools' },
+        schoolCatalog: { label: 'Maktablar katalogi', ic: 'flag', desktop: { tab: 'sales', ctx: { salesSection: 'schools' } }, jamoa: '/schools' },
+        salaries:    { label: 'Maoshlar', ic: 'coin', desktop: { tab: 'v2page', ctx: { v2page: 'salary' } }, jamoa: '/salary' },
+        rooms:       { label: 'Xonalar', ic: 'cal', desktop: { tab: 'v2page', ctx: { v2page: 'rooms' } }, jamoa: '/rooms' },
         planShort:   { label: 'Reja', ic: 'target', desktop: { tab: 'sales', ctx: { salesSection: 'sales-plan' } }, jamoa: '/plan' },
         plan:        { label: 'Sotuv rejasi', ic: 'target', desktop: { tab: 'sales', ctx: { salesSection: 'sales-plan' } }, jamoa: '/plan' },
         teams:       { label: 'Jamoalar', ic: 'users', desktop: { tab: 'leads2', ctx: { leadsView: 'teams' } }, jamoa: '/team' },
@@ -170,6 +173,7 @@
     // Sotuv sahifasining ichki tablari (D-S1a2 tepasidagi qator) — rolga qarab
     const SALES_TABS = {
         admin: ['leads', 'stats', 'rating', 'books', 'schools', 'plan', 'teams', 'debtors', 'scripts'],
+        // (Maoshlar va Xonalar sahifalari: admin — moliya/ta'lim ichida, pastdagi EXTRA_TABS)
         rop: ['leads', 'stats', 'rating', 'books', 'schools', 'plan', 'team'],
         sotuv: ['leads', 'stats', 'rating', 'books', 'schools', 'plan', 'teams'],
         qabulxona: ['leads', 'books'],
@@ -226,9 +230,12 @@
         const add = id => { if (!seen.has(id) && ITEMS[id]) { seen.add(id); out.push(id); } };
         (MENUS[roleKey] || MENUS.tozalovchi).forEach(([, ids]) => ids.forEach(add));
         (SALES_TABS[roleKey] || []).forEach(add);
+        (EXTRA_TABS[roleKey] || []).forEach(add);
         return out;
     }
     const salesTabsFor = roleKey => (SALES_TABS[roleKey] || []).slice();
+    // Sidebar'da ko'rinmaydigan, lekin rolga ochiq sahifalar (kanvasda bo'lim ichidan ochiladi)
+    const EXTRA_TABS = { admin: ['salaries', 'rooms', 'schoolCatalog'], hr: ['salaries'], rop: ['rooms', 'schoolCatalog'], sotuv: ['schoolCatalog'], qabulxona: ['rooms'] };
 
     // Desktop: rol ko'ra oladigan tab'lar (profile, settings qoidasi bilan)
     function desktopTabsFor(roleKey) {

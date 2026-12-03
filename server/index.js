@@ -232,6 +232,7 @@ app.use('/api/leads', leadsRoutes);
 // V2: 2+6 dasturi va Kitoblar
 const { twoSixRouter, booksRouter, onlineRouter } = require('./routes/twoSixV2');
 app.use('/api/online', onlineRouter);
+app.use('/api/v2', require('./routes/v2Extra'));
 app.use('/api/twosix', twoSixRouter);
 app.use('/api/books', booksRouter);
 app.use('/api/upload', uploadsRouter);

@@ -10,7 +10,7 @@
     const initials = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase();
     const partLabel = id => TS.BOOK_PARTS.find(p => p.id === id)?.label || id;
     const COVER = { p1: 'linear-gradient(160deg,#27519F,#16233B)', p2: 'linear-gradient(160deg,#0E7490,#164E63)', p3: 'linear-gradient(160deg,#7C3AED,#3B0764)', p4: 'linear-gradient(160deg,#C2410C,#431407)' };
-    const S = { tab: 'waiting', part: '', manager: '', data: null };
+    const S = { tab: 'waiting', part: '', manager: '', state: '', data: null };
     const when = v => { if (!v) return '—'; const d = new Date(v); const t = d.toTimeString().slice(0, 5); const days = Math.floor((Date.now() - d) / 864e5); return days === 0 ? `bugun ${t}` : days === 1 ? `kecha ${t}` : `${days} kun oldin`; };
     const waitL = n => n == null ? '—' : n === 0 ? 'bugun' : `${n} kun`;
 
@@ -34,6 +34,7 @@
         const can = S.data.can;
         el.querySelectorAll('[data-tab]').forEach(b => b.onclick = async () => { S.tab = b.dataset.tab; await load(); paint(); });
         el.querySelectorAll('[data-fpart]').forEach(s => s.onchange = async () => { S.part = s.value; await load(); paint(); });
+        el.querySelectorAll('[data-fstate]').forEach(s => s.onchange = async () => { S.state = s.value; await load(); paint(); });
         el.querySelectorAll('[data-fmgr]').forEach(s => s.onchange = async () => { S.manager = s.value; await load(); paint(); });
         el.querySelectorAll('[data-take]').forEach(b => b.onclick = () => act(() => api('/api/books/take', { method: 'POST', body: JSON.stringify({ studentId: b.dataset.take, part: b.dataset.part }) })));
         el.querySelectorAll('[data-hand]').forEach(b => b.onclick = () => act(() => api('/api/books/handover', { method: 'POST', body: JSON.stringify({ ids: [b.dataset.hand] }) })));
@@ -49,7 +50,7 @@
         document.getElementById('rcOk').onclick = () => window.closeModal();
     }
 
-    async function load() { S.data = await api('/api/books?' + new URLSearchParams({ tab: S.tab, part: S.part, manager: S.manager })); }
+    async function load() { S.data = await api('/api/books?' + new URLSearchParams({ tab: S.tab, part: S.part, manager: S.manager, state: S.state })); }
 
     // D-R4b: qabulxona · kitob puli qabul qilish
     function cashHtml() {
@@ -76,6 +77,7 @@
             <div class="v2-row"><div class="g v2-tabs">${tabs.map(([k, l]) => `<button type="button" data-tab="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
                 <select class="g v2-btn" data-fpart aria-label="Qism"><option value="">Qism</option>${TS.BOOK_PARTS.map(p => `<option value="${p.id}" ${S.part === p.id ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}</select>
                 ${mgrs.length > 1 ? `<select class="g v2-btn" data-fmgr aria-label="Menejer"><option value="">Menejer</option>${mgrs.map(([id, n]) => `<option value="${esc(id)}" ${S.manager === id ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}
+                <select class="g v2-btn" data-fstate aria-label="Pul holati"><option value="">Pul holati</option>${[['tolanmagan', "Toʻlanmagan"], ['menejerda', 'Menejerda'], ['topshirildi', 'Topshirildi'], ['qabul', 'Qabulxonada'], ['berildi', 'Berildi']].map(([v, l]) => `<option value="${v}" ${S.state === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
                 <span style="flex:1"></span>${d.can.take && mine ? `<button type="button" class="v2-primary" data-handall>Qabulxonaga topshirdim (${mine} ta · ${fmt(mine * d.price)})</button>` : ''}</div>
             <div style="display:grid;grid-template-columns:1fr 300px;gap:16px;align-items:start">
             <div class="g v2-panel" style="padding:6px"><table class="v2-table" style="font-size:13.5px"><thead><tr>${["Oʻquvchi", 'Kitob', `Kitob puli (${fmt(d.price)})`, 'Menejer', 'Kutmoqda', ''].map(h => `<th style="background:transparent;color:#4A5873;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase">${h}</th>`).join('')}</tr></thead>

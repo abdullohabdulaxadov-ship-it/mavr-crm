@@ -4248,6 +4248,9 @@ async function init() {
     // V2: 2+6 (sertifikat, Face ID) va Kitoblar jadvallari — faqat qo'shiladi
     await require('./services/twoSix').migrate(pool);
     await require('./services/books').migrate(pool);
+    // V2 6-bosqich: muassasalar jadvali, xonalar (1,2,4,5,7,8,9,10,16 · 16 o'rin) — mavjudlari saqlanadi
+    await require('./services/institutions').migrate(pool);
+    await require('./services/studyGroups').migrateRoomsV2().catch(err => console.error('[DB] Xonalar migratsiyasi:', err.message));
     await seedIfEmpty();
     await migrateMultipleChoiceCorrectIndex().catch(err => console.error('[DB] correctIndex tuzatishda xatolik:', err.message));
     await migrateMultipleChoiceManualFixes().catch(err => console.error('[DB] correctIndex qo\'lda tuzatishda xatolik:', err.message));

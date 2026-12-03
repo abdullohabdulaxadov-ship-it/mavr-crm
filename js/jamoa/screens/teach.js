@@ -38,7 +38,7 @@ function gcard(g) {
   const cap = g.capacity || room?.capacity || 0;
   const dd = v => v ? `${String(v).slice(8, 10)}.${String(v).slice(5, 7)}` : '—';
   return `<a class="card g" href="#/group/${encodeURIComponent(g.id)}" style="gap:8px;color:var(--navy)">
-    <div style="display:flex;align-items:center;gap:10px">${tile('users', C.vio, T.vio, 40)}<div style="flex:1;min-width:0"><div style="font-weight:700;font-size:15.5px">${esc(g.name)}</div><div style="font-size:12.5px;color:${C.muted}">${esc([staffName(g.teacherId) || g.teacherName, `${DAYK[dayKind(g)]} ${g.timeStart || ''}`.trim(), room?.name].filter(Boolean).join(' · '))}</div></div>${chev()}</div>
+    <div style="display:flex;align-items:center;gap:10px">${tile('users', C.vio, T.vio, 40)}<div style="flex:1;min-width:0"><div style="font-weight:700;font-size:15.5px">${esc(g.name)} ${g.telegramLink ? '✈️' : `<span style="color:${C.bad}" title="Telegram havola yo'q">✈︎?</span>`}</div><div style="font-size:12.5px;color:${C.muted}">${esc([staffName(g.teacherId) || g.teacherName, `${DAYK[dayKind(g)]} ${g.timeStart || ''}`.trim(), room?.name].filter(Boolean).join(' · '))}</div></div>${chev()}</div>
     ${cap ? bar(n / cap * 100, n >= cap ? C.bad : C.brand, 6) : ''}
     <div style="display:flex;justify-content:space-between;font-size:12.5px;color:${C.muted}"><span><b style="color:${C.navy}">${n}${cap ? '/' + cap : ''}</b> talaba</span><span>${dd(g.startDate)} — ${dd(g.endDate)}</span></div></a>`;
 }
