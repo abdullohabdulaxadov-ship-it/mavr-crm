@@ -1,6 +1,6 @@
 // Akademik: guruhlar, guruh kartasi, davomat, baholar, imtihonlar, materiallar, dars jadvali, yordamchi ustoz
 import { route, store, api, esc, toast, sheet, go, debounce, fmt, dateLabel, phoneMask, iso, cached, dropCache, monthKey, monthName, todayStr } from '../core.js';
-import { pickRow, tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, iconbtn, bar, STU_G, IMG } from '../ui.js';
+import { pickRow, tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, iconbtn, bar, STU_G, IMG, wirehead } from '../ui.js';
 import { balPill } from './students.js';
 
 const WD = ['', 'Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya'];
@@ -214,7 +214,29 @@ function wireAsstPick(el, cfg, id, nav, allowAll) {
     { onMount: (s2, c) => s2.querySelectorAll('[data-ap]').forEach(x => x.onclick = () => { c(); nav(x.dataset.ap); }) });
 }
 const BST = { booked: ['Yozilgan', C.brand, T.brand], done: ["O'tdi", C.ok, T.ok], missed: ['Kelmadi', C.bad, T.bad], cancelled: ['Bekor', C.muted, T.grey] };
+// J2-AsstBookings: Student App'dan kelgan bronlarni tasdiqlash / rad etish
+const REJECT = ["Bu vaqtda band bo'lib qoldim", 'Kasal / uzrli sabab', "Mavzu mos emas", 'Boshqa sabab'];
+async function bookingsInbox(q) {
+  const { cfg, id } = await asstScope(q);
+  const r = cfg.error ? { error: cfg.error } : await api('/api/assistant-sessions/bookings?' + new URLSearchParams({ from: iso(), to: shiftIso(cfg.bookAheadDays || 14), ...(id ? { assistantId: id } : {}) })).catch(e => ({ error: e.message }));
+  const pend = (r.bookings || []).filter(b => b.status === 'booked' && !b.confirmed);
+  const card2 = b => `<section class="g" style="border-radius:20px;padding:14px"><div style="display:flex;justify-content:space-between;gap:8px;font-size:16px"><b style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(b.studentName || "O'quvchi")}</b><span style="white-space:nowrap">${esc(b.start || '—')} · ${esc(String(b.date || '').slice(8, 10) + '.' + String(b.date || '').slice(5, 7))}</span></div><div style="display:flex;gap:8px;margin-top:8px"><button type="button" data-ok="${esc(b.id)}" style="flex:1;text-align:center;padding:9px;border-radius:12px;background:${C.brand};color:#fff;font-weight:700;font-size:12.5px">Tasdiqlash</button><button type="button" data-no="${esc(b.id)}" style="flex:1;text-align:center;padding:9px;border-radius:12px;background:rgba(22,35,59,.06);font-weight:700;font-size:12.5px">Rad etish</button></div></section>`;
+  const info = (t, x) => `<section class="g" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">${t}</b><div style="font-size:12.5px;color:#33415C">${x}</div></section>`;
+  const html = `<div style="display:grid;gap:12px;align-content:start">${wirehead('Bronlar', "Student App’dan · tasdiqlang", iconbtn('bell', 'Bildirishnomalar', '#/notif'))}
+    ${cfg.error ? '' : asstPick(cfg, id, 'Barcha yordamchilar')}
+    ${r.error ? empty(r.error) : pend.length ? pend.map(card2).join('') : empty("Tasdiqlanmagan bron yo'q", 'calendar')}
+    ${info('Rad etish', 'Sabab tanlanadi va oʻquvchiga 2 ta boʻsh vaqt taklif qilinadi')}${info('Mashgʻulotdan keyin', 'Oʻquvchidan «shugʻullandingizmi?» soʻraladi — faqat «Ha» statistikaga kiradi.')}
+    <a href="#/bookings?v=up${id ? '&a=' + encodeURIComponent(id) : ''}" style="text-align:center;font-size:13px;font-weight:700">Barcha mashgʻulotlar ›</a></div>`;
+  return { html, mount(el) {
+    wireAsstPick(el, cfg, id, a => go('/bookings?a=' + encodeURIComponent(a), true), true);
+    const again = () => dispatchEvent(new HashChangeEvent('hashchange'));
+    el.querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { b.disabled = true; try { await api(`/api/assistant-sessions/bookings/${encodeURIComponent(b.dataset.ok)}/confirm`, { method: 'POST', body: {} }); toast('Tasdiqlandi'); again(); } catch (e) { toast(e.message, true); b.disabled = false; } });
+    el.querySelectorAll('[data-no]').forEach(b => b.onclick = () => sheet(`<h3>Rad etish sababi</h3>${REJECT.map((x, i) => `<button type="button" class="opt" data-rs="${i}">${esc(x)}</button>`).join('')}`, { onMount: (s2, close) => s2.querySelectorAll('[data-rs]').forEach(o => o.onclick = async () => {
+      try { await api(`/api/assistant-sessions/bookings/${encodeURIComponent(b.dataset.no)}`, { method: 'PATCH', body: { status: 'cancelled', note: 'Rad etildi: ' + REJECT[o.dataset.rs] } }); close(); toast('Rad etildi'); again(); } catch (e) { toast(e.message, true); } }) }));
+  } };
+}
 route('/bookings', async ({ q }) => {
+  if (!q.v) return bookingsInbox(q);
   const tab = q.v || 'up'; const { cfg, id } = await asstScope(q);
   const r = cfg.error ? { error: cfg.error } : await api('/api/assistant-sessions/bookings?' + new URLSearchParams({ from: shiftIso(-30), to: shiftIso(cfg.bookAheadDays || 14), ...(id ? { assistantId: id } : {}) })).catch(e => ({ error: e.message }));
   const all = r.bookings || []; const today = iso();
