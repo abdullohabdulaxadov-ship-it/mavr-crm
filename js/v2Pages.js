@@ -58,8 +58,9 @@
                 <select class="g v2-btn" id="inType">${d.types.filter(t => t.id !== 'maktab').map(t => `<option value="${t.id}">${t.label}</option>`).join('')}</select>
                 <input class="g v2-input" id="inName" placeholder="Nomi" style="min-width:0;width:240px;height:40px"><button type="button" class="v2-primary" id="inAdd">+ Qoʻshish</button></div>
             <div class="g v2-panel" style="padding:6px"><table class="v2-table"><thead><tr>${['Muassasa', 'Turi', 'Sinf/kurs', 'Lidlar', 'Kontakt'].map(h => `<th style="background:transparent;color:#4A5873;font-size:11.5px;text-transform:uppercase">${h}</th>`).join('')}</tr></thead>
-            <tbody>${d.items.map(i => { const t = d.types.find(x => x.id === i.type); return `<tr><td class="b">${esc(i.name)}</td><td>${esc(t?.label || i.type)}</td><td>${t ? `${t.min}–${t.max}-${t.unit}` : '—'}</td><td>${i.leads || '—'}</td><td>${esc([i.contact, i.phone].filter(Boolean).join(' · ') || '—')}</td></tr>`; }).join('') || '<tr><td colspan="5" class="v2-empty">—</td></tr>'}</tbody></table></div></div>`;
+            <tbody>${d.items.map(i => { const t = d.types.find(x => x.id === i.type); return `<tr data-inst="${esc(i.id)}" style="cursor:pointer"><td class="b">${esc(i.name)}</td><td>${esc(t?.label || i.type)}</td><td>${t ? `${t.min}–${t.max}-${t.unit}` : '—'}</td><td>${i.leads || '—'}</td><td>${esc([i.contact, i.phone].filter(Boolean).join(' · ') || '—')}</td></tr>`; }).join('') || '<tr><td colspan="5" class="v2-empty">—</td></tr>'}</tbody></table></div></div>`;
         el.querySelectorAll('[data-v2-go]').forEach(b => b.onclick = e => { e.preventDefault(); shell().go(b.dataset.v2Go); });
+        el.querySelectorAll('[data-inst]').forEach(r => r.onclick = () => window.switchTab('v2page', { v2page: 'school', v2id: r.dataset.inst }));
         el.querySelector('#v2Schools').onclick = () => window.switchTab('sales', { salesSection: 'schools' });
         el.querySelector('#inAdd').onclick = async () => {
             try { await api('/api/v2/institutions', { method: 'POST', body: JSON.stringify({ type: el.querySelector('#inType').value, name: el.querySelector('#inName').value }) }); institutions(el); }
@@ -69,7 +70,11 @@
 
     async function render(ctx = {}) {
         const el = document.getElementById('v2PageRoot');
-        try { await ({ salary, rooms, institutions }[ctx.v2page] || salary)(el); }
+        try {
+            const hr = window.V2HR;
+            if (hr && hr[ctx.v2page]) return await hr[ctx.v2page](el, ctx.v2id);
+            await ({ salary, rooms, institutions }[ctx.v2page] || salary)(el);
+        }
         catch (e) { el.innerHTML = `<div class="g v2-placeholder"><b>—</b>${esc(e.message)}</div>`; }
     }
     window.V2Pages = { render };

@@ -46,7 +46,7 @@ function removeEmployee(e) {
 }
 
 // ── J-HRImpersonate: kabinetiga kirish (4 soat) ────────────────────────────
-function impersonate(e) {
+export function impersonate(e) {
   open(`<h3>Kabinetiga kirish</h3><div style="font-size:14px;line-height:1.5"><b>${esc(e.name)}</b> kabinetiga 4 soatga kirasiz. Tepada «Adminga qaytish» paneli turadi. Kirish sessiyalarda qayd etiladi, u yerda parol va sessiyalarni o'zgartirib bo'lmaydi.</div>${foot('Kirish')}`, (s, close) => {
     s.querySelector('[data-ok]').onclick = async ev => { const b = ev.currentTarget; b.disabled = true;
       try { const r = await api('/api/auth/impersonate', { method: 'POST', body: { login: e.login } });

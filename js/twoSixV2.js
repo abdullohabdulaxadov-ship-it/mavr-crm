@@ -201,7 +201,8 @@
             att: `${d.subsidy ? `<div class="v2-kv"><span>Face ID (1–2-oy)</span><b class="${d.subsidy.risk ? 'v2-red' : ''}">${d.subsidy.rate == null ? '—' : Math.round(d.subsidy.rate * 100) + '%'}</b><span>70% belgisi</span><b class="${d.subsidy.risk ? 'v2-red' : ''}">${d.subsidy.rate == null ? '—' : d.subsidy.risk ? 'xavf' : 'yaxshi'}</b><span>Narx</span><b>${fmt(d.subsidy.price)}</b><span>3-oydan</span><b>${d.subsidy.blocked ? 'subsidiya 0' : '—'}</b></div>` : ''}
                 <div class="v2-list">${(d.subsidy?.months || []).map(m => `<div><span style="flex:1">${MONTH_L[MONTHS.indexOf(m.month)]}</span><span>${m.faceLessons == null ? '—' : m.faceLessons} / ${m.monthLessons} (kalendardan) dars</span></div>`).join('') || '<div>—</div>'}</div>
                 <div style="font-size:12.5px;color:#4A5873">Face ID belgisi faqat Face ID tizimidan keladi · qoʻlda faqat admin (sabab bilan, tarixda)</div>
-                <div class="v2-list">${d.faceLog.map(f => `<div style="${f.revoked_at ? 'opacity:.5;text-decoration:line-through' : ''}"><span style="flex:1">${d8(f.date)}</span><span>${f.source === 'manual' ? `qoʻlda · ${esc(f.actor)} · ${esc(f.reason)}` : 'Face ID'}</span></div>`).join('')}</div>
+                <div class="v2-list">${d.faceLog.map(f => `<div style="${f.revoked_at ? 'opacity:.5;text-decoration:line-through' : ''}"><span style="flex:1">${d8(f.date)}</span><span>${f.source === 'manual' ? `qoʻlda · ${esc(f.actor)} · ${esc(f.reason)}` : f.source === 'platform' || f.source === 'import' ? `2+6 platforma${f.source === 'import' ? ' (import)' : ''} · ${esc(f.actor)} · ${esc(String(f.created_at || '').slice(0, 16).replace('T', ' '))}` : 'Face ID'}</span></div>`).join('')}</div>
+                ${['admin', 'qabulxona', 'sotuv'].includes(shell()?.roleKey) && d.studentId ? `<div class="v2-row"><input type="date" id="tsPlatDate" class="g v2-input" style="min-width:0;height:40px"><button type="button" class="v2-primary" id="tsPlat" data-sid="${esc(d.studentId)}" data-lead="${esc(id)}">Platformadan belgilash</button><span style="font-size:12px;color:#4A5873">lc.2plus6.uz da koʻrgan dars kuni · manba «2+6 platforma»</span></div>` : ''}
                 ${shell()?.roleKey === 'admin' && d.studentId ? `<div class="v2-row"><input type="date" id="tsFaceDate" class="g v2-input" style="min-width:0;height:40px"><input id="tsFaceReason" class="g v2-input" placeholder="Sabab (majburiy)" style="flex:1;min-width:0;height:40px"><button type="button" class="v2-primary sm" id="tsFaceAdd">Belgi qoʻyish</button></div>` : ''}`,
             hist: `<div class="v2-feed">${d.history.map(h => `<div><span class="v2-av">${esc(initials(h.by))}</span><div><span class="who">${esc(h.by || '—')}</span> <span class="when">· ${esc(new Date(h.at).toLocaleString('uz-UZ'))}</span><div>${esc(h.text)}</div></div></div>`).join('') || '<div class="v2-empty">—</div>'}</div>`,
         };
@@ -265,7 +266,8 @@
         const face = f ? `<div class="v2-kpis">${kpi('Face ID qamrovi', pct(f.total.coverage), 'kelganlardan')}${kpi("Keldi, Face ID yoʻq", f.total.cameNoFace == null ? '—' : f.total.cameNoFace + ' dars', pct(f.total.came && f.total.cameNoFace != null ? f.total.cameNoFace / f.total.came : null), true)}${kpi("Yoʻqotilgan subsidiya", f.total.lost == null ? '—' : fmt(f.total.lost), MONTH_L[MONTHS.indexOf(f.month)] || f.month, true)}${kpi('3-oyga xavfda', f.total.risk + ' oʻquvchi', '1–2-oy &lt; 70%', true)}</div>
             <div class="g v2-panel"><h2>Jamoalar boʻyicha</h2><table class="v2-table"><thead><tr><th>Guruh</th><th>Oʻquvchi</th><th>Face ID %</th><th>Face ID yoʻq dars</th><th>Yoʻqotilgan</th><th>Xavfda</th></tr></thead><tbody>${f.teams.map(t => `<tr><td class="b">${esc(t.name)}</td><td>${t.students}</td><td>${pct(t.coverage)}</td><td>${t.cameNoFace ?? '—'}</td><td class="v2-red">${t.lost == null ? '—' : fmt(t.lost)}</td><td>${t.risk}</td></tr>`).join('') || '<tr><td colspan="6">—</td></tr>'}</tbody></table></div>
             <div class="g v2-panel"><h2>Hisob formulasi</h2><div style="font-size:13.5px;color:#33415C;line-height:1.6">Subsidiya (oy) = <b>narx × Face ID oʻtgan darslar / oydagi darslar (kalendardan)</b> · narx: yangi oʻquvchi ${fmt(f.formula.price)}, eski 26 ta oʻquvchi ${fmt(f.formula.legacyPrice)} · yoʻqotilgan = narx × (keldi, lekin Face ID yoʻq) / oydagi darslar · 1–2-oy Face ID davomati &lt; 70% → 3-oydan subsidiya 0</div></div>` : '';
-        return certs + face;
+        const plat = f && ['admin', 'qabulxona', 'sotuv'].includes(shell()?.roleKey) ? `<div class="v2-row"><span style="flex:1;font-size:13px;color:#4A5873">Face ID darslari lc.2plus6.uz platformasidan olinadi (API yoʻq) — koʻrib belgilang yoki jadvalni yopishtiring</span><button type="button" class="v2-primary" id="tsPlatBulk">Platformadan belgilash</button></div>` : '';
+        return certs + plat + face;
     }
 
     // ── Yordamchi: Sertifikat sahifasi (J2-AsstCerts desktop ekvivalenti) ────
@@ -300,5 +302,21 @@
         };
     }
 
+    // 7-bosqich: «Platformadan belgilash» (lc.2plus6.uz — API yo'q): o'quvchi kartasida bitta kun, statistikada ommaviy import
+    document.addEventListener('click', async e => {
+        const one = e.target.closest('#tsPlat');
+        if (one) {
+            const date = document.getElementById('tsPlatDate')?.value;
+            try { const r = await api('/api/twosix/faceid/platform', { method: 'POST', body: JSON.stringify({ studentId: one.dataset.sid, dates: [date] }) }); window.showMiniToast?.(r.added ? 'Belgilandi' : 'Bu kunga belgi bor'); openDrawer(one.dataset.lead, 'att'); }
+            catch (err) { window.showMiniToast?.(err.message); }
+            return;
+        }
+        if (e.target.closest('#tsPlatBulk')) {
+            window.V2HR.modal('Platformadan belgilash (jadval)', `<div style="font-size:13px;color:#4A5873">lc.2plus6.uz dan nusxalangan jadvalni yopishtiring: har qatorda ism va sana (CSV yoki matn). Ism boʻyicha moslanadi, mos kelmaganlar koʻrsatiladi.</div><textarea id="tsPT" rows="8" class="g v2-input" style="min-width:0;width:100%;box-sizing:border-box;padding:10px" placeholder="Haydarov Nasibillo, 01.12.2026"></textarea><div id="tsPR" style="font-size:12.5px"></div>`, async m => {
+                const r = await api('/api/twosix/faceid/platform-import', { method: 'POST', body: JSON.stringify({ text: m.querySelector('#tsPT').value }) });
+                m.querySelector('#tsPR').innerHTML = `Mos: <b>${r.matched}</b> · yozildi ${r.added} · oldin bor ${r.existed}${r.unmatched.length ? `<div style="color:#B42318;margin-top:4px">Mos kelmadi (${r.unmatched.length}):<br>${r.unmatched.slice(0, 40).map(u => esc(u.line + ' — ' + u.reason)).join('<br>')}</div>` : ''}`;
+            }, 'Yozish');
+        }
+    });
     window.TwoSixV2 = { loadCounts, catCounts, renderInto, openFilter, statsHtml, renderCertsPage, openDrawer };
 })();

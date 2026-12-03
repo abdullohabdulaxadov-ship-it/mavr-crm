@@ -112,6 +112,7 @@ function createService({ pool, groups }) {
                 salesLang: row.sales_lang || row.data?.salesLang || null,
                 salesNumber: row.sales_number || row.data?.salesNumber || null,
                 timeStart: row.data?.timeStart || null,
+                hasTelegram: Boolean(row.data?.telegramLink),
                 weekdays: Array.isArray(row.data?.weekdays) ? row.data.weekdays : [],
                 startDate: row.data?.startDate || null, endDate: row.data?.endDate || null })),
             teachers: teachers.map(row => ({ id: row.id, name: row.name })),

@@ -312,7 +312,7 @@ export async function paymentFlow(l) {
   const price = g => g.price || 0;
   open(`${head(l, "To'lov jarayoni", "Lid tanlangan guruhga o'quvchi sifatida biriktiriladi. Kassada to'lov olinsa — «To'lov yopildi» ga avtomatik o'tadi.")}
     <div style="font-size:13px;font-weight:700">To'lov turi</div><div class="seg" role="tablist">${[['full', "To'liq"], ['partial', 'Qisman'], ['installment', 'Nasiya']].map(([v, t], i) => `<button type="button" class="${i ? '' : 'on'}" data-pt="${v}">${t}</button>`).join('')}</div>
-    ${select('Guruh', gs.map(g => [g.id, `${g.name} · ${g.timeStart || ''}`]), pre, 'id="gr"')}
+    ${select('Guruh', gs.map(g => [g.id, `${g.name} · ${g.timeStart || ''} · ${g.telegramLink ? '✈️ Telegram' : '⚠️ Telegram havola yoʻq'}`]), pre, 'id="gr"')}
     <div data-tarif style="display:flex;justify-content:space-between;padding:12px 14px;border-radius:16px;background:${T.brand};font-weight:600"></div>
     <div data-sum style="display:flex;justify-content:space-between;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.75);font-weight:600"></div>
     <div data-part style="display:none;flex-direction:column;gap:10px"><div style="font-size:13px;font-weight:700">Qisman to'lov</div><div class="grid2">${field("To'ladi", 'id="pp" type="number" inputmode="numeric"')}${field('Qarz', 'id="pq" type="number" readonly')}</div>${field("Keyingi to'lov", `id="pn" type="date"`)}</div>

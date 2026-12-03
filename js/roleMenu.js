@@ -66,9 +66,9 @@
         stats:       { label: 'Statistika', ic: 'chart', desktop: { tab: 'leads2', ctx: { leadsView: 'stats' } }, jamoa: '/leads/funnel' },
         rating:      { label: 'Reyting', ic: 'trophy', desktop: { tab: 'sales', ctx: { salesSection: 'rating' } }, jamoa: '/rating' },
         books:       { label: 'Kitoblar', ic: 'book', desktop: { tab: 'books2' }, jamoa: '/bookmoney' },
-        schools:     { label: 'Muassasalar', ic: 'flag', desktop: { tab: 'v2page', ctx: { v2page: 'institutions' } }, jamoa: '/schools' },
+        schools:     { label: 'Muassasalar', ic: 'flag', desktop: { tab: 'v2page', ctx: { v2page: 'institutions' } }, jamoa: '/institutions' },
         schoolCatalog: { label: 'Maktablar katalogi', ic: 'flag', desktop: { tab: 'sales', ctx: { salesSection: 'schools' } }, jamoa: '/schools' },
-        salaries:    { label: 'Maoshlar', ic: 'coin', desktop: { tab: 'v2page', ctx: { v2page: 'salary' } }, jamoa: '/salary' },
+        salaries:    { label: 'Maoshlar', ic: 'coin', desktop: { tab: 'v2page', ctx: { v2page: 'salary' } }, jamoa: '/salaries' },
         rooms:       { label: 'Xonalar', ic: 'cal', desktop: { tab: 'v2page', ctx: { v2page: 'rooms' } }, jamoa: '/rooms' },
         planShort:   { label: 'Reja', ic: 'target', desktop: { tab: 'sales', ctx: { salesSection: 'sales-plan' } }, jamoa: '/plan' },
         plan:        { label: 'Sotuv rejasi', ic: 'target', desktop: { tab: 'sales', ctx: { salesSection: 'sales-plan' } }, jamoa: '/plan' },
@@ -104,6 +104,10 @@
         certs:       { label: 'Sertifikat', ic: 'file', desktop: { tab: 'twosix', ctx: { twosixView: 'certs' } }, jamoa: '/certs' },
         guides:      { label: "Yo'riqnomalar", ic: 'file', desktop: { tab: 'guides' }, jamoa: '/guides' },
         cabinet:     { label: 'Mening kabinetim', ic: 'note', desktop: { tab: 'profile' }, jamoa: '/profile' },
+        // 7-bosqich
+        penaltyRules:{ label: 'Jarima qoidalari', ic: 'alert', desktop: { tab: 'v2page', ctx: { v2page: 'penaltyRules' } }, jamoa: '/hr/penalty-rules' },
+        myPenalties: { label: 'Jarimalarim', ic: 'alert', desktop: { tab: 'v2page', ctx: { v2page: 'myPenalties' } }, jamoa: '/my-penalties' },
+        mySalary:    { label: 'Maoshim', ic: 'coin', desktop: { tab: 'profile' }, jamoa: '/salary' },
         settings:    { label: 'Sozlamalar', ic: 'send', desktop: { tab: 'settings' }, jamoa: '/settings' },
     };
 
@@ -254,6 +258,11 @@
             if (items.length) groups.push([title || 'Asosiy', items]);
         });
         if (roleKey === 'admin') groups.push(['Boshqaruv', [ITEMS.settings, ITEMS.bonuses, ITEMS.sms]]);
+        // 7-bosqich: HR/admin — jarima qoidalari, maoshlar, xonalar; qolganlar — Maoshim va Jarimalarim
+        const extra = ['admin', 'hr'].includes(roleKey) ? ['penaltyRules', 'salaries', 'rooms'] : ['mySalary', 'myPenalties'];
+        const have = new Set(groups.flatMap(g => g[1].map(it => it.jamoa)).concat([...inBar]));
+        const add = extra.map(id => ITEMS[id]).filter(it => !have.has(it.jamoa));
+        if (add.length) groups.push(['Men', add]);
         return groups;
     }
 

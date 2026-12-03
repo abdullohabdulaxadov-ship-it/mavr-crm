@@ -959,6 +959,7 @@ function switchTab(tab, ctx = {}) {
         twosixView: tab === 'twosix' ? (ctx.twosixView || null) : null,
         booksView: tab === 'books2' ? (ctx.booksView || null) : null,
         v2page: tab === 'v2page' ? (ctx.v2page || null) : null,
+        v2id: tab === 'v2page' ? (ctx.v2id || null) : null,
         teachersSection: ctx.teachersSection || null,
         studentsSection: tab === 'students' ? (ctx.studentsSection || 'faol') : (_tabContext.studentsSection || 'faol'),
         hrSection: tab === 'hr' ? (ctx.hrSection || 'xodimlar') : (_tabContext.hrSection || 'xodimlar'),
@@ -15517,7 +15518,7 @@ const BOT_ROLE_LABELS = {
 };
 const BOT_NOTIFY_LABELS = {
     workdayStart: 'Ish boshlanishi xabari', workdayEnd: 'Ish yakuni eslatmasi',
-    latePenalty: 'Kechikish jarimasi xabari', manualPenalty: "Qo'lda qo'yilgan jarima xabari",
+    preWorkReminder: 'Ish boshlanishidan 10 daqiqa oldin eslatma (08:50)', latePenalty: 'Kechikish jarimasi xabari', manualPenalty: "Qo'lda qo'yilgan jarima xabari",
     leadReminders: 'Lid eslatmalari (menejerga)', lessonReminder: 'Dars oldi eslatmasi (ustozga)',
     attendanceNotMarked: "Davomat belgilanmadi eslatmasi", paymentCreated: "To'lov tushdi (rahbariyatga)",
     salesWin: "Sotuv g'alabasi (guruhga)", groupMotivation: 'Kunlik motivatsion xabar (guruhga)',
@@ -25012,7 +25013,7 @@ async function openCanonicalTrialGroupModal(lang, leadId) {
             return;
         }
         body.innerHTML = `<div class="form-group"><label for="canonicalTrialGroup">Guruh</label><select id="canonicalTrialGroup" class="form-control">
-            ${groups.map(group => `<option value="${escapeHtml(group.id)}">${escapeHtml(group.name)} · ${escapeHtml(group.timeStart)}</option>`).join('')}</select></div>
+            ${groups.map(group => `<option value="${escapeHtml(group.id)}">${escapeHtml(group.name)} · ${escapeHtml(group.timeStart)} · ${group.hasTelegram ? '✈️ Telegram' : '⚠️ Telegram havola yoʻq'}</option>`).join('')}</select></div>
             <div class="form-group"><label for="canonicalTrialDate">Sinov sanasi</label><input id="canonicalTrialDate" class="form-control" type="date" required></div>
             <p id="canonicalTrialHint" class="lead-survey-hint"></p><p id="canonicalTrialError" role="alert" tabindex="-1"></p>`;
         const select = document.getElementById('canonicalTrialGroup');
@@ -25067,7 +25068,7 @@ async function openCanonicalPromotionModal(lang, leadId) {
         }
         body.innerHTML = `<p class="lead-survey-hint">Bu amal o‘quvchini guruhga biriktiradi va boshlanish sanasidan abonent hisobini yuritadi. To‘lov qabul qilinmaydi; kassa alohida ochiladi.</p>
             <div class="form-group"><label for="canonicalPromotionGroup">Guruh</label><select id="canonicalPromotionGroup" class="form-control">
-            ${groups.map(group => `<option value="${escapeHtml(group.id)}">${escapeHtml(group.name)} · ${escapeHtml(group.timeStart)}</option>`).join('')}</select></div>
+            ${groups.map(group => `<option value="${escapeHtml(group.id)}">${escapeHtml(group.name)} · ${escapeHtml(group.timeStart)} · ${group.hasTelegram ? '✈️ Telegram' : '⚠️ Telegram havola yoʻq'}</option>`).join('')}</select></div>
             <div class="form-group"><label for="canonicalPromotionDate">O‘qishni boshlash sanasi</label><input id="canonicalPromotionDate" type="date" class="form-control" required></div>
             <p id="canonicalPromotionError" role="alert" tabindex="-1"></p>`;
         const groupInput = document.getElementById('canonicalPromotionGroup');
@@ -32366,6 +32367,14 @@ function renderHrEmployees() {
     });
 
     // Edit
+    // 7-bosqich: karta bosilganda — Xodim kartochkasi (D-H8: maosh, CRM vaqti, davomat, jarimalar, shaxsiy ma'lumot)
+    grid.querySelectorAll('.employee-card[data-emp-id]').forEach(card => {
+        card.style.cursor = 'pointer';
+        card.addEventListener('click', e => {
+            if (e.target.closest('button, a, .emp-menu-wrap')) return;
+            switchTab('v2page', { v2page: 'staff', v2id: card.dataset.empId });
+        });
+    });
     grid.querySelectorAll('[data-emp-impersonate]').forEach(btn => {
         btn.addEventListener('click', e => {
             e.stopPropagation();

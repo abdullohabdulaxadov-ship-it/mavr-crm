@@ -1,6 +1,7 @@
 // Mavr Jamoa — ilova qobig'i: kirish, bot qulfi, pastki menyu, sahifalar
 import { $, esc, api, token, setSession, clearSession, store, loadMe, loadState, loadClientVersion, route, go, match, bus, toast, CAB_NAMES, CAB_TO_ROLE } from './core.js';
 import { svg, logo, IMG, btn, card, field } from './ui.js';
+import './screens/hrV2.js';
 import './screens/leadsV2.js';
 import './screens/twoSixV2.js';
 import './screens/home.js';

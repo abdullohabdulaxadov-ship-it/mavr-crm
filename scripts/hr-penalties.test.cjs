@@ -59,7 +59,7 @@ test('API: qoidalar, e\'tiroz, bekor qilish huquqi, kartochka, maxfiy ma\'lumot,
     const hrTok = await login('u_hr1', 'pass123');
     const { Pool } = require('pg');
     const pool = new Pool({ connectionString: DB, ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false } });
-    t.after(() => pool.end());
+    t.after(async () => { await pool.query("DELETE FROM penalty_rules WHERE title LIKE 'Sinov qoida%'").catch(() => {}); await pool.end(); });
 
     // Qoidalar: kechikish 30 000 / 50 000, avto; yangi qoida faqat HR/admin
     const rules = await call(sotuv, 'GET', '/api/v2/penalty-rules');

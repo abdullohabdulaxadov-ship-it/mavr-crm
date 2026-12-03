@@ -28,7 +28,8 @@ route('/twosix', async ({ q }) => {
     ${chips(TS.CATEGORIES.map(c => [c.id || 'all', c.label]), cat || 'all', 't')}
     ${card(h3('Bosqichlar') + TS.STAGES.map(s => line(s.label, d.counts[s.id], `#/twosix/list?st=${s.id}&t=${cat}`)).join(''), '', 'gap:0')}
     ${card(h3('Xavf · 70% qoidasi') + `<div style="font-size:13.5px;color:${C.navy};margin-top:4px">3-oyga subsidiya xavfida</div>` + line("1–2-oy Face ID davomati 70% dan past → 3-oydan subsidiya 0", risk, `#/twosix/list?risk=1&t=${cat}`), '', 'gap:0')}
-    <a href="#/twosix/list?t=${cat}" class="btn s" style="width:100%">Jadval koʻrinishi</a>`;
+    <a href="#/twosix/list?t=${cat}" class="btn s" style="width:100%">Jadval koʻrinishi</a>
+    <a href="#/twosix/face" class="btn s" style="width:100%">Face ID · Platformadan belgilash</a>`;
   return { html, mount(el) { el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => go('/twosix?t=' + (b.dataset.t === 'all' ? '' : b.dataset.t), true)); } };
 });
 

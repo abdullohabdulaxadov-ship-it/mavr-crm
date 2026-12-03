@@ -1,0 +1,224 @@
+// Mavr Jamoa — 7-bosqich: J2-HRPenaltyRules, J2-MyPenalties, J2-HRStaff, J2-Salaries, J2-SalesSalary (+ J-Salary),
+// J2-Rooms, J2-Institutions va muassasa profili. Desktop bilan bir xil API (/api/v2/*) va qoidalar. Markup kanvasdan.
+import { route, store, api, esc, toast, sheet, go } from '../core.js';
+import { svg, btn, field, area, select } from '../ui.js';
+
+const MENU = window.MAVR_ROLE_MENU;
+const roleKey = () => MENU.roleKeyOf(store.user);
+const isHr = () => ['admin', 'hr'].includes(roleKey());
+const fmt = n => n == null ? '—' : String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+const d5 = v => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || '')); return m ? `${m[3]}.${m[2]}` : '—'; };
+const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+const mName = ym => MONTHS[Number(String(ym).slice(5, 7)) - 1] || '';
+const payDay = d => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d || '')); return m ? `${Number(m[3])}-${MONTHS[Number(m[2]) - 1]}da` : '—'; };
+const refresh = () => dispatchEvent(new HashChangeEvent('hashchange'));
+
+// ── Kanvas J2 bloklari ──────────────────────────────────────────────────────
+const RB = 'width:44px;height:44px;border-radius:22px;color:#16233B;display:flex;align-items:center;justify-content:center;text-decoration:none;flex-shrink:0';
+const bell = `<a href="#/notif" class="g" aria-label="Bildirishnomalar" style="${RB}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 003.4 0"></path></svg></a>`;
+const backA = `<button type="button" data-back class="g" aria-label="Orqaga" style="${RB};border:0;padding:0"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg></button>`;
+const head = (sub, title, back = false) => `<div style="display:flex;align-items:center;gap:12px">${back ? backA : ''}<div style="flex:1;min-width:0"><div style="font-size:13px;color:#4B5870;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(sub)}</div><div style="font-size:19px;font-weight:700">${esc(title)}</div></div>${bell}</div>`;
+const sec = (inner, title = '', st = '') => `<section class="g j2s" style="border-radius:20px;padding:14px;${st}">${title ? `<b class="h" style="font-size:15px">${esc(title)}</b>` : ''}${inner}</section>`;
+const row = (l, sub, r, attrs = '') => `<div ${attrs} style="display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px"><span>${l}${sub ? `<div style="font-size:11.5px;color:#4A5873">${sub}</div>` : ''}</span><b style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">${r}</b></div>`;
+const chipsBar = (items, on, key) => `<div style="display:flex;gap:6px;overflow-x:auto;-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)">${items.map(([v, l]) => `<button type="button" data-${key}="${esc(v)}" style="border:0;white-space:nowrap;padding:7px 11px;border-radius:12px;font-size:12px;font-weight:700;${v === on ? 'background:#16233B;color:#FFFFFF' : 'background:rgba(255,255,255,.7);color:#33415C'}">${esc(l)}</button>`).join('')}</div>`;
+const tile = (l, v, s) => `<div class="g" style="border-radius:18px;padding:12px"><div style="font-size:11px;font-weight:700;color:#33415C;text-transform:uppercase">${esc(l)}</div><div class="h" style="font-size:20px;font-weight:700">${v}</div><div style="font-size:11.5px;color:#27519F;font-weight:600">${esc(s)}</div></div>`;
+const bigBtn = (t, attrs, primary = true) => `<button type="button" ${attrs} style="display:block;width:100%;text-align:center;padding:12px;border:0;border-radius:14px;${primary ? 'background:#27519F;color:#FFFFFF' : 'background:rgba(39,81,159,.1);color:#16233B'};font-weight:700;font-size:13.5px">${esc(t)}</button>`;
+const note = t => `<div style="font-size:12px;color:#33415C">${t}</div>`;
+const lock = '<span style="font-size:11px;font-weight:700;padding:3px 7px;border-radius:7px;background:rgba(22,35,59,.07);color:#33415C">🔒 faqat admin</span>';
+const STYLE = '<style>section.j2s > div:last-child{border-bottom:none!important}</style>';
+const mount = fn => el => { el.querySelector('[data-back]') && (el.querySelector('[data-back]').onclick = () => history.back()); fn && fn(el); };
+
+const ruleSub = r => r.kind === 'late'
+  ? (r.id === 'late-first' ? `ish boshidan +5 daq · hamma · avto${r.enabled ? '' : ' (oʻchiq)'}` : `har biri · hamma · avto${r.enabled ? '' : ' (oʻchiq)'}`)
+  : `${r.mode === 'auto' ? 'Avto' : 'Qoʻlda · sabab + dalil'} · ${esc(r.rolesLabel)}${r.effectiveFrom ? ' · ' + esc(r.effectiveFrom) + 'dan' : ''}`;
+const ruleTitle = r => r.id === 'late-first' ? 'Kechikish · oyda 1-chi' : r.id === 'late-next' ? 'Kechikish · keyingilari' : esc(r.title);
+
+// ── J2-HRPenaltyRules ───────────────────────────────────────────────────────
+route('/hr/penalty-rules', async () => {
+  const [d, disp] = await Promise.all([api('/api/v2/penalty-rules'), isHr() ? api('/api/v2/penalty-disputes').catch(() => ({ items: [] })) : { items: [] }]);
+  const html = `${STYLE}${head('Kimga, qancha, nima uchun', 'Jarima qoidalari')}
+    ${sec(d.rules.map(r => row(ruleTitle(r), ruleSub(r), r.nextAmount ? `${fmt(r.amount)} / ${fmt(r.nextAmount)}` : fmt(r.amount))).join(''))}
+    ${isHr() ? bigBtn('Yangi qoida', 'data-new') : ''}
+    ${disp.items.length ? sec(disp.items.map(x => row(`${esc(x.employeeName || '—')} · ${d5(x.date)}`, esc(x.text), `<button type="button" data-dec="${esc(x.id)}" style="border:0;background:transparent;color:#27519F;font-weight:700">Qaror ›</button>`)).join(''), 'Eʼtirozlar') : ''}
+    ${note('Avto jarimani bekor qilish — xodim kartasida, faqat HR/admin, sabab bilan. Uydan ishlash (ruxsat bilan) kechikish hisoblanmaydi.')}`;
+  return { html, mount: mount(el => {
+    el.querySelector('[data-new]') && (el.querySelector('[data-new]').onclick = () => sheet(`<h3>Yangi qoida</h3>${field('Nomi va sababi', 'id="rt" maxlength="120"')}${field('Qachon qoʻllanadi', 'id="rw" maxlength="300"')}${select('Kimga', [['all', 'Hamma xodimlar'], ...d.roles.map(r => [r.id, r.label])], 'all', 'id="rr"')}<div class="grid2">${field('Summa (birinchi)', 'id="ra" inputmode="numeric"')}${field('Keyingi takror', 'id="rn" inputmode="numeric"')}</div>${select('Turi', [['manual', 'Qoʻlda (sabab + dalil)'], ['auto', 'Avto']], 'manual', 'id="rm"')}${field('Kuchga kirish sanasi', 'id="rf" type="date"')}<div class="grid2">${btn('Bekor qilish', '', 's', 'data-x')}${btn('Saqlash', 'check', 'p', 'data-ok')}</div>`, { onMount: (s, close) => {
+      s.querySelector('[data-x]').onclick = close;
+      s.querySelector('[data-ok]').onclick = async () => { try { await api('/api/v2/penalty-rules', { method: 'POST', body: { title: s.querySelector('#rt').value, when: s.querySelector('#rw').value, roles: [s.querySelector('#rr').value], firstAmount: s.querySelector('#ra').value.replace(/\D/g, ''), nextAmount: s.querySelector('#rn').value.replace(/\D/g, ''), mode: s.querySelector('#rm').value, effectiveFrom: s.querySelector('#rf').value } }); close(); toast('Qoida qoʻshildi'); refresh(); } catch (e) { toast(e.message, true); } };
+    } }));
+    el.querySelectorAll('[data-dec]').forEach(b => b.onclick = () => sheet(`<h3>Eʼtiroz bo'yicha qaror</h3>${area('Qaror sababi (majburiy)', 'id="dn" rows="3"')}<div class="grid2">${btn('Rad etish', '', 's', 'data-v="reject"')}${btn('Qabul (bekor)', 'check', 'p', 'data-v="accept"')}</div>`, { onMount: (s, close) => s.querySelectorAll('[data-v]').forEach(v => v.onclick = async () => {
+      try { await api(`/api/v2/penalty-disputes/${encodeURIComponent(b.dataset.dec)}/decide`, { method: 'POST', body: { decision: v.dataset.v, note: s.querySelector('#dn').value } }); close(); toast('Qaror saqlandi'); refresh(); } catch (e) { toast(e.message, true); }
+    }) }));
+  }) };
+});
+
+// ── J2-MyPenalties ──────────────────────────────────────────────────────────
+route('/my-penalties', async () => {
+  const d = await api('/api/v2/my-penalties');
+  const list = d.penalties.slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const open = new Set(d.disputes.filter(x => x.status === 'pending').map(x => x.penaltyId));
+  const can = list.filter(p => p.status === 'active' && !open.has(p.id));
+  const dsub = p => { const x = d.disputes.find(z => z.penaltyId === p.id); return x ? `eʼtiroz: ${x.status === 'pending' ? 'koʻrib chiqilmoqda' : x.status === 'accepted' ? 'qabul qilindi' : 'rad etildi'}` : (p.status === 'cancelled' ? 'bekor qilingan' : ''); };
+  const html = `${STYLE}${head(`Bu oy: ${fmt(d.total)} · ${payDay(d.payDate)} maoshdan`, 'Jarimalarim')}
+    ${sec(d.rules.map(r => row(ruleTitle(r), r.kind === 'late' ? (r.id === 'late-first' ? 'ish boshidan +5 daq keyin · hamma xodimlar · avto' : 'har biri · hamma xodimlar · avto') : ruleSub(r), fmt(r.amount))).join(''), 'Qoidalar')}
+    ${sec(list.map(p => row(`${d5(p.date)} · ${p.kind === 'late' ? 'kechikish' : esc(p.reason || 'jarima')}`, dsub(p), p.status === 'cancelled' ? `<s style="color:#4A5873">${fmt(p.amount)}</s>` : fmt(p.amount), `data-hist="${esc(p.id)}"`)).join('') || row('—', '', ''), 'Mening jarimalarim')}
+    ${sec(`<div style="font-size:12.5px;line-height:1.5"><b>@mavriy_bot</b><br>08:50 — «10 daqiqadan keyin ish boshlanadi»<br>Kechiksangiz — «Bu oydagi N-kechikish — summa jarima yozildi»</div>`)}
+    ${can.length ? bigBtn('Eʼtiroz bildirish', 'data-dis', false) : ''}`;
+  return { nobar: false, html, mount: mount(el => {
+    el.querySelector('[data-dis]') && (el.querySelector('[data-dis]').onclick = () => sheet(`<h3>Eʼtiroz bildirish</h3>${select('Jarima', can.map(p => [p.id, `${d5(p.date)} · ${p.kind === 'late' ? 'kechikish' : p.reason} · ${fmt(p.amount)}`]), can[0].id, 'id="dp"')}${area('Sabab', 'id="dt" rows="4" maxlength="1000"')}<div style="font-size:12px;color:#4A5873">HR yoki admin koʻradi va qaror qiladi</div><div class="grid2">${btn('Bekor qilish', '', 's', 'data-x')}${btn('Yuborish', 'send', 'p', 'data-ok')}</div>`, { onMount: (s, close) => {
+      s.querySelector('[data-x]').onclick = close;
+      s.querySelector('[data-ok]').onclick = async () => { try { await api(`/api/v2/penalties/${encodeURIComponent(s.querySelector('#dp').value)}/dispute`, { method: 'POST', body: { text: s.querySelector('#dt').value } }); close(); toast('Eʼtiroz yuborildi'); refresh(); } catch (e) { toast(e.message, true); } };
+    } }));
+    el.querySelectorAll('[data-hist]').forEach(r => r.onclick = () => history_(r.dataset.hist));
+  }) };
+});
+const ACT = { created: 'Yozildi', dispute: 'Eʼtiroz', 'dispute-accepted': 'Eʼtiroz qabul qilindi', 'dispute-rejected': 'Eʼtiroz rad etildi', cancelled: 'Bekor qilindi' };
+async function history_(id) {
+  try { const d = await api(`/api/v2/penalties/${encodeURIComponent(id)}/history`);
+    sheet(`<h3>Jarima tarixi</h3>${d.items.map(x => row(`${esc(ACT[x.action] || x.action)} · ${esc(String(x.at).slice(0, 16).replace('T', ' '))}`, esc(x.note || ''), esc(x.actor || '—'))).join('')}`);
+  } catch (e) { toast(e.message, true); }
+}
+
+// ── J2-HRStaff ──────────────────────────────────────────────────────────────
+const hm = m => m == null ? '—' : `${Math.floor(m / 60)} s ${m % 60} d`;
+const ROLE_L = { rop: 'ROP', 'sotuv-menejeri': 'Sotuv menejeri', oqituvchi: 'Oʻqituvchi', 'ingliz-oqituvchi': 'Ingliz tili oʻqituvchisi', yordamchi: 'Yordamchi ustoz', boshqaruvchi: 'Boshqaruvchi', administrator: 'Qabulxona', hr: 'HR menejer', tozalovchi: 'Tozalovchi' };
+const RULE_L = { sotuv: 'Sotuv: fix + oʻquvchi + nazorat', ustoz: 'stavka × kelgan/darslar', rop: 'fix + oʻquvchi', rahbar: 'belgilangan', boshqaruvchi: 'belgilangan', qabulxona: 'belgilangan', yordamchi: 'belgilangan', tozalovchi: 'belgilangan' };
+route('/hr/staff/:id', async ({ id }) => {
+  if (!isHr()) return '/hr/emp/' + id;
+  const d = await api('/api/v2/hr/staff/' + encodeURIComponent(id));
+  const e = d.employee, t = d.crmTime;
+  const adminRow = (l, sub, val, attrs) => row(l, sub, d.can.reveal || d.can.impersonate || d.can.manualFace ? val : lock, attrs);
+  const html = `${STYLE}${head(`${ROLE_L[e.role] || e.role || '—'} · ${e.department || '—'}`, e.name, true)}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${tile('CRM vaqti', t ? hm(t.week.desktop + t.week.mobile) : '—', t ? `kompyuter ${hm(t.week.desktop)} / telefon ${hm(t.week.mobile)}` : 'kompyuter / telefon')}${tile('Jarimalar', fmt(d.penalties.total), 'bu oy')}</div>
+    ${sec(row('Qoida', '', esc(d.salary ? RULE_L[d.salary.kind] || '—' : '—')) + row('Hisob (shu kungacha)', d.salary?.penalties ? `jarima −${fmt(d.salary.penalties)}` : '', fmt(d.salary?.net)), 'Maosh')}
+    ${sec(row('Pasport · karta', 'har ochish tarixga yoziladi', d.can.reveal ? `<span data-sv>${esc([d.sensitive.passport, d.sensitive.card].filter(Boolean).join(' · ') || '—')}</span> <button type="button" data-eye style="border:0;background:transparent;padding:0">👁</button>` : `•••• ${lock}`)
+      + row('Kabinetiga kirish', '', d.can.impersonate ? `<button type="button" data-imp style="border:0;background:transparent;color:#27519F;font-weight:700">Kirish ›</button>` : lock)
+      + row('Face ID belgisini qoʻlda qoʻyish', '', d.can.manualFace ? `<button type="button" data-face style="border:0;background:transparent;color:#27519F;font-weight:700">Qoʻyish ›</button>` : lock), 'Faqat admin')}
+    ${sec(row('Sessiyalar', `${d.sessions.filter(s => s.mobile).length ? 'telefon' : ''}${d.sessions.some(s => s.mobile) && d.sessions.some(s => !s.mobile) ? ' · ' : ''}${d.sessions.some(s => !s.mobile) ? 'kompyuter' : ''} · tugatish`, `${d.sessions.length} ›`, 'data-sess style="cursor:pointer"')
+      + row('Jarimalar', 'bekor qilish — sabab bilan', `${fmt(d.penalties.total)} ›`, 'data-pens style="cursor:pointer"')
+      + row('Davomat', d.attendance ? `kechikdi ${d.attendance.late} marta` : '', d.attendance ? `${d.attendance.came}/${d.attendance.workDays} kun` : '—'))}`;
+  return { nobar: false, html, mount: mount(el => {
+    el.querySelector('[data-eye]') && (el.querySelector('[data-eye]').onclick = async ev => { try {
+      const [p, c] = await Promise.all(['passport', 'card'].map(f => api(`/api/v2/hr/staff/${encodeURIComponent(id)}/reveal`, { method: 'POST', body: { field: f } })));
+      el.querySelector('[data-sv]').textContent = [p.value, c.value].filter(Boolean).join(' · ') || '—'; ev.currentTarget.remove(); } catch (er) { toast(er.message, true); } });
+    el.querySelector('[data-imp]') && (el.querySelector('[data-imp]').onclick = async () => (await import('./hrflow.js')).impersonate({ ...e, login: e.login }));
+    el.querySelector('[data-face]') && (el.querySelector('[data-face]').onclick = () => sheet(`<h3>Face ID qoʻlda</h3><div class="grid2">${field('Sana', `id="fd" type="date" value="${new Date().toISOString().slice(0, 10)}"`)}${field('Vaqt', 'id="ft" type="time" value="09:00"')}</div>${select('Turi', [['in', 'Keldi'], ['out', 'Ketdi']], 'in', 'id="fk"')}${field('Sabab (majburiy)', 'id="fn"')}${btn('Saqlash', 'check', 'p', 'data-ok')}`, { onMount: (s, close) => { s.querySelector('[data-ok]').onclick = async () => { try { await api('/api/face-attendance/manual', { method: 'POST', body: { employeeId: e.id, date: s.querySelector('#fd').value, time: s.querySelector('#ft').value, kind: s.querySelector('#fk').value, note: s.querySelector('#fn').value } }); close(); toast('Belgi qoʻyildi'); refresh(); } catch (er) { toast(er.message, true); } }; } }));
+    el.querySelector('[data-sess]').onclick = () => sheet(`<h3>Sessiyalar</h3>${d.sessions.map(s => row(`${s.mobile ? 'Telefon' : 'Kompyuter'} · ${esc((s.userAgent || '').slice(0, 40))}`, esc(String(s.lastSeen).slice(0, 16).replace('T', ' ')), `<button type="button" data-end="${esc(s.id)}" style="border:0;background:transparent;color:#B42318;font-weight:700">Tugatish</button>`)).join('') || row('—', '', '')}`, { onMount: (s, close) => s.querySelectorAll('[data-end]').forEach(b => b.onclick = async () => { try { await api(`/api/v2/hr/staff/${encodeURIComponent(id)}/sessions/${encodeURIComponent(b.dataset.end)}`, { method: 'DELETE' }); close(); toast('Sessiya tugatildi'); refresh(); } catch (er) { toast(er.message, true); } }) });
+    el.querySelector('[data-pens]').onclick = () => sheet(`<h3>Jarimalar</h3>${d.penalties.items.map(p => row(`${d5(p.date)} · ${p.kind === 'late' ? 'kechikish' : esc(p.reason)}`, p.status === 'cancelled' ? 'bekor qilingan' : '', p.status === 'active' ? `${fmt(p.amount)} <button type="button" data-c="${esc(p.id)}" style="border:0;background:transparent;color:#B42318;font-weight:700">bekor</button>` : `<s>${fmt(p.amount)}</s>`)).join('') || row('—', '', '')}<div id="cx"></div>`, { onMount: (s, close) => s.querySelectorAll('[data-c]').forEach(b => b.onclick = () => {
+      s.querySelector('#cx').innerHTML = `${field('Bekor qilish sababi (majburiy)', 'id="cr"')}${btn('Bekor qilish', '', 'p', 'data-ok')}`;
+      s.querySelector('#cx [data-ok]').onclick = async () => { try { await api(`/api/penalties/${encodeURIComponent(b.dataset.c)}/cancel`, { method: 'POST', body: { reason: s.querySelector('#cr').value } }); close(); toast('Bekor qilindi'); refresh(); } catch (er) { toast(er.message, true); } };
+    }) });
+  }) };
+});
+
+// ── J2-Salaries / J2-SalesSalary / J-Salary ─────────────────────────────────
+const KIND_L = { rahbar: 'Rahbar', boshqaruvchi: 'Boshqaruvchi', qabulxona: 'Qabulxona', yordamchi: 'Yordamchi', tozalovchi: 'Tozalovchi', ustoz: 'Oʻqituvchi', sotuv: 'Sotuv menejeri', rop: 'ROP', '': '—' };
+const KIND_CHIP = [['all', 'Hammasi'], ['rop', 'ROP'], ['sotuv', 'Sotuv'], ['ustoz', 'Oʻqituvchi'], ['yordamchi', 'Yordamchi'], ['qabulxona', 'Qabulxona'], ['rahbariyat', 'Rahbariyat'], ['tozalovchi', 'Tozalovchi']];
+const cur = () => new Date().toISOString().slice(0, 7);
+route('/salaries', async ({ q }) => {
+  const k = q.k || 'all';
+  const d = await api('/api/v2/salary?month=' + cur());
+  const rows = d.rows.filter(r => k === 'all' || r.kind === k || (k === 'rahbariyat' && ['rahbar', 'boshqaruvchi'].includes(r.kind)));
+  const val = r => { const b = r.breakdown || {}; if (r.kind === 'rop' && b.rule) return `${fmt(b.rule.fix)} + ${fmt(b.rule.perStudent)} × ${b.counted ?? '—'}`; if (r.kind === 'ustoz' && !b.rate) return 'stavka × kelgan / oydagi darslar'; return fmt(r.gross); };
+  const html = `${STYLE}${head(`Hamma xodim · ${mName(d.month)} · ${payDay(d.payDate)}`, 'Maoshlar')}${chipsBar(KIND_CHIP, k, 'k')}
+    ${sec(rows.map(r => row(esc(r.name), esc(KIND_L[r.kind] || r.role || '—'), val(r))).join('') || row('—', '', ''))}`;
+  return { html, mount: mount(el => el.querySelectorAll('[data-k]').forEach(b => b.onclick = () => go('/salaries?k=' + b.dataset.k, true))) };
+});
+route('/salary', async () => {
+  if (isHr()) return '/salaries';
+  const d = await api('/api/v2/salary?month=' + cur());
+  const r = d.rows[0];
+  const b = r?.breakdown || {};
+  const sales = r?.kind === 'sotuv';
+  const penL = row('Jarima: kechikish', 'oyda 1-chi 30 000, keyingilari 50 000', r?.penalties ? `−${fmt(r.penalties)}` : '—');
+  const total = `<div style="display:flex;justify-content:space-between;padding:9px 0;font-size:13px;font-weight:700"><span>Jami</span><b>${fmt(r?.net)}</b></div>`;
+  const body = !r ? row('Hisob', 'akkauntingiz HR xodimiga biriktirilmagan', '—')
+    : sales ? row('Fix', '', `${fmt(b.fix)}`) + row('Yangi oʻquvchilar', 'yarim toʻlov — 40 000', fmt(b.perStudent)) + row('2+6 ushlab qolish', '2-oy 50 000 · 3–8-oy 20 000/oy · oyda 7 darsdan kam boʻlsa 0', fmt(b.retention)) + row('Yigʻilgan eski qarzlar', 'yigʻilgan oyga', fmt(b.oldDebt)) + row('Top bonus', '≥30 sotuv ichida eng katta aylanma', fmt(b.top)) + penL + total
+    : r.kind === 'ustoz' ? row('Stavka', 'stavka × oʻquvchi × kelgan / oydagi darslar', b.rate ? fmt(b.rate) : '—') + row('Hisoblangan', '', fmt(r.gross)) + penL + total
+    : r.kind === 'rop' ? row('Fix', '', fmt(b.fix)) + row('Oʻquvchilar', b.counted != null ? `${b.counted} ta` : '', fmt(b.perStudent)) + penL + total
+    : row('Belgilangan oylik', '', fmt(r.gross)) + penL + total;
+  const html = `${STYLE}${head(`${mName(d.month)[0]?.toUpperCase()}${mName(d.month).slice(1)} · ${payDay(d.payDate)} beriladi`, sales ? 'Maoshim' : 'Mening maoshim')}
+    ${sales ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${tile('Aylanma', fmt(b.turnover), '≥ 6 mln → fix 1 mln')}${tile('Yangi oʻquvchi', b.newStudents ?? '—', '× 80 000')}</div>` : ''}
+    ${sec(body, sales ? 'Hisob' : 'Tarkibi')}`;
+  return { html, mount: mount() };
+});
+
+// ── J2-Rooms ────────────────────────────────────────────────────────────────
+route('/rooms', async ({ q }) => {
+  const d = await api('/api/v2/rooms');
+  const wd = Number(q.d) || ((new Date().getDay() + 6) % 7 + 1);
+  const toMin = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  const busy = (room, slot) => d.groups.filter(g => g.roomId === room.id && g.timeStart && g.weekdays.includes(wd) && toMin(g.timeStart) < toMin(slot) + 90 && toMin(slot) < toMin(g.timeStart) + g.duration);
+  const cell = (r, s) => { const gs = busy(r, s); const st = gs.length > 1 ? 'background:rgba(180,35,24,.14);color:#B42318' : gs.length ? 'background:#27519F;color:#FFFFFF' : 'background:rgba(21,128,61,.12);color:#15803D';
+    return `<span title="${esc(gs.map(g => g.name + (g.telegramLink ? ' ✈️' : '')).join(', ') || 'boʻsh')}" style="flex:1;text-align:center;padding:6px 0;border-radius:9px;font-size:10.5px;font-weight:700;${st}">${s}</span>`; };
+  const html = `${head(`${wd === ((new Date().getDay() + 6) % 7 + 1) ? 'Bugun' : ['', 'Du', 'Se', 'Chor', 'Pay', 'Ju', 'Sha', 'Ya'][wd]} · ${d.slots.length} slot × ${d.rooms.length} sinf xonasi`, 'Xonalar', true)}
+    <div style="display:flex;gap:14px;font-size:12px;color:#33415C"><span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#27519F"></i> band</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:rgba(21,128,61,.35)"></i> boʻsh</span></div>
+    <section class="g" style="border-radius:20px;padding:8px 14px">${d.rooms.map((r, i) => `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;${i < d.rooms.length - 1 ? 'border-bottom:1px solid rgba(22,35,59,.07)' : ''}"><b style="width:52px;font-size:13px">${esc(r.name)}</b><div style="flex:1;display:flex;gap:4px">${d.slots.map(s => cell(r, s)).join('')}</div></div>`).join('')}</section>
+    ${d.conflicts.length ? `<div style="font-size:12px;color:#B42318">⚠ Toʻqnashuv: ${d.conflicts.map(c => esc(`${c.a} ↔ ${c.b}`)).join(', ')}</div>` : ''}
+    <div style="font-size:12px;color:#33415C">Bron va guruh faqat sinf xonalariga · 17 — Domwork · 3, 6, 13, 14 — ofislar</div>
+    ${chipsBar([[1, 'Du'], [2, 'Se'], [3, 'Chor'], [4, 'Pay'], [5, 'Ju'], [6, 'Sha']].map(([v, l]) => [String(v), l]), String(wd), 'd')}`;
+  return { nobar: false, html, mount: mount(el => el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => go('/rooms?d=' + b.dataset.d, true))) };
+});
+
+// ── J2-Institutions va profil ───────────────────────────────────────────────
+route('/institutions', async ({ q }) => {
+  const t = q.t || 'all';
+  const d = await api('/api/v2/institutions');
+  const items = d.items.filter(i => t === 'all' || i.type === t);
+  const range = ty => { const x = d.types.find(z => z.id === ty); return x ? `${x.label} · ${x.min}–${x.max}-${x.unit}` : ty; };
+  const showSchool = t === 'all' || t === 'maktab';
+  const html = `${STYLE}${head(`${d.types.length} turdagi muassasa`, 'Muassasalar', true)}${chipsBar([['all', 'Hammasi'], ...d.types.map(x => [x.id, x.label])], t, 't')}
+    ${items.map(i => sec(row(esc(i.name), range(i.type), `${i.leads || '—'} lid <span style='color:#9AA6BD'>›</span>`, `data-i="${esc(i.id)}" style="cursor:pointer"`))).join('')}
+    ${showSchool ? sec(row('Maktablar katalogi', range('maktab'), `${d.schoolsInCatalog || '—'} <span style='color:#9AA6BD'>›</span>`, 'data-cat style="cursor:pointer"')) : ''}
+    ${!items.length && !showSchool ? sec(row('—', '', '')) : ''}
+    ${['admin', 'rop', 'sotuv'].includes(roleKey()) ? bigBtn('Muassasa qoʻshish', 'data-add', false) : ''}`;
+  return { html, mount: mount(el => {
+    el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => go('/institutions?t=' + b.dataset.t, true));
+    el.querySelectorAll('[data-i]').forEach(r => r.onclick = () => go('/institutions/' + encodeURIComponent(r.dataset.i)));
+    el.querySelector('[data-cat]') && (el.querySelector('[data-cat]').onclick = () => go('/schools'));
+    el.querySelector('[data-add]') && (el.querySelector('[data-add]').onclick = () => sheet(`<h3>Muassasa qoʻshish</h3>${select('Turi', d.types.filter(x => x.id !== 'maktab').map(x => [x.id, x.label]), 'texnikum', 'id="it"')}${field('Nomi', 'id="in"')}${btn('Saqlash', 'check', 'p', 'data-ok')}`, { onMount: (s, close) => { s.querySelector('[data-ok]').onclick = async () => { try { await api('/api/v2/institutions', { method: 'POST', body: { type: s.querySelector('#it').value, name: s.querySelector('#in').value } }); close(); toast('Qoʻshildi'); refresh(); } catch (e) { toast(e.message, true); } }; } }));
+  }) };
+});
+route('/institutions/:id', async ({ id }) => {
+  const d = await api('/api/v2/institutions/' + encodeURIComponent(id));
+  const html = `${STYLE}${head(`${d.typeLabel} · ${d.grades}`, d.name, true)}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${tile('Lidlar', d.counts.leads || '—', '2+6 jadvalidan')}${tile('Toʻlov qildi', d.counts.tolov || '—', d.counts.leads ? Math.round(d.counts.tolov / d.counts.leads * 100) + '%' : '—')}</div>
+    ${sec(d.leads.map(l => row(esc(l.name), `${esc(l.stageLabel)} · ${esc(l.manager)}`, esc(l.group))).join('') || row('—', '', ''), 'Oʻquvchilar')}
+    ${sec(row('Direktor', '', esc(d.note || '—')) + row('Masʼul shaxs', '', esc(d.contact || '—')) + row('Telefon', '', esc(d.phone || '—')), 'Aloqa')}`;
+  return { nobar: true, html, mount: mount() };
+});
+
+// ── J2-FaceId26 ───────────────────────────────────────────────────────────
+route('/twosix/face', async () => {
+  const d = await api('/api/twosix/faceid/students');
+  const lessons = d.items.find(x => x.monthLessons != null)?.monthLessons;
+  const html = `${STYLE}${head(`${mName(d.month).replace(/^./, c => c.toUpperCase())} · ${lessons ?? '—'} dars (kalendardan) · 2+6 platforma`, 'Face ID · 2+6', true)}
+    ${sec(d.items.map(x => row(esc(x.name), `subsidiya ${fmt(x.subsidy)} · 70% belgisi${x.risk ? ' · <span style="color:#B42318">xavf</span>' : ''}`, `${x.faceLessons ?? '—'}/${x.monthLessons ?? '—'} (kalendardan) · ${x.faceLessons != null && x.monthLessons ? Math.round(x.faceLessons / x.monthLessons * 100) + '%' : '—'}`)).join('') || row('—', '', ''), 'Mening oʻquvchilarim')}
+    ${d.canMark ? bigBtn('Platformadan belgilash', 'data-plat') : ''}
+    ${sec('<div style="font-size:12.5px;color:#33415C">Face ID darslari lc.2plus6.uz platformasidan olinadi (API yoʻq): platformada koʻrib shu yerda belgilang yoki jadvalni yopishtiring — manba «2+6 platforma», kim va qachon tarixga yoziladi. Subsidiya = narx × Face ID darslar / oydagi darslar. 1–2-oy davomati 70% dan past boʻlsa 3-oydan subsidiya toʻxtaydi.</div>')}`;
+  return { html, mount: mount(el => { el.querySelector('[data-plat]') && (el.querySelector('[data-plat]').onclick = () => platformSheet(d.items)); }) };
+});
+
+// ── J2-FaceId26: «Platformadan belgilash» (lc.2plus6.uz — API yo'q) ─────────
+export function platformSheet(students = []) {
+  sheet(`<h3>Platformadan belgilash</h3><div style="font-size:12.5px;color:#4A5873">lc.2plus6.uz da koʻrgan dars kunlaringizni belgilang. Manba «2+6 platforma», kim va qachon — tarixga yoziladi.</div>
+    <div class="seg" role="tablist"><button type="button" class="on" data-m="one">Bitta oʻquvchi</button><button type="button" data-m="bulk">Jadval (import)</button></div>
+    <div data-one>${students.length ? select('Oʻquvchi', students.map(s => [s.studentId, s.name]), students[0].studentId, 'id="ps"') : field('Oʻquvchi ID', 'id="ps"')}${field('Sanalar (vergul bilan: 2026-12-01, 03.12.2026)', 'id="pd"')}</div>
+    <div data-bulk style="display:none">${area('Platformadan nusxalangan jadval (ism, sana)', 'id="pt" rows="6" placeholder="Haydarov Nasibillo, 01.12.2026"')}</div>
+    <div id="pr" style="font-size:12.5px"></div>
+    <div class="grid2">${btn('Tekshirish', '', 's', 'data-dry')}${btn('Yozish', 'check', 'p', 'data-ok')}</div>`, { onMount: (s, close) => {
+    let mode = 'one';
+    s.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { mode = b.dataset.m; s.querySelectorAll('[data-m]').forEach(x => x.classList.toggle('on', x === b)); s.querySelector('[data-one]').style.display = mode === 'one' ? '' : 'none'; s.querySelector('[data-bulk]').style.display = mode === 'bulk' ? '' : 'none'; s.querySelector('[data-dry]').style.display = mode === 'bulk' ? '' : 'none'; });
+    s.querySelector('[data-dry]').style.display = 'none';
+    const run = async dryRun => { try {
+      if (mode === 'one') { const r = await api('/api/twosix/faceid/platform', { method: 'POST', body: { studentId: s.querySelector('#ps').value, dates: s.querySelector('#pd').value.split(/[,\s]+/).filter(Boolean) } }); toast(`Yozildi: ${r.added}${r.existed ? ` · oldin bor: ${r.existed}` : ''}`); close(); refresh(); return; }
+      const r = await api('/api/twosix/faceid/platform-import', { method: 'POST', body: { text: s.querySelector('#pt').value, dryRun } });
+      s.querySelector('#pr').innerHTML = `Mos: <b>${r.matched}</b>${dryRun ? '' : ` · yozildi ${r.added} · oldin bor ${r.existed}`}${r.unmatched.length ? `<div style="color:#B42318;margin-top:4px">Mos kelmadi (${r.unmatched.length}):<br>${r.unmatched.slice(0, 30).map(u => esc(`${u.line} — ${u.reason}`)).join('<br>')}</div>` : ''}`;
+      if (!dryRun) refresh();
+    } catch (e) { toast(e.message, true); } };
+    s.querySelector('[data-dry]').onclick = () => run(true);
+    s.querySelector('[data-ok]').onclick = () => run(false);
+  } });
+}
+window.MAVR_PLATFORM_SHEET = platformSheet;
+void svg;

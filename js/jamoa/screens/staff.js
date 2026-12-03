@@ -24,6 +24,7 @@ route('/hr', async ({ q }) => {
 });
 
 route('/hr/emp/:id', async ({ id }) => {
+  if (['admin', 'hr'].includes(store.cab)) return '/hr/staff/' + encodeURIComponent(id); // J2-HRStaff (hrV2.js)
   const e = (store.state.hrEmployees || []).find(x => x.id === id); if (!e) return '/hr';
   const tel = String(e.phone || '').replace(/[^\d+]/g, '');
   const html = `${backhead('Xodim', ['admin', 'hr', 'rop'].includes(store.cab) ? iconbtn('grid', 'Amallar', '', false, 'data-menu') : '')}
