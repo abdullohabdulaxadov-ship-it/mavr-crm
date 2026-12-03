@@ -1,6 +1,8 @@
 // Ikonkalar (kanvasdagi bilan bir xil)
 export const IC = {
 "award": "<circle cx=\"12\" cy=\"9\" r=\"6\"></circle><path d=\"M8.5 14L7 22l5-3 5 3-1.5-8\"></path>",
+"checksq": "<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"4\"></rect><path d=\"M8 12l3 3 5-6\"></path>",
+"bookopen": "<path d=\"M4 4h6a3 3 0 013 3v14a2 2 0 00-2-2H4z\"></path><path d=\"M20 4h-6a3 3 0 00-3 3\"></path><path d=\"M20 4v15h-7\"></path>",
 "bolt": "<path d=\"M13 2L4 14h7l-1 8 9-12h-7z\"></path>",
 "user": "<circle cx=\"12\" cy=\"8\" r=\"4\"></circle><path d=\"M4 21c.8-4 4-6 8-6s7.2 2 8 6\"></path>",
 "home": "<path d=\"M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z\"></path>",

@@ -1,6 +1,6 @@
 // Moliya: umumiy, Cash flow, maoshlar, bonus/avans, stavka, qaytarishlar; Qabulxona kassasi
 import { route, store, api, esc, toast, sheet, go, fmt, money, dateLabel, iso, monthKey, monthName, debounce } from '../core.js';
-import { pickRow, tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, avatar, tile, svg, C, T, btn, field, select, kv, chev, iconbtn, bar, soon, STU_G } from '../ui.js';
+import { pickRow, tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, avatar, tile, svg, C, T, btn, field, select, kv, chev, iconbtn, bar, soon, STU_G, wirehead } from '../ui.js';
 import { allLeads, closedAmount, inMonth } from './sales.js';
 import { payFlow, balPill } from './students.js';
 
@@ -94,7 +94,27 @@ route('/salary/:kind/:id', async ({ kind, id }) => {
 // ── Qabulxona kassasi (J-RecCash): bugungi tushum + to'lov qabul qilish ──────
 // CRM'da hozircha smena (ochish/yopish) va «bugungi to'lovlar» ro'yxati uchun API yo'q —
 // dizayn tuzilmasi halol bo'sh holat bilan ko'rsatiladi, raqam o'ylab topilmaydi.
+// J-RecCash: qabulxona kunlik kassasi — bugungi to'lovlar, kitob puli, smenani yopish (/api/v2/cash/day)
+async function cashDay(q) {
+  const d = await api('/api/v2/cash/day' + (q.d ? '?date=' + encodeURIComponent(q.d) : '')).catch(e => ({ error: e.message }));
+  if (d.error) return { html: `${wirehead('Kassa', '—')}${empty(d.error)}` };
+  const MN = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+  const dt = new Date(d.date + 'T00:00:00');
+  const kc = (l, v, sub = '') => `<div class="g" style="border-radius:18px;padding:12px"><div style="font-size:11px;font-weight:700;color:#33415C;text-transform:uppercase">${esc(l)}</div><div class="h" style="font-size:20px;font-weight:700">${v}</div><div style="font-size:11.5px;color:${C.brand};font-weight:600">${esc(sub)}</div></div>`;
+  const wr = (l, sub, v) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:28px;padding:8px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px"><span style="min-width:0">${l}${sub ? `<div style="font-size:11.5px;color:#4A5873">${sub}</div>` : ''}</span><b style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">${v}</b></div>`;
+  const sec = (t, inner) => `<section class="g" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">${esc(t)}</b>${inner}</section>`;
+  const html = `<div style="display:grid;gap:12px;align-content:start">${wirehead('Kassa', `${dt.getDate()}-${MN[dt.getMonth()]} · smena ${d.shift ? 'yopilgan' : 'ochiq'}`, iconbtn('bell', 'Bildirishnomalar', '#/notif'))}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${kc('Bugun', fmt(d.total), d.payments.length ? `${d.payments.length} ta to'lov` : '')}${kc('Kitob puli', fmt(d.bookTotal), d.books.length ? `${d.books.length} ta tasdiqlangan` : '')}</div>
+    ${sec("Bugungi to'lovlar", d.payments.map(p => wr(esc(p.studentName), esc([p.method, p.group || '—'].join(' · ')), '+' + fmt(p.amount))).join('') || wr('—', '', ''))}
+    ${sec('Kitob puli', (d.books.map(b => wr(esc(`${b.studentName}${b.item ? ' · ' + b.item.replace(' · ', ' ') : ''}`), esc(`${b.manager ? 'menejer' : '—'} · qabul qildim · kassa`), fmt(b.amount)) + wr('', '', b.given ? 'Kitob berildi ✓' : `<button type="button" data-give="${esc(b.orderId || '')}" style="font-weight:700;color:${C.brand}">Kitob berildi ›</button>`)).join('') || wr('—', '', '')))}
+    <div style="font-size:12px;color:#33415C;line-height:1.45">Kassa moliyaning «Kassa» tabiga bog'langan.</div>
+    ${d.shift ? `<div style="text-align:center;padding:12px;border-radius:14px;background:${T.ok};color:${C.ok};font-weight:700;font-size:13.5px">Smena yopildi · ${esc(String(d.shift.closedAt || '').slice(11, 16))} · ${fmt(d.shift.total + d.shift.book)}</div>` : `<button type="button" data-close style="display:block;width:100%;text-align:center;padding:12px;border-radius:14px;background:${C.brand};color:#fff;font-weight:700;font-size:13.5px">Smenani yopish</button>`}
+    <a href="#/cash?pay=1" style="text-align:center;font-size:13px;font-weight:700">To'lov qabul qilish ›</a></div>`;
+  return { html, mount(el) { el.querySelectorAll('[data-give]').forEach(g => g.onclick = async () => { g.disabled = true; try { await api(`/api/books/${encodeURIComponent(g.dataset.give)}/give`, { method: 'POST', body: {} }); toast('Kitob berildi'); dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) { toast(e.message, true); g.disabled = false; } });
+    const b = el.querySelector('[data-close]'); if (b) b.onclick = () => sheet(`<h3>Smenani yopish</h3>${kv("Bugungi to'lovlar", fmt(d.total))}${kv('Kitob puli', fmt(d.bookTotal))}${kv('Jami', fmt(d.total + d.bookTotal))}${btn('Yopish', 'check', 'p', 'data-ok')}`, { onMount: (s2, close) => s2.querySelector('[data-ok]').onclick = async ev => { ev.currentTarget.disabled = true; try { await api('/api/v2/cash/close', { method: 'POST', body: { date: d.date } }); close(); toast('Smena yopildi'); dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) { toast(e.message, true); ev.currentTarget.disabled = false; } } }); } };
+}
 route('/cash', async ({ q }) => {
+  if (!q.pay && !q.s && ['rec', 'manager'].includes(store.cab)) return cashDay(q);
   const t = (q.s || '').trim();
   const r = t.length >= 2 ? await api('/api/students?pageSize=20&q=' + encodeURIComponent(t)).catch(e => ({ data: [], error: e.message })) : null;
   const d = new Date(); const MN = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
@@ -107,7 +127,7 @@ route('/cash', async ({ q }) => {
     ${sec("To'lov qabul qilish", search('Ism, telefon yoki ID', t).replace('class="search g"', 'class="search g" style="height:44px;margin:6px 0"') + (r ? (r.error ? `<div style="font-size:13px;color:${C.bad}">${esc(r.error)}</div>` : (r.data || []).length ? r.data.map(s => row(avatar(s.name, 40, { bg: STU_G, src: s.avatarUrl || '' }), s.name, [s.groups?.[0]?.name, s.phone].filter(Boolean).join(' · '), `<button class="btn ok sm" data-pay="${esc(s.id)}">${svg('wallet', 16)}To'lov</button>`)).join('') : `<div style="font-size:13px;color:${C.muted}">O'quvchi topilmadi</div>`) : `<div style="font-size:12px;color:#33415C;line-height:1.45">Qidiruvga kamida 2 ta harf yozing</div>`))}`;
   return { html, mount(el) {
     const i = el.querySelector('[data-search]'); if (t) { i.focus(); i.setSelectionRange(t.length, t.length); }
-    i.oninput = debounce(e => go('/cash?s=' + encodeURIComponent(e.target.value), true), 400);
+    i.oninput = debounce(e => go('/cash?pay=1&s=' + encodeURIComponent(e.target.value), true), 400);
     el.querySelectorAll('[data-pay]').forEach(b => b.onclick = () => payFlow(b.dataset.pay));
   } };
 });
