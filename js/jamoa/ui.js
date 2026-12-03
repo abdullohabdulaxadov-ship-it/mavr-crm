@@ -24,6 +24,8 @@ export const iconbtn = (ic, label, href = '', dot = false, attrs = '') =>
        : `<button type="button" class="ib g" aria-label="${esc(label)}" ${attrs}>${svg(ic, 20)}${dot ? '<span class="dot"></span>' : ''}</button>`;
 export const tophead = (title, sub = '', right = '') => `<div class="top"><div class="t">${sub ? `<div class="sub">${esc(sub)}</div>` : ''}<h1 class="h">${esc(title)}</h1></div>${right}</div>`;
 export const backhead = (title, right = '') => `<div class="bh"><button type="button" class="ib g" data-back aria-label="Orqaga">${svg('back', 20)}</button><h1 class="h">${esc(title)}</h1>${right || '<div style="width:44px"></div>'}</div>`;
+// Kanvasdagi sarlavha: chapda orqaga doira, ustida kichik bo'lim nomi, ostida 19px sarlavha, o'ngda tugma
+export const subhead = (eyebrow, title, right = '', backHref = '') => `<div class="sh">${backHref ? `<a href="${backHref}" class="ib g" aria-label="Orqaga">${svg('back', 20)}</a>` : `<button type="button" class="ib g" data-back aria-label="Orqaga">${svg('back', 20)}</button>`}<div class="t"><div class="e">${esc(eyebrow)}</div><h1 class="h">${esc(title)}</h1></div>${right}</div>`;
 export const card = (inner, cls = '', st = '') => `<div class="card g ${cls}" style="${st}">${inner}</div>`;
 export const sect = (title, action = '', href = '', attrs = '') => `<div class="sect"><h2>${esc(title)}</h2>${action ? (href ? `<a href="${href}">${esc(action)}</a>` : `<button type="button" ${attrs}>${esc(action)}</button>`) : ''}</div>`;
 export const tile = (ic, color = C.brand, tint = T.brand, size = 40) => `<div class="tile" style="width:${size}px;height:${size}px;background:${tint};color:${color}">${svg(ic, Math.round(size * .5))}</div>`;

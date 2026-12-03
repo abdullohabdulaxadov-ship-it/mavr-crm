@@ -33,6 +33,8 @@ function tabbar(path) {
   let best = -1, bestLen = -1;
   tabs.forEach(([, , h], i) => { if ((path === h || (h !== '/' && path.startsWith(h + '/')) || (h !== '/' && path === h)) && h.length > bestLen) { best = i; bestLen = h.length; } });
   if (best < 0 && path === '/') { best = tabs.findIndex(t => t[2] === '/'); if (best < 0) best = 0; }
+  // Shaxsiy ekranlar (Mening kunim, maosh, ruxsat, jarimalar) — Kabinet tabi faol
+  if (best < 0 && /^\/(myday|salary|leave|my-penalties)(\/|$)/.test(path)) best = tabs.findIndex(t => /cabinet|kabinet|me$/i.test(t[2]) || t[0] === 'Kabinet');
   if (best < 0 && /^\/lead\//.test(path)) best = tabs.findIndex(t => t[2] === '/leads');
   if (best < 0 && path !== '/') best = tabs.findIndex(t => t[2] === '/menu');
   return `<nav class="tb g" aria-label="Asosiy menyu">${tabs.map(([l, ic, h], i) => `<a href="#${h}" class="${i === best ? 'on' : ''}" aria-label="${esc(l)}" ${i === best ? 'aria-current="page"' : ''}>${svg(ic, 21)}<span>${esc(l)}</span></a>`).join('')}</nav>`;

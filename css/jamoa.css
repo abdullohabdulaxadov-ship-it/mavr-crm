@@ -123,3 +123,4 @@ input.tgl::after{content:"";position:absolute;top:3px;left:3px;width:22px;height
 input.tgl:checked{background:#22C55E}input.tgl:checked::after{left:21px}
 .f2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px}.f2>*{min-width:0}.f2>.opt,.f2>.wide,.f2>.fld:has(textarea),.f2>.chips,.f2>.seg,.f2>div:not(.fld){grid-column:1/-1}
 .f2>.fld:has(#tg),.f2>.fld:has([id="tags"]){grid-column:1/-1}
+.sh{display:flex;align-items:center;gap:12px}.sh .t{flex:1;min-width:0}.sh .e{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sh h1{margin:0;font-family:Inter,system-ui,sans-serif;font-size:19px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
