@@ -330,6 +330,49 @@ ${sw}<div style="display: grid; grid-template-columns: repeat(4,1fr); gap: 14px"
         el.querySelectorAll('[data-ttv]').forEach(a => a.onclick = e => { e.preventDefault(); const v = a.dataset.ttv; if (v === 'week') return; if (v === 'rooms') { window.switchTab('v2page', { v2page: 'rooms' }); return; } window.__v2ttView = 'month'; window.switchTab('timetable'); window.__v2ttView = 'week'; });
     }
 
+
+    // ── D-P1: Mening kabinetim — kunim, maosh, jarimalar, ruxsat, vazifalar, bot ──
+    const MC = { kind: 'day' };
+    async function myCabinet() {
+        const el = takeRoot('tab-profile'); if (!el) return;
+        const u = window.getCurrentUser?.() || {};
+        const ROLE_L = { admin: 'Rahbar', boshliq: 'Rahbar', sales_manager: 'Sotuv menejeri', rop: 'ROP', teacher: "O'qituvchi", yordamchi: 'Yordamchi ustoz', administrator: 'Qabulxona administratori', targetolog: 'Targetolog', hr: 'HR menejer', boshqaruvchi: 'Boshqaruvchi', tozalovchi: 'Tozalovchi' };
+        shell().setTitle('Mening kabinetim', `${u.name || '—'} · ${ROLE_L[u.role] || u.role || '—'} — Jamoa App'dagi hammasi kompyuterda ham`);
+        const [day, pen] = await Promise.all([api('/api/v2/my-day').catch(() => null), api('/api/penalties/me').catch(() => null)]);
+        const pens = (pen?.penalties || []).filter(p => p.status === 'active');
+        const penSum = pens.reduce((a, p) => a + (Number(p.amount) || 0), 0);
+        const kv = (l, v, c = '#16233B') => `<div style="display: flex; justify-content: space-between; padding: 10px 0; border-top: 1px solid rgba(22,35,59,0.07); font-size: 13.5px"><span>${l}</span><b style="color: ${c}">${v}</b></div>`;
+        const sect = (t, body, extra = '') => `<section class="g" style="border-radius: 24px; padding: 20px 22px; "><div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px"><h2 class="h" style="margin: 0; font-size: 18px">${t}</h2>${extra}</div>${body}</section>`;
+        const badge = (t, ok = true) => `<span style="font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; background: ${ok ? 'rgba(21,128,61,0.10); color: #15803D' : 'rgba(22,35,59,0.06); color: #4A5873'}; white-space: nowrap">${t}</span>`;
+        const cell = (l, v) => `<div style="padding: 12px; border-radius: 14px; background: rgba(255,255,255,0.10)"><span style="font-size: 12px; color: #D5E1F7">${l}</span><div class="h" style="font-size: 22px; font-weight: 700">${esc(v || '—')}</div></div>`;
+        const inWork = day?.in && !day?.out;
+        const p0 = pens[0];
+        const pad = n => String(n).padStart(2, '0'); const t = new Date(); t.setDate(t.getDate() + 1);
+        const tomorrow = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
+        const inpS = 'height: 44px; border-radius: 12px; border: 1px solid rgba(22,35,59,0.14); padding: 0 12px; box-sizing: content-box';
+        const segA = (v, l) => `<a href="#" role="tab" data-lk="${v}" aria-selected="${MC.kind === v}" style="height: 36px; padding: 0 14px; border-radius: 12px; display: flex; align-items: center; gap: 6px; font-size: 13.5px; ${MC.kind === v ? 'font-weight: 700; background: #16233B; color: #FFFFFF' : 'font-weight: 500; color: #33415C'}">${l}</a>`;
+        el.innerHTML = `<div style="display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: 14px">
+<section class="gd" style="border-radius: 24px; padding: 22px; color: #FFFFFF; display: grid; gap: 14px"><div style="display: flex; justify-content: space-between"><b class="h" style="font-size: 18px">Mening kunim</b>${badge(inWork ? 'Ishda' : day?.out ? 'Ketgan' : 'Kelmagan', inWork)}</div>
+<div style="display: grid; grid-template-columns: repeat(3,1fr); gap: 10px">${cell('Keldim', day?.in)}${cell('Tushlik', '')}${cell('Ketdim', day?.out)}</div>
+<span style="font-size: 13px; color: #E6EDF9">Belgilash telefonda: Face ID + bino joylashuvi. Kompyuterdan — QR orqali telefonni ochish.</span><button type="button" id="mcQr" style="height: 46px; border-radius: 14px; border: 0; background: #FFFFFF; color: #16233B; font-weight: 700">${inWork ? 'Ketdim' : 'Keldim'} — QR ko'rsatish</button></section>
+${sect(`Mening maoshim · ${MONTHS[new Date().getMonth()]}`, kv('Stavka', '—') + kv('Bonus (2+6 to\'lovlari)', '—', '#15803D') + kv('Jarimalar', penSum ? `−${fmt(penSum)}` : '0', '#B42318') + kv('Avans', '—') + kv("Qo'lga", day?.salary == null ? '—' : fmt(day.salary), '#27519F'))}
+${sect('Jarimalarim', (p0 ? `<div style="display: flex; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid rgba(22,35,59,0.07)"><span style="width: 30px; height: 30px; border-radius: 10px; background: rgba(180,35,24,0.12); color: #B42318; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><div style="flex: 1; font-size: 13px"><b>${esc(p0.reason || 'Jarima')}${p0.minutes ? ` ${p0.minutes} daq` : ''}</b><div style="color: #4A5873; font-size: 12px">${esc(p0.date)} · ${p0.source === 'bot' ? 'avtomatik' : esc(p0.createdBy || '—')}</div></div><b>${fmt(p0.amount)}</b></div>` : '<div style="padding: 10px 0; border-top: 1px solid rgba(22,35,59,0.07); font-size: 13px; color: #4A5873">Jarima yoʻq</div>') + `<p style="font-size: 12.5px; color: #4A5873; margin: 10px 0 0">E'tiroz bo'lsa — «Sabab yozish», rahbar ko'rib chiqadi.</p>`, '<a href="#" id="mcPenAll" style="font-size: 13px; font-weight: 600">Hammasi</a>')}</div>
+<div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px">${sect("Ruxsat so'rash", `<form id="mcLeave" style="display: grid; gap: 10px"><div class="g" role="tablist" style="display: flex; gap: 4px; padding: 5px; border-radius: 16px; align-self: flex-start; flex-wrap: wrap">${segA('day', '1 kun')}${segA('days', 'Bir necha kun')}${segA('tatil', "Ta'til")}</div><input type="date" id="mcFrom" aria-label="Sana" value="${tomorrow}" required style="${inpS}">${MC.kind === 'day' ? '' : `<input type="date" id="mcTo" aria-label="Gacha" value="${tomorrow}" required style="${inpS}">`}<input id="mcReason" aria-label="Sabab" placeholder="Sabab" style="${inpS}"><button type="submit" style="height: 44px; border-radius: 13px; border: 0; background: #27519F; color: #FFFFFF; font-weight: 700">Yuborish</button></form>`)}
+${sect('Bugungi vazifalarim', '<div style="padding: 9px 0; border-top: 1px solid rgba(22,35,59,0.07); font-size: 13.5px; color: #4A5873">—</div>')}
+${sect('Bot va kanallar', [['@mavriy_bot', u.telegramChatId || u.botLinked ? 'Ulangan' : 'Ulanmagan', !!(u.telegramChatId || u.botLinked)], ['Mavr Updates', '—', false], ["Sotuv bo'limi", '—', false], ['Face ID yuzi', '—', false]].map(([a, b, ok]) => `<div style="display: flex; justify-content: space-between; padding: 9px 0; border-top: 1px solid rgba(22,35,59,0.07); font-size: 13.5px"><span>${a}</span>${badge(b, ok)}</div>`).join(''))}</div>
+<div style="text-align: right"><a href="#" id="mcSettings" style="font-size: 13px; font-weight: 600">Profil sozlamalari →</a></div>`;
+        el.querySelectorAll('[data-lk]').forEach(a => a.onclick = e => { e.preventDefault(); MC.kind = a.dataset.lk; myCabinet(); });
+        el.querySelector('#mcLeave').onsubmit = async e => {
+            e.preventDefault();
+            const from = el.querySelector('#mcFrom').value; const to = el.querySelector('#mcTo')?.value || from;
+            try { await api('/api/leaves/me', { method: 'POST', body: JSON.stringify({ kind: MC.kind === 'tatil' ? 'tatil' : 'shaxsiy', from, to, reason: el.querySelector('#mcReason').value }) }); window.showMiniToast?.("So'rov yuborildi", 2500); el.querySelector('#mcReason').value = ''; }
+            catch (x) { window.showMiniToast?.(x.message, 3500); }
+        };
+        el.querySelector('#mcQr').onclick = () => { window.location.href = 'davomat.html'; };
+        el.querySelector('#mcPenAll').onclick = e => { e.preventDefault(); window.switchTab('v2page', { v2page: 'myPenalties' }); };
+        el.querySelector('#mcSettings').onclick = e => { e.preventDefault(); window.__v2profOld = true; window.switchTab('profile'); window.__v2profOld = false; };
+    }
+
     // Bosh sahifa: Boshqaruvchi va Tozalovchi o'z kabinetini ko'radi (app.js → renderDashboard)
 
     // ── Admin bosh sahifa tanasi (D-B1) — kanvas markupi, real ma'lumot bilan ──
@@ -506,5 +549,5 @@ ${sect('Bugun darslar', lessons.map(l => `<div style="display: flex; gap: 12px; 
         pollToasts(); setInterval(pollToasts, 30000);
     }
 
-    window.V2Ops = { timetableWeek, salesPlan, teacherAttendance, takeRoot, leaveRoot, rating, salesLeave, kommunal, managerHome, cleanerHome, renderHome, openOffice, closeOffice, checkLock, syncLock, isLocked, init, _officeHtml: officeHtml };
+    window.V2Ops = { myCabinet, timetableWeek, salesPlan, teacherAttendance, takeRoot, leaveRoot, rating, salesLeave, kommunal, managerHome, cleanerHome, renderHome, openOffice, closeOffice, checkLock, syncLock, isLocked, init, _officeHtml: officeHtml };
 })();

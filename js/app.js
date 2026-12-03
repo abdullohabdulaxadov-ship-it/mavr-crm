@@ -1292,7 +1292,11 @@ function renderTab(tab) {
         case 'marketing': renderMarketing(); break;
         case 'settings': renderSettings(); break;
         case 'analitika': renderAnalitika(); break;
-        case 'profile': renderProfile(); break;
+        case 'profile':
+            // V2 (D-P1): «Mening kabinetim» — kanvas markupi; profil sozlamalari eski sahifada
+            if (document.body.classList.contains('v2') && window.V2Ops?.myCabinet && !window.__v2profOld) window.V2Ops.myCabinet();
+            else { window.V2Ops?.leaveRoot?.('tab-profile'); renderProfile(); }
+            break;
         case 'placeholder': renderPlaceholder(); break;
         case 'leads2': window.LeadsV2?.render(_tabContext); break;
         case 'twosix': window.TwoSixV2?.renderCertsPage(_tabContext); break;
