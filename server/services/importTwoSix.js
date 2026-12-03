@@ -288,6 +288,7 @@ async function run({ rows, attendance, dryRun = true }, actorName = ACTOR, actor
             report.archived.push(`${m.student_name}${dupOf ? ` (dublikat: ${dupOf.n})` : ' (test)'}`);
         }
 
+        await client.query('SET CONSTRAINTS ALL IMMEDIATE'); // kechiktirilgan tekshiruvlar sinovda ham ishlasin
         if (dryRun) await client.query('ROLLBACK'); else await client.query('COMMIT');
         return report;
     } catch (err) {
