@@ -983,7 +983,7 @@ function switchTab(tab, ctx = {}) {
 }
 
 function switchSalesSection(section) {
-    if (section !== 'rating') window.V2Ops?.salesLeave?.();
+    if (section !== 'rating' && section !== 'sales-plan') window.V2Ops?.salesLeave?.();
     _tabContext.salesSection = section;
     document.querySelectorAll('.section-nav-item').forEach(el => {
         el.classList.toggle('active', el.dataset.salesSection === section);
@@ -34897,6 +34897,20 @@ function renderSalesPlanTierCards(plan, activePeriod) {
 function renderSalesPlan() {
     const panel = document.querySelector('[data-sales-panel="sales-plan"]');
     if (!panel) return;
+    // V2 (D-S7): Jamoaviy · Plan — kanvas markupi (v2Ops.salesPlan); Individual va Fakt eski ko'rinishda
+    if (window.V2Ops?.salesPlan && document.body.classList.contains('v2') && _spMainSection === 'jamoaviy' && _spJamoaviyView === 'plan') {
+        const lang = leadLangKey(_leadsLangFilter);
+        window.V2Ops.salesPlan({
+            get: () => getSalesPlan(lang),
+            save: patch => saveSalesPlanPatch(lang, patch),
+            metrics: (plan, days) => computeSalesPlanMetrics(plan, plan.conversions.mid, days),
+            periods: getSalesPlanPeriods,
+            setMain: v => { _spMainSection = v; window.V2Ops.salesLeave(); renderSalesPlan(); },
+            setView: v => { _spJamoaviyView = v; window.V2Ops.salesLeave(); renderSalesPlan(); },
+        });
+        return;
+    }
+    window.V2Ops?.salesLeave?.();
 
     syncLeadsLangTabs();
 

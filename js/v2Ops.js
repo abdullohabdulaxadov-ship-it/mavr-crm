@@ -202,10 +202,14 @@ ${sect('Mening kunim', `<div style="display: flex; gap: 10px">${cell('Keldim', d
         if (!sec || !root) return;
         root.remove(); [...sec.children].forEach(c => { c.style.display = c.dataset.v2hid === '1' ? '' : c.style.display; delete c.dataset.v2hid; });
     }
-    function rating({ period, rows, setPeriod, setSection }) {
-        const sec = document.getElementById('tab-sales'); if (!sec) return;
+    rating.root = () => {
+        const sec = document.getElementById('tab-sales'); if (!sec) return null;
         let root = document.getElementById('v2SalesRoot');
         if (!root) { [...sec.children].forEach(c => { if (c.style.display !== 'none') { c.dataset.v2hid = '1'; c.style.display = 'none'; } }); sec.insertAdjacentHTML('afterbegin', '<div id="v2SalesRoot" style="display:flex;flex-direction:column;gap:14px"></div>'); root = document.getElementById('v2SalesRoot'); }
+        return root;
+    };
+    function rating({ period, rows, setPeriod, setSection }) {
+        const root = rating.root(); if (!root) return;
         shell().setTitle('Sotuv boʻlimi', `Menejerlar reytingi · ${MONTHS[new Date().getMonth()]}`);
         const so = n => `${fmt(n)} so'm`;
         const ava = (r, sz) => r.avatar ? `<img src="${esc(r.avatar)}" alt="" style="width: ${sz}px; height: ${sz}px; border-radius: ${sz / 2}px; object-fit: cover; flex-shrink: 0; box-shadow: 0 0 0 2px #FFFFFF">` : `<span style="width: ${sz}px; height: ${sz}px; border-radius: ${sz / 2}px; background: linear-gradient(135deg,#3568C4,#5EC8F2); color: #FFFFFF; font-size: ${Math.round(sz / 3)}px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: 0 0 0 2px #FFFFFF">${esc(initials(r.name))}</span>`;
@@ -286,6 +290,24 @@ ${sw}<div style="display: grid; grid-template-columns: repeat(4,1fr); gap: 14px"
     }
     const toMinT = t => Number(String(t || '0:0').split(':')[0]) * 60 + Number(String(t || '0:0').split(':')[1] || 0);
     const hmT = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+
+
+    // ── D-S7: Sotuv rejasi · Jamoaviy · Plan — kanvas markupi ──
+    function salesPlan({ get, save, metrics, periods, setMain, setView }) {
+        const root = rating.root(); if (!root) return;
+        shell().setTitle('Sotuv boʻlimi', 'Prognoz kalkulyatori: lid, konversiya va budjet');
+        const p = get();
+        const inp = (l, k, v) => `<label style="display: grid; gap: 6px; font-size: 12.5px; color: #4A5873">${l}<input data-k="${k}" type="number" min="0" step="any" value="${esc(v)}" style="height: 44px; border-radius: 12px; border: 1px solid rgba(22,35,59,0.12); background: rgba(255,255,255,0.8); padding: 0 12px; font-size: 15px; font-weight: 600; color: #16233B; box-sizing: content-box"></label>`;
+        const row = (l, v) => `<div style="display: flex; justify-content: space-between; padding: 12px 0; border-top: 1px solid rgba(255,255,255,0.12)"><span style="color: #D5E1F7">${l}</span><b>${v}</b></div>`;
+        const res = () => { const pl = get(); const m = metrics(pl, pl.duration).davr; const segs = periods(pl.duration).filter(x => x.key !== 'full');
+            return `<h2 class="h" style="margin: 0 0 8px; font-size: 18px">Natija · ${MONTHS[new Date().getMonth()]}</h2>${row('Kerakli lidlar', fmt(m.lidSoni))}${row("Kutilgan to'lovlar", fmt(m.sotuvSoni))}${row('Tushum', `${fmt(m.sotuvSumma)} so'm`)}${row('Reklama budjeti', `${fmt(m.budjet)} so'm`)}${row(segs.map(x => x.label).join(' / '), segs.map(x => fmt(metrics(pl, x.days).davr.sotuvSoni)).join(' / '))}`; };
+        root.innerHTML = `${salesTabs(5)}<div style="display: flex; gap: 8px">${seg([['jamoaviy', 'Jamoaviy'], ['individual', 'Individual']], 'jamoaviy', 'data-main')}${seg([['plan', 'Plan'], ['fakt', 'Fakt']], 'plan', 'data-view')}</div>
+<div style="display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px"><section class="g" style="border-radius: 24px; padding: 20px 22px; "><div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px"><h2 class="h" style="margin: 0; font-size: 18px">Parametrlar</h2></div><div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px">${inp('Menejerlar soni', 'managers', p.managers)}${inp('Kunlik lid (1 menejerga)', 'leadsPerDay', p.leadsPerDay)}${inp('Muddat (kun)', 'duration', p.duration)}${inp('Lid narxi', 'leadCost', p.leadCost)}${inp("O'rtacha chek", 'avgCheck', p.avgCheck)}${inp('Konversiya', 'conv', p.conversions.mid)}</div></section><section class="gd" id="v2SpRes" style="border-radius: 24px; padding: 22px; color: #FFFFFF">${res()}</section></div>`;
+        bindSalesTabs(root);
+        root.querySelectorAll('[data-main]').forEach(a => a.onclick = e => { e.preventDefault(); if (a.dataset.main !== 'jamoaviy') setMain(a.dataset.main); });
+        root.querySelectorAll('[data-view]').forEach(a => a.onclick = e => { e.preventDefault(); if (a.dataset.view !== 'plan') setView(a.dataset.view); });
+        root.querySelectorAll('[data-k]').forEach(i => i.addEventListener('input', () => { const v = Number(i.value) || 0; save(i.dataset.k === 'conv' ? { conversions: { mid: v } } : { [i.dataset.k]: v }); root.querySelector('#v2SpRes').innerHTML = res(); }));
+    }
 
     // Bosh sahifa: Boshqaruvchi va Tozalovchi o'z kabinetini ko'radi (app.js → renderDashboard)
 
@@ -463,5 +485,5 @@ ${sect('Bugun darslar', lessons.map(l => `<div style="display: flex; gap: 12px; 
         pollToasts(); setInterval(pollToasts, 30000);
     }
 
-    window.V2Ops = { teacherAttendance, takeRoot, leaveRoot, rating, salesLeave, kommunal, managerHome, cleanerHome, renderHome, openOffice, closeOffice, checkLock, syncLock, isLocked, init, _officeHtml: officeHtml };
+    window.V2Ops = { salesPlan, teacherAttendance, takeRoot, leaveRoot, rating, salesLeave, kommunal, managerHome, cleanerHome, renderHome, openOffice, closeOffice, checkLock, syncLock, isLocked, init, _officeHtml: officeHtml };
 })();
