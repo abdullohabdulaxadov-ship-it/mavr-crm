@@ -487,17 +487,17 @@ route('/schools', async ({ q }) => {
 // ── Kitoblar yetkazib berish ────────────────────────────────────────────────
 route('/books', async ({ q }) => {
   const lang = q.lang || 'english';
-  const ST = [['new', "Yangi o'quvchi"], ['address', 'Manzil olindi'], ['packed', 'Pochtaga tayyorlandi'], ['sent', 'Pochtaga topshirildi']];
-  const norm = v => { v = String(v || '').toLowerCase(); return /topshir|sent|deliver/.test(v) ? 'sent' : /tayyor|pack/.test(v) ? 'packed' : /manzil|address/.test(v) ? 'address' : 'new'; };
-  const all = (store.state.bookRoadmap || []).map((b, i) => ({ ...b, _i: i, _st: norm(b.stage || b.status) })).filter(b => subjOf(b) === lang || (lang === 'english' && !b.subject && !b.language));
-  const stg = q.st || 'new'; const cnt = k => all.filter(b => b._st === k).length; const list = all.filter(b => b._st === stg);
+  const ST = [['yangi-oquvchi', "Yangi o'quvchi"], ['manzil-olindi', 'Manzil olindi'], ['pochtaga-tayyorlandi', 'Pochtaga tayyorlandi'], ['pochtaga-topshirildi', 'Pochtaga topshirildi'], ['pochta-yetib-bordi', 'Pochta yetib bordi']];
+  const norm = v => ST.some(x => x[0] === v) ? v : 'yangi-oquvchi';
+  const all = (store.state.bookRoadmap || []).map((b, i) => ({ ...b, _i: i, _st: norm(b.status) })).filter(b => subjOf(b) === lang || (lang === 'english' && !b.subject && !b.language));
+  const stg = q.st || 'yangi-oquvchi'; const cnt = k => all.filter(b => b._st === k).length; const list = all.filter(b => b._st === stg);
   const can = ['admin', 'rop', 'sales'].includes(store.cab);
   const ph = v => { const d = String(v || '').replace(/\D/g, ''); return d.length >= 12 ? `+${d.slice(0, 3)} ${d.slice(3, 5)} ••• ${d.slice(-4, -2)} ${d.slice(-2)}` : phoneMask(v); };
   const card2 = b => `<button type="button" ${can ? `data-bk="${b._i}"` : ''} class="card g" style="padding:12px 14px;gap:8px;text-align:left;color:${C.navy};border:0">
     <div style="display:flex;align-items:flex-start;gap:10px"><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:700">${esc(b.studentName || b.name || "O'quvchi")}</div><div style="font-size:12px;color:${C.muted}">${esc([String(b.date || b.createdAt || '').slice(0, 10), b.serialCode ? '#' + b.serialCode : ''].filter(Boolean).join(' · '))}</div></div>${chev()}</div>
     ${b.phone ? `<div style="display:flex;align-items:center;gap:6px;font-size:13px">${svg('phone', 14)}${esc(ph(b.phone))}</div>` : ''}
     <div style="display:flex"><span style="height:24px;padding:0 10px;border-radius:12px;background:rgba(39,81,159,.1);color:${C.brand};font-size:12px;font-weight:600;display:flex;align-items:center">Manzil: ${esc(b.address || '—')}</span></div>
-    <div style="display:flex;align-items:center;gap:12px;font-size:12.5px;color:${C.muted}"><span style="display:flex;align-items:center;gap:4px">${svg('chat', 15)}${(b.comments || []).length}</span><span style="display:flex;align-items:center;gap:4px">${svg('book', 15)}${b.booksCount ?? b.qty ?? 0}</span><span style="margin-left:auto">${esc(b.source || 'Organik')}</span></div></button>`;
+    <div style="display:flex;align-items:center;gap:12px;font-size:12.5px;color:${C.muted}"><span style="display:flex;align-items:center;gap:4px">${svg('chat', 15)}${(b.comments || []).length}</span><span style="display:flex;align-items:center;gap:4px">${svg('book', 15)}${b.booksCount ?? b.qty ?? 0}</span><span style="margin-left:auto">${esc({ organic: 'Organik', target: 'Target', promo: 'Promo' }[b.leadType] || b.source || 'Organik')}</span></div></button>`;
   return { mount(el) { courseNav(el, '/books'); el.querySelectorAll('[data-bst]').forEach(b => b.onclick = () => go(`/books?lang=${lang}&st=${b.dataset.bst}`, true)); el.querySelectorAll('[data-bk]').forEach(b => b.onclick = async () => (await import('./extraflow.js')).bookCard(Number(b.dataset.bk))); },
     html: `${tophead('Kitob yetkazish', "Sotuv bo'limi", ['admin', 'rop', 'sales'].includes(store.cab) ? iconbtn('plus', "Kitob yetkazishga qo'shish", '#/students') : '')}${courseChips(lang)}${chips(ST.map(([k, l]) => [k, `${l} · ${cnt(k)}`]), stg, 'bst')}${list.length ? list.map(card2).join('') : empty("Bu bosqichda o'quvchi yo'q", 'plane')}` };
 });

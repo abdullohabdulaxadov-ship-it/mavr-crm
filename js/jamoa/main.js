@@ -82,7 +82,7 @@ function botDone(s) {
   $('#app').querySelector('[data-go]').onclick = () => boot();
 }
 const stepRow = (n, t, sub) => `<div class="row" style="gap:12px"><div class="tile" style="width:32px;height:32px;border-radius:16px;background:rgba(39,81,159,.12);color:#27519F;font-weight:800">${n}</div><div class="m"><div class="tt">${esc(t)}</div>${sub ? `<div class="ss">${esc(sub)}</div>` : ''}</div></div>`;
-const whoCard = () => card(`<div style="font-size:13px;color:var(--muted)">CRM'ga kirdingiz</div><b>${esc(store.user?.name || '')} · ${esc(CAB_NAMES[store.cab] || '')}</b>`, '', 'gap:4px');
+const whoCard = (wide = false) => card(`<div style="font-size:13px;color:var(--muted)">${wide ? "Login va parol to'g'ri" : "CRM'ga kirdingiz"}</div><b>${esc(store.user?.name || '')} · ${esc(CAB_NAMES[store.cab] || '')}</b>`, '', 'gap:4px');
 const whyNote = `<div style="text-align:center;font-size:12.5px;color:var(--muted);line-height:1.5"><b>Vazifa, eslatma, jarima va maosh xabarlari shu botga keladi.</b><br>Botsiz CRM va ilova ochilmaydi.</div>`;
 async function botLock(info) {
   clearInterval(lockTimer);
@@ -108,14 +108,14 @@ async function botLock(info) {
     const blocked = !!info?.blocked;
     const wide = window.matchMedia('(min-width:700px)').matches; // QR faqat keng ekranda (kompyuterdan skaner qilinadi)
     app.innerHTML = `<div class="scr nobar"><div id="lk" style="display:flex;flex-direction:column;gap:14px">
-      <div class="lock-hero rise"><img src="${IMG('lock')}" alt=""><h1 class="h" style="margin:0;font-size:24px">${blocked ? "Bot to'xtatilgan" : 'Botga ulaning'}</h1>
-      <div style="font-size:14px;color:var(--muted);line-height:1.5">${blocked ? "Siz @mavriy_bot'ni bloklagansiz yoki o'chirgansiz.<br>CRM qulflandi — botni oching va Start bosing." : "Ishni boshlash uchun @mavriy_bot'da <b>o'z akkauntingizdan</b> Start bosing"}</div></div>
+      <div class="lock-hero rise"><img src="${IMG('lock')}" alt=""><h1 class="h" style="margin:0;font-size:24px">${blocked ? "Bot to'xtatilgan" : wide ? "CRM'ni ochish uchun botga ulaning" : 'Botga ulaning'}</h1>
+      <div style="font-size:14px;color:var(--muted);line-height:1.5">${blocked ? "Siz @mavriy_bot'ni bloklagansiz yoki o'chirgansiz.<br>CRM qulflandi — botni oching va Start bosing." : wide ? "Har bir xodim @mavriy_bot'ga ulanishi shart — rahbariyat ham. Raqam kerak emas: QR yoki tugma → Start → sahifa o'zi ochiladi" : "Ishni boshlash uchun @mavriy_bot'da <b>o'z akkauntingizdan</b> Start bosing"}</div></div>
       ${blocked ? card(`<div class="row"><div class="tile" style="width:40px;height:40px;background:rgba(220,38,38,.1);color:var(--bad)">${svg('send', 20)}</div><div class="m"><div class="tt">Oxirgi xabar yetkazilmadi</div><div class="ss">Bot sizga xabar yubora olmadi — bot bloklangan</div></div></div>
         <div class="row"><div class="tile" style="width:40px;height:40px;background:rgba(234,88,12,.1);color:#C2410C">${svg('clock', 20)}</div><div class="m"><div class="tt">Ochiq vazifalar kutib turibdi</div><div class="ss">Eslatma va vazifalar botga qayta ulangach keladi</div></div></div>`, 'tight')
-        : whoCard() + card(stepRow(1, "Telegram'da Start bosing", 'Shaxsiy havola — 15 daqiqa amal qiladi, bir marta ishlaydi') + stepRow(2, 'Ilova o\'zi ochiladi') + stepRow(3, 'Telefon raqam yuborish shart emas'), 'tight')}
+        : whoCard(wide) + card(stepRow(1, "Telegram'da Start bosing", 'Shaxsiy havola — 15 daqiqa amal qiladi, bir marta ishlaydi') + stepRow(2, 'Ilova o\'zi ochiladi') + stepRow(3, 'Telefon raqam yuborish shart emas'), 'tight')}
       ${wide ? card(`<div class="qr" id="qr"><div class="spin" style="margin:60px auto"></div></div><div style="text-align:center;font-size:12.5px;color:var(--muted)">Telefoningizda QR kodni skanerlang</div>`, '', 'align-items:stretch') : ''}
-      <a class="btn p" id="tg" href="#" target="_blank" rel="noopener" style="pointer-events:none;opacity:.5">${svg('send', 18)}${blocked ? 'Botni qayta ochish va Start' : "Telegram'da Start bosish"}</a>
-      <div id="lh" style="text-align:center;font-size:12.5px;color:var(--muted)"></div>
+      <a class="btn p" id="tg" href="#" target="_blank" rel="noopener" style="pointer-events:none;opacity:.5">${svg('send', 18)}${blocked ? 'Botni qayta ochish va Start' : wide ? "Telegram'da ochish" : "Telegram'da Start bosish"}</a>
+      <div id="lh" style="text-align:center;font-size:12.5px;color:var(--muted)">${wide && !blocked ? 'Bot javobi kutilmoqda…' : ''}</div>
       <button type="button" style="font-size:13px;color:var(--brand);font-weight:600;text-align:center" data-new>Yangi havola</button>
       ${whyNote}</div>
       <button type="button" style="font-size:13px;color:var(--muted);text-align:center;margin-top:10px" data-out>Boshqa hisob bilan kirish</button></div>`;

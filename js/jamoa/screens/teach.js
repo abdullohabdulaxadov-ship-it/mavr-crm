@@ -255,7 +255,7 @@ route('/slots', async ({ q }) => {
     ${card([1, 2, 3, 4, 5, 6, 7].map(dayRow).join(''), 'tight')}
     ${card(`<div style="display:flex;justify-content:space-between;align-items:center"><span style="color:${C.muted};font-weight:600">Haftada</span><b style="font-size:17px">${total()} ta mashg'ulot</b></div>`)}
     ${btn('Saqlash', 'check', 'p', 'data-save')}`;
-  const html = `${tophead("Bo'sh vaqtim", 'Haftalik jadval')}${cfg.error ? '' : asstPick(cfg, id, 'Yordamchini tanlang')}
+  const html = `${tophead("Bo'sh vaqtlarim", 'Haftalik jadval')}${cfg.error ? '' : asstPick(cfg, id, 'Yordamchini tanlang')}
     ${r.error ? empty(r.error) : !id ? empty("Yordamchi ustozni tanlang", 'calendar') : `<div data-sl style="display:flex;flex-direction:column;gap:12px">${body()}</div>`}`;
   return { html, mount(el) {
     wireAsstPick(el, cfg, id, a => go('/slots?a=' + encodeURIComponent(a), true), false);

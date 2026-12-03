@@ -81,13 +81,14 @@ export function schoolAdd() {
 }
 
 // ── J-BookCard: kitob yetkazish kartasi ────────────────────────────────────
-const BSTAGES = ['Yangi', 'Tayyorlanmoqda', "Yo'lda", 'Yetkazildi', 'Bekor qilindi'];
+// CRM BOOK_ROADMAP_COLUMNS bilan bir xil (status = id)
+const BSTAGES = [['yangi-oquvchi', "Yangi o'quvchi"], ['manzil-olindi', 'Manzil olindi'], ['pochtaga-tayyorlandi', 'Pochtaga tayyorlandi'], ['pochtaga-topshirildi', 'Pochtaga topshirildi'], ['pochta-yetib-bordi', 'Pochta yetib bordi']];
 export function bookCard(i) {
   const list = store.state.bookRoadmap || []; const b = list[i] || {};
   open(`<h3>Kitob yetkazish</h3>${field('Ism familiya', 'id="nm"', b.studentName || b.name || '')}${field('Student ID', 'id="sid"', b.studentId || b.studentCode || '')}${field('Telefon', 'id="ph" inputmode="tel"', b.phone || '')}${area('Manzil', 'id="ad" rows="2"', b.address || '')}
-    ${select('Menejer', [['', '—'], ...(store.state.salesManagers || []).map(m => [m.id, m.name])], b.managerId || '', 'id="mg"')}${select('Lid turi', [['organic', 'Organik'], ['target', 'Target'], ['promo', 'Promo']], b.leadType || 'organic', 'id="lt"')}${select('Bosqich', BSTAGES.map(x => [x, x]), b.status || b.stage || 'Yangi', 'id="st"')}${foot()}`, (s, close) => {
+    ${select('Menejer', [['', '—'], ...(store.state.salesManagers || []).map(m => [m.id, m.name])], b.managerId || '', 'id="mg"')}${select('Lid turi', [['organic', 'Organik'], ['target', 'Target'], ['promo', 'Promo']], b.leadType || 'organic', 'id="lt"')}${select('Bosqich', BSTAGES, BSTAGES.some(x => x[0] === b.status) ? b.status : 'yangi-oquvchi', 'id="st"')}${foot()}`, (s, close) => {
     s.querySelector('[data-ok]').onclick = ev => { const v = q => s.querySelector(q).value.trim();
-      const item = { ...b, studentName: v('#nm'), name: v('#nm'), studentId: v('#sid'), phone: v('#ph'), address: v('#ad'), managerId: v('#mg'), managerName: (store.state.salesManagers || []).find(m => m.id === v('#mg'))?.name || '', leadType: v('#lt'), status: v('#st'), stage: v('#st'), updatedAt: new Date().toISOString() };
+      const item = { ...b, studentName: v('#nm'), name: v('#nm'), studentId: v('#sid'), phone: v('#ph'), address: v('#ad'), managerId: v('#mg'), managerName: (store.state.salesManagers || []).find(m => m.id === v('#mg'))?.name || '', leadType: v('#lt'), status: v('#st'), updatedAt: new Date().toISOString() };
       saveBtn(ev, () => patchState('bookRoadmap', list.map((x, k) => k === i ? item : x)), 'Saqlandi', close); };
   });
 }
