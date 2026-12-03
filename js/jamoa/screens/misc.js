@@ -335,7 +335,7 @@ route('/guides', async () => {
   const rules = (pr.rules || []).map(r => wrow(esc(short(r)), esc(rsub(r)), r.amount ? fmt(r.amount) : '—')).join('') + wrow('Boshqa sabab', "qo'lda · sabab + dalil", '—');
   const byRole = {}; g.forEach((x, i) => { const rs = (x.targetRoles || []).length ? x.targetRoles : ['all']; rs.forEach(r => (byRole[r] ||= []).push(i)); });
   const roles = Object.entries(byRole).map(([r, ix]) => wrow(esc(r === 'all' ? 'Hamma lavozimlar' : GUIDE_AUD[r] || r), '', `${ix.length} ta <span style="color:#9AA6BD">›</span>`, `data-gr="${ix[0]}" role="button" tabindex="0"`)).join('') || wrow('—', '', '0 ta');
-  return { html: `<div style="display:grid;gap:12px;align-content:start">${wirehead("Yo'riqnomalar", "Lavozimlar bo'yicha qoidalar va jarimalar", iconbtn('bell', 'Bildirishnomalar', '#/notif'))}
+  return { html: `<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start">${wirehead("Yo'riqnomalar", "Lavozimlar bo'yicha qoidalar va jarimalar", iconbtn('bell', 'Bildirishnomalar', '#/notif'))}
     ${wsec('Jarima qoidalari', rules)}${wsec("Lavozim yo'riqnomalari", roles)}
     ${hr ? `<button type="button" data-add style="display:block;text-align:center;padding:12px;border-radius:14px;background:${C.brand};color:#fff;font-weight:700;font-size:13.5px">Yo'riqnoma qo'shish</button>` : ''}</div>`,
     mount(el) { el.querySelectorAll('[data-gr]').forEach(b => b.onclick = () => go('/guides/' + b.dataset.gr));
@@ -445,7 +445,7 @@ async function walkinLookup(q) {
   const l = (r.leads || [])[0];
   const MN = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
   const vd = v => { if (!v) return '—'; const d = new Date(v.date + 'T00:00:00'); return `${isNaN(d) ? v.date : `${d.getDate()}-${MN[d.getMonth()]}`}${v.time ? ' · ' + v.time : ''}`; };
-  const html = `<div style="display:grid;gap:12px;align-content:start">${wirehead('Tashrif', "Markazga kelgan mijoz · lidlar faqat ko'rish", iconbtn('bell', 'Bildirishnomalar', '#/notif'))}
+  const html = `<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start">${wirehead('Tashrif', "Markazga kelgan mijoz · lidlar faqat ko'rish", iconbtn('bell', 'Bildirishnomalar', '#/notif'))}
     <section class="g" style="border-radius:20px;padding:14px"><div style="font-size:12px;font-weight:700;color:#4A5873;margin-bottom:6px">Telefon bo'yicha qidirish</div><input class="inp" data-ph inputmode="tel" placeholder="+998 90 123 45 67" value="${esc(ph)}" style="height:auto;padding:11px 12px;border-radius:12px;background:rgba(255,255,255,.8);font-size:13.5px;font-weight:400;border:1px solid rgba(22,35,59,.08)"></section>
     ${wsec('Lid', l ? wrow('Ism familiya', '', esc(l.name)) + wrow('Bosqich', '', esc(l.stageLabel)) + wrow('Menejer', '', esc(l.managerName || '—')) + wrow('Tashrif vaqti', '', esc(vd(l.visit)))
       : wrow('Ism familiya', '', r.error ? esc(r.error) : ph ? 'Topilmadi' : '—') + wrow('Bosqich', '', '—') + wrow('Menejer', '', '—') + wrow('Tashrif vaqti', '', '—'))}
