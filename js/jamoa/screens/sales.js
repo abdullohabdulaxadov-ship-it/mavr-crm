@@ -29,15 +29,16 @@ export async function saveLead(lang, lead) {
 }
 
 // Menejerlar bo'yicha statistika (sotuv menejeri uchun server PII'siz salesLeadStats beradi)
-export function mgrStats(mk = monthKey()) {
+export function mgrStats(mk = monthKey(), from = '') {
+  const inP = (v, m) => from ? (v && iso(new Date(v)) >= from) : inMonth(v, m);
   const src = store.state.salesLeadStats || allLeads();
   const by = {};
   for (const m of managers()) by[m.id] = { id: m.id, name: m.name, avatar: m.avatar || '', leads: 0, deals: 0, sum: 0 };
   for (const l of src) {
     const id = l.managerId; if (!id) continue;
     const b = by[id] ||= { id, name: mgrName(id) || 'Menejer', leads: 0, deals: 0, sum: 0 };
-    if (inMonth(l.createdAt || l.date, mk)) b.leads++;
-    if (l.status === 'tolov-yopildi' && inMonth(closedDate(l), mk)) { b.deals++; b.sum += closedAmount(l); }
+    if (inP(l.createdAt || l.date, mk)) b.leads++;
+    if (l.status === 'tolov-yopildi' && inP(closedDate(l), mk)) { b.deals++; b.sum += closedAmount(l); }
   }
   return Object.values(by).sort((a, b) => b.sum - a.sum || b.deals - a.deals);
 }
@@ -200,17 +201,30 @@ route('/lead/:id/edit', async ({ id }) => {
 
 // ── Reyting ─────────────────────────────────────────────────────────────────
 route('/rating', async ({ q }) => {
-  const mk = q.m || monthKey();
-  const st = mgrStats(mk);
-  const top = st.slice(0, 3); const colors = ['#94A3B8', '#F59E0B', '#EA580C'];
+  const mk = monthKey(); const per = q.p || 'm'; const view = q.v || 'res';
+  const d0 = new Date(); const from = per === 'd' ? iso(d0) : per === 'w' ? iso(new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() - ((d0.getDay() + 6) % 7))) : '';
+  const st = mgrStats(mk, from).sort((a, b) => b.deals - a.deals || b.sum - a.sum || b.leads - a.leads);
+  const top = st.slice(0, 3); const colors = ['#F59E0B', '#94A3B8', '#EA580C'];
   const order = top.length === 3 ? [top[1], top[0], top[2]] : top;
   const pod = order.map(m => { const place = top.indexOf(m); const h = [190, 150, 130][place];
-    return `<div style="flex:1;border-radius:20px;padding:12px 6px;background:${[colors[1], colors[0], colors[2]][place]};color:#fff;display:flex;flex-direction:column;align-items:center;gap:5px;text-align:center;min-height:${h}px;justify-content:flex-end" class="rise">${avatar(m.name, 44, { src: m.avatar })}<div style="font-size:12.5px;font-weight:700;line-height:1.2">${esc(m.name)}</div><div style="font-size:11px;opacity:.9">${m.deals} ta bitim · ${fmt(m.sum)}</div></div>`; }).join('');
+    return `<div style="flex:1;border-radius:20px;padding:12px 6px;background:${colors[place]};color:#fff;display:flex;flex-direction:column;align-items:center;gap:5px;text-align:center;min-height:${h}px;justify-content:flex-end" class="rise">${avatar(m.name, 44, { src: m.avatar })}<div style="font-size:12.5px;font-weight:700;line-height:1.2">${esc(m.name)}</div><div style="font-size:11px;opacity:.9">${m.deals} ta bitim · ${m.leads} lid</div></div>`; }).join('');
+  const plans = store.state.individualSalesPlans || {};
+  const goal = id => { const y = plans[id] || {}; const p = y[mk] || y[Object.keys(y).filter(k => /^\d{4}-\d{2}$/.test(k) && k <= mk).sort().pop()] || {}; const g = Number(p.dealsCount) || 0; return per === 'm' ? g : per === 'w' ? Math.ceil(g / 4) : Math.ceil(g / 26); };
+  const short = n => { const p = String(n || '').split(/\s+/); return p.length > 1 ? `${p[0]} ${p[1][0]}.` : p[0]; };
   const me = myManagerId();
-  const html = `${tophead('Reyting', `Sotuv bo'limi · ${monthName(Number(mk.slice(5)) - 1)}`, iconbtn('trophy', 'Bonuslar', '#/bonuses'))}
+  const hist = store.state.bonusHistory || [];
+  const table = view === 'res'
+    ? `<div class="tbl"><div class="tr th" style="grid-template-columns:1fr 50px 50px 56px"><span>Menejer</span><span>Bitim</span><span>Reja</span><span style="text-align:right">Yetish</span></div>${st.map(m => { const g = goal(m.id); return `<div class="tr" style="grid-template-columns:1fr 50px 50px 56px;${m.id === me ? 'background:rgba(39,81,159,.08);border-radius:10px' : ''}"><span style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(short(m.name))}</span><span>${m.deals}</span><span>${g || '—'}</span><span style="text-align:right;font-weight:700">${g ? Math.round(m.deals / g * 100) : 0}%</span></div>`; }).join('') || empty("Menejerlar yo'q")}</div>`
+    : `<div class="tbl"><div class="tr th" style="grid-template-columns:1fr 60px 90px"><span>Menejer</span><span>Merra</span><span style="text-align:right">Bonus</span></div>${st.map(m => { const h = hist.filter(x => x.managerId === m.id); return `<div class="tr" style="grid-template-columns:1fr 60px 90px"><span style="font-weight:600">${esc(short(m.name))}</span><span>${h.length}</span><span style="text-align:right;font-weight:700">${fmt(h.reduce((a, x) => a + (Number(x.amount) || 0), 0))}</span></div>`; }).join('')}</div>`;
+  const html = `${tophead('Reyting', "Sotuv bo'limi")}
+    ${chips([['lb', 'Leaderboard'], ['list', "Bonuslar ro'yxati"], ['won', 'Bonus olganlar']], 'lb', 'bt')}
+    ${seg([['res', 'Natijalar'], ['mer', 'Merralar']], view, 'v')}
+    ${seg([['d', 'Kunlik'], ['w', 'Haftalik'], ['m', 'Oylik']], per, 'p')}
     ${top.length ? `<div style="display:flex;gap:8px;align-items:flex-end">${pod}</div>` : ''}
-    ${card(`<div class="tbl"><div class="tr th" style="grid-template-columns:24px 1fr 46px 50px 70px"><span>#</span><span>Menejer</span><span>Lid</span><span>Bitim</span><span style="text-align:right">Summa</span></div>${st.map((m, i) => `<div class="tr" style="grid-template-columns:24px 1fr 46px 50px 70px;${m.id === me ? 'background:rgba(39,81,159,.08);border-radius:10px' : ''}"><b>${i + 1}</b><span style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(m.name)}</span><span>${m.leads}</span><span>${m.deals}</span><span style="text-align:right;font-weight:700">${fmt(m.sum)}</span></div>`).join('') || empty("Menejerlar yo'q")}</div>`)}`;
-  return { html };
+    ${card(table)}`;
+  return { html, mount(el) { const nav = p => go('/rating?' + new URLSearchParams({ p: per, v: view, ...p }), true);
+    el.querySelectorAll('[data-p]').forEach(b => b.onclick = () => nav({ p: b.dataset.p })); el.querySelectorAll('[data-v]').forEach(b => b.onclick = () => nav({ v: b.dataset.v }));
+    el.querySelectorAll('[data-bt]').forEach(b => b.onclick = () => b.dataset.bt !== 'lb' && go('/bonuses?t=' + b.dataset.bt)); } };
 });
 
 // ── Sotuv rejasi ───────────────────────────────────────────────────────────
