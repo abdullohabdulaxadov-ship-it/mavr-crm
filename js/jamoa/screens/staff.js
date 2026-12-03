@@ -255,16 +255,28 @@ route('/leave', async ({ q }) => {
   const mine = [...(h.pending || []), ...(h.requests || []).filter(r => r.status !== 'pending')].slice(0, 10);
   const SL = { approved: ['Tasdiqlandi', C.ok, T.ok], rejected: ['Rad etildi', C.bad, T.bad], cancelled: ['Bekor qilingan', C.muted, T.grey], pending: ['Kutilmoqda', C.warn, T.warn] };
   const md = d => { const x = new Date(d); return isNaN(x) ? d : `${x.getDate()}-${monthName(x.getMonth())}`; };
-  const hist = mine.map(r => row(tile('cal', C.brand, T.brand, 34), `${md(r.from)} · ${r.days || 1} kun`, [SL[r.status]?.[0], r.decidedBy].filter(Boolean).join(' · '), pill(...(SL[r.status] || [r.status, C.muted, T.grey])))).join('');
+  const ICS = { approved: 'check', rejected: 'x', cancelled: 'x', pending: 'clock' };
+  const dur = r => r.hours ? `${r.hours} soat` : `${r.days || 1} kun`;
+  const hist = mine.map(r => row(tile(ICS[r.status] || 'cal', (SL[r.status] || [])[1] || C.brand, (SL[r.status] || [])[2] || T.brand, 36), `${md(r.from)} · ${dur(r)}`, [SL[r.status]?.[0], r.decidedBy].filter(Boolean).join(' · '), pill(...({ approved: ['Tasdiq', C.ok, T.ok], rejected: ['Rad', C.bad, T.bad] }[r.status] || SL[r.status] || [r.status, C.muted, T.grey])))).join('');
   const bot = 'https://t.me/mavriy_bot?start=leave';
+  const WDN = ['yakshanba', 'dushanba', 'seshanba', 'chorshanba', 'payshanba', 'juma', 'shanba'];
+  const dl = v => { const x = new Date(v + 'T00:00:00'); return isNaN(x) ? '—' : `${x.getDate()}-${monthName(x.getMonth())}, ${WDN[x.getDay()]}`; };
+  const tmr = iso(new Date(Date.now() + 864e5));
+  const lab = (l, inner) => `<label style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:${C.muted}">${l}${inner}</label>`;
+  const box = (ic, inner) => `<span style="position:relative;display:flex;align-items:center;gap:10px;height:50px;box-sizing:content-box;padding:0 14px;border-radius:16px;background:rgba(255,255,255,.8);border:1px solid rgba(22,35,59,.10)"><span style="color:${C.muted};display:flex">${svg(ic, 18)}</span>${inner}</span>`;
+  const inp = 'flex:1;min-width:0;width:100%;border:0;outline:0;background:transparent;font-size:15px;color:#16233B;font-weight:500';
   const html = `${backhead("Ruxsat so'rash")}${seg([['d', 'Kunlik'], ['h', 'Soatlik']], mode, 't')}
     ${mode === 'h' ? `${card(`<div style="font-size:14px;line-height:1.5;color:${C.muted}">Soatlik ruxsat CRM'da hali yo'q — hozircha faqat kunlik ruxsat so'rash mumkin. Bir necha soatga chiqish kerak bo'lsa, rahbaringiz bilan kelishing.</div>`)}`
-    : `${card(`${field('Sana', `id="fr" type="date" value="${iso()}" min="${iso()}"`)}${field('Muddat (kun)', 'id="dy" type="number" min="1" max="90" value="1" inputmode="numeric"')}${select('Turi', kinds, 'shaxsiy', 'id="kd"')}${area('Sabab', 'id="rs" rows="2" placeholder="Oilaviy marosim"')}`, '', 'gap:12px')}`}
-    ${card(sect("Oldingi so'rovlar") + (h.error ? `<div style="font-size:13px;color:${C.muted}">So'rovlar tarixi botda ko'rinadi (@mavriy_bot → Ruxsat so'rash)</div>` : hist || `<div style="font-size:13px;color:${C.muted}">Hali so'rov yo'q</div>`), 'tight')}
-    ${mode === 'd' ? btn('Yuborish', 'send', 'p', 'data-ok') : ''}
-    <a class="btn s" href="${bot}" target="_blank" rel="noopener">${svg('send', 18)}Botda ruxsat so'rash</a>`;
+    : `${lab('Sana', box('cal', `<span data-fl style="${inp}">${dl(tmr)}</span><input id="fr" type="date" value="${tmr}" min="${iso()}" aria-label="Sana" style="position:absolute;inset:0;opacity:0;width:100%;height:100%">`))}
+    ${lab('Muddat', box('clock', `<input id="dy" type="number" min="1" max="90" value="1" inputmode="numeric" aria-label="Muddat (kun)" style="${inp};flex:0 0 auto;width:1.4ch;text-align:left"><span style="${inp};padding-left:4px">kun</span>`))}
+    ${lab('Sabab', `<textarea id="rs" aria-label="Sabab" placeholder="Oilaviy marosim" style="height:96px;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.8);border:1px solid rgba(22,35,59,.10);font-size:15px;color:#16233B;resize:none;font-weight:400"></textarea>`)}
+    <input type="hidden" id="kd" value="shaxsiy">`}
+    ${card(`<h2 style="margin:0;font-size:16px;font-weight:700">Oldingi so'rovlar</h2>` + (h.error ? `<div style="font-size:13px;color:${C.muted}">So'rovlar tarixi botda ko'rinadi (@mavriy_bot → Ruxsat so'rash)</div>` : hist || `<div style="font-size:13px;color:${C.muted};padding:6px 0">Hali so'rov yo'q</div>`), 'tight', 'gap:4px;border-radius:24px;padding:14px')}
+    <div style="height:70px"></div>
+    <div style="position:fixed;left:50%;transform:translateX(-50%);width:min(100%,520px);box-sizing:border-box;padding:0 16px;bottom:calc(var(--safe-b) + 26px);z-index:5">${mode === 'd' ? btn('Yuborish', 'send', 'p', 'data-ok') : `<a class="btn p" href="${bot}" target="_blank" rel="noopener">${svg('send', 18)}Botda ruxsat so'rash</a>`}</div>`;
   return { nobar: true, html, mount(el) {
     el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => go('/leave' + (b.dataset.t === 'h' ? '?t=h' : ''), true));
+    const fr = el.querySelector('#fr'); if (fr) fr.onchange = () => { el.querySelector('[data-fl]').textContent = dl(fr.value); };
     const ok = el.querySelector('[data-ok]'); if (!ok) return;
     ok.onclick = async () => {
       const from = el.querySelector('#fr').value; const days = Math.max(1, Math.min(90, Number(el.querySelector('#dy').value) || 1)); const reason = el.querySelector('#rs').value.trim();
