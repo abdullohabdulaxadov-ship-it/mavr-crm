@@ -364,6 +364,18 @@ app.get(['/student', '/student/*'], (req, res, next) => {
 // Ilgari /server/db.js yoki /mavr-kids/arizalar/... kabi fayllarni havolani
 // bilgan istalgan odam yuklab olishi mumkin edi (statik server butun ildizni
 // tarqatardi). Dotfile'lar (.env) express tomonidan allaqachon berilmaydi.
+// Android "Mavr Jamoa" ilovasi (TWA) shu domen bilan bog'lanadi — manzil satrisiz ochiladi.
+app.get('/.well-known/assetlinks.json', (req, res) => {
+    res.json([{
+        relation: ['delegate_permission/common.handle_all_urls'],
+        target: {
+            namespace: 'android_app',
+            package_name: 'uz.mavr.jamoa',
+            sha256_cert_fingerprints: ['23:7A:9E:EA:0D:B6:C5:10:CD:6F:C7:01:C6:6A:64:7E:B5:6C:AC:42:CC:39:11:B2:39:0E:6E:B1:24:37:C5:DF']
+        }
+    }]);
+});
+
 const YOPIQ_YOLLAR = /^\/(server|data|scripts|integrations|mavr-kids|hr-bot|arizalar|node_modules|vendor)(\/|$)/i;
 app.use((req, res, next) => {
     if (YOPIQ_YOLLAR.test(req.path)) return res.status(404).send('Sahifa topilmadi');
