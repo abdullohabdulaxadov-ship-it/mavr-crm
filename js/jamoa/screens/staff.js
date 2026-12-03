@@ -19,7 +19,7 @@ route('/hr', async ({ q }) => {
     ${list.length ? list.map(e => `<a class="card g" href="#/hr/emp/${encodeURIComponent(e.id)}" style="gap:6px;color:var(--navy)"><div style="display:flex;align-items:center;gap:12px">${avatar(e.name, 44, { src: e.avatar || e.photo || '' })}<div style="flex:1;min-width:0"><div style="font-weight:700">${esc(e.name)}</div><div style="font-size:12.5px;color:${C.muted}">${esc(roleL(e.role))}</div></div>${pill(e.status === 'inactive' ? 'NOFAOL' : 'ACTIVE', e.status === 'inactive' ? C.muted : C.ok, e.status === 'inactive' ? T.grey : T.ok)}</div><div style="font-size:12.5px;color:${C.muted}">${maskPhone(e.phone)}</div>${langLine(e) || e.department ? `<div style="font-size:12.5px;color:${C.muted}">${esc(langLine(e) || e.department)}</div>` : ''}</a>`).join('') : empty("Xodim topilmadi")}`;
   return { html, mount(el) {
     el.querySelectorAll('[data-r]').forEach(b => b.onclick = () => go('/hr?r=' + b.dataset.r, true));
-    el.querySelectorAll('[data-sec]').forEach(b => b.onclick = () => go({ emp: '/hr', con: '/soon/shartnoma', org: '/hr/org', guide: '/guides', vac: '/hr/vacancy', att: '/hr/attendance', pen: '/hr/penalties', leaves: '/hr/leaves', acad: '/soon/academy' }[b.dataset.sec]));
+    el.querySelectorAll('[data-sec]').forEach(b => b.onclick = () => go({ emp: '/hr', con: '/soon/shartnoma?from=hr', org: '/hr/org', guide: '/guides', vac: '/hr/vacancy', att: '/hr/attendance', pen: '/hr/penalties', leaves: '/hr/leaves', acad: '/soon/academy?from=hr' }[b.dataset.sec]));
   } };
 });
 
@@ -40,20 +40,19 @@ route('/hr/emp/:id', async ({ id }) => {
 
 async function penaltySheet(empId) {
   const reasons = ['Kechikish', 'Sababsiz kelmadi', "Dars o'tkazmadi", 'Davomat belgilanmadi', 'Ish tartibini buzdi', 'Mijoz bilan muomala', 'Kunlik hisobotni topshirmadi', 'CRM ma’lumotini noto‘g‘ri yuritdi', 'Lidga kech javob berdi', 'Menejerlarni lidsiz qoldirdi', 'Test/nazorat ishini tekshirmadi'];
-  sheet(`<h3>Jarima</h3>${empId ? '' : select('Xodim', emps().map(e => [e.id, e.name]), '', 'id="em"')}${select('Sabab', reasons.map(r => [r, r]), '', 'id="rs"')}${field("Summa (so'm)", 'id="am" inputmode="numeric" placeholder="30000"')}${field('Sana', `id="dt" type="date" value="${iso()}" max="${iso()}"`)}${field('Izoh', 'id="nt"')}${btn('Jarima qo\'yish', 'check', 'd', 'data-ok')}`, {
-    onMount: (s, close) => s.querySelector('[data-ok]').onclick = async () => {
-      try { await api('/api/penalties', { method: 'POST', body: { employeeId: empId || s.querySelector('#em').value, reason: s.querySelector('#rs').value, amount: Number(s.querySelector('#am').value.replace(/\D/g, '')), date: s.querySelector('#dt').value, note: s.querySelector('#nt').value } }); close(); toast("Jarima qo'yildi"); dispatchEvent(new HashChangeEvent('hashchange')); }
-      catch (e) { toast(e.message, true); }
-    }
+  sheet(`<h3>Jarima qo'shish</h3>${select('Xodim', emps().map(e => [e.id, e.name]), empId || '', 'id="em"')}${select('Sabab', reasons.map(r => [r, r]), '', 'id="rs"')}${field("Summa (so'm)", 'id="am" inputmode="numeric" placeholder="30000"')}${field('Sana', `id="dt" type="date" value="${iso()}" max="${iso()}"`)}${field('Izoh', 'id="nt"')}<div class="grid2">${btn('Bekor qilish', '', 's', 'data-x')}${btn('Saqlash', 'check', 'p', 'data-ok')}</div>`, {
+    onMount: (s, close) => { s.querySelector('[data-x]').onclick = close; s.querySelector('[data-ok]').onclick = async ev => { const b = ev.currentTarget; b.disabled = true;
+      try { await api('/api/penalties', { method: 'POST', body: { employeeId: s.querySelector('#em').value, reason: s.querySelector('#rs').value, amount: Number(s.querySelector('#am').value.replace(/\D/g, '')), date: s.querySelector('#dt').value, note: s.querySelector('#nt').value } }); close(); toast("Jarima qo'yildi"); dispatchEvent(new HashChangeEvent('hashchange')); }
+      catch (e) { toast(e.message, true); b.disabled = false; } }; }
   });
 }
+// CRM'da ruxsat faqat kunlik (sanadan — sanagacha); soatlik ruxsat turi yo'q
 async function leaveSheet(empId) {
   const kinds = [['tatil', "Ta'til"], ['kasallik', 'Kasallik'], ['shaxsiy', 'Shaxsiy sabab'], ['boshqa', 'Boshqa']];
-  sheet(`<h3>Ruxsat</h3>${empId ? '' : select('Xodim', emps().map(e => [e.id, e.name]), '', 'id="em"')}${select('Turi', kinds, 'tatil', 'id="kd"')}<div class="grid2">${field('Dan', `id="fr" type="date" value="${iso()}"`)}${field('Gacha', `id="to" type="date" value="${iso()}"`)}</div>${field('Sabab', 'id="rs"')}${btn('Saqlash', 'check', 'p', 'data-ok')}`, {
-    onMount: (s, close) => s.querySelector('[data-ok]').onclick = async () => {
-      try { await api('/api/leaves', { method: 'POST', body: { employeeId: empId || s.querySelector('#em').value, kind: s.querySelector('#kd').value, from: s.querySelector('#fr').value, to: s.querySelector('#to').value, reason: s.querySelector('#rs').value } }); close(); toast('Ruxsat berildi'); dispatchEvent(new HashChangeEvent('hashchange')); }
-      catch (e) { toast(e.message, true); }
-    }
+  sheet(`<h3>Ruxsat berish</h3>${select('Xodim', emps().map(e => [e.id, e.name]), empId || '', 'id="em"')}${select('Turi', kinds, 'tatil', 'id="kd"')}<div class="grid2">${field('Sanadan', `id="fr" type="date" value="${iso()}"`)}${field('Sanagacha', `id="to" type="date" value="${iso()}"`)}</div>${field('Sabab', 'id="rs"')}<div style="font-size:12px;color:${C.muted}">Kunlik ruxsat · tasdiqlangan holda saqlanadi</div><div class="grid2">${btn('Bekor qilish', '', 's', 'data-x')}${btn('Saqlash', 'check', 'p', 'data-ok')}</div>`, {
+    onMount: (s, close) => { s.querySelector('[data-x]').onclick = close; s.querySelector('[data-ok]').onclick = async ev => { const b = ev.currentTarget; b.disabled = true;
+      try { await api('/api/leaves', { method: 'POST', body: { employeeId: s.querySelector('#em').value, kind: s.querySelector('#kd').value, from: s.querySelector('#fr').value, to: s.querySelector('#to').value, reason: s.querySelector('#rs').value } }); close(); toast('Ruxsat berildi'); dispatchEvent(new HashChangeEvent('hashchange')); }
+      catch (e) { toast(e.message, true); b.disabled = false; } }; }
   });
 }
 
@@ -118,59 +117,88 @@ route('/hr/vacancy', async ({ q }) => {
 });
 
 // ── Ruxsatlar ───────────────────────────────────────────────────────────────
-route('/hr/leaves', async () => {
-  const d = await api('/api/leaves');
-  const kinds = Object.fromEntries((d.kinds || []).map(k => [k.key, `${k.emoji || ''} ${k.label}`]));
-  const pend = d.pending || []; const req = (d.requests || []).filter(r => r.status !== 'pending');
-  const lr = r => row(avatar(r.employeeName || empName(r.employeeId), 40), r.employeeName || empName(r.employeeId), `${kinds[r.kind] || r.kind} · ${r.from}${r.to && r.to !== r.from ? ' → ' + r.to : ''}`, r.status === 'pending' ? `<div style="display:flex;gap:6px"><button class="ib g" style="width:36px;height:36px;color:${C.ok}" data-ap="${esc(r.id)}" aria-label="Tasdiqlash">${svg('check', 16)}</button><button class="ib g" style="width:36px;height:36px;color:${C.bad}" data-rj="${esc(r.id)}" aria-label="Rad etish">${svg('x', 16)}</button></div>` : pill(r.status === 'approved' ? 'Tasdiqlangan' : r.status === 'rejected' ? 'Rad etilgan' : 'Bekor', r.status === 'approved' ? C.ok : C.bad, r.status === 'approved' ? T.ok : T.bad));
-  const html = `${backhead('Ruxsatlar', iconbtn('plus', 'Ruxsat berish', '', false, 'data-new'))}
-    ${grid([kpi(d.summary?.pending ?? 0, 'Kutilmoqda', C.warn, 'clock', T.warn), kpi(d.summary?.approved ?? 0, 'Tasdiqlangan', C.ok, 'check', T.ok)])}
+const capM = (d = new Date()) => { const n = monthName(d.getMonth()) || ''; return `${n.charAt(0).toUpperCase()}${n.slice(1)} ${d.getFullYear()}`; };
+const fsel = (name, opts, val) => `<select class="inp" data-f="${name}" aria-label="${esc(opts[0][1])}" style="height:42px;padding:0 24px 0 10px;font-size:12.5px;min-width:0;text-overflow:ellipsis">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(val) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+const filterMount = (el, base, q) => el.querySelectorAll('[data-f]').forEach(s => s.onchange = () => { const p = new URLSearchParams(); const cur = { ...q, [s.dataset.f]: s.value }; Object.entries(cur).forEach(([k, v]) => v && p.set(k, v)); go(`${base}${p.toString() ? '?' + p : ''}`, true); });
+const hint = t => `<div style="font-size:12.5px;color:${C.muted};text-align:center">${esc(t)}</div>`;
+route('/hr/leaves', async ({ q }) => {
+  const e = q.e || '', k = q.k || '', s = q.s || '';
+  const d = await api(`/api/leaves?month=${monthKey()}${e ? '&employeeId=' + encodeURIComponent(e) : ''}${k ? '&kind=' + k : ''}${s ? '&status=' + s : ''}`);
+  const kinds = Object.fromEntries((d.kinds || []).map(x => [x.key, `${x.emoji || ''} ${x.label}`]));
+  const pend = (d.pending || []).filter(r => (!e || r.employeeId === e) && (!k || r.kind === k) && (!s || s === 'pending'));
+  const req = (d.requests || []).filter(r => r.status !== 'pending');
+  const SL = { approved: ['Tasdiqlangan', C.ok, T.ok], rejected: ['Rad etilgan', C.bad, T.bad], cancelled: ['Bekor qilingan', C.muted, T.grey] };
+  const lr = r => row(avatar(r.employeeName || empName(r.employeeId), 40), r.employeeName || empName(r.employeeId), `${kinds[r.kind] || r.kind} · ${r.from}${r.to && r.to !== r.from ? ' → ' + r.to : ''} · ${r.days || 1} kun`, r.status === 'pending' ? `<div style="display:flex;gap:6px"><button class="ib g" style="width:36px;height:36px;color:${C.ok}" data-ap="${esc(r.id)}" aria-label="Tasdiqlash">${svg('check', 16)}</button><button class="ib g" style="width:36px;height:36px;color:${C.bad}" data-rj="${esc(r.id)}" aria-label="Rad etish">${svg('x', 16)}</button></div>` : pill(...(SL[r.status] || [r.status, C.muted, T.grey])));
+  const sm = d.summary || {};
+  const html = `${tophead('Ruxsatlar', capM(), iconbtn('plus', 'Ruxsat berish', '', false, 'data-new'))}
+    ${statCard('', [statBox('Javob kutmoqda', `${sm.pending ?? 0} ta`, C.warn), statBox('Tasdiqlangan', `${sm.approved ?? 0} ta`, C.ok), statBox('Rad etilgan', `${sm.rejected ?? 0} ta`, C.bad), statBox('Bekor qilingan', `${sm.cancelled ?? 0} ta`, C.muted)])}
+    <div class="grid3">${fsel('e', [['', 'Barcha xodimlar'], ...emps().map(x => [x.id, x.name])], e)}${fsel('k', [['', 'Barcha turlar'], ...(d.kinds || []).map(x => [x.key, x.label])], k)}${fsel('s', [['', 'Barcha holatlar'], ['pending', 'Javob kutmoqda'], ['approved', 'Tasdiqlangan'], ['rejected', 'Rad etilgan'], ['cancelled', 'Bekor qilingan']], s)}</div>
     ${pend.length ? card(sect("Ko'rib chiqish kerak") + pend.map(lr).join(''), 'tight') : ''}
-    ${card(sect('Tarix') + (req.slice(0, 40).map(lr).join('') || `<div style="font-size:13px;color:${C.muted}">Bo'sh</div>`), 'tight')}`;
-  return { nobar: true, html, mount(el) {
+    ${req.length ? card(sect('Tarix') + req.slice(0, 60).map(lr).join(''), 'tight') : pend.length ? '' : `${empty("Bu oyda ruxsat so'rovi yo'q", 'calendar')}${hint("Xodimlar botdan «Ruxsat so'rash» orqali yuboradi")}`}`;
+  return { html, mount(el) {
     el.querySelector('[data-new]').onclick = () => leaveSheet('');
-    const act = async (id, a) => { try { await api(`/api/leaves/${encodeURIComponent(id)}/${a}`, { method: 'POST', body: {} }); toast('Saqlandi'); dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) { toast(e.message, true); } };
-    el.querySelectorAll('[data-ap]').forEach(b => b.onclick = async ev => { ev.stopPropagation(); (await import('./hrflow.js')).leaveDecision(pend.find(r => String(r.id) === b.dataset.ap), kinds); });
-    el.querySelectorAll('[data-rj]').forEach(b => b.onclick = async ev => { ev.stopPropagation(); (await import('./hrflow.js')).leaveDecision(pend.find(r => String(r.id) === b.dataset.rj), kinds); });
+    filterMount(el, '/hr/leaves', { e, k, s });
+    el.querySelectorAll('[data-ap],[data-rj]').forEach(b => b.onclick = async ev => { ev.stopPropagation(); (await import('./hrflow.js')).leaveDecision(pend.find(r => String(r.id) === (b.dataset.ap || b.dataset.rj)), kinds); });
   } };
 });
 
 // ── Jarimalar ───────────────────────────────────────────────────────────────
-route('/hr/penalties', async () => {
-  const d = await api('/api/penalties');
+route('/hr/penalties', async ({ q }) => {
+  const e = q.e || '', k = q.k || '', s = q.s === undefined ? 'active' : q.s;
+  const d = await api(`/api/penalties?month=${monthKey()}${e ? '&employeeId=' + encodeURIComponent(e) : ''}${k ? '&kind=' + k : ''}${s ? '&status=' + s : ''}`);
   const list = (d.penalties || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  const html = `${backhead('Jarimalar', iconbtn('plus', "Jarima qo'shish", '', false, 'data-new'))}
-    <div class="hero gd"><span class="lbl">${esc(monthName())} · jami</span><div class="big">${fmt(d.summary?.total || 0)} <span style="font-size:15px;opacity:.8">so'm</span></div><div class="mini"><div><b>${d.summary?.count || 0}</b><span>jarima</span></div><div><b>${d.summary?.late || 0}</b><span>kechikish</span></div><div><b>${d.summary?.cancelled || 0}</b><span>bekor</span></div></div></div>
-    ${list.length ? card(list.map(p => row(avatar(p.employeeName || empName(p.employeeId), 38), p.employeeName || empName(p.employeeId), `${p.reason || 'Jarima'} · ${dateLabel(p.date)}`, `<b style="color:${p.cancelledAt ? C.muted : C.bad};${p.cancelledAt ? 'text-decoration:line-through' : ''}">−${fmt(p.amount)}</b>`)).join(''), 'tight') : empty("Bu oyda jarima yo'q 👏", 'trophy')}`;
-  return { nobar: true, html, mount(el) { el.querySelector('[data-new]').onclick = () => penaltySheet(''); } };
+  const sm = d.summary || {}; const rule = d.rule || {};
+  const html = `${tophead('Jarimalar', capM(), iconbtn('plus', "Jarima qo'shish", '', false, 'data-new'))}
+    ${statCard('', [statBox('Jami jarima', `${fmt(sm.total || 0)} so'm`, C.bad), statBox('Kechikish (avto)', `${fmt(sm.late || 0)} so'm`, C.warn), statBox("Qo'lda", `${fmt(sm.manual || 0)} so'm`, C.navy), statBox('Bekor qilingan', `${sm.cancelled || 0} ta`, C.muted)])}
+    ${card(row(tile('alert', rule.lateEnabled ? C.ok : C.muted, rule.lateEnabled ? T.ok : T.grey, 36), 'Qoida (Sozlamalar → Bot)', 'Kechikish jarimasi Face ID belgilaridan hisoblanadi', pill(rule.lateEnabled ? 'Yoqilgan' : "O'chiq", rule.lateEnabled ? C.ok : C.muted, rule.lateEnabled ? T.ok : T.grey)), 'tight')}
+    <div class="grid3">${fsel('e', [['', 'Barcha xodimlar'], ...emps().map(x => [x.id, x.name])], e)}${fsel('k', [['', 'Barcha turlar'], ['late', 'Kechikish (avto)'], ['manual', "Qo'lda"]], k)}${fsel('s', [['active', 'Faol jarimalar'], ['cancelled', 'Bekor qilingan'], ['', 'Barchasi']], s)}</div>
+    ${list.length ? card(list.map(p => row(avatar(p.employeeName || empName(p.employeeId), 38), p.employeeName || empName(p.employeeId), `${p.kind === 'late' ? `Kechikish${p.minutes ? ` ${p.minutes} daq` : ''}` : p.reason || 'Jarima'} · ${dateLabel(p.date)}`, `<b style="color:${p.status === 'cancelled' ? C.muted : C.bad};${p.status === 'cancelled' ? 'text-decoration:line-through' : ''}">−${fmt(p.amount)}</b>`)).join(''), 'tight') : `${empty("Bu oyda jarima yo'q", 'trophy')}${hint('«Kechikishlarni hisoblash» Face ID belgilarini o\'qiydi')}`}`;
+  return { html, mount(el) { el.querySelector('[data-new]').onclick = () => penaltySheet(''); filterMount(el, '/hr/penalties', { e, k, s }); } };
 });
 
-// ── Org Struktura ───────────────────────────────────────────────────────────
+// ── Org Struktura (CRM: state.orgChart — {id, parentId, title, employeeId, manualName}) ──
 route('/hr/org', async () => {
-  const org = store.state.orgChart || [];
-  const byRole = {}; emps().forEach(e => (byRole[roleL(e.role)] ||= []).push(e));
-  const html = `${backhead('Org Struktura')}
-    ${org.length ? org.map(n => card(`<div class="sect"><h2>${esc(n.title || n.name || "Bo'lim")}</h2>${pill(String((n.members || n.children || []).length))}</div>${(n.members || n.children || []).map(m => row(avatar(m.name || empName(m.id || m), 36), m.name || empName(m.id || m), m.title || roleL(m.role))).join('')}`, 'tight')).join('')
-      : Object.entries(byRole).map(([r, list]) => card(`<div class="sect"><h2>${esc(r)}</h2>${pill(String(list.length))}</div>${list.map(e => row(avatar(e.name, 36, { src: e.avatar || '' }), e.name, phoneMask(e.phone), chev(), `#/hr/emp/${encodeURIComponent(e.id)}`)).join('')}`, 'tight')).join('') || empty("Tuzilma bo'sh")}`;
-  return { nobar: true, html };
+  const org = store.state.orgChart || []; const can = ['admin', 'hr'].includes(store.cab);
+  const byP = {}; org.forEach(n => (byP[n.parentId || ''] ||= []).push(n));
+  const walk = (p, dep) => (byP[p] || []).flatMap(n => [[n, dep], ...walk(n.id, dep + 1)]);
+  const nodes = walk('', 0);
+  const html = `${tophead('Tashkiliy tuzilma', "Asosiy rahbardan har bir pozitsiyagacha")}
+    ${nodes.length ? card(nodes.map(([n, dep]) => { const nm = n.employeeId ? empName(n.employeeId) : (n.manualName || "Bo'sh o'rin"); return `<div style="padding-left:${dep * 16}px">${row(avatar(nm, 36), nm, n.title || '', '', n.employeeId ? `#/hr/emp/${encodeURIComponent(n.employeeId)}` : '')}</div>`; }).join(''), 'tight')
+      : `${empty('Tashkiliy tuzilma hali yaratilmagan', 'users')}${hint('Eng yuqori lavozimdan (masalan, Bosh direktor) boshlang')}${can ? btn("Asosiy rahbar qo'shish", 'plus', 'p', 'data-root') : ''}`}`;
+  return { html, mount(el) {
+    el.querySelector('[data-root]') && (el.querySelector('[data-root]').onclick = () => sheet(`<h3>Asosiy rahbar</h3>${field('Lavozim', 'id="tt" placeholder="Bosh direktor"')}${select('Xodim', [['', "Bo'sh o'rin"], ...emps().map(x => [x.id, x.name])], '', 'id="em"')}<div class="grid2">${btn('Bekor qilish', '', 's', 'data-x')}${btn('Saqlash', 'check', 'p', 'data-ok')}</div>`, { onMount: (s2, close) => {
+      s2.querySelector('[data-x]').onclick = close;
+      s2.querySelector('[data-ok]').onclick = async ev => { const title = s2.querySelector('#tt').value.trim(); if (!title) return toast('Lavozimni yozing', true); const b = ev.currentTarget; b.disabled = true;
+        const next = [...org, { id: 'org' + Date.now(), parentId: null, title, employeeId: s2.querySelector('#em').value || null, manualName: '' }];
+        try { const r = await api('/api/state', { method: 'PATCH', body: { orgChart: next } }); store.state.orgChart = r?.state?.orgChart || next; close(); toast('Saqlandi'); dispatchEvent(new HashChangeEvent('hashchange')); } catch (err) { toast(err.message, true); b.disabled = false; } };
+    } }));
+  } };
 });
 
-// ── Face ID rasmlarini tasdiqlash ───────────────────────────────────────────
+// ── Face ID: «Davomat sozlamalari» → Xodimlar (CRM: /api/face-attendance/faces — har bir faol xodim, state none|pending|approved|rejected) ──
 route('/hr/faces', async () => {
   const d = await api('/api/face-attendance/faces');
   const faces = d.faces || [];
-  const pend = faces.filter(f => f.status === 'pending');
-  const html = `${backhead('Face ID', `${iconbtn('send', 'Xodimlar uchun havola', '', false, 'data-link')}${iconbtn('grid', 'Sozlamalar', '#/hr/face-settings')}`)}
-    <div style="display:flex;align-items:center;gap:12px">${'<img src="' + IMG('facescan') + '" alt="" style="width:80px;height:80px;object-fit:contain">'}<div style="font-size:14px;color:${C.muted};line-height:1.5">Xodim ilovada yuzini ro'yxatdan o'tkazadi — HR tasdiqlagach davomat avtomatik belgilanadi.</div></div>
-    ${pend.length ? card(sect('Tasdiqlash kutilmoqda') + pend.map(f => `<div data-fid="${esc(f.id)}" style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07)"><img src="/api/face-attendance/photos/${encodeURIComponent(f.photoId || f.id)}" alt="" style="width:56px;height:56px;border-radius:16px;object-fit:cover;background:#E8EEF8"><div style="flex:1;min-width:0"><div style="font-weight:600">${esc(f.employeeName || empName(f.employeeId))}</div><div style="font-size:12.5px;color:${C.muted}">${dateLabel(f.createdAt)}</div></div><button class="ib g" style="width:36px;height:36px;color:${C.ok}" data-ok="${esc(f.id)}" aria-label="Tasdiqlash">${svg('check', 16)}</button><button class="ib g" style="width:36px;height:36px;color:${C.bad}" data-no="${esc(f.id)}" aria-label="Rad etish">${svg('x', 16)}</button></div>`).join(''), 'tight') : empty("Tasdiqlash kutayotgan rasm yo'q")}
-    ${card(sect('Tasdiqlangan') + (faces.filter(f => f.status === 'approved').map(f => row(avatar(f.employeeName || empName(f.employeeId), 36), f.employeeName || empName(f.employeeId), dateLabel(f.reviewedAt || f.createdAt), pill('Faol', C.ok, T.ok))).join('') || `<div style="font-size:13px;color:${C.muted}">Hali yo'q</div>`), 'tight')}`;
+  const n = st => faces.filter(f => (f.state || 'none') === st).length;
+  const meta = id => { const e = (store.state.hrEmployees || []).find(x => x.id === id) || {}; const sc = e.schedule || {}; return [e.department || roleL(e.role), sc.start ? `grafik ${sc.start}–${sc.end || ''}` : ''].filter(Boolean).join(' · '); };
+  const ST = { approved: ['Tasdiqlangan', C.ok, T.ok], pending: ['Kutmoqda', C.warn, T.warn], rejected: ['Rad etilgan', C.bad, T.bad], none: ["Namuna yo'q", C.muted, T.grey] };
+  const sb = (t, a, c = C.navy) => `<button type="button" class="btn s sm" ${a} style="flex:1;color:${c}">${esc(t)}</button>`;
+  const item = f => { const st = f.state || 'none'; const [l, c, t] = ST[st] || ST.none;
+    const acts = st === 'pending' ? sb('Rasm', `data-ph="${esc(f.id)}"`) + sb('Tasdiqlash', `data-ok="${esc(f.id)}"`, C.ok) + sb('Rad etish', `data-no="${esc(f.id)}"`, C.bad)
+      : st === 'approved' || st === 'rejected' ? sb('Rasm', `data-ph="${esc(f.id)}"`) + sb('Qayta olish', `data-rs="${esc(f.id)}"`, C.brand) : '';
+    return `<div style="display:flex;flex-direction:column;gap:8px;padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07)"><div style="display:flex;align-items:center;gap:12px">${avatar(f.name, 40)}<div style="flex:1;min-width:0"><div style="font-weight:600">${esc(f.name || '—')}</div><div style="font-size:12.5px;color:${C.muted}">${esc(meta(f.id))}</div></div>${pill(l, c, t)}</div>${acts ? `<div style="display:flex;gap:8px">${acts}</div>` : ''}</div>`; };
+  const html = `${backhead('Davomat sozlamalari', iconbtn('send', 'Xodimlar uchun havola', '', false, 'data-link'))}
+    ${seg([['b', 'Bino'], ['x', 'Xodimlar']], 'x', 'tab')}
+    <div class="grid3">${statBox('Tasdiqlangan', n('approved'), C.ok)}${statBox('Kutmoqda', n('pending'), C.warn)}${statBox("Namuna yo'q", n('none'), C.muted)}</div>
+    ${faces.length ? card(faces.map(item).join(''), 'tight') : empty("Faol xodim yo'q")}`;
   return { nobar: true, html, mount(el) {
-    const rv = async (id, decision) => { try { await api(`/api/face-attendance/faces/${encodeURIComponent(id)}/review`, { method: 'POST', body: { decision, status: decision } }); toast('Saqlandi'); dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) { toast(e.message, true); } };
-    el.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => rv(b.dataset.ok, 'approved'));
+    el.querySelector('[data-tab="b"]').onclick = () => go('/hr/face-settings', true);
+    const rv = async (id, decision, msg) => { try { await api(`/api/face-attendance/faces/${encodeURIComponent(id)}/review`, { method: 'POST', body: { decision } }); toast(msg); dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) { toast(e.message, true); } };
+    el.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => rv(b.dataset.ok, 'approve', 'Tasdiqlandi'));
+    el.querySelectorAll('[data-no]').forEach(b => b.onclick = () => rv(b.dataset.no, 'reject', 'Rad etildi'));
+    el.querySelectorAll('[data-rs]').forEach(b => b.onclick = async () => { if (await confirmSheet('Namunani qayta olish', "Joriy yuz namunasi o'chiriladi — xodim ilovada yuzini qaytadan ro'yxatdan o'tkazadi.", "O'chirish", true)) rv(b.dataset.rs, 'reset', "Namuna o'chirildi"); });
+    el.querySelectorAll('[data-ph]').forEach(b => b.onclick = async () => (await import('./hrflow.js')).facePhoto(faces.find(x => String(x.id) === b.dataset.ph)));
     el.querySelector('[data-link]').onclick = async () => (await import('./hrflow.js')).faceLink();
-    el.querySelectorAll('img[src*="/api/face-attendance/photos"]').forEach(im => { const u = im.getAttribute('src'); im.removeAttribute('src'); api(u, { raw: true }).then(r => r.blob()).then(b => { im.src = URL.createObjectURL(b); }).catch(() => {}); });
-    el.querySelectorAll('img[src*="/api/face-attendance/photos"]').forEach(im => { im.style.cursor = 'pointer'; im.onclick = async () => { const id = (im.closest('[data-fid]') || im).dataset.fid; const f = (d.faces || []).find(x => String(x.id) === id) || (d.faces || []).find(x => im.src.includes(encodeURIComponent(x.photoId || x.id))); f && (await import('./hrflow.js')).facePhoto(f); }; });
-    el.querySelectorAll('[data-no]').forEach(b => b.onclick = () => rv(b.dataset.no, 'rejected'));
   } };
 });
 
@@ -197,23 +225,63 @@ route('/salary', async ({ q }) => {
     ${card(sect("To'lovlar tarixi") + ((d.history || d.payments || []).map(h => row(tile('check', C.ok, T.ok, 34), h.monthLabel || h.month || dateLabel(h.date), [dateLabel(h.paidAt || h.date), h.method || h.paymentMethod].filter(Boolean).join(' · '), `<b>${fmt(h.total ?? h.amount)}</b>`)).join('') || `<div style="font-size:13px;color:${C.muted}">To'lov yo'q</div>`), 'tight')}`;
   return { nobar: true, html, mount };
 });
-route('/my-penalties', async () => {
-  const d = await api('/api/penalties?mine=1').catch(e => ({ error: e.message }));
-  const meEmp = (store.state.hrEmployees || []).find(e => e.login && e.login.toLowerCase() === String(store.user.email).toLowerCase());
-  const list = (d.penalties || []).filter(p => !meEmp || p.employeeId === meEmp.id);
-  return { nobar: true, html: `${backhead('Jarimalarim')}${d.error ? empty(d.error) : list.length ? card(list.map(p => row(tile('alert', C.bad, T.bad, 34), p.reason || 'Jarima', dateLabel(p.date), `<b style="color:${C.bad}">−${fmt(p.amount)}</b>`)).join(''), 'tight') : empty("Jarima yo'q — zo'r ish! 👏", 'trophy')}` };
+const myEmp = () => { const u = store.user || {}; const lg = String(u.email || '').toLowerCase(); const ph = String(u.phone || '').replace(/\D/g, '').slice(-9);
+  return (store.state.hrEmployees || []).find(e => (e.login && e.login.toLowerCase() === lg) || (ph && String(e.phone || '').replace(/\D/g, '').slice(-9) === ph)); };
+const note = t => `<div style="font-size:12.5px;color:${C.muted};text-align:center;line-height:1.45">${esc(t)}</div>`;
+route('/my-penalties', async ({ q }) => {
+  const d0 = new Date(); const prevD = new Date(d0.getFullYear(), d0.getMonth() - 1, 1);
+  const which = q.m === 'prev' ? 'prev' : 'cur'; const base = which === 'prev' ? prevD : d0;
+  const cap = n => n.charAt(0).toUpperCase() + n.slice(1);
+  const me = myEmp();
+  const d = await api(`/api/penalties?month=${monthKey(base)}${me ? '&employeeId=' + encodeURIComponent(me.id) : ''}`).catch(e => ({ error: e.message }));
+  const list = (d.penalties || []).filter(p => !me || p.employeeId === me.id);
+  const act = list.filter(p => p.status !== 'cancelled');
+  const total = act.reduce((s, p) => s + Number(p.amount || 0), 0); const late = act.filter(p => p.kind === 'late').length;
+  const html = `${backhead('Jarimalarim')}${seg([['cur', cap(monthName(d0.getMonth()))], ['prev', cap(monthName(prevD.getMonth()))]], which, 'm')}
+    ${statCard('', [statBox('Jami', d.error ? '—' : `${fmt(total)} so'm`, total ? C.bad : C.navy), statBox('Kechikish', d.error ? '—' : `${late} ta`, late ? C.warn : C.navy)])}
+    ${d.error ? empty(d.error) : list.length ? card(list.map(p => row(tile('alert', p.status === 'cancelled' ? C.muted : C.bad, p.status === 'cancelled' ? T.grey : T.bad, 34), p.kind === 'late' ? `Kechikish${p.minutes ? ` · ${p.minutes} daq` : ''}` : p.reason || 'Jarima', `${dateLabel(p.date)}${p.status === 'cancelled' ? ' · bekor qilingan' : ''}`, `<b style="color:${p.status === 'cancelled' ? C.muted : C.bad};${p.status === 'cancelled' ? 'text-decoration:line-through' : ''}">−${fmt(p.amount)}</b>`)).join(''), 'tight') : empty("Bu oyda jarima yo'q", 'trophy')}
+    ${note('Kechikish Face ID belgilaridan avtomatik hisoblanadi')}`;
+  return { nobar: true, html, mount: el => el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => go('/my-penalties?m=' + b.dataset.m, true)) };
 });
 
 // ── Ruxsat so'rash (xodim) ──────────────────────────────────────────────────
-route('/leave', async () => ({ nobar: true, html: `${backhead("Ruxsat so'rash")}
-  <div class="lock-hero"><img src="${IMG('calendar')}" alt=""><div style="font-size:14px;color:${C.muted};line-height:1.5">Ta'til, kasallik yoki shaxsiy sabab bilan ruxsat so'rovi @mavriy_bot orqali yuboriladi — HR tasdiqlagach sizga xabar keladi.</div></div>
-  <a class="btn p" href="https://t.me/mavriy_bot?start=leave" target="_blank" rel="noopener">${svg('send', 18)}Botda ruxsat so'rash</a>` }));
+// CRM: POST /api/leaves {pending:true} — server faqat HR/ROP/admin rollariga ruxsat beradi; boshqa xodimlar
+// uchun so'rov @mavriy_bot «Ruxsat so'rash» oqimi orqali yuboriladi (shu holatda botga yo'naltiramiz).
+route('/leave', async ({ q }) => {
+  const mode = q.t === 'h' ? 'h' : 'd'; const me = myEmp();
+  const kinds = [['shaxsiy', 'Shaxsiy sabab'], ['tatil', "Ta'til"], ['kasallik', 'Kasallik'], ['boshqa', 'Boshqa']];
+  const h = me ? await api(`/api/leaves?employeeId=${encodeURIComponent(me.id)}`).catch(e => ({ error: e.message })) : { error: 'Xodim kartasi topilmadi' };
+  const mine = [...(h.pending || []).filter(r => r.employeeId === me?.id), ...(h.requests || []).filter(r => r.status !== 'pending')].slice(0, 10);
+  const SL = { approved: ['Tasdiqlandi', C.ok, T.ok], rejected: ['Rad etildi', C.bad, T.bad], cancelled: ['Bekor qilingan', C.muted, T.grey], pending: ['Kutilmoqda', C.warn, T.warn] };
+  const md = d => { const x = new Date(d); return isNaN(x) ? d : `${x.getDate()}-${monthName(x.getMonth())}`; };
+  const hist = mine.map(r => row(tile('cal', C.brand, T.brand, 34), `${md(r.from)} · ${r.days || 1} kun`, [SL[r.status]?.[0], r.decidedBy].filter(Boolean).join(' · '), pill(...(SL[r.status] || [r.status, C.muted, T.grey])))).join('');
+  const bot = 'https://t.me/mavriy_bot?start=leave';
+  const html = `${backhead("Ruxsat so'rash")}${seg([['d', 'Kunlik'], ['h', 'Soatlik']], mode, 't')}
+    ${mode === 'h' ? `${card(`<div style="font-size:14px;line-height:1.5;color:${C.muted}">Soatlik ruxsat CRM'da hali yo'q — hozircha faqat kunlik ruxsat so'rash mumkin. Bir necha soatga chiqish kerak bo'lsa, rahbaringiz bilan kelishing.</div>`)}`
+    : `${card(`${field('Sana', `id="fr" type="date" value="${iso()}" min="${iso()}"`)}${field('Muddat (kun)', 'id="dy" type="number" min="1" max="90" value="1" inputmode="numeric"')}${select('Turi', kinds, 'shaxsiy', 'id="kd"')}${area('Sabab', 'id="rs" rows="2" placeholder="Oilaviy marosim"')}`, '', 'gap:12px')}`}
+    ${card(sect("Oldingi so'rovlar") + (h.error ? `<div style="font-size:13px;color:${C.muted}">So'rovlar tarixi botda ko'rinadi (@mavriy_bot → Ruxsat so'rash)</div>` : hist || `<div style="font-size:13px;color:${C.muted}">Hali so'rov yo'q</div>`), 'tight')}
+    ${mode === 'd' ? btn('Yuborish', 'send', 'p', 'data-ok') : ''}
+    <a class="btn s" href="${bot}" target="_blank" rel="noopener">${svg('send', 18)}Botda ruxsat so'rash</a>`;
+  return { nobar: true, html, mount(el) {
+    el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => go('/leave' + (b.dataset.t === 'h' ? '?t=h' : ''), true));
+    const ok = el.querySelector('[data-ok]'); if (!ok) return;
+    ok.onclick = async () => {
+      const from = el.querySelector('#fr').value; const days = Math.max(1, Math.min(90, Number(el.querySelector('#dy').value) || 1)); const reason = el.querySelector('#rs').value.trim();
+      if (reason.length < 3) return toast('Sababni yozing', true);
+      const to = iso(new Date(new Date(from + 'T00:00:00').getTime() + (days - 1) * 864e5));
+      if (!me) { toast("Xodim kartangiz topilmadi — botdan yuboring", true); return window.open(bot, '_blank'); }
+      ok.disabled = true;
+      try { await api('/api/leaves', { method: 'POST', body: { employeeId: me.id, kind: el.querySelector('#kd').value, from, to, reason, pending: true } }); toast("So'rov yuborildi — HR javobini kuting"); dispatchEvent(new HashChangeEvent('hashchange')); }
+      catch (e) { ok.disabled = false; if (/ruxsat yo'q/i.test(e.message)) { toast("So'rov bot orqali yuboriladi"); window.open(bot, '_blank'); } else toast(e.message, true); }
+    };
+  } };
+});
 
 // ── Profil ──────────────────────────────────────────────────────────────────
 const pm = (ic, t, h, attrs = '') => row(tile(ic, C.navy, 'rgba(22,35,59,0.07)', 34), t, '', chev(), h, attrs);
 route('/profile', async () => {
   const u = store.user; const full = ['admin', 'rop'].includes(store.cab);
-  const done = Math.round([u.name, u.phone, u.avatar, u.location, u.bio].filter(Boolean).length / 5 * 100);
+  const done = 20 + (u.avatar ? 10 : 0) + (u.name && u.email ? 20 : 0) + (u.phone ? 15 : 0) + (u.location ? 20 : 0) + (u.bio ? 15 : 0); // CRM calcProfileCompletion
   const html = `${backhead('Profil')}
     <div style="display:flex;align-items:center;gap:12px">${avatar(u.name, 60, { src: u.avatar })}<div style="flex:1"><div style="font-size:18px;font-weight:700">${esc(u.name)}</div><div style="font-size:13px;color:${C.muted}">${esc(CAB_NAMES[store.cab] || '')}</div><div style="font-size:12.5px;color:${done >= 100 ? C.ok : C.brand};font-weight:600;margin-top:2px">Profil to'ldirilgan: ${done}%</div></div></div>
     <div class="lbl">Profil</div>
@@ -236,15 +304,30 @@ route('/profile/peers', async ({ q }) => {
     ${!sid ? empty("Namuna o'quvchi hali belgilanmagan", 'rocket') : th.length ? card(th.map(t => row(avatar(t.peerName, 40), t.peerName || "O'quvchi", t.msgs.at(-1)?.text || '', `<span style="font-size:11.5px;color:${C.muted}">${t.msgs.at(-1) ? esc(dateLabel(t.msgs.at(-1).time)) : ''}</span>`, `#/profile/peers?p=${encodeURIComponent(t.pid)}`)).join(''), 'tight') : empty("Hali hamkurs suhbatlari yo'q", 'bell')}` };
 });
 
-route('/profile/edit', async () => {
-  const u = store.user;
+route('/profile/edit', async ({ q }) => {
+  const u = store.user; const ed = q.e || '';
+  const ROLE_U = { admin: 'Admin', rop: 'ROP', sales_manager: 'Sotuv menejeri', teacher: "O'qituvchi", yordamchi: 'Yordamchi ustoz', hr: 'HR', boshliq: 'Boshliq', boshqaruvchi: 'Boshqaruvchi', administrator: 'Administrator', targetolog: 'Targetolog', employee: 'Xodim' };
+  // CRM calcProfileCompletion bilan bir xil vaznlar (Bildirishnomalar +10% doim bajarilgan)
+  const checks = [['Akkaunt yaratildi', 10, true], ['Rasm yuklash', 10, !!u.avatar], ["Shaxsiy ma'lumotlar", 20, !!(u.name && u.email)], ['Telefon raqami', 15, !!u.phone], ['Manzil', 20, !!u.location], ['Bio', 15, !!u.bio]];
+  const pct = checks.reduce((s, c) => s + (c[2] ? c[1] : 0), 10);
+  const hd = (t, k) => `<div class="sect"><h2>${esc(t)}</h2>${ed === k ? '' : `<button type="button" data-ed="${k}">Tahrirlash</button>`}</div>`;
+  const personal = ed === 'p' ? `${hd("Shaxsiy ma'lumotlar", 'p')}${field('Ism familiya', 'id="nm"', u.name)}${field('Telefon', 'id="ph" inputmode="tel"', u.phone)}${area('Bio', 'id="bio" rows="3"', u.bio)}`
+    : `${hd("Shaxsiy ma'lumotlar", 'p')}${kv('Ism familiya', u.name || '—')}${kv('Email', u.email || '—')}${kv('Telefon', maskPhone(u.phone) || '—')}${kv('Rol', ROLE_U[u.role] || CAB_NAMES[store.cab] || u.role || '—')}${kv("Ro'yxatdan o'tgan", u.createdAt ? iso(new Date(u.createdAt)) : '—')}${u.bio ? kv('Bio', u.bio) : ''}`;
+  const addr = ed === 'a' ? `${hd('Manzil', 'a')}${field('Shahar', 'id="lc"', u.location)}` : `${hd('Manzil', 'a')}${kv('Shahar', u.location || '—')}`;
   const html = `${backhead('Profilni tahrirlash')}
     ${card(`<div style="display:flex;align-items:center;gap:14px">${avatar(u.name, 70, { src: u.avatar })}<div style="flex:1;display:flex;flex-direction:column;gap:6px"><label class="btn p sm" style="width:100%;cursor:pointer">Rasm tanlash<input type="file" accept="image/*" hidden data-file></label><a class="btn s sm" style="width:100%" href="#/profile/avatars">Jamoa avatarlari</a><span style="font-size:11.5px;color:${C.muted}">400×400 px · JPG, PNG, WebP</span></div></div>`)}
-    ${card(`${field('Ism familiya', 'id="nm"', u.name)}${field('Telefon', 'id="ph" inputmode="tel"', u.phone)}${field('Shahar', 'id="lc"', u.location)}${area('Bio', 'id="bio" rows="3"', u.bio)}`, '', 'gap:12px')}
-    ${btn('Saqlash', 'check', 'p', 'data-ok')}`;
+    ${card(personal, '', 'gap:8px')}${card(addr, '', 'gap:8px')}
+    ${ed ? `<div class="grid2">${btn('Bekor qilish', '', 's', 'data-cancel')}${btn('Saqlash', 'check', 'p', 'data-ok')}</div>` : ''}
+    ${card(`<div class="sect"><h2>Profilni to'ldiring</h2>${pill(pct + '%', pct >= 100 ? C.ok : C.brand, pct >= 100 ? T.ok : T.brand)}</div>${bar(pct, pct >= 100 ? C.ok : C.brand)}${checks.map(([l, w, done]) => `<div style="display:flex;align-items:center;gap:10px;padding:6px 0"><span style="width:22px;height:22px;border-radius:11px;display:grid;place-items:center;background:${done ? C.ok : 'rgba(22,35,59,.08)'};color:#fff">${done ? svg('check', 13, 3) : ''}</span><span style="flex:1;font-size:14px;${done ? `color:${C.muted};text-decoration:line-through` : ''}">${esc(l)}</span><span style="font-size:12.5px;font-weight:700;color:${done ? C.ok : C.brand}">+${w}%</span></div>`).join('')}`, '', 'gap:6px')}`;
   return { nobar: true, html, mount(el) {
     el.querySelector('[data-file]').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { await uploadAvatar(await resizeImage(f, 400)); toast('Rasm yangilandi'); dispatchEvent(new HashChangeEvent('hashchange')); } catch (err) { toast(err.message, true); } };
-    el.querySelector('[data-ok]').onclick = async () => { try { await api('/api/auth/me', { method: 'PATCH', body: { name: el.querySelector('#nm').value.trim(), phone: el.querySelector('#ph').value.trim(), location: el.querySelector('#lc').value.trim(), bio: el.querySelector('#bio').value.trim() } }); await loadMe(); toast('Saqlandi'); history.back(); } catch (err) { toast(err.message, true); } };
+    el.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => go('/profile/edit?e=' + b.dataset.ed, true));
+    el.querySelector('[data-cancel]') && (el.querySelector('[data-cancel]').onclick = () => go('/profile/edit', true));
+    el.querySelector('[data-ok]') && (el.querySelector('[data-ok]').onclick = async ev => { const v = s => el.querySelector(s)?.value.trim();
+      const body = ed === 'p' ? { name: v('#nm'), phone: v('#ph'), bio: v('#bio') } : { location: v('#lc') };
+      if (ed === 'p' && !body.name) return toast('Ism familiyani kiriting', true);
+      const b = ev.currentTarget; b.disabled = true;
+      try { await api('/api/auth/me', { method: 'PATCH', body }); await loadMe(); toast('Saqlandi'); go('/profile/edit', true); } catch (err) { toast(err.message, true); b.disabled = false; } });
   } };
 });
 async function uploadAvatar(dataUrl) { await api('/api/auth/avatar', { method: 'POST', body: { dataUrl } }); await loadMe(); }
@@ -272,7 +355,7 @@ route('/profile/avatars', async ({ q }) => {
   } };
 });
 
-route('/profile/password', async () => ({ nobar: true, html: `${backhead('Parol')}${card(`<div class="fld"><label>Joriy parol</label><input class="inp" type="password" id="cp" autocomplete="current-password"></div><div class="fld"><label>Yangi parol</label><input class="inp" type="password" id="np" autocomplete="new-password"></div><div class="fld"><label>Yangi parolni takrorlang</label><input class="inp" type="password" id="np2" autocomplete="new-password"></div>`, '', 'gap:12px')}${btn("Parolni o'zgartirish", 'lock', 'p', 'data-ok')}`,
+route('/profile/password', async () => ({ nobar: true, html: `${backhead('Parol')}${card(`<div class="fld"><label>Joriy parol</label><input class="inp" type="password" id="cp" autocomplete="current-password"></div><div class="fld"><label>Yangi parol</label><input class="inp" type="password" id="np" autocomplete="new-password"></div><div class="fld"><label>Yangi parolni takrorlang</label><input class="inp" type="password" id="np2" autocomplete="new-password"></div>`, '', 'gap:12px')}${btn('Saqlash', 'check', 'p', 'data-ok')}`,
   mount(el) { el.querySelector('[data-ok]').onclick = async () => {
     const n = el.querySelector('#np').value; if (n.length < 6) return toast("Kamida 6 ta belgi", true); if (n !== el.querySelector('#np2').value) return toast('Parollar mos emas', true);
     try { await api('/api/auth/change-password', { method: 'POST', body: { currentPassword: el.querySelector('#cp').value, newPassword: n } }); toast("Parol o'zgartirildi"); history.back(); } catch (e) { toast(e.message, true); }
@@ -280,14 +363,32 @@ route('/profile/password', async () => ({ nobar: true, html: `${backhead('Parol'
 
 route('/profile/sessions', async () => {
   const d = await api('/api/auth/sessions');
-  const ua = s => /iphone|ipad/i.test(s) ? 'iPhone' : /android/i.test(s) ? 'Android' : /windows/i.test(s) ? 'Windows' : /mac/i.test(s) ? 'Mac' : 'Qurilma';
-  const html = `${backhead('Sessiyalar')}${card((d.sessions || []).map(s => row(tile(/iphone|android/i.test(s.userAgent) ? 'mobile' : 'board', s.isCurrent ? C.ok : C.brand, s.isCurrent ? T.ok : T.brand, 36), `${ua(s.userAgent || '')}${s.isCurrent ? ' · shu qurilma' : ''}`, `${s.ip || ''} · ${dateLabel(s.lastSeen || s.createdAt)}`, s.isCurrent ? '' : `<button class="ib g" style="width:36px;height:36px;color:${C.bad}" data-del="${esc(s.id)}" aria-label="Chiqarish">${svg('x', 16)}</button>`)).join(''), 'tight')}${btn('Boshqa qurilmalardan chiqish', 'logout', 'd', 'data-all')}`;
+  const br = s => /edg\//i.test(s) ? 'Edge' : /opr\/|opera/i.test(s) ? 'Opera' : /yabrowser/i.test(s) ? 'Yandex' : /samsungbrowser/i.test(s) ? 'Samsung' : /chrome|crios/i.test(s) ? 'Chrome' : /firefox|fxios/i.test(s) ? 'Firefox' : /safari/i.test(s) ? 'Safari' : 'Brauzer';
+  const os = s => /iphone/i.test(s) ? 'iPhone' : /ipad/i.test(s) ? 'iPad' : /android/i.test(s) ? 'Android' : /windows/i.test(s) ? 'Windows' : /mac os|macintosh/i.test(s) ? 'Mac' : /linux/i.test(s) ? 'Linux' : 'Qurilma';
+  const list = (d.sessions || []).slice().sort((a, b) => (b.isCurrent - a.isCurrent) || new Date(b.lastSeen || b.createdAt) - new Date(a.lastSeen || a.createdAt));
+  // Sessiyada shahar saqlanmaydi (faqat IP) — shuning uchun IP ko'rsatiladi
+  const html = `${backhead('Sessiyalar')}${card(list.map(s => { const u = s.userAgent || '';
+    return row(tile(/iphone|android|ipad/i.test(u) ? 'mobile' : 'board', s.isCurrent ? C.ok : C.brand, s.isCurrent ? T.ok : T.brand, 36), `${br(u)} · ${os(u)}`, s.isCurrent ? `Joriy sessiya${s.ip ? ' · ' + s.ip : ''}` : `${dateLabel(s.lastSeen || s.createdAt)}${s.ip ? ' · ' + s.ip : ''}`,
+      s.isCurrent ? `<span style="font-size:12.5px;font-weight:700;color:${C.ok}">Hozir</span>` : `<button type="button" data-del="${esc(s.id)}" style="font-size:13.5px;font-weight:700;color:${C.bad};padding:6px 4px">Chiqarish</button>`); }).join('') || `<div style="font-size:13px;color:${C.muted}">Sessiya yo'q</div>`, 'tight')}`;
   return { nobar: true, html, mount(el) {
-    el.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { try { await api(`/api/auth/sessions/${encodeURIComponent(b.dataset.del)}`, { method: 'DELETE' }); dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) { toast(e.message, true); } });
-    el.querySelector('[data-all]').onclick = async () => { try { await api('/api/auth/sessions/others', { method: 'DELETE' }); toast('Boshqa qurilmalar chiqarildi'); dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) { toast(e.message, true); } };
+    el.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { b.disabled = true; try { await api(`/api/auth/sessions/${encodeURIComponent(b.dataset.del)}`, { method: 'DELETE' }); toast('Sessiya yopildi'); dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) { toast(e.message, true); b.disabled = false; } });
   } };
 });
 
-route('/support', async () => ({ nobar: true, html: `${backhead("Qo'llab-quvvatlash")}<div class="lock-hero"><img src="${IMG('headset')}" alt=""><div style="font-size:14px;color:${C.muted};line-height:1.5">Ilova yoki CRM bo'yicha savol, xato yoki taklif bo'lsa — yozing, tezda javob beramiz.</div></div><a class="btn p" href="https://t.me/mavriy_bot?start=support" target="_blank" rel="noopener">${svg('send', 18)}Telegram'da yozish</a>` }));
+// CRM'da xodim ↔ qo'llab-quvvatlash chat API'si yo'q (faqat o'quvchi ilovasidagi demo «support» thread bor).
+// Shu sababli suhbat ko'rinishi: yuborish @mavr_support Telegram chatini matn bilan ochadi; xabarlar tarixi saqlanmaydi.
+route('/support', async () => {
+  const bub = (t, mine, time = '') => `<div style="align-self:${mine ? 'flex-end' : 'flex-start'};max-width:80%;padding:10px 13px;border-radius:18px;${mine ? `background:${C.brand};color:#fff;border-bottom-right-radius:6px` : 'background:rgba(255,255,255,.85);border-bottom-left-radius:6px'};font-size:14.5px;line-height:1.4">${esc(t)}${time ? `<div style="font-size:11px;opacity:.7;margin-top:3px;text-align:right">${esc(time)}</div>` : ''}</div>`;
+  const html = `${backhead("Qo'llab-quvvatlash")}
+    <div data-chat style="display:flex;flex-direction:column;gap:8px;flex:1">${bub("Assalomu alaykum! Qanday yordam kerak? Ilova yoki CRM bo'yicha savol, xato yoki taklifingizni yozing.", false)}</div>
+    <div style="font-size:12px;color:${C.muted};text-align:center">Xabar Telegram'da @mavr_support chatida ochiladi — javob o'sha yerga keladi</div>
+    <div style="position:sticky;bottom:calc(env(safe-area-inset-bottom) + 8px);display:flex;gap:8px;align-items:flex-end"><textarea class="inp" data-msg rows="1" placeholder="Xabar yozing…" aria-label="Xabar" style="flex:1;min-height:48px;max-height:120px;resize:none;padding-top:13px"></textarea><button type="button" class="ib" data-send aria-label="Yuborish" style="width:48px;height:48px;background:${C.brand};color:#fff">${svg('send', 20)}</button></div>`;
+  return { nobar: true, html, mount(el) {
+    const ta = el.querySelector('[data-msg]');
+    el.querySelector('[data-send]').onclick = () => { const t = ta.value.trim(); if (!t) return ta.focus();
+      const now = new Date(); el.querySelector('[data-chat]').insertAdjacentHTML('beforeend', bub(t, true, `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`));
+      window.open('https://t.me/mavr_support?text=' + encodeURIComponent(t), '_blank'); ta.value = ''; };
+  } };
+});
 
 export { penaltySheet, leaveSheet, emps, roleL, empName };
