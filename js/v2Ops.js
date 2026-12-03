@@ -287,9 +287,10 @@ ${sect('Bugun darslar', lessons.map(l => `<div style="display: flex; gap: 12px; 
         return `<div class="v2o-of-plan">
             <div class="map"><img src="${IMG}office3.jpg" alt="Mavr ofisi qavat rejasi" class="plan">${rooms}${empty}</div>
             <aside class="feed"><div class="fh"><h2 class="h">Jonli lenta</h2><span class="live"><i></i>LIVE</span></div><div class="fl">${feed}</div>
-                <h3 class="h">Bugun ofisda</h3><div class="bars">${top.map(p => `<div class="bar"><span class="av">${esc(initials(p.name))}</span><span class="tr"><i style="width:${Math.min(100, Math.max(8, ((d.minutes - toMin(p.since || '09:00')) / 540) * 100))}%"></i></span><span class="v">${esc(p.since || '—')}</span></div>`).join('') || '<div class="fe-empty">—</div>'}</div>
+                <h3 class="h">Bugun CRMʻda vaqt</h3><div class="bars">${top.map(p => `<div class="bar"><span class="av">${esc(initials(p.name))}</span><span class="tr"><i style="width:${Math.min(100, Math.max(8, ((d.minutes - toMin(p.since || '09:00')) / 540) * 100))}%"></i></span><span class="v">${p.since ? dur(d.minutes - toMin(p.since)) : '—'}</span></div>`).join('') || '<div class="fe-empty">—</div>'}</div>
                 <div class="cnt"><div><b class="h">${d.counts.ofis}</b><span>ofisda</span></div><div><b class="h">${d.counts.uy}</b><span>onlayn</span></div><div><b class="h">${(d.lessons || []).length} guruh</b><span>darsda</span></div></div></aside></div>`;
     }
+    const dur = m => m > 0 ? `${Math.floor(m / 60)} s ${String(m % 60).padStart(2, '0')} d` : '—';
     const toMin = t => Number(String(t).slice(0, 2)) * 60 + Number(String(t).slice(3, 5)) || 0;
 
     function renderOffice() {
