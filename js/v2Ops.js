@@ -137,15 +137,53 @@
     }
 
     // Bosh sahifa: Boshqaruvchi va Tozalovchi o'z kabinetini ko'radi (app.js → renderDashboard)
+
+    // ── Admin bosh sahifa tanasi (D-B1) — kanvas markupi, real ma'lumot bilan ──
+    function adminHome(root) {
+        const gi = (k, f) => { try { const v = getItem(STORAGE_KEYS[k], f); return Array.isArray(v) ? v : (v && Array.isArray(v.items) ? v.items : f); } catch { return f; } };
+        const students = gi('students', []).filter(s => !s.isStaffDemo && !s.archived && s.status !== 'archived');
+        const leads = gi('leads', []); const pays = gi('payments', []); const emps = gi('hrEmployees', []); const tt = gi('timetable', []);
+        const now = new Date(); const today = now.toISOString().slice(0, 10); const mon = today.slice(0, 7);
+        const MON = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+        const fmtS = n => `${Math.round(n || 0).toLocaleString('ru-RU').replace(/,/g, ' ')} soʻm`;
+        const sumOf = xs => xs.reduce((a, p) => a + (Number(p.amount) || 0), 0);
+        const pDate = p => String(p.date || p.createdAt || '').slice(0, 10);
+        const twoSix = students.filter(s => /2\+6|twosix|2-6/i.test(`${s.program || ''} ${s.course || ''} ${s.category || ''}`)).length;
+        const todayLeads = leads.filter(l => String(l.createdAt || '').slice(0, 10) === today);
+        const mgrs = new Set(todayLeads.map(l => l.managerId).filter(Boolean)).size;
+        const noApp = students.filter(s => !s.appLinked && !s.appLastSeen && !s.studentAppLogin).length;
+        const stale = leads.filter(l => l.status === 'yangi-lidlar' && Date.now() - new Date(l.createdAt).getTime() > 864e5).length;
+        const debt = students.filter(s => Number(s.balance) < 0).length;
+        const wd = ((now.getDay() + 6) % 7) + 1;
+        const lessons = (Array.isArray(tt) ? tt : []).filter(x => (x.weekdays || x.days || []).includes?.(wd)).sort((a, b) => String(a.timeStart || a.time).localeCompare(String(b.timeStart || b.time))).slice(0, 4);
+        const byMgr = {}; pays.filter(p => pDate(p).startsWith(mon) && p.managerName).forEach(p => { byMgr[p.managerName] = (byMgr[p.managerName] || 0) + 1; });
+        const top = Object.entries(byMgr).sort((a, b) => b[1] - a[1]).slice(0, 3);
+        const kpi = (img, l, v, sub, d, warn) => `<div class="g rise" style="position: relative; border-radius: 22px; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow: hidden"><img src="${IMG}${img}" alt="" class="fl" style="position: absolute; right: 12px; top: 10px; width: 54px; height: 54px; animation-delay: -${d}s"><span style="font-size: 12px; font-weight: 600; color: #4A5873; text-transform: uppercase; letter-spacing: .04em; padding-right: 56px">${l}</span><span class="h" style="font-size: 28px; font-weight: 700; color: #16233B">${esc(v)}</span><span style="font-size: 12.5px; color: ${warn ? '#9A3412' : '#27519F'}; font-weight: 600">${esc(sub)}</span></div>`;
+        const sect = (t, body, extra = '') => `<section class="g" style="border-radius: 24px; padding: 20px 22px; ${extra}"><div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px"><h2 class="h" style="margin: 0; font-size: 18px">${t}</h2></div>${body}</section>`;
+        const ic = { clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', card: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18"/>', check: '<path d="M5 12l5 5 9-10"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>', cap: '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2 9 2 12 0v-5"/>' };
+        const att = (i, bg, col, t, v, tab) => `<a href="#" data-go="${tab}" style="display: flex; gap: 12px; align-items: center; padding: 11px 0; border-top: 1px solid rgba(22,35,59,0.07); color: #16233B"><span style="width: 32px; height: 32px; border-radius: 10px; background: ${bg}; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="${col}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ic[i]}</svg></span><span style="flex: 1; font-size: 13.5px">${t}</span><b style="color: #27519F">${esc(v)}</b></a>`;
+        const kv = (a, b) => `<div style="display: flex; justify-content: space-between; padding: 9px 0; border-top: 1px solid rgba(22,35,59,0.07); font-size: 13.5px"><span>${esc(a)}</span><b>${esc(b)}</b></div>`;
+        const linked = students.length - noApp;
+        root.innerHTML = `<div style="display:flex;flex-direction:column;gap:14px">
+<section class="shine" style="position: relative; height: 88px; flex-shrink: 0; border-radius: 26px; overflow: hidden; background: #16233B"><img src="${IMG}hero.jpg" alt="" style="position: absolute; right: 0; top: -60px; width: 62%; opacity: .95"><div style="position: absolute; inset: 0; background: linear-gradient(90deg,#16233B 38%,rgba(22,35,59,0) 75%)"></div><div style="position: relative; padding: 26px 30px; color: #FFFFFF; display: grid; gap: 6px"><span style="font-size: 12px; font-weight: 700; color: #9FB5DA; text-transform: uppercase; letter-spacing: .06em">Bugun · ${now.getDate()}-${MON[now.getMonth()]}</span><b class="h" style="font-size: 26px">Butun ish CRMʼda</b><span style="font-size: 13.5px; color: #D5E1F7">${stale + debt} ta vazifa kutmoqda</span></div></section>
+<div style="display: grid; grid-template-columns: repeat(4,1fr); gap: 16px">${kpi('cap.png', 'Faol oʻquvchilar', String(students.length), `2+6 loyihasida ${twoSix} ta`, 1)}${kpi('funnel.png', 'Bugungi lidlar', String(todayLeads.length), `${mgrs} ta menejer`, 2)}${kpi('coins.png', 'Bugun tushum', fmtS(sumOf(pays.filter(p => pDate(p) === today))), 'kassa jurnali', 3)}${kpi('phone.png', 'Ilovaga ulanmagan', String(noApp), 'oʻquvchilar · Student App', 4, true)}</div>
+<div style="display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px">${sect('Eʼtibor talab qiladi', att('clock', 'rgba(194,65,12,0.12)', '#C2410C', 'Qoʻngʻiroq qilinmagan yangi lidlar (24 soat+)', String(stale), 'leads2') + att('card', 'rgba(180,35,24,0.12)', '#B42318', 'Muddati oʻtgan qarzlar', String(debt), 'students') + att('check', 'rgba(39,81,159,0.12)', '#27519F', 'Bugun belgilanmagan davomat', `${lessons.length} guruh`, 'teachers-section') + att('user', 'rgba(39,81,159,0.12)', '#27519F', 'Botga ulanmagan xodimlar', `—/${emps.length}`, 'hr') + att('cap', 'rgba(194,65,12,0.12)', '#C2410C', '2+6: davomati 70% dan past', '—', 'twosix'))}
+${sect('Bugun darslar', lessons.map(l => `<div style="display: flex; gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid rgba(22,35,59,0.07)"><b style="width: 50px">${esc(String(l.timeStart || l.time || '').slice(0, 5))}</b><span style="flex: 1; font-size: 13.5px">${esc(l.groupName || l.name || '')}</span><span style="font-size: 12.5px; color: #4A5873">${esc(l.teacherName || '')}</span></div>`).join('') || '<div style="padding: 9px 0; border-top: 1px solid rgba(22,35,59,0.07); font-size: 13.5px; color: #4A5873">Bugun dars yoʻq</div>')}</div>
+<div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px">${sect(`Sotuv · ${MON[now.getMonth()]}`, top.map(([n, c]) => kv(n, `${c} toʻlov`)).join('') || kv('—', '0 toʻlov'))}${sect('Student App', kv('Ulangan oʻquvchilar', `${linked}/${students.length}`) + kv('Bugun faol', String(students.filter(s => String(s.appLastSeen || '').slice(0, 10) === today).length)) + kv('Haftaning yulduzi', '—'))}<section class="gd" style="background: rgba(22,35,59,0.80); border: 1px solid rgba(255,255,255,0.14); box-shadow: inset 0 1px 0 rgba(255,255,255,0.22),0 14px 34px rgba(22,35,59,0.28); border-radius: 24px; padding: 20px 22px; color: #FFFFFF; display: grid; gap: 10px"><span style="font-size: 12px; font-weight: 700; color: #D5E1F7; text-transform: uppercase; letter-spacing: .05em">Kassa · ${MON[now.getMonth()]}</span><b class="h" style="font-size: 30px">${fmtS(sumOf(pays.filter(p => pDate(p).startsWith(mon))))}</b><span style="font-size: 13px; color: #E6EDF9">Naqd · karta · Click/Payme · Yonda</span><button type="button" data-go="finance" style="height: 44px; border-radius: 14px; border: 0; background: #FFFFFF; color: #16233B; font-weight: 700">Toʻlov qabul qilish</button></section></div></div>`;
+        root.querySelectorAll('[data-go]').forEach(a => a.onclick = e => { e.preventDefault(); window.switchTab(a.dataset.go); });
+        return Promise.resolve();
+    }
+
     function renderHome(user) {
         const sec = document.getElementById('tab-dashboard');
         if (!sec) return false;
         const r = realRole();
-        const kind = r === 'boshqaruvchi' ? 'manager' : (r === 'tozalovchi' || r === 'employee') ? 'cleaner' : '';
+        const kind = r === 'boshqaruvchi' ? 'manager' : (r === 'tozalovchi' || r === 'employee') ? 'cleaner' : ['admin', 'boshliq'].includes(r) ? 'admin' : '';
         let root = document.getElementById('v2HomeRoot');
+        document.body.classList.toggle('v2-home-admin', kind === 'admin'); // D-B1: o'ng panel yo'q
         if (!kind) { if (root) { root.remove(); [...sec.children].forEach(c => { c.style.display = ''; }); } return false; }
         if (!root) { [...sec.children].forEach(c => { c.style.display = 'none'; }); sec.insertAdjacentHTML('afterbegin', '<div id="v2HomeRoot"></div>'); root = document.getElementById('v2HomeRoot'); }
-        (kind === 'manager' ? managerHome(root, user) : cleanerHome(root)).catch(e => { root.innerHTML = `<div class="g v2-placeholder"><b>—</b>${esc(e.message)}</div>`; });
+        (kind === 'manager' ? managerHome(root, user) : kind === 'admin' ? adminHome(root) : cleanerHome(root)).catch(e => { root.innerHTML = `<div class="g v2-placeholder"><b>—</b>${esc(e.message)}</div>`; });
         return true;
     }
 

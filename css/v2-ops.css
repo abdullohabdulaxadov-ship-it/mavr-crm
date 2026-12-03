@@ -115,3 +115,6 @@ button.v2o-li { cursor: pointer; } button.v2o-li:focus-visible { outline: 2px so
 #v2Office.calm *, #v2Office.calm *::before { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { #v2Office *, #v2Office *::before, .v2-kpi-img, .v2o-toast { animation: none !important; } }
 @media (max-width: 1100px) { .v2o-of-plan { flex-direction: column; } .v2o-of-plan .feed { width: auto; } .v2o-grid4, .v2o-grid3 { grid-template-columns: 1fr 1fr; } }
+
+/* D-B1: admin bosh sahifasida o'ng widget paneli kanvasda yo'q */
+body.v2-home-admin #tab-dashboard.active ~ *, body.v2-home-admin:has(#tab-dashboard.active) #rightPanel{display:none!important}
