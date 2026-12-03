@@ -1279,7 +1279,11 @@ document.querySelectorAll('[data-goto]').forEach(link => {
 function renderTab(tab) {
     switch (tab) {
         case 'dashboard': renderDashboard(); break;
-        case 'timetable': renderTimetable(); break;
+        case 'timetable':
+            // V2 (D-J1): hafta ko'rinishi (guruhlar jadvali) — kanvas markupi; «Oy» eski oylik jadval
+            if (document.body.classList.contains('v2') && window.V2Ops?.timetableWeek && (window.__v2ttView || 'week') === 'week') window.V2Ops.timetableWeek();
+            else { window.V2Ops?.leaveRoot?.('tab-timetable'); renderTimetable(); }
+            break;
         case 'assistant-attendance': renderAssistantAttendance(); break;
         case 'salary': renderSalary(); break;
         case 'students': renderStudents(); break;

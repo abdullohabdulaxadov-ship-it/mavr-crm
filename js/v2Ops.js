@@ -309,6 +309,27 @@ ${sw}<div style="display: grid; grid-template-columns: repeat(4,1fr); gap: 14px"
         root.querySelectorAll('[data-k]').forEach(i => i.addEventListener('input', () => { const v = Number(i.value) || 0; save(i.dataset.k === 'conv' ? { conversions: { mid: v } } : { [i.dataset.k]: v }); root.querySelector('#v2SpRes').innerHTML = res(); }));
     }
 
+
+    // ── D-J1: Dars jadvali · Hafta — guruhlar, ustoz ranglari ──
+    async function timetableWeek() {
+        const el = takeRoot('tab-timetable'); if (!el) return;
+        shell().setTitle('Dars jadvali', "Ingliz tili · hafta koʻrinishi · ustozlar ranglarda");
+        let groups = [];
+        try { const r = await api('/api/groups'); groups = (r.groups || r || []).filter(g => !g.archived && g.status !== 'archived' && g.timeStart); } catch (e) { el.innerHTML = `<div class="g v2-placeholder"><b>—</b>${esc(e.message)}</div>`; return; }
+        const emps = (() => { try { const v = getItem(STORAGE_KEYS.hrEmployees, []); return Array.isArray(v) ? v : (v?.items || []); } catch { return []; } })();
+        const tName = id => String(emps.find(e => e.id === id)?.name || '—').split(' ')[0];
+        const COL = ['#27519F', '#7C3AED', '#0E7490', '#B45309', '#15803D', '#BE185D'];
+        const tIds = [...new Set(groups.map(g => g.teacherId || ''))];
+        const times = [...new Set(['09:00', '10:30', '14:00', '15:30', '17:30', ...groups.map(g => g.timeStart)])].sort(); // standart dars vaqtlari + guruhlar
+        const chip = g => `<div style="border-radius: 10px; padding: 6px 8px; background: ${COL[tIds.indexOf(g.teacherId || '') % COL.length]}; color: #FFFFFF; font-size: 12px"><b>${esc(g.name)}</b> · ${esc(tName(g.teacherId))}</div>`;
+        const cell = (t, wd) => `<div class="g" style="border-radius: 14px; min-height: 92px; padding: 6px; display: grid; gap: 5px; align-content: start; box-sizing: content-box">${groups.filter(g => g.timeStart === t && (g.weekdays || []).includes(wd)).map(chip).join('')}</div>`;
+        const tab = (v, l) => `<a href="#" role="tab" data-ttv="${v}" aria-selected="${v === 'week'}" style="height: 36px; padding: 0 14px; border-radius: 12px; display: flex; align-items: center; gap: 6px; font-size: 13.5px; ${v === 'week' ? 'font-weight: 700; background: #16233B; color: #FFFFFF' : 'font-weight: 500; color: #33415C'}">${l}</a>`;
+        const chev = '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
+        el.innerHTML = `<div style="display: flex; gap: 8px; align-items: center"><div class="g" role="tablist" style="display: flex; gap: 4px; padding: 5px; border-radius: 16px; align-self: flex-start; flex-wrap: wrap">${tab('week', 'Hafta')}${tab('month', 'Oy')}${tab('teacher', "Ustoz bo'yicha")}${tab('rooms', 'Xonalar')}</div><button type="button" class="g" style="height: 40px; padding: 0 14px; border-radius: 13px; font-size: 13.5px; font-weight: 600; color: #16233B; display: flex; align-items: center; gap: 6px">Ingliz tili${chev}</button><button type="button" class="g" style="height: 40px; padding: 0 14px; border-radius: 13px; font-size: 13.5px; font-weight: 600; color: #16233B; display: flex; align-items: center; gap: 6px">Barcha ustozlar${chev}</button><span style="margin-left: auto"></span><button type="button" class="g" data-ttv="month" style="height: 44px; padding: 0 16px; border-radius: 14px; font-weight: 600; font-size: 14px; color: #16233B; display: flex; align-items: center; gap: 8px"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Sinov darsiga joy</button></div>
+<section class="g" style="border-radius: 24px; padding: 16px; flex: 1; overflow: auto; min-height: calc(100vh - 177px); box-sizing: border-box"><div style="display: grid; grid-template-columns: 70px repeat(6,1fr); gap: 8px"><span></span>${['Du', 'Se', 'Chor', 'Pay', 'Ju', 'Sha'].map(d => `<b style="text-align: center; font-size: 13px">${d}</b>`).join('')}${times.map(t => `<b style="font-size: 13px; padding-top: 10px">${esc(t)}</b>${[1, 2, 3, 4, 5, 6].map(wd => cell(t, wd)).join('')}`).join('') || '<span></span><div style="grid-column: span 6; padding: 14px; color: #4A5873">—</div>'}</div></section>`;
+        el.querySelectorAll('[data-ttv]').forEach(a => a.onclick = e => { e.preventDefault(); const v = a.dataset.ttv; if (v === 'week') return; if (v === 'rooms') { window.switchTab('v2page', { v2page: 'rooms' }); return; } window.__v2ttView = 'month'; window.switchTab('timetable'); window.__v2ttView = 'week'; });
+    }
+
     // Bosh sahifa: Boshqaruvchi va Tozalovchi o'z kabinetini ko'radi (app.js → renderDashboard)
 
     // ── Admin bosh sahifa tanasi (D-B1) — kanvas markupi, real ma'lumot bilan ──
@@ -485,5 +506,5 @@ ${sect('Bugun darslar', lessons.map(l => `<div style="display: flex; gap: 12px; 
         pollToasts(); setInterval(pollToasts, 30000);
     }
 
-    window.V2Ops = { salesPlan, teacherAttendance, takeRoot, leaveRoot, rating, salesLeave, kommunal, managerHome, cleanerHome, renderHome, openOffice, closeOffice, checkLock, syncLock, isLocked, init, _officeHtml: officeHtml };
+    window.V2Ops = { timetableWeek, salesPlan, teacherAttendance, takeRoot, leaveRoot, rating, salesLeave, kommunal, managerHome, cleanerHome, renderHome, openOffice, closeOffice, checkLock, syncLock, isLocked, init, _officeHtml: officeHtml };
 })();
