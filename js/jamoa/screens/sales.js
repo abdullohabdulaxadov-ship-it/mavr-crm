@@ -123,13 +123,18 @@ route('/lead/:id', async ({ id }) => {
         <button type="button" class="btn s sm" data-act="sms" style="width:100%">${svg('sms', 16)}SMS</button>
       </div>`, '', 'gap:12px')}
     ${canEdit ? btn("Bosqichni o'zgartirish", 'right', 'p', 'data-stage') : ''}
-    ${card(sect('Amallar') + [
-      canEdit ? ['bell', 'Eslatma qo\'yish', 'rem', C.bad, T.bad] : null,
+    ${card(sect('Lid — amallar') + [
       ['admin', 'rop'].includes(store.cab) ? ['users', 'Menejer biriktirish', 'asg', C.brand, T.brand] : null,
-      canEdit && l.status === 'sinov-darsida' ? ['cal', "Sinov darsini ko'chirish", 'mv', C.ok, T.ok] : null,
-      ['chat', 'Izohlar tarixi', '#/lead/' + encodeURIComponent(id) + '/comments', C.brand, T.brand],
+      canEdit ? ['right', "Boshqa bosqichga o'tkazish", 'stg', C.vio, T.vio] : null,
+      ['sms', 'SMS xabar yuborish', 'sms', C.ok, T.ok],
+      ['send', 'Telegramdan xabar yozish', 'tg', '#0088CC', 'rgba(0,136,204,0.12)'],
+      canEdit ? ['globe', "Boshqa bo'limga o'tkazish", 'dep', C.warn, T.warn] : null,
+      ['chat', `Izohlar (${comments.length})`, '#/lead/' + encodeURIComponent(id) + '/comments', C.brand, T.brand],
+      canEdit ? ['bell', 'Eslatma', 'rem', C.bad, T.bad] : null,
       ['mic', "Qo'ng'iroq yozuvlari", '#/lead/' + encodeURIComponent(id) + '/calls', C.vio, T.vio],
-      ['file', "Ulangan so'rovnoma", '#/lead/' + encodeURIComponent(id) + '/survey', C.warn, T.warn]
+      canEdit && l.status === 'sinov-darsida' ? ['cal', "Sinov darsini ko'chirish", 'mv', C.ok, T.ok] : null,
+      ['file', "Ulangan so'rovnoma", '#/lead/' + encodeURIComponent(id) + '/survey', C.warn, T.warn],
+      ['admin', 'rop'].includes(store.cab) ? ['x', "Lidni o'chirish", 'del', C.bad, T.bad] : null
     ].filter(Boolean).map(([ic, t, a, c, b]) => row(tile(ic, c, b, 36), t, '', chev(), a.startsWith('#') ? a : '', a.startsWith('#') ? '' : `data-act="${a}"`)).join(''), 'tight')}
     ${card(sect("Ma'lumotlar") + kv('Telefon', phoneMask(l.phone)) + (l.phone2 ? kv('2-telefon', phoneMask(l.phone2)) : '') + kv('Kelgan sana', dateLabel(leadDate(l))) + kv('Turi', l.leadType === 'target' ? 'Target (reklama)' : l.leadType === 'promo' ? 'Promo' : 'Organik')
       + (l.pmtInfo?.school ? kv('Maktab', l.pmtInfo.school) : '') + (l.pmtInfo?.grade ? kv('Sinf', l.pmtInfo.grade) : '')
@@ -140,6 +145,10 @@ route('/lead/:id', async ({ id }) => {
     html, nobar: true, mount(el) {
       el.querySelector('[data-stage]') && (el.querySelector('[data-stage]').onclick = () => stageSheet(l));
       el.querySelectorAll('[data-act]').forEach(b => b.onclick = async e => { e.preventDefault(); const F = await import('./leadflow.js');
+        if (b.dataset.act === 'stg') return stageSheet(l);
+        if (b.dataset.act === 'dep') return sheet(`<h3>Boshqa bo'limga o'tkazish</h3>${LANGS.filter(([k]) => k !== lang).map(([k, t]) => `<button type="button" class="opt" data-d="${k}">${esc(t)}</button>`).join('')}`, { onMount: (s2, close) => s2.querySelectorAll('[data-d]').forEach(x => x.onclick = async () => { try { await saveLead(x.dataset.d, { ...l, language: x.dataset.d }); close(); toast("O'tkazildi"); go('/leads?lang=' + x.dataset.d); } catch (err) { toast(err.message, true); } }) });
+        if (b.dataset.act === 'del') { if (!(await confirmSheet("Lidni o'chirish", `${l.name || 'Lid'} arxivga o'tkaziladi. Arxivdan qayta tiklash mumkin.`, "O'chirish", true))) return;
+          try { await api(`/api/leads/${encodeURIComponent(l.id)}`, { method: 'DELETE' }); for (const k of Object.keys(store.state.leads || {})) store.state.leads[k] = (store.state.leads[k] || []).filter(x => x.id !== l.id); toast("O'chirildi"); go('/leads?lang=' + lang); } catch (err) { toast(err.message, true); } return; }
         ({ tg: F.telegramSheet, sms: F.smsSheet, rem: F.reminderSheet, asg: F.assignSheet, mv: F.trialMove })[b.dataset.act]?.(l); });
       el.querySelector('[data-cm]') && (el.querySelector('[data-cm]').onclick = () => {
         sheet(`<h3>Izoh qo'shish</h3>${area('Izoh', 'id="cmt" rows="4" placeholder="Masalan: ertaga 15:00 da qayta qo\'ng\'iroq"')}${btn('Saqlash', 'check', 'p', 'data-ok')}`, {
