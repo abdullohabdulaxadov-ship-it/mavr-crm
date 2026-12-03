@@ -29,7 +29,8 @@ const webhookRouter = express.Router();   // Telegram (JWT'siz)
 const BOT_ADMIN_ROLES = new Set(['admin', 'boshliq']);
 function botAdminAccess(req, res, next) {
     // 5-vazifa: bot sozlamalari xodimlar ro'yxati va intizom (jarima) qoidalarini o'z ichiga oladi — HR ishi
-    if (req.user?.realRole === 'administrator') return res.status(403).json({ error: "Bot sozlamalariga ruxsat yo'q" });
+    // V2 (D-Z3): Sozlamalar faqat admin — Boshqaruvchi ham kirmaydi
+    if (['administrator', 'boshqaruvchi'].includes(req.user?.realRole)) return res.status(403).json({ error: "Bot sozlamalariga ruxsat yo'q" });
     if (BOT_ADMIN_ROLES.has(req.user?.role)) return next();
     return res.status(403).json({ error: "Bot sozlamalariga ruxsat yo'q" });
 }

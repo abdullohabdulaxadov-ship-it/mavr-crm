@@ -10,6 +10,7 @@ const eskiz = require('./services/eskiz');
 // 24-vazifa: Ingliz tili guruhlari (json_data → englishGroups) — xuddi shu fayldagi normalizator
 const { normalizePmtGroups, normalizeEnglishGroups, normalizeLangGroups } = require('./services/pmtGroups');
 const { guardPatch: guardLegacyCashPatch } = require('./services/legacyCashGuard');
+const LEAD_STAGES_V2 = require('../js/leadStagesV2');
 const { checkLeadAgainstStudentLinks, checkLeadDeletion, verifyStudents,
     verifyLeadConversionTransition } = require('./services/linkedLeadCashGuard');
 
@@ -803,7 +804,9 @@ function rowToLead(r) {
         externalId: r.external_id || null, createdAt: r.created_at || null,
         updatedAt: r.updated_at || null,
         language: normalizeStoredLeadLanguage(r.language),
-        deletedAt: r.deleted_at || null, deletedBy: r.deleted_by || ''
+        deletedAt: r.deleted_at || null, deletedBy: r.deleted_by || '',
+        // Lidlar V2 bosqichi (status'dan hisoblanadi — js/leadStagesV2.js)
+        stage: r.stage || LEAD_STAGES_V2.stageOf({ ...extra, status: r.status })
     };
 }
 
@@ -1431,7 +1434,7 @@ function leadDbPayload(lead, language, existingCreatedAt = null) {
     const {
         id, name, phone, phone2, email, managerId, source, date,
         externalId, status, leadType, comments, managerPhoto,
-        createdAt, updatedAt, deletedAt, deletedBy, language: _language,
+        createdAt, updatedAt, deletedAt, deletedBy, language: _language, stage: _stage,
         attachments: _attachments, ...extra
     } = l;
     return {
@@ -4240,6 +4243,8 @@ async function init() {
         process.exit(1);
     }
     await initSchema();
+    // Lidlar V2: yangi bosqich ustuni (stage) — eski status saqlanadi, faqat map qilinadi
+    await require('./services/leadBoard').migrate(pool);
     await seedIfEmpty();
     await migrateMultipleChoiceCorrectIndex().catch(err => console.error('[DB] correctIndex tuzatishda xatolik:', err.message));
     await migrateMultipleChoiceManualFixes().catch(err => console.error('[DB] correctIndex qo\'lda tuzatishda xatolik:', err.message));

@@ -1,0 +1,218 @@
+// Mavr CRM V2 — rollar, menyular va ruxsatlar: YAGONA konfiguratsiya.
+// Desktop CRM (index.html, oddiy <script>), Jamoa App (jamoa.html, window.MAVR_ROLE_MENU)
+// va server (require) shu bitta fayldan foydalanadi. Manba: kanvasdagi R1–R8 kabinetlari
+// va D-Z3 «Rollar va ruxsatlar» matritsasi.
+(function (root, factory) {
+    const api = factory();
+    if (typeof module === 'object' && module.exports) module.exports = api;
+    else root.MAVR_ROLE_MENU = api;
+})(typeof self !== 'undefined' ? self : this, function () {
+    'use strict';
+
+    // Kanonik rol kalitlari
+    const ROLES = {
+        admin: 'Admin',
+        boshqaruvchi: 'Boshqaruvchi',
+        rop: 'ROP',
+        sotuv: 'Sotuv menejeri',
+        ustoz: "O'qituvchi",
+        yordamchi: 'Yordamchi ustoz',
+        qabulxona: 'Qabulxona',
+        target: 'Targetolog',
+        hr: 'HR menejer',
+        tozalovchi: 'Tozalovchi',
+    };
+
+    // users.role (yoki asl realRole) → kanonik kalit
+    const LOGIN_ROLE_TO_KEY = {
+        admin: 'admin', boshliq: 'admin',
+        boshqaruvchi: 'boshqaruvchi',
+        rop: 'rop',
+        sales_manager: 'sotuv',
+        teacher: 'ustoz',
+        yordamchi: 'yordamchi',
+        administrator: 'qabulxona',
+        targetolog: 'target',
+        hr: 'hr', 'hr-menejer': 'hr',
+        tozalovchi: 'tozalovchi',
+        employee: 'tozalovchi',
+    };
+
+    function roleKeyOf(user) {
+        const r = String(user?.realRole || user?.role || '').toLowerCase();
+        return LOGIN_ROLE_TO_KEY[r] || 'tozalovchi';
+    }
+
+    // Bo'limlar katalogi: desktop — {tab, ctx} (index.html tab-*), jamoa — hash yo'l, ic — ikonka
+    const ITEMS = {
+        home:        { label: 'Bosh sahifa', ic: 'home', desktop: { tab: 'dashboard' }, jamoa: '/' },
+        today:       { label: 'Bugun', ic: 'sun', desktop: { tab: 'dashboard' }, jamoa: '/' },
+        leads:       { label: 'Lidlar', ic: 'chat', desktop: { tab: 'leads2' }, jamoa: '/leads' },
+        stats:       { label: 'Statistika', ic: 'chart', desktop: { tab: 'leads2', ctx: { leadsView: 'stats' } }, jamoa: '/leads/funnel' },
+        rating:      { label: 'Reyting', ic: 'trophy', desktop: { tab: 'sales', ctx: { salesSection: 'rating' } }, jamoa: '/rating' },
+        books:       { label: 'Kitoblar', ic: 'book', desktop: { tab: 'sales', ctx: { salesSection: 'book-roadmap' } }, jamoa: '/books' },
+        schools:     { label: 'Muassasalar', ic: 'flag', desktop: { tab: 'sales', ctx: { salesSection: 'schools' } }, jamoa: '/schools' },
+        plan:        { label: 'Sotuv rejasi', ic: 'target', desktop: { tab: 'sales', ctx: { salesSection: 'sales-plan' } }, jamoa: '/plan' },
+        teams:       { label: 'Jamoalar', ic: 'users', desktop: { tab: 'leads2', ctx: { leadsView: 'teams' } }, jamoa: '/team' },
+        team:        { label: 'Jamoa', ic: 'users', desktop: { tab: 'leads2', ctx: { leadsView: 'teams' } }, jamoa: '/team' },
+        debtors:     { label: 'Qarzdorlar', ic: 'alert', desktop: { tab: 'sales', ctx: { salesSection: 'debtors' } }, jamoa: '/debtors' },
+        scripts:     { label: 'Skriptlar', ic: 'file', desktop: { tab: 'sales', ctx: { salesSection: 'scripts' } }, jamoa: '/scripts' },
+        bonuses:     { label: 'Bonuslar', ic: 'trophy', desktop: null, jamoa: '/bonuses' },
+        twosix:      { label: '2+6', ic: 'grad', desktop: { tab: 'placeholder', ctx: { placeholder: 'twosix' } }, jamoa: '/soon/twosix' },
+        marketing:   { label: 'Marketing', ic: 'mega', desktop: { tab: 'marketing' }, jamoa: '/marketing' },
+        sms:         { label: 'SMS rassilka', ic: 'sms', desktop: null, jamoa: '/sms' },
+        groups:      { label: 'Guruhlar', ic: 'users', desktop: { tab: 'guruhlar' }, jamoa: '/groups' },
+        students:    { label: "O'quvchilar", ic: 'grad', desktop: { tab: 'students' }, jamoa: '/students' },
+        timetable:   { label: 'Dars jadvali', ic: 'cal', desktop: { tab: 'timetable' }, jamoa: '/timetable' },
+        academic:    { label: 'Akademik', ic: 'book', desktop: { tab: 'teachers-section' }, jamoa: '/academic' },
+        attendance:  { label: 'Davomat', ic: 'check', desktop: { tab: 'teachers-section', ctx: { teachersSection: 'attendance' } }, jamoa: '/attendance' },
+        walkin:      { label: 'Tashrif', ic: 'plus', desktop: { tab: 'placeholder', ctx: { placeholder: 'walkin' } }, jamoa: '/walkin' },
+        cash:        { label: 'Kassa', ic: 'wallet', desktop: { tab: 'finance', ctx: { financeSection: 'tolovlar' } }, jamoa: '/cash' },
+        bookMoney:   { label: 'Kitob puli', ic: 'coin', desktop: { tab: 'placeholder', ctx: { placeholder: 'kitob-puli' } }, jamoa: '/soon/kitob-puli' },
+        finance:     { label: 'Moliya', ic: 'coin', desktop: { tab: 'finance' }, jamoa: '/finance' },
+        kommunal:    { label: 'Kommunal', ic: 'home', desktop: { tab: 'placeholder', ctx: { placeholder: 'kommunal' } }, jamoa: '/soon/kommunal' },
+        hr:          { label: 'HR', ic: 'brief', desktop: { tab: 'hr' }, jamoa: '/hr' },
+        staff:       { label: 'Xodimlar', ic: 'users', desktop: { tab: 'hr', ctx: { hrSection: 'xodimlar' } }, jamoa: '/hr' },
+        hrAttendance:{ label: 'Xodimlar davomati', ic: 'clock', desktop: { tab: 'hr', ctx: { hrSection: 'davomat' } }, jamoa: '/hr/attendance' },
+        vacancy:     { label: 'Vakansiya', ic: 'brief', desktop: { tab: 'hr', ctx: { hrSection: 'vakansiya' } }, jamoa: '/hr/vacancy' },
+        penalties:   { label: 'Jarimalar', ic: 'alert', desktop: { tab: 'hr', ctx: { hrSection: 'jarimalar' } }, jamoa: '/hr/penalties' },
+        leaves:      { label: 'Ruxsatlar', ic: 'cal', desktop: { tab: 'hr', ctx: { hrSection: 'ruxsatlar' } }, jamoa: '/hr/leaves' },
+        orgChart:    { label: 'Tuzilma', ic: 'org', desktop: { tab: 'hr', ctx: { hrSection: 'org-struktura' } }, jamoa: '/hr/org' },
+        analytics:   { label: 'Analitika', ic: 'chart', desktop: { tab: 'analitika' }, jamoa: '/analytics' },
+        app:         { label: 'Mobil ilova', ic: 'mobile', desktop: { tab: 'student-app' }, jamoa: '/appadmin' },
+        bookings:    { label: 'Bronlar', ic: 'cal', desktop: { tab: 'assistant-sessions' }, jamoa: '/bookings' },
+        slots:       { label: "Bo'sh vaqt", ic: 'clock', desktop: { tab: 'assistant-sessions' }, jamoa: '/slots' },
+        certs:       { label: 'Sertifikat', ic: 'file', desktop: { tab: 'placeholder', ctx: { placeholder: 'sertifikat' } }, jamoa: '/soon/sertifikat' },
+        guides:      { label: "Yo'riqnomalar", ic: 'file', desktop: { tab: 'guides' }, jamoa: '/guides' },
+        cabinet:     { label: 'Kabinet', ic: 'note', desktop: { tab: 'profile' }, jamoa: '/profile' },
+        settings:    { label: 'Sozlamalar', ic: 'send', desktop: { tab: 'settings' }, jamoa: '/settings' },
+    };
+
+    // Placeholder bo'limlar nomi (real ma'lumot yo'q — ekranda «—»)
+    const PLACEHOLDERS = { twosix: '2+6', walkin: 'Tashrif', 'kitob-puli': 'Kitob puli', kommunal: 'Kommunal', sertifikat: 'Sertifikat' };
+
+    // Desktop yon menyu: [guruh nomi | '', [bo'limlar]]
+    const MENUS = {
+        admin: [
+            ['', ['home']],
+            ['Sotuv', ['leads', 'stats', 'rating', 'books', 'schools', 'plan', 'teams', 'debtors', 'scripts', 'marketing']],
+            ["Ta'lim", ['groups', 'students', 'timetable', 'academic', 'attendance']],
+            ['Boshqaruv', ['finance', 'cash', 'kommunal', 'hr', 'analytics']],
+            ['Ilova', ['app']],
+        ],
+        sotuv: [
+            ['Sotuv', ['leads', 'stats', 'rating', 'books', 'schools', 'plan', 'teams']],
+        ],
+        rop: [
+            ['', ['home']],
+            ['Sotuv', ['leads', 'stats', 'rating', 'books', 'schools', 'plan', 'team']],
+            ["Ta'lim", ['groups', 'students', 'timetable']],
+        ],
+        qabulxona: [
+            ['', ['today']],
+            ['Qabulxona', ['walkin', 'cash', 'books', 'leads']],
+            ["Ta'lim", ['groups', 'students', 'timetable', 'attendance']],
+        ],
+        ustoz: [
+            ['', ['today']],
+            ["Ta'lim", ['attendance', 'groups', 'students', 'timetable', 'academic']],
+        ],
+        yordamchi: [
+            ['', ['today']],
+            ['Ish', ['bookings', 'certs', 'attendance', 'groups', 'students', 'timetable']],
+        ],
+        boshqaruvchi: [
+            ['', ['today']],
+            ['Boshqaruv', ['cash', 'kommunal', 'books', 'staff', 'penalties']],
+            ["Ta'lim", ['groups', 'students', 'timetable', 'attendance', 'leads']],
+        ],
+        hr: [
+            ['', ['home']],
+            ['HR', ['staff', 'hrAttendance', 'vacancy', 'penalties', 'leaves', 'orgChart', 'guides']],
+        ],
+        target: [
+            ['', ['home']],
+            ['Marketing', ['marketing', 'leads', 'stats']],
+        ],
+        tozalovchi: [
+            ['', ['cabinet']],
+        ],
+    };
+
+    // Jamoa App pastki paneli (5 ta) — oxirgisi doim «Ko'proq»
+    const MORE = ["Ko'proq", 'grid', '/menu'];
+    const tab = (id, label) => [label || ITEMS[id].label, ITEMS[id].ic, ITEMS[id].jamoa];
+    const JAMOA_TABS = {
+        sotuv: [['Asosiy', 'home', '/'], tab('leads'), tab('twosix'), tab('cabinet'), MORE],
+        rop: [['Asosiy', 'home', '/'], tab('leads'), tab('team'), tab('cabinet'), MORE],
+        yordamchi: [tab('today'), tab('bookings'), tab('certs'), tab('cabinet'), MORE],
+        qabulxona: [tab('today'), tab('attendance'), tab('bookMoney'), tab('cash'), MORE],
+        ustoz: [tab('today'), tab('attendance'), tab('groups'), tab('cabinet'), MORE],
+        boshqaruvchi: [tab('today'), tab('cash'), tab('kommunal'), tab('cabinet'), MORE],
+        hr: [['Asosiy', 'home', '/'], tab('staff'), ['Davomat', 'clock', '/hr/attendance'], tab('vacancy'), MORE],
+        admin: [['Asosiy', 'home', '/'], ['Sotuv', 'chat', '/leads'], tab('finance'), tab('hr'), MORE],
+        target: [['Asosiy', 'home', '/'], tab('marketing'), tab('leads'), tab('sms'), MORE],
+        tozalovchi: [tab('today'), tab('cabinet'), MORE],
+    };
+
+    // D-Z3 ruxsatlar matritsasi. Qiymat: true (hammasi), 'jamoa', 'ozi', 'guruhi', ... yoki false.
+    const PERMS = {
+        'leads.view':      { admin: true, boshqaruvchi: true, rop: 'jamoa', sotuv: 'ozi', qabulxona: true, target: true },
+        'leads.stage':     { admin: true, rop: 'jamoa', sotuv: 'ozi' },
+        'leads.phone':     { admin: true, rop: 'jamoa', sotuv: 'ozi', qabulxona: true },
+        'leads.convert':   { admin: true, rop: 'jamoa', sotuv: 'ozi' },
+        'leads.delete':    { admin: true },
+        'payments.accept': { admin: true, boshqaruvchi: true, qabulxona: true },
+        'payments.storno': { admin: true },
+        'twosix.test':     { admin: true, yordamchi: true },
+        'attendance':      { admin: true, boshqaruvchi: true, ustoz: 'guruhi', yordamchi: 'mashgulot', qabulxona: true },
+        'groups':          { admin: true, boshqaruvchi: true, rop: true, sotuv: 'ozi', ustoz: 'guruhi', yordamchi: true, qabulxona: true },
+        'books.money':     { admin: true, boshqaruvchi: true, sotuv: 'sorov', qabulxona: true },
+        'salary.view':     { admin: 'hammasi', boshqaruvchi: 'ozi', rop: 'ozi', sotuv: 'ozi+jamoa', ustoz: 'ozi', yordamchi: 'ozi', qabulxona: 'ozi', target: 'ozi', hr: 'hammasi', tozalovchi: 'ozi' },
+        'staff.penalties': { admin: true, boshqaruvchi: true, hr: true },
+        'settings':        { admin: true },
+        'kommunal':        { admin: true, boshqaruvchi: 'kiritadi' },
+        'certs.pick':      { admin: true, rop: 'jamoa', sotuv: 'ozi' },
+        'bookings.approve':{ admin: true, yordamchi: 'ozi' },
+    };
+
+    function can(roleKey, action) {
+        const row = PERMS[action];
+        if (!row) return false;
+        return row[roleKey] || false;
+    }
+
+    // Rolga ochiq bo'limlar (tartib bilan, takrorsiz)
+    function itemsFor(roleKey) {
+        const seen = new Set(); const out = [];
+        (MENUS[roleKey] || MENUS.tozalovchi).forEach(([, ids]) => ids.forEach(id => {
+            if (!seen.has(id) && ITEMS[id]) { seen.add(id); out.push(id); }
+        }));
+        return out;
+    }
+
+    // Desktop: rol ko'ra oladigan tab'lar (profile, settings qoidasi bilan)
+    function desktopTabsFor(roleKey) {
+        const tabs = new Set(['profile']);
+        itemsFor(roleKey).forEach(id => { const d = ITEMS[id].desktop; if (d) tabs.add(d.tab); });
+        if (roleKey === 'admin') tabs.add('settings');
+        return tabs;
+    }
+
+    // Jamoa «Ko'proq»: rol bo'limlari (pastki paneldagilardan tashqari)
+    function jamoaMoreFor(roleKey) {
+        const inBar = new Set((JAMOA_TABS[roleKey] || []).map(t => t[2]));
+        const groups = [];
+        (MENUS[roleKey] || []).forEach(([title, ids]) => {
+            const items = ids.map(id => ITEMS[id]).filter(it => it && it.jamoa && !inBar.has(it.jamoa));
+            if (items.length) groups.push([title || 'Asosiy', items]);
+        });
+        if (roleKey === 'admin') groups.push(['Boshqaruv', [ITEMS.settings, ITEMS.bonuses, ITEMS.sms]]);
+        return groups;
+    }
+
+    return {
+        ROLES, LOGIN_ROLE_TO_KEY, ITEMS, MENUS, JAMOA_TABS, PERMS, PLACEHOLDERS,
+        roleKeyOf, can, itemsFor, desktopTabsFor, jamoaMoreFor,
+    };
+});

@@ -96,7 +96,7 @@ export function leadActionSheet(l) {
     ['chat', `Izohlar (${(l.comments || []).length})`, '#/lead/' + encodeURIComponent(id) + '/comments', C.brand, T.brand],
     canEdit ? ['bell', 'Eslatma', 'rem', C.warn, T.warn] : null,
     ['mic', "Qo'ng'iroq yozuvlari", '#/lead/' + encodeURIComponent(id) + '/calls', C.vio, T.vio],
-    ['admin', 'rop'].includes(store.cab) ? ['x', "Lidni o'chirish", 'del', C.bad, T.bad] : null
+    store.cab === 'admin' && !l.activeStudentId && !['tolov-jarayonida', 'tolov-yopildi'].includes(l.status) ? ['x', "Lidni o'chirish", 'del', C.bad, T.bad] : null
   ].filter(Boolean);
   sheet(`<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><h3 style="margin:0">${esc(l.name || 'Lid')}</h3><div style="font-size:13px;color:${C.muted}">${esc(stLabel(l.status))} · ${esc(l.source || 'Organik')}</div></div><button type="button" class="ib g" data-x aria-label="Yopish" style="width:36px;height:36px">${svg('x', 16)}</button></div>
     <div style="display:flex;flex-direction:column;background:rgba(255,255,255,.85);border-radius:20px;padding:4px 14px">${items.map(([ic, t, a, c, b]) => row(tile(ic, c, b, 36), t, '', chev(), a.startsWith('#') ? a : '', a.startsWith('#') ? '' : `data-la="${a}"`)).join('')}</div>`, {
@@ -159,7 +159,7 @@ route('/lead/:id', async ({ id }) => {
       ['mic', "Qo'ng'iroq yozuvlari", '#/lead/' + encodeURIComponent(id) + '/calls', C.vio, T.vio],
       canEdit && l.status === 'sinov-darsida' ? ['cal', "Sinov darsini ko'chirish", 'mv', C.ok, T.ok] : null,
       ['file', "Ulangan so'rovnoma", '#/lead/' + encodeURIComponent(id) + '/survey', C.warn, T.warn],
-      ['admin', 'rop'].includes(store.cab) ? ['x', "Lidni o'chirish", 'del', C.bad, T.bad] : null
+      store.cab === 'admin' && !l.activeStudentId && !['tolov-jarayonida', 'tolov-yopildi'].includes(l.status) ? ['x', "Lidni o'chirish", 'del', C.bad, T.bad] : null
     ].filter(Boolean).map(([ic, t, a, c, b]) => row(tile(ic, c, b, 36), t, '', chev(), a.startsWith('#') ? a : '', a.startsWith('#') ? '' : `data-act="${a}"`)).join(''), 'tight')}
     ${card(sect("Ma'lumotlar") + kv('Telefon', phoneMask(l.phone)) + (l.phone2 ? kv('2-telefon', phoneMask(l.phone2)) : '') + kv('Kelgan sana', dateLabel(leadDate(l))) + kv('Turi', l.leadType === 'target' ? 'Target (reklama)' : l.leadType === 'promo' ? 'Promo' : 'Organik')
       + (l.pmtInfo?.school ? kv('Maktab', l.pmtInfo.school) : '') + (l.pmtInfo?.grade ? kv('Sinf', l.pmtInfo.grade) : '')
@@ -189,33 +189,10 @@ route('/lead/:id', async ({ id }) => {
   };
 });
 
+// V2: bosqichlar Yangi/Urinilmoqda/Tashrifga yozildi/Bekor (leadsV2.js)
 async function stageSheet(l) {
-  const lang = l.language;
-  const F = await import('./leadflow.js');
-  sheet(`${F.head(l, "Bosqichni o'zgartirish")}<div style="font-size:13px;color:${C.muted}">Hozir: <b style="color:${C.navy}">${esc(stLabel(l.status))}</b></div>
-    <div style="display:flex;flex-direction:column;gap:8px">${COLS(lang).map(([id, lbl]) => `<button type="button" class="opt ${id === l.status ? 'on' : ''}" data-s="${id}"><span style="width:10px;height:10px;border-radius:5px;background:${ST_COLOR(id)[0]}"></span><span style="flex:1">${esc(lbl)}</span></button>`).join('')}</div>
-    <div style="font-size:12.5px;color:${C.muted};line-height:1.45">Ba'zi bosqichlar qo'shimcha ma'lumot so'raydi (test natijasi, to'lov, sabab)</div>
-    <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:8px">${btn('Bekor qilish', '', 'g', 'data-x style="background:rgba(255,255,255,.9);color:var(--navy)"')}${btn('Davom etish', 'right', 'p', 'data-ok')}</div>`, {
-    onMount: (s, close) => {
-      let st = l.status;
-      s.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { st = b.dataset.s; s.querySelectorAll('[data-s]').forEach(x => x.classList.toggle('on', x === b)); });
-      s.querySelector('[data-x]').onclick = close;
-      s.querySelector('[data-ok]').onclick = async e => {
-        if (st === l.status) return close();
-        if (['tolov-jarayonida', 'tolov-yopildi'].includes(st)) { close(); return paySheet(l, st); }
-        close();
-        if (F.stageFlow(l, st) !== null) return; // oyna ochildi (u o'zi yopadi)
-        try { await saveLead(lang, { ...l, status: st, slaStageEnteredAt: new Date().toISOString() }); toast(stLabel(st)); dispatchEvent(new HashChangeEvent('hashchange')); }
-        catch (err) { toast(err.message, true); }
-      };
-    }
-  });
-}
-async function paySheet(l, st) {
-  const F = await import('./leadflow.js');
-  if (l.activeStudentId) return F.paidFlow(l);
-  if (st === 'tolov-yopildi' && l.status !== 'tolov-jarayonida') return toast("Avval \"To'lov jarayonida\" — guruhga biriktiring", true);
-  return F.paymentFlow(l);
+  const V = await import('./leadsV2.js');
+  return V.stageSheetV2(l);
 }
 // ── Yangi lid / tahrirlash ──────────────────────────────────────────────────
 function leadForm(l, lang) {

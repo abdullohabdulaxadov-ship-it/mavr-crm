@@ -9,6 +9,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { randomUUID } = require('node:crypto');
 const { pool, DATA_DIR } = require('../db');
+const leadBoard = require('../services/leadBoard');
 const { createService: createCallMedia, AUDIO_NAME, verifyAudioSignature } = require('../services/callRecordingMedia');
 
 const router = express.Router();
@@ -848,7 +849,7 @@ router.post('/demo-shop-orders', studentAuthOptional, async (req, res) => {
 });
 
 function crmStateRequired(req, res, next) {
-    if (!['admin', 'rop', 'boshliq', 'sales_manager', 'teacher', 'employee', 'targetolog', 'hr', 'hr-menejer'].includes(req.user?.role)) {
+    if (!['admin', 'rop', 'boshliq', 'sales_manager', 'teacher', 'employee', 'targetolog', 'hr', 'hr-menejer', 'tozalovchi'].includes(req.user?.role)) {
         return res.status(403).json({ error: 'CRM ma\'lumotlariga ruxsat yo\'q' });
     }
     next();
@@ -910,6 +911,15 @@ async function getStateForUser(user) {
         // crmStateMutationRequired ro'yxatlarida yo'q, shu sabab har qanday
         // yozish/o'chirish so'rovi serverda 403 bilan rad etiladi.
         state.archive = [];
+    } else if (user.role === 'rop') {
+        // V2: ROPlar bir-birining jamoasini ko'rmaydi (jamoalar sozlangan bo'lsa)
+        const scope = await leadBoard.scopeFor(pool, user);
+        if (!scope.all) {
+            for (const lang of Object.keys(state.leads || {})) {
+                state.leads[lang] = (state.leads[lang] || []).filter(l => leadBoard.leadInScope(scope, l));
+            }
+            state.archive = [];
+        }
     } else if (!['admin', 'rop', 'boshliq'].includes(user.role)) {
         // Ustoz/xodim kabinetiga Sotuv lidlarining PII ma'lumoti kerak emas.
         state.leads = Object.fromEntries(LEAD_LANGUAGES.map(lang => [lang, []]));

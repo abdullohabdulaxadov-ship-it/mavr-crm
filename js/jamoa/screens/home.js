@@ -1,5 +1,5 @@
 // Bosh sahifalar (har kabinet), Ko'proq (menyu), bildirishnomalar, qidiruv
-import { route, store, api, esc, go, fmt, money, dateLabel, todayStr, iso, monthKey, monthName, debounce, CAB_NAMES, cached } from '../core.js';
+import { route, store, api, esc, go, fmt, money, dateLabel, todayStr, iso, monthKey, monthName, debounce, CAB_NAMES, CAB_TO_ROLE, cached } from '../core.js';
 import { statBox, statCard, card, sect, row, pill, kpi, grid, avatar, tile, svg, C, T, btn, bar, kv, chev, iconbtn, mtile, empty, IMG, tophead, backhead, search, STU_G } from '../ui.js';
 import { allLeads, mgrStats, stPill, closedAmount, inMonth, myManagerId, mgrName, COLS, stLabel } from './sales.js';
 import { groupsList, daysLabel, endTime, todayWd, staffName } from './teach.js';
@@ -28,8 +28,26 @@ route('/', async () => {
   if (cab === 'rec') return recHome();
   if (cab === 'target') return targetHome();
   if (cab === 'hr') return hrHome();
+  if (cab === 'manager') return managerHome();
+  if (cab === 'cleaner') return cleanerHome();
   return adminHome();
 });
+
+// ── V2: Boshqaruvchi va Tozalovchi (J2-ManagerHome, J2-CleanerHome) ────────
+async function managerHome() {
+  const att = await cached('home:att', () => api('/api/attendance/day').catch(() => null));
+  const b = att?.board || {};
+  const html = `${head()}
+    ${statCard('Bugun', [statBox('Ishda / jami', b.expected != null || b.total != null ? `${b.atWork ?? b.arrived ?? 0} / ${b.expected ?? b.total}` : '—'), statBox('Kechikkanlar', b.late ?? '—', C.warn)])}
+    ${listCard([['wallet', C.ok, T.ok, 'Kassa', '#/cash'], ['home', C.brand, T.brand, 'Kommunal', '#/soon/kommunal'], ['check', C.vio, T.vio, 'Davomat', '#/attendance'], ['users', C.warn, T.warn, 'Xodimlar', '#/hr']].map(([ic, c, bg, t, h]) => todoRow(ic, c, bg, t, '', null, h)))}`;
+  return { html };
+}
+async function cleanerHome() {
+  const html = `${head()}
+    ${statCard('Bugun', [statBox('Vazifalar', '—'), statBox('Smena', '—')])}
+    ${listCard([['note', C.brand, T.brand, 'Kabinet', '#/profile'], ['clock', C.ok, T.ok, 'Mening kunim', '#/myday'], ['wallet', C.vio, T.vio, 'Mening maoshim', '#/salary']].map(([ic, c, bg, t, h]) => todoRow(ic, c, bg, t, '', null, h)))}`;
+  return { html };
+}
 
 // ── Rahbariyat ──────────────────────────────────────────────────────────────
 async function adminHome() {
@@ -198,9 +216,16 @@ const MENU = {
   hr: [['HR', [['users', 'Xodimlar', '#/hr'], ['clock', 'Davomat', '#/hr/attendance', C.ok, T.ok], ['brief', 'Vakansiya', '#/hr/vacancy', C.warn, T.warn], ['cal', 'Ruxsatlar', '#/hr/leaves'], ['alert', 'Jarimalar', '#/hr/penalties', C.bad, T.bad], ['org', 'Org Struktura', '#/hr/org', C.vio, T.vio], ['fingerprint', 'Face ID', '#/hr/faces'], ['file', "Yo'riqnomalar", '#/guides', C.muted, 'rgba(75,88,112,0.12)'], ['file', 'Shartnomalar', '#/soon/shartnoma', C.muted, 'rgba(75,88,112,0.12)']]]],
 };
 const EXTRA_M = ['#/settings', '#/schools', '#/books'];
+// V2: «Ko'proq» bo'limlari yagona konfiguratsiyadan (js/roleMenu.js); ranglar eski MENU'dan olinadi
+function menuGroups() {
+  const colors = {};
+  Object.values(MENU).flat().forEach(([, items]) => (items || []).forEach(([ic, , h, c, b]) => { colors[h] ||= [ic, c, b]; }));
+  const key = CAB_TO_ROLE[store.cab] || 'tozalovchi';
+  return window.MAVR_ROLE_MENU.jamoaMoreFor(key).map(([t, items]) => [t, items.map(it => { const h = '#' + it.jamoa; const [ic, c, b] = colors[h] || [it.ic]; return [ic || it.ic, it.label, h, c, b]; })]);
+}
 route('/home/more', async () => { const F2 = await import('./finalflow.js'); return { nobar: true, html: backhead('Batafsil statistika') + F2.adminHome2() }; });
 route('/menu', async () => {
-  const groups = MENU[store.cab] || MENU.teacher;
+  const groups = menuGroups();
   const html = `${tophead("Bo'limlar", "Rolingizga ochiq bo'limlar", iconbtn('search', 'Qidirish', '#/search'))}
     ${groups.map(([t, items]) => { const main = items.filter(x => !EXTRA_M.includes(x[2])); return main.length ? `${sect(t)}<div class="mtiles">${main.map(([ic, l, h, c, b]) => mtile(ic, l, h, c, b)).join('')}</div>` : ''; }).join('')}
     ${sect('Shaxsiy')}

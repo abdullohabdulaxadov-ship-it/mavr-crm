@@ -1,6 +1,7 @@
 // Mavr Jamoa — ilova qobig'i: kirish, bot qulfi, pastki menyu, sahifalar
-import { $, esc, api, token, setSession, clearSession, store, loadMe, loadState, loadClientVersion, route, go, match, bus, toast, CAB_NAMES } from './core.js';
+import { $, esc, api, token, setSession, clearSession, store, loadMe, loadState, loadClientVersion, route, go, match, bus, toast, CAB_NAMES, CAB_TO_ROLE } from './core.js';
 import { svg, logo, IMG, btn, card, field } from './ui.js';
+import './screens/leadsV2.js';
 import './screens/home.js';
 import './screens/sales.js';
 import './screens/students.js';
@@ -18,17 +19,8 @@ import './screens/staff.js';
 import './screens/finance.js';
 import './screens/misc.js';
 
-// Har kabinet pastki menyusi (kanvasdagi TABS bilan bir xil)
-export const TABS = {
-  admin:  [['Asosiy', 'home', '/'], ['Sotuv', 'chat', '/leads'], ["O'quvchilar", 'grad', '/students'], ['Moliya', 'coin', '/finance'], ["Ko'proq", 'grid', '/menu']],
-  rop:    [['Lidlar', 'chat', '/leads'], ['Reyting', 'trophy', '/rating'], ['Reja', 'target', '/plan'], ["O'quvchilar", 'grad', '/students'], ["Ko'proq", 'grid', '/menu']],
-  sales:  [['Lidlar', 'chat', '/leads'], ['Reyting', 'trophy', '/rating'], ['Reja', 'target', '/plan'], ["O'quvchilar", 'grad', '/students'], ["Ko'proq", 'grid', '/menu']],
-  teacher:[['Bugun', 'sun', '/'], ['Davomat', 'check', '/attendance'], ['Guruhlar', 'users', '/groups'], ['Jadval', 'cal', '/timetable'], ["Ko'proq", 'grid', '/menu']],
-  asst:   [['Bugun', 'sun', '/'], ["Mashg'ulot", 'cal', '/bookings'], ["Bo'sh vaqt", 'clock', '/slots'], ["O'quvchilar", 'grad', '/students'], ["Ko'proq", 'grid', '/menu']],
-  hr:     [['Asosiy', 'home', '/'], ['Xodimlar', 'users', '/hr'], ['Davomat', 'clock', '/hr/attendance'], ['Vakansiya', 'brief', '/hr/vacancy'], ["Ko'proq", 'grid', '/menu']],
-  target: [['Asosiy', 'home', '/'], ['Target', 'target', '/marketing'], ['Lidlar', 'chat', '/leads'], ['SMS', 'sms', '/sms'], ["Ko'proq", 'grid', '/menu']],
-  rec:    [['Bugun', 'home', '/'], ['Tashrif', 'plus', '/walkin'], ['Kassa', 'wallet', '/cash'], ['Yordamchi', 'users', '/rec/asst'], ["Ko'proq", 'grid', '/menu']],
-};
+// Har kabinet pastki menyusi — yagona konfiguratsiyadan (js/roleMenu.js → JAMOA_TABS)
+export const TABS = Object.fromEntries(Object.entries(CAB_TO_ROLE).map(([cab, key]) => [cab, window.MAVR_ROLE_MENU.JAMOA_TABS[key]]));
 
 function tabbar(path) {
   const tabs = TABS[store.cab] || TABS.teacher;

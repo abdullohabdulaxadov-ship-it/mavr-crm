@@ -497,7 +497,7 @@ route('/rec/asst', async () => {
 });
 
 // ── CRM'da "tez orada" bo'limlar ───────────────────────────────────────────
-const SOON = { kontent: 'Kontent reja', raqobat: 'Raqobatchilar tahlili', mstat: 'Statistika', shartnoma: 'Shartnomalar', academy: 'Academy', tolov: "To'lovlar", reja: 'Moliyaviy reja', xarajat: 'Xarajatlar', kpi: 'KPI' };
+const SOON = { ...(window.MAVR_ROLE_MENU?.PLACEHOLDERS || {}), kontent: 'Kontent reja', raqobat: 'Raqobatchilar tahlili', mstat: 'Statistika', shartnoma: 'Shartnomalar', academy: 'Academy', tolov: "To'lovlar", reja: 'Moliyaviy reja', xarajat: 'Xarajatlar', kpi: 'KPI' };
 const MK_CH = [['t', 'Target monitoringi'], ['kontent', 'Kontent reja'], ['raqobat', 'Raqobatchilar tahlili'], ['mstat', 'Statistika'], ['sms', 'SMS rassilka']];
 const HR_CH = [['emp', 'Xodimlar'], ['shartnoma', 'Shartnomalar'], ['org', 'Org Struktura'], ['guide', "Yo'riqnomalar"], ['vac', 'Vakansiya'], ['att', 'Davomat'], ['pen', 'Jarimalar'], ['leaves', 'Ruxsatlar'], ['academy', 'Academy']];
 route('/soon/:k', async ({ k, q }) => {

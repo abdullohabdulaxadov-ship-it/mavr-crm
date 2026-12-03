@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="css/schoolFinance.css?v=20261019-finance1">
     <link rel="stylesheet" href="css/studentProfile.css?v=20261024-task9-release1">
     <link rel="stylesheet" href="css/salaryPayroll.css?v=20261027-task11-1">
+    <link rel="stylesheet" href="css/v2-shell.css?v=20261204-v2-1">
 </head>
 
 <body>
@@ -938,15 +939,19 @@
                             <div class="sales-panel" data-sales-panel="schools" id="salesPanel-schools" style="overflow-y:auto"></div>
                         </div>
                     </section>
+                    <!-- V2: Lidlar (Kanban), Statistika voronkasi, Jamoalar — js/leadsV2.js -->
+                    <section id="tab-leads2" class="tab-content">
+                        <div id="leads2Root"></div>
+                    </section>
+
                     <section id="tab-placeholder" class="tab-content">
                         <div class="page-title-bar">
                             <h1 id="placeholderTitle">Bo'lim</h1>
                         </div>
                         <div class="card placeholder-card">
-                            <div class="placeholder-icon">🚧</div>
+                            <div class="placeholder-icon" aria-hidden="true">—</div>
                             <h3 id="placeholderHeading">Tez orada</h3>
-                            <p class="text-muted">Bu bo'lim hozircha ishlab chiqilmoqda. Keyingi versiyada to'liq
-                                funksionallik qo'shiladi.</p>
+                            <p class="text-muted">Bu bo'limda hozircha real ma'lumot yo'q.</p>
                         </div>
                     </section>
 
@@ -1795,7 +1800,11 @@
     <script src="js/studentLeadIdentity.js?v=20261026-task10-2"></script>
     <script src="js/salaryPayroll.js?v=20261027-task11-1"></script>
     <script src="js/assistantSessions.js?v=20261202-yordamchi1"></script>
-    <script src="js/app.js?v=20261104-pmt-payment-close"></script>
+    <script src="js/leadStagesV2.js?v=20261204-v2-1"></script>
+    <script src="js/roleMenu.js?v=20261204-v2-1"></script>
+    <script src="js/v2Shell.js?v=20261204-v2-1"></script>
+    <script src="js/leadsV2.js?v=20261204-v2-1"></script>
+    <script src="js/app.js?v=20261204-v2-1"></script>
     <script src="js/impersonate.js?v=20261202-imp1"></script>
 </body>
 

@@ -1,0 +1,272 @@
+'use strict';
+// Lidlar V2: bosqich ustuni (leads.stage), doska (Kanban) sahifalash, voronka, Bekor sabablari,
+// ROP jamoalari va rolga qarab ko'rinish doirasi. Og'ir hisob shu yerda — SQL'da.
+const STAGES = require('../../js/leadStagesV2');
+const ROLE_MENU = require('../../js/roleMenu');
+
+// ── Migratsiya (idempotent) ─────────────────────────────────────────────────
+// leads.status ESKI qiymatlari o'zgartirilmaydi. stage va cancel_reason trigger orqali
+// har INSERT/UPDATE'da (qaysi yo'ldan bo'lmasin: webhook, import, eski CRM) hisoblanadi.
+function stageCaseSql(statusExpr, extraExpr) {
+    const groups = {};
+    for (const [status, stage] of Object.entries(STAGES.STATUS_TO_STAGE)) (groups[stage] ||= []).push(status);
+    const lit = s => `'${String(s).replace(/'/g, "''")}'`;
+    const whens = Object.entries(groups)
+        .map(([stage, list]) => `WHEN ${statusExpr} IN (${list.map(lit).join(',')}) THEN ${lit(stage)}`)
+        .join(' ');
+    return `CASE WHEN COALESCE(${extraExpr}->>'activeStudentId','') <> '' THEN 'aylandi' ${whens} ELSE 'yangi' END`;
+}
+
+function reasonSql(statusExpr, extraExpr) {
+    const keys = ['cancelReason', 'failedSaleReason', 'failedReason', 'muvaffaqiyatsizReason', 'sifatsizReason', 'unqualifiedReason', 'lowQualityReason'];
+    const parts = keys.map(k => `NULLIF(BTRIM(CASE WHEN jsonb_typeof(${extraExpr}->'${k}') = 'object' THEN COALESCE(${extraExpr}->'${k}'->>'label', ${extraExpr}->'${k}'->>'reason') ELSE ${extraExpr}->>'${k}' END), '')`);
+    return `COALESCE(${parts.join(', ')}, CASE WHEN ${statusExpr} = 'sifatsiz-lidlar' THEN '${STAGES.QUALITY_REASON}' END, '')`;
+}
+
+async function migrate(pool) {
+    await pool.query(`ALTER TABLE leads ADD COLUMN IF NOT EXISTS stage TEXT`);
+    await pool.query(`ALTER TABLE leads ADD COLUMN IF NOT EXISTS cancel_reason TEXT DEFAULT ''`);
+    await pool.query(`
+        CREATE OR REPLACE FUNCTION mavr_lead_stage_sync() RETURNS trigger AS $$
+        DECLARE ex JSONB := COALESCE(NEW.extra_data, '{}'::jsonb);
+        BEGIN
+            NEW.stage := ${stageCaseSql('NEW.status', 'ex')};
+            NEW.cancel_reason := CASE WHEN NEW.stage = 'bekor' THEN ${reasonSql('NEW.status', 'ex')} ELSE '' END;
+            RETURN NEW;
+        END $$ LANGUAGE plpgsql`);
+    await pool.query(`DROP TRIGGER IF EXISTS leads_stage_sync ON leads`);
+    await pool.query(`CREATE TRIGGER leads_stage_sync BEFORE INSERT OR UPDATE ON leads FOR EACH ROW EXECUTE FUNCTION mavr_lead_stage_sync()`);
+    // Eski yozuvlar: faqat stage hali yo'q qatorlar (updated_at o'zgarmaydi — versiya nazorati buzilmaydi)
+    await pool.query(`ALTER TABLE leads DISABLE TRIGGER leads_stage_sync`);
+    try {
+        const ex = `COALESCE(extra_data, '{}'::jsonb)`;
+        const r = await pool.query(`UPDATE leads SET stage = ${stageCaseSql('status', ex)},
+            cancel_reason = CASE WHEN ${stageCaseSql('status', ex)} = 'bekor' THEN ${reasonSql('status', ex)} ELSE '' END
+            WHERE stage IS NULL`);
+        if (r.rowCount) console.log(`[DB] Lidlar V2 migratsiyasi: ${r.rowCount} ta lid yangi bosqichga map qilindi (status saqlandi)`);
+    } finally {
+        await pool.query(`ALTER TABLE leads ENABLE TRIGGER leads_stage_sync`);
+    }
+    await pool.query(`CREATE INDEX IF NOT EXISTS leads_v2_board_idx ON leads (language, stage, created_at DESC) WHERE deleted_at IS NULL`);
+    await pool.query(`CREATE INDEX IF NOT EXISTS leads_v2_manager_idx ON leads (manager_id) WHERE deleted_at IS NULL`);
+}
+
+// ── Sozlamalar (json_data) ──────────────────────────────────────────────────
+async function getJson(pool, key, fallback) {
+    const { rows } = await pool.query('SELECT data FROM json_data WHERE key = $1', [key]);
+    return rows[0] ? rows[0].data : fallback;
+}
+async function setJson(pool, key, data) {
+    await pool.query(`INSERT INTO json_data (key, data) VALUES ($1, $2)
+        ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data`, [key, JSON.stringify(data)]);
+}
+
+async function getCancelReasons(pool) {
+    const list = await getJson(pool, 'leadCancelReasons', null);
+    const clean = Array.isArray(list) ? list.map(s => String(s || '').trim()).filter(Boolean) : [];
+    const out = clean.length ? clean : [...STAGES.DEFAULT_CANCEL_REASONS];
+    if (!out.includes(STAGES.QUALITY_REASON)) out.unshift(STAGES.QUALITY_REASON);
+    return out;
+}
+async function setCancelReasons(pool, list) {
+    const clean = [...new Set((Array.isArray(list) ? list : []).map(s => String(s || '').trim().slice(0, 80)).filter(Boolean))];
+    if (!clean.length) throw Object.assign(new Error("Kamida bitta sabab bo'lishi kerak"), { status: 400 });
+    if (!clean.includes(STAGES.QUALITY_REASON)) clean.unshift(STAGES.QUALITY_REASON);
+    await setJson(pool, 'leadCancelReasons', clean);
+    return clean;
+}
+
+// ROP jamoalari: { [ropHrEmployeeId]: [salesManagerHrEmployeeId, ...] }
+async function getTeams(pool) {
+    const t = await getJson(pool, 'salesTeams', {});
+    return t && typeof t === 'object' && !Array.isArray(t) ? t : {};
+}
+async function setTeams(pool, teams) {
+    const clean = {};
+    const used = new Set();
+    for (const [rop, list] of Object.entries(teams || {})) {
+        const ids = [...new Set((Array.isArray(list) ? list : []).map(String).filter(Boolean))];
+        for (const id of ids) {
+            if (used.has(id)) throw Object.assign(new Error("Bitta menejer faqat bitta ROP jamoasida bo'ladi"), { status: 400 });
+            used.add(id);
+        }
+        if (String(rop)) clean[String(rop)] = ids;
+    }
+    await setJson(pool, 'salesTeams', clean);
+    return clean;
+}
+
+// ── Ko'rish doirasi ─────────────────────────────────────────────────────────
+// { all: true } | { managerIds: [...], includeUnassigned } | { none: true }
+async function scopeFor(pool, user) {
+    const key = ROLE_MENU.roleKeyOf(user);
+    const view = ROLE_MENU.can(key, 'leads.view');
+    if (!view) return { none: true, key };
+    if (view === true) return { all: true, key };
+    if (view === 'ozi') {
+        const { rows } = await pool.query('SELECT manager_id FROM user_sales_manager_links WHERE user_id = $1', [String(user.id)]);
+        return rows[0] ? { managerIds: [rows[0].manager_id], key } : { none: true, key };
+    }
+    if (view === 'jamoa') {
+        const teams = await getTeams(pool);
+        // Jamoalar hali sozlanmagan — eski xatti-harakat (ROP hammasini ko'radi). Sozlangach — faqat o'z jamoasi.
+        if (!Object.keys(teams).length) return { all: true, key, teamsUnconfigured: true };
+        const { rows } = await pool.query(
+            `SELECT id FROM hr_employees WHERE login <> '' AND LOWER(login) = LOWER($1) LIMIT 1`, [String(user.email || '')]);
+        const ropId = rows[0]?.id;
+        const ids = ropId && Array.isArray(teams[ropId]) ? teams[ropId] : [];
+        return { managerIds: ids, includeUnassigned: true, key, ropId: ropId || null };
+    }
+    return { none: true, key };
+}
+
+function leadInScope(scope, lead) {
+    if (!scope || scope.none) return false;
+    if (scope.all) return true;
+    const m = String(lead?.managerId ?? lead?.manager_id ?? '');
+    if (!m) return Boolean(scope.includeUnassigned);
+    return scope.managerIds.includes(m);
+}
+
+function scopeWhere(scope, params) {
+    if (scope.all) return 'TRUE';
+    if (scope.none) return 'FALSE';
+    params.push(scope.managerIds);
+    const p = `$${params.length}`;
+    return scope.includeUnassigned ? `(manager_id = ANY(${p}) OR COALESCE(manager_id,'') = '')` : `manager_id = ANY(${p})`;
+}
+
+// ── Doska ───────────────────────────────────────────────────────────────────
+const COURSE_IDS = new Set(STAGES.COURSES.map(c => c.id));
+
+function buildFilters(query, scope) {
+    const params = [];
+    const where = ['deleted_at IS NULL', scopeWhere(scope, params)];
+    const course = String(query.course ?? STAGES.DEFAULT_COURSE);
+    if (course && COURSE_IDS.has(course)) { params.push(course); where.push(`language = $${params.length}`); }
+    const qtext = String(query.q || '').trim().slice(0, 80);
+    if (qtext) {
+        const digits = qtext.replace(/\D/g, '');
+        params.push('%' + qtext.replace(/[%_\\]/g, m => '\\' + m) + '%');
+        const nameCond = `name ILIKE $${params.length}`;
+        if (digits.length >= 3) {
+            params.push('%' + digits + '%');
+            where.push(`(${nameCond} OR regexp_replace(phone, '\\D', '', 'g') LIKE $${params.length})`);
+        } else where.push(nameCond);
+    }
+    const list = v => String(v || '').split(',').map(s => s.trim()).filter(Boolean).slice(0, 50);
+    const managers = list(query.manager);
+    if (managers.length) {
+        const real = managers.filter(m => m !== '-');
+        const conds = [];
+        if (real.length) { params.push(real); conds.push(`manager_id = ANY($${params.length})`); }
+        if (managers.includes('-')) conds.push(`COALESCE(manager_id,'') = ''`);
+        where.push(`(${conds.join(' OR ')})`);
+    }
+    const sources = list(query.source);
+    if (sources.length) { params.push(sources); where.push(`source = ANY($${params.length})`); }
+    const types = list(query.type);
+    if (types.length) { params.push(types); where.push(`lead_type = ANY($${params.length})`); }
+    const reasons = list(query.reason);
+    if (reasons.length) { params.push(reasons); where.push(`cancel_reason = ANY($${params.length})`); }
+    const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
+    if (isDate(query.from)) { params.push(query.from); where.push(`created_at >= $${params.length}::date`); }
+    if (isDate(query.to)) { params.push(query.to); where.push(`created_at < ($${params.length}::date + 1)`); }
+    return { params, where };
+}
+
+function slimRow(r) {
+    let comments = [];
+    try { comments = typeof r.comments === 'string' ? JSON.parse(r.comments || '[]') : (r.comments || []); } catch { comments = []; }
+    const last = STAGES.lastCommentOf({ comments });
+    return {
+        id: r.id, name: r.name, phone: r.phone || '', managerId: r.manager_id || '',
+        source: r.source || '', leadType: r.lead_type || '', language: r.language,
+        stage: r.stage, status: r.status, cancelReason: r.cancel_reason || '',
+        createdAt: r.created_at, updatedAt: r.updated_at,
+        lastComment: last ? last.slice(0, 160) : '',
+        commentCount: Array.isArray(comments) ? comments.length : 0,
+    };
+}
+
+async function board(pool, user, query = {}) {
+    const scope = await scopeFor(pool, user);
+    const { params, where } = buildFilters(query, scope);
+    const limit = Math.min(Math.max(parseInt(query.limit, 10) || 30, 1), 100);
+    const offset = Math.max(parseInt(query.offset, 10) || 0, 0);
+    const wanted = STAGES.STAGE_IDS.includes(query.stage) ? [query.stage]
+        : (query.stage === 'aylandi' ? ['aylandi'] : STAGES.STAGE_IDS);
+    const whereSql = where.join(' AND ');
+    const countsP = pool.query(`SELECT stage, COUNT(*)::int AS n FROM leads WHERE ${whereSql} GROUP BY stage`, params);
+    const pageParams = [...params, wanted, offset, offset + limit];
+    const n = params.length;
+    const itemsP = pool.query(`SELECT * FROM (
+            SELECT id, name, phone, manager_id, source, lead_type, language, stage, status, cancel_reason,
+                   comments, created_at, updated_at,
+                   ROW_NUMBER() OVER (PARTITION BY stage ORDER BY created_at DESC, id) AS rn
+            FROM leads WHERE ${whereSql} AND stage = ANY($${n + 1})
+        ) t WHERE rn > $${n + 2} AND rn <= $${n + 3} ORDER BY stage, rn`, pageParams);
+    // Kurs dropdown sonlari va filtr paneli uchun manbalar — faqat ko'rish doirasi bo'yicha
+    const sp = []; const scopeSql = `deleted_at IS NULL AND ${scopeWhere(scope, sp)}`;
+    const metaP = query.meta === '0' ? Promise.resolve(null) : Promise.all([
+        pool.query(`SELECT language, COUNT(*)::int AS n FROM leads WHERE ${scopeSql} AND stage <> 'aylandi' GROUP BY language`, sp),
+        pool.query(`SELECT source, COUNT(*)::int AS n FROM leads WHERE ${scopeSql} GROUP BY source ORDER BY n DESC LIMIT 20`, sp),
+    ]);
+    const [counts, items, meta] = await Promise.all([countsP, itemsP, metaP]);
+    const showPhone = Boolean(ROLE_MENU.can(scope.key, 'leads.phone'));
+    const countBy = Object.fromEntries(counts.rows.map(r => [r.stage, r.n]));
+    const byStage = {};
+    items.rows.forEach(r => {
+        const item = slimRow(r);
+        if (!showPhone) item.phone = '';
+        (byStage[r.stage] ||= []).push(item);
+    });
+    const columns = wanted.map(id => ({
+        id, label: STAGES.LABELS[id], count: countBy[id] || 0, offset, items: byStage[id] || [],
+    }));
+    return {
+        columns, converted: countBy.aylandi || 0,
+        total: Object.values(countBy).reduce((a, b) => a + b, 0),
+        scope: scope.all ? 'all' : scope.none ? 'none' : 'limited',
+        teamsUnconfigured: Boolean(scope.teamsUnconfigured),
+        showPhone,
+        courseCounts: meta ? Object.fromEntries(meta[0].rows.map(r => [r.language, r.n])) : undefined,
+        sources: meta ? meta[1].rows.map(r => r.source).filter(Boolean) : undefined,
+    };
+}
+
+async function funnel(pool, user, query = {}) {
+    const scope = await scopeFor(pool, user);
+    const { params, where } = buildFilters({ ...query, q: '', reason: '' }, scope);
+    const whereSql = where.join(' AND ');
+    const [counts, reasons] = await Promise.all([
+        pool.query(`SELECT stage, COUNT(*)::int AS n FROM leads WHERE ${whereSql} GROUP BY stage`, params),
+        pool.query(`SELECT cancel_reason, COUNT(*)::int AS n FROM leads WHERE ${whereSql} AND stage = 'bekor' GROUP BY cancel_reason ORDER BY n DESC`, params),
+    ]);
+    const c = Object.fromEntries(counts.rows.map(r => [r.stage, r.n]));
+    // Voronka kumulyativ: keyingi bosqichga o'tgan lid oldingisidan ham o'tgan hisoblanadi
+    const aylandi = c.aylandi || 0;
+    const tashrif = (c.tashrif || 0) + aylandi;
+    const urinilmoqda = (c.urinilmoqda || 0) + tashrif;
+    const bekor = c.bekor || 0;
+    const yangi = (c.yangi || 0) + urinilmoqda + bekor; // Bekor bo'lganlar ham voronkaga kirgan
+    const steps = [
+        { id: 'yangi', label: 'Yangi', count: yangi, now: c.yangi || 0 },
+        { id: 'urinilmoqda', label: 'Urinilmoqda', count: urinilmoqda, now: c.urinilmoqda || 0 },
+        { id: 'tashrif', label: 'Tashrifga yozildi', count: tashrif, now: c.tashrif || 0 },
+        { id: 'aylandi', label: "O'quvchiga aylandi", count: aylandi, now: aylandi },
+    ];
+    return {
+        steps,
+        dropped: {
+            label: 'Chiqib ketganlar (Bekor)', count: bekor,
+            reasons: reasons.rows.map(r => ({ reason: r.cancel_reason || '—', count: r.n })),
+        },
+        total: yangi,
+    };
+}
+
+module.exports = {
+    migrate, board, funnel, scopeFor, leadInScope,
+    getCancelReasons, setCancelReasons, getTeams, setTeams, stageCaseSql,
+};

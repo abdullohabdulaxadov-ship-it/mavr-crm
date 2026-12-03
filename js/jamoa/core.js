@@ -69,12 +69,16 @@ export async function cached(key, fn, ttl = 60000) {
 export function dropCache(prefix) { for (const k of Object.keys(store.extra)) if (k.startsWith(prefix)) delete store.extra[k]; }
 
 // ── Kabinet (rol) aniqlash — CRM users.role + HR xodim roli bo'yicha ─────────
-export const CAB_NAMES = { admin: 'Rahbariyat', rop: 'ROP', sales: 'Sotuv menejeri', teacher: "O'qituvchi", asst: 'Yordamchi ustoz', rec: 'Qabulxona administratori', target: 'Targetolog', hr: 'HR menejer' };
+export const CAB_NAMES = { admin: 'Rahbariyat', rop: 'ROP', sales: 'Sotuv menejeri', teacher: "O'qituvchi", asst: 'Yordamchi ustoz', rec: 'Qabulxona administratori', target: 'Targetolog', hr: 'HR menejer', manager: 'Boshqaruvchi', cleaner: 'Tozalovchi' };
+// Jamoa kabineti ↔ umumiy rol kaliti (js/roleMenu.js)
+export const CAB_TO_ROLE = { admin: 'admin', rop: 'rop', sales: 'sotuv', teacher: 'ustoz', asst: 'yordamchi', rec: 'qabulxona', target: 'target', hr: 'hr', manager: 'boshqaruvchi', cleaner: 'tozalovchi' };
 export function cabinetOf(user, state) {
   const r = String(user?.role || '').toLowerCase();
   const emp = (state?.hrEmployees || []).find(e => e.login && user && String(e.login).toLowerCase() === String(user.email).toLowerCase());
   const hr = String(emp?.role || '').toLowerCase();
-  if (['admin', 'boshliq', 'boshqaruvchi'].includes(r)) return 'admin';
+  if (['admin', 'boshliq'].includes(r)) return 'admin';
+  if (r === 'boshqaruvchi') return 'manager';
+  if (r === 'tozalovchi' || hr === 'tozalovchi') return 'cleaner';
   if (r === 'rop' || hr === 'rop') return 'rop';
   if (r === 'sales_manager' || hr.startsWith('sotuv')) return 'sales';
   if (r === 'administrator' || hr === 'administrator') return 'rec';

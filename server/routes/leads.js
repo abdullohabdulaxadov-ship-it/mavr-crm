@@ -7,6 +7,10 @@ const { authRequired } = require('../middleware/auth');
 const { webhookSecretRequired } = require('../middleware/webhook');
 const { clientVersionRequired } = require('../services/clientVersion');
 const { sendLeadToCapi } = require('../services/capiWebhook');
+const { pool } = require('../db');
+const leadBoard = require('../services/leadBoard');
+const LEAD_STAGES_V2 = require('../../js/leadStagesV2');
+const ROLE_MENU = require('../../js/roleMenu');
 
 const router = express.Router();
 
@@ -107,11 +111,42 @@ router.post('/', webhookSecretRequired, async (req, res) => {
     }
 });
 
+// V2 (D-Z3): Qabulxona (administrator) va Boshqaruvchi lidlarni faqat ko'radi — ular serverda
+// 'admin' taxallusi bilan keladi, shuning uchun asl rol (realRole) bo'yicha ham tekshiriladi.
+const LEAD_READ_ONLY_REAL_ROLES = new Set(['administrator', 'boshqaruvchi']);
 function leadMutationRequired(req, res, next) {
-    if (!['admin', 'rop', 'boshliq', 'sales_manager'].includes(req.user?.role)) {
+    if (!['admin', 'rop', 'boshliq', 'sales_manager'].includes(req.user?.role)
+        || LEAD_READ_ONLY_REAL_ROLES.has(req.user?.realRole)) {
         return res.status(403).json({ error: 'Lidlarni o\'zgartirish uchun ruxsat yo\'q' });
     }
     next();
+}
+
+// Lidni o'chirish — faqat admin (asl rol admin yoki boshliq)
+function leadDeleteRequired(req, res, next) {
+    if (!['admin', 'boshliq'].includes(req.user?.realRole || req.user?.role)) {
+        return res.status(403).json({ error: "Lidni o'chirish faqat admin uchun" });
+    }
+    next();
+}
+
+// ROP faqat o'z jamoasi lidlari bilan ishlaydi (ROPlar bir-birining jamoasini ko'rmaydi)
+async function ropTeamCheck(req, res) {
+    if (req.user?.role !== 'rop') return true;
+    const scope = await leadBoard.scopeFor(pool, req.user);
+    req.leadScope = scope;
+    const existing = await getLeadById(req.params.id);
+    if (existing && !leadBoard.leadInScope(scope, existing)) {
+        res.status(403).json({ error: 'Bu lid boshqa jamoaga tegishli' });
+        return false;
+    }
+    const nextManager = req.body?.lead && Object.prototype.hasOwnProperty.call(req.body.lead, 'managerId')
+        ? String(req.body.lead.managerId || '') : null;
+    if (nextManager !== null && !leadBoard.leadInScope(scope, { managerId: nextManager })) {
+        res.status(403).json({ error: 'Lidni faqat o\'z jamoangiz menejeriga biriktira olasiz' });
+        return false;
+    }
+    return true;
 }
 
 function leadReadRequired(req, res, next) {
@@ -127,7 +162,8 @@ function leadReadRequired(req, res, next) {
 
 async function leadOwnershipRequired(req, res, next) {
     try {
-        if (['admin', 'rop', 'boshliq'].includes(req.user?.role)) return next();
+        if (req.user?.role === 'rop') return (await ropTeamCheck(req, res)) && next();
+        if (['admin', 'boshliq'].includes(req.user?.role)) return next();
         const managerId = await getSalesManagerIdForUser(req.user?.id);
         if (!managerId) {
             return res.status(403).json({ error: 'Sotuv menejeri CRM profiliga bog\'lanmagan' });
@@ -288,6 +324,74 @@ router.post('/import', authRequired, clientVersionRequired, leadMutationRequired
     }
 });
 
+
+// ── Lidlar V2 ───────────────────────────────────────────────────────────────
+const v2Handle = (label, fn) => async (req, res) => {
+    try { res.json(await fn(req)); }
+    catch (err) {
+        if (!err.status) console.error(label, err);
+        res.status(err.status || 500).json({ error: err.status ? err.message : 'Serverda xatolik', code: err.code });
+    }
+};
+const httpError = (status, message, code) => Object.assign(new Error(message), { status, code });
+
+// Kanban doskasi: ustunlar soni + har ustundan sahifa (limit/offset), oxirgi izoh bilan
+router.get('/board', authRequired, leadReadRequired, v2Handle('GET /api/leads/board', req => leadBoard.board(pool, req.user, req.query)));
+// Statistika voronkasi: Yangi → Urinilmoqda → Tashrifga yozildi → O'quvchiga aylandi + Bekor sabablari
+router.get('/funnel', authRequired, leadReadRequired, v2Handle('GET /api/leads/funnel', req => leadBoard.funnel(pool, req.user, req.query)));
+
+router.get('/cancel-reasons', authRequired, v2Handle('GET /api/leads/cancel-reasons', async () => ({ reasons: await leadBoard.getCancelReasons(pool) })));
+router.put('/cancel-reasons', authRequired, clientVersionRequired, leadDeleteRequired, v2Handle('PUT /api/leads/cancel-reasons', async req => ({ reasons: await leadBoard.setCancelReasons(pool, req.body?.reasons) })));
+
+// Jamoalar: admin hammasini ko'radi va o'zgartiradi; ROP faqat o'z jamoasini ko'radi
+router.get('/teams', authRequired, leadReadRequired, v2Handle('GET /api/leads/teams', async req => {
+    const teams = await leadBoard.getTeams(pool);
+    if (['admin', 'boshliq'].includes(req.user.realRole || req.user.role)) return { teams };
+    if (req.user.role === 'rop') {
+        const scope = await leadBoard.scopeFor(pool, req.user);
+        return { teams: scope.ropId ? { [scope.ropId]: teams[scope.ropId] || [] } : {}, unconfigured: Boolean(scope.teamsUnconfigured) };
+    }
+    return { teams: {} };
+}));
+router.put('/teams', authRequired, clientVersionRequired, leadDeleteRequired, v2Handle('PUT /api/leads/teams', async req => ({ teams: await leadBoard.setTeams(pool, req.body?.teams) })));
+
+// Bosqichni o'zgartirish: Bekor uchun sabab majburiy. O'quvchiga aylangan lid bosqichga qaytmaydi.
+router.post('/:id/stage', authRequired, clientVersionRequired, leadMutationRequired, leadOwnershipRequired, v2Handle('POST /api/leads/:id/stage', async req => {
+    const stage = String(req.body?.stage || '');
+    if (!LEAD_STAGES_V2.STAGE_IDS.includes(stage)) throw httpError(400, "Bosqich noto'g'ri", 'BAD_STAGE');
+    const existing = await getLeadById(req.params.id);
+    if (!existing || existing.deletedAt) throw httpError(404, 'Lid topilmadi');
+    if (LEAD_STAGES_V2.stageOf(existing) === 'aylandi') throw httpError(409, "Lid o'quvchiga aylantirilgan — bosqichi o'zgarmaydi", 'LEAD_CONVERTED');
+    const patch = { updatedAt: req.body?.updatedAt || existing.updatedAt };
+    if (stage === 'bekor') {
+        const reason = String(req.body?.reason || '').trim();
+        if (!reason) throw httpError(400, 'Bekor qilish sababi majburiy', 'REASON_REQUIRED');
+        const allowed = await leadBoard.getCancelReasons(pool);
+        if (!allowed.includes(reason)) throw httpError(400, "Sabab ro'yxatda yo'q", 'BAD_REASON');
+        patch.cancelReason = reason;
+        if (reason === LEAD_STAGES_V2.QUALITY_REASON) patch.sifatsizReason = reason; else patch.failedSaleReason = reason;
+    } else if (existing.cancelReason) {
+        patch.cancelReason = '';
+    }
+    patch.status = LEAD_STAGES_V2.statusForStage(stage, existing.language, patch.cancelReason);
+    if (patch.status !== existing.status) {
+        patch.statusChangedAt = new Date().toISOString();
+        patch.slaStageEnteredAt = patch.statusChangedAt;
+        patch.previousStatus = existing.status;
+    }
+    const comment = String(req.body?.comment || '').trim().slice(0, 1000);
+    if (comment || stage === 'bekor') {
+        patch.comments = [...(existing.comments || []), {
+            id: 'c' + Date.now(), type: stage === 'bekor' ? (patch.status === 'sifatsiz-lidlar' ? 'sifatsiz-lid' : 'failed-sale') : 'manual',
+            text: comment || `Bekor: ${patch.cancelReason}`, reason: patch.cancelReason || null,
+            author: req.user?.name || req.user?.email || 'Admin', createdAt: new Date().toISOString(),
+        }];
+    }
+    const saved = await upsertLead({ ...patch, id: req.params.id }, existing.language, req.user);
+    sendLeadToCapi(saved);
+    return { ok: true, lead: saved };
+}));
+
 router.patch('/:id', authRequired, clientVersionRequired, leadMutationRequired, leadOwnershipRequired, async (req, res) => {
     try {
         const lead = req.body?.lead;
@@ -319,8 +423,12 @@ router.patch('/:id', authRequired, clientVersionRequired, leadMutationRequired, 
 
 // O'chirish hard-delete emas: row yashiriladi, snapshot auditda qoladi va
 // arxivdan qayta tiklash PATCH orqali deleted_at ni tozalaydi.
-router.delete('/:id', authRequired, clientVersionRequired, leadMutationRequired, leadOwnershipRequired, async (req, res) => {
+router.delete('/:id', authRequired, clientVersionRequired, leadDeleteRequired, async (req, res) => {
     try {
+        const existing = await getLeadById(req.params.id);
+        if (existing && LEAD_STAGES_V2.stageOf(existing) === 'aylandi') {
+            return res.status(409).json({ error: "O'quvchiga aylantirilgan lidni o'chirib bo'lmaydi", code: 'LEAD_CONVERTED' });
+        }
         const deleted = await softDeleteLead(req.params.id, req.user);
         if (!deleted) return res.status(404).json({ error: 'Lid topilmadi' });
         res.json({ ok: true, lead: deleted });
@@ -348,7 +456,12 @@ router.get('/', authRequired, leadReadRequired, async (req, res) => {
             if (!managerId) return res.json(Object.fromEntries(LEAD_LANGUAGES.map(lang => [lang, []])));
             return res.json(await getLeads({ managerId }));
         }
-        res.json(await getLeads());
+        const all = await getLeads();
+        if (req.user.role === 'rop') {
+            const scope = await leadBoard.scopeFor(pool, req.user);
+            if (!scope.all) for (const lang of Object.keys(all)) all[lang] = all[lang].filter(l => leadBoard.leadInScope(scope, l));
+        }
+        res.json(all);
     } catch (err) {
         console.error('GET /api/leads', err);
         res.status(500).json({ error: 'Lidlarni yuklashda xatolik' });

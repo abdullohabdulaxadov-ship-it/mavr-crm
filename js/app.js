@@ -40,7 +40,9 @@ const PLACEHOLDER_TITLES = {
     'hr-guides': "Yo'riqnomalar",
     'hr-contracts': 'Shartnomalar',
     'mobile-videos': 'Videodarslar',
-    settings: 'Sozlamalar'
+    settings: 'Sozlamalar',
+    // V2: hali real ma'lumoti yo'q bo'limlar (ekranda «—»)
+    ...((window.MAVR_ROLE_MENU && window.MAVR_ROLE_MENU.PLACEHOLDERS) || {})
 };
 
 let _tabContext = { subject: null, placeholder: null, salesSection: 'leads', studentsSection: 'faol', marketingSection: 'target', hrSection: 'xodimlar', financeSection: 'tolovlar', analitikaSection: 'hisobotlar', settingsSection: 'archive' };
@@ -103,6 +105,9 @@ function hrRoleToLoginRole(role) {
     if (role === 'targetolog') return 'targetolog';
     if (role === 'administrator') return 'administrator';
     if (role === 'boshqaruvchi') return 'boshqaruvchi';
+    // V2: yangi rollar
+    if (role === 'tozalovchi') return 'tozalovchi';
+    if (role === 'hr' || role === 'hr-menejer') return 'hr';
     return 'employee';
 }
 
@@ -256,6 +261,15 @@ function applyRoleBasedAccess(user) {
     const role = user.role;
     const sidebar = document.getElementById('sidebarMenu');
     if (!sidebar) return;
+
+    // V2: yon menyu va ruxsat etilgan bo'limlar yagona konfiguratsiyadan (js/roleMenu.js)
+    if (window.MavrShell) {
+        window.MavrShell.init(user);
+        const last = loadLastTab();
+        const target = last && last.tab ? window.MavrShell.guard(last.tab, last.ctx || {}) : window.MavrShell.defaultTarget();
+        setTimeout(() => switchTab(target.tab, target.ctx || {}), 50);
+        return;
+    }
 
     if (FULL_ACCESS_ROLES.has(role)) {
         // Admin / ROP / Boshliq — hamma narsa ko'rinadi, dashboard qoladi
@@ -926,6 +940,11 @@ function switchTab(tab, ctx = {}) {
         tab = 'sales';
         ctx.salesSection = ctx.salesSection || 'leads';
     }
+    // V2: rolga yopiq bo'limga o'tish bloklanadi; eski «Lidlar» → yangi Kanban (leads2)
+    if (window.MavrShell?.ready) {
+        const g = window.MavrShell.guard(tab, ctx);
+        tab = g.tab; ctx = g.ctx || {};
+    }
     // 5-vazifa: Administrator Marketing / HR / Analitikaga havola yoki eski «oxirgi bo'lim» orqali ham kirmaydi
     if (isTabBlockedForUser(tab)) {
         tab = 'dashboard';
@@ -936,6 +955,7 @@ function switchTab(tab, ctx = {}) {
         subject: ctx.subject || null,
         placeholder: ctx.placeholder || null,
         salesSection: tab === 'sales' ? (ctx.salesSection || 'leads') : (ctx.salesSection || null),
+        leadsView: tab === 'leads2' ? (ctx.leadsView || null) : null,
         teachersSection: ctx.teachersSection || null,
         studentsSection: tab === 'students' ? (ctx.studentsSection || 'faol') : (_tabContext.studentsSection || 'faol'),
         hrSection: tab === 'hr' ? (ctx.hrSection || 'xodimlar') : (_tabContext.hrSection || 'xodimlar'),
@@ -946,6 +966,7 @@ function switchTab(tab, ctx = {}) {
     };
 
     updateSidebarActiveState(tab, _tabContext);
+    window.MavrShell?.syncActive(tab, _tabContext);
     document.getElementById('settingsToggle')?.classList.toggle('active', tab === 'settings');
 
     document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
@@ -1264,6 +1285,7 @@ function renderTab(tab) {
         case 'analitika': renderAnalitika(); break;
         case 'profile': renderProfile(); break;
         case 'placeholder': renderPlaceholder(); break;
+        case 'leads2': window.LeadsV2?.render(_tabContext); break;
         case 'student-app': renderStudentApp(); break;
         case 'teachers-section': renderTeachersSection(); break;
         case 'hr-employees': renderHrEmployees(); break;
