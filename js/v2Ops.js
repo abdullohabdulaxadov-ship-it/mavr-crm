@@ -373,6 +373,34 @@ ${sect('Bot va kanallar', [['@mavriy_bot', u.telegramChatId || u.botLinked ? 'Ul
         el.querySelector('#mcSettings').onclick = e => { e.preventDefault(); window.__v2profOld = true; window.switchTab('profile'); window.__v2profOld = false; };
     }
 
+
+    // ── HR tablari (D-H*) va Xodimlar (D-H1) ──
+    const HR_TABS = [['xodimlar', 'Xodimlar'], ['davomat', 'Davomat (Face ID)'], ['jarimalar', 'Jarimalar'], ['ruxsatlar', 'Ruxsatlar'], ['vakansiya', 'Vakansiyalar'], ['org-struktura', 'Tuzilma']];
+    const HR_MORE = [['shartnomalar', 'Shartnomalar'], ['yoriqnomalar', "Yoʻriqnomalar"], ['academy', 'Academy'], ['jarima-qoidalari', 'Jarima qoidalari']];
+    const hrTabs = on => `<div style="display: flex; gap: 8px; align-items: center">${seg(HR_TABS, on, 'data-hrs')}<select class="g" data-hrmore aria-label="Boshqa HR boʻlimlari" style="height: 40px; border-radius: 13px; padding: 0 10px; font-size: 13px; color: #33415C; border: 0"><option value="">Yana…</option>${HR_MORE.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>`;
+    const bindHrTabs = el => {
+        el.querySelectorAll('[data-hrs]').forEach(a => a.onclick = e => { e.preventDefault(); window.switchTab('hr', { hrSection: a.dataset.hrs }); });
+        el.querySelector('[data-hrmore]')?.addEventListener('change', e => { if (e.target.value === 'jarima-qoidalari') window.switchTab('v2page', { v2page: 'penaltyRules' }); else if (e.target.value) window.switchTab('hr', { hrSection: e.target.value }); });
+    };
+    const HS = { f: 'all' };
+    async function hrStaff() {
+        const el = takeRoot('tab-hr'); if (!el) return;
+        shell().setTitle('HR boʻlimi', 'Xodimlar — bot, kanal va Face ID holati bilan');
+        const emps = (typeof window.getHrEmployees === 'function' ? window.getHrEmployees() : []).filter(e => e.status !== 'inactive');
+        const faces = new Map(((await api('/api/face-attendance/faces').catch(() => null))?.faces || []).map(f => [f.id, f.state]));
+        const ROLE = r => r === 'admin' ? 'Rahbar' : /boshqaruv/.test(r) ? 'Boshqaruvchi' : /rop/.test(r) ? 'ROP' : /sotuv|sales/.test(r) ? 'Sotuv menejeri' : /yordam/.test(r) ? 'Yordamchi' : /oqituvchi|teacher|ustoz/.test(r) ? 'Ustoz' : /admin|qabul/.test(r) ? 'Qabulxona' : r || '—';
+        const KEY = r => ({ ROP: 'rop', 'Sotuv menejeri': 'sotuv', Ustoz: 'ustoz', Yordamchi: 'yordamchi', Qabulxona: 'qabul' })[ROLE(r)] || 'other';
+        const list = emps.filter(e => HS.f === 'all' || KEY(e.role) === HS.f).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+        const badge = (t, k) => `<span style="font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; background: ${k === 'ok' ? 'rgba(21,128,61,0.10); color: #15803D' : k === 'warn' ? 'rgba(194,65,12,0.10); color: #9A3412' : k === 'blue' ? 'rgba(39,81,159,0.10); color: #1D3E7D' : 'rgba(22,35,59,0.06); color: #33415C'}; white-space: nowrap">${t}</span>`;
+        const card = e => { const f = faces.get(e.id); const bot = e.telegramId || e.telegram_id || e.botLinked;
+            return `<section class="g" data-emp="${esc(e.id)}" style="border-radius: 24px; padding: 16px; cursor: pointer"><div style="display: flex; gap: 12px; align-items: center"><span style="width: 46px; height: 46px; border-radius: 23px; background: linear-gradient(135deg,#3568C4,#5EC8F2); color: #FFFFFF; font-size: 15px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: 0 0 0 2px #FFFFFF">${esc(initials(e.name))}</span><div style="flex: 1"><b>${esc(e.name)}</b><div style="font-size: 12.5px; color: #4A5873">${esc(ROLE(e.role))}</div></div><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg></div><div style="display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap">${badge('Faol', 'ok')}${bot ? badge('Bot ✓', 'blue') : badge('Bot ulanmagan', 'warn')}${f === 'approved' ? badge('Face ID ✓', 'blue') : badge(f === 'pending' ? 'Yuz tekshiruvda' : "Yuz yo'q")}</div></section>`; };
+        el.innerHTML = `${hrTabs('xodimlar')}<div style="display: flex; gap: 8px; align-items: center">${seg([['all', 'Barchasi'], ['rop', 'ROP'], ['sotuv', 'Sotuv'], ['ustoz', 'Ustozlar'], ['yordamchi', 'Yordamchi'], ['qabul', 'Qabulxona']], HS.f, 'data-hf')}<span style="margin-left: auto"></span><button type="button" id="v2HrAdd" style="height: 44px; padding: 0 18px; border-radius: 14px; border: 0; background: #27519F; color: #FFFFFF; font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 8px; box-shadow: 0 8px 18px rgba(39,81,159,0.28)"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>Xodim qo'shish</button></div><div style="display: grid; grid-template-columns: repeat(4,1fr); gap: 14px">${list.map(card).join('') || '<div class="g v2-placeholder"><b>—</b>Xodim yoʻq</div>'}</div>`;
+        bindHrTabs(el);
+        el.querySelectorAll('[data-hf]').forEach(a => a.onclick = e => { e.preventDefault(); HS.f = a.dataset.hf; hrStaff(); });
+        el.querySelectorAll('[data-emp]').forEach(c => c.onclick = () => window.switchTab('v2page', { v2page: 'staff', v2id: c.dataset.emp }));
+        el.querySelector('#v2HrAdd').onclick = () => document.getElementById('btnOpenAddEmployee')?.click();
+    }
+
     // Bosh sahifa: Boshqaruvchi va Tozalovchi o'z kabinetini ko'radi (app.js → renderDashboard)
 
     // ── Admin bosh sahifa tanasi (D-B1) — kanvas markupi, real ma'lumot bilan ──
@@ -549,5 +577,5 @@ ${sect('Bugun darslar', lessons.map(l => `<div style="display: flex; gap: 12px; 
         pollToasts(); setInterval(pollToasts, 30000);
     }
 
-    window.V2Ops = { myCabinet, timetableWeek, salesPlan, teacherAttendance, takeRoot, leaveRoot, rating, salesLeave, kommunal, managerHome, cleanerHome, renderHome, openOffice, closeOffice, checkLock, syncLock, isLocked, init, _officeHtml: officeHtml };
+    window.V2Ops = { hrStaff, myCabinet, timetableWeek, salesPlan, teacherAttendance, takeRoot, leaveRoot, rating, salesLeave, kommunal, managerHome, cleanerHome, renderHome, openOffice, closeOffice, checkLock, syncLock, isLocked, init, _officeHtml: officeHtml };
 })();

@@ -13383,6 +13383,9 @@ function switchHrSection(section) {
     document.querySelectorAll('.hr-panel').forEach(panel => {
         panel.classList.toggle('active', panel.dataset.hrPanel === section);
     });
+    // V2 (D-H1): xodimlar kartalarda — kanvas markupi; boshqa bo'limlar eski ko'rinishda
+    if (section === 'xodimlar' && document.body.classList.contains('v2') && window.V2Ops?.hrStaff) { window.V2Ops.hrStaff(); return; }
+    window.V2Ops?.leaveRoot?.('tab-hr');
     if (section === 'xodimlar') renderHrEmployees();
     if (section === 'org-struktura') renderOrgStruktura();
     if (section === 'yoriqnomalar') renderGuides();

@@ -62,8 +62,8 @@ body.v2 .main-area { flex: 1; min-width: 0; display: flex; flex-direction: colum
 body.v2 .top-header { display: flex; align-items: center; gap: 14px; background: transparent; border: 0; box-shadow: none; padding: 0; border-radius: 0; backdrop-filter: none; }
 body.v2 .top-header .sidebar-toggle, body.v2 #faceAttendanceLink, body.v2 #themeToggle, body.v2 #communicationToggle { display: none !important; }
 .v2-title { flex: 1; min-width: 0; order: -1; }
-.v2-title h1 { margin: 0; font-family: "Space Grotesk", Inter, sans-serif; font-size: 28px; font-weight: 700; color: #16233B; line-height: 1.2; }
-.v2-title p { margin: 4px 0 0; font-size: 13.5px; color: #4A5873; }
+.v2-title h1 { margin: 0; font-family: "Space Grotesk", Inter, sans-serif; font-size: 28px; font-weight: 700; color: #16233B; line-height: normal; }
+.v2-title p { margin: 4px 0 0; font-size: 13.5px; color: #4A5873; line-height: normal; }
 body.v2 .search-box { flex: none; width: 340px; max-width: none; height: 44px; padding: 0 14px; border-radius: 14px; display: flex; align-items: center; gap: 10px; color: #4A5873; box-sizing: border-box;
     background: rgba(255,255,255,0.62); border: 1px solid rgba(255,255,255,0.85); backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%);
     box-shadow: inset 0 1px 0 rgba(255,255,255,0.95), 0 10px 30px rgba(22,35,59,0.08); }
