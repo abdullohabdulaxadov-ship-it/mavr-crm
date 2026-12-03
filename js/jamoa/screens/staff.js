@@ -14,12 +14,12 @@ route('/hr', async ({ q }) => {
   const all = emps(); const roles = [...new Set(all.map(e => e.role).filter(Boolean))];
   const list = all.filter(e => (r === 'all' || e.role === r) && (!t || (e.name || '').toLowerCase().includes(t)));
   const html = `${tophead("HR bo'limi", `Xodimlar · ${all.length}`, ['admin', 'hr'].includes(store.cab) ? iconbtn('plus', "Xodim qo'shish", '#/hr/emp/new') : '')}
-    ${chips([['emp', 'Xodimlar'], ['leaves', 'Ruxsatlar'], ['pen', 'Jarimalar'], ['org', 'Org Struktura'], ['faces', 'Face ID']], 'emp', 'sec')}
-    ${chips([['all', 'Barchasi'], ...roles.map(x => [x, roleL(x)])], r, 'r')}
+    ${chips([['emp', 'Xodimlar'], ['con', 'Shartnomalar'], ['org', 'Org Struktura'], ['guide', "Yo'riqnomalar"], ['vac', 'Vakansiya'], ['att', 'Davomat'], ['pen', 'Jarimalar'], ['leaves', 'Ruxsatlar'], ['acad', 'Academy']], 'emp', 'sec')}
+    ${chips([['all', 'Barchasi'], ...['rop', 'sales', 'teacher', 'assistant'].filter(x => !roles.includes(x)).map(x => [x, roleL(x)]).slice(0, 0), ...roles.sort((a, b) => ['rop', 'sales', 'teacher', 'assistant', 'yordamchi'].indexOf(a) - ['rop', 'sales', 'teacher', 'assistant', 'yordamchi'].indexOf(b)).map(x => [x, roleL(x)])], r, 'r')}
     ${list.length ? list.map(e => `<a class="card g" href="#/hr/emp/${encodeURIComponent(e.id)}" style="gap:6px;color:var(--navy)"><div style="display:flex;align-items:center;gap:12px">${avatar(e.name, 44, { src: e.avatar || e.photo || '' })}<div style="flex:1;min-width:0"><div style="font-weight:700">${esc(e.name)}</div><div style="font-size:12.5px;color:${C.muted}">${esc(roleL(e.role))}</div></div>${pill(e.status === 'inactive' ? 'NOFAOL' : 'ACTIVE', e.status === 'inactive' ? C.muted : C.ok, e.status === 'inactive' ? T.grey : T.ok)}</div><div style="font-size:12.5px;color:${C.muted}">${phoneMask(e.phone)}${e.languages ? ' · ' + esc([].concat(e.languages).join(' · ')) : ''}</div></a>`).join('') : empty("Xodim topilmadi")}`;
   return { html, mount(el) {
     el.querySelectorAll('[data-r]').forEach(b => b.onclick = () => go('/hr?r=' + b.dataset.r, true));
-    el.querySelectorAll('[data-sec]').forEach(b => b.onclick = () => go({ emp: '/hr', leaves: '/hr/leaves', pen: '/hr/penalties', org: '/hr/org', faces: '/hr/faces' }[b.dataset.sec]));
+    el.querySelectorAll('[data-sec]').forEach(b => b.onclick = () => go({ emp: '/hr', con: '/soon/shartnoma', org: '/hr/org', guide: '/guides', vac: '/hr/vacancy', att: '/hr/attendance', pen: '/hr/penalties', leaves: '/hr/leaves', acad: '/soon/academy' }[b.dataset.sec]));
   } };
 });
 
@@ -28,7 +28,7 @@ route('/hr/emp/:id', async ({ id }) => {
   const tel = String(e.phone || '').replace(/[^\d+]/g, '');
   const html = `${backhead('Xodim', ['admin', 'hr', 'rop'].includes(store.cab) ? iconbtn('grid', 'Amallar', '', false, 'data-menu') : '')}
     ${card(`<div style="display:flex;align-items:center;gap:12px">${avatar(e.name, 58, { src: e.avatar || e.photo || '' })}<div style="flex:1;min-width:0"><div style="font-size:19px;font-weight:700">${esc(e.name)}</div><div style="font-size:13px;color:${C.muted}">${esc(roleL(e.role))}</div></div></div>
-      ${kv('Holat', e.status === 'inactive' ? 'Nofaol' : 'Faol', e.status === 'inactive' ? C.muted : C.ok)}${kv('Telefon', phoneMask(e.phone))}${kv("Bo'lim", e.department || e.dept || '—')}${kv("Yo'nalish", [].concat(e.langs || e.languages || e.subjects || e.lang || []).map(l => ({ english: 'Ingliz', russian: 'Rus', pmt: 'PMT', german: 'Nemis', korean: 'Koreys', math: 'Matematika' })[l] || l).join(' · ') || '—')}${kv('Login', e.login || '—')}${e.hiredAt || e.startDate ? kv('Ishga kirgan', e.hiredAt || e.startDate) : ''}`, '', 'gap:8px')}
+      ${kv('Holat', e.status === 'inactive' ? 'Nofaol' : 'Faol', e.status === 'inactive' ? C.muted : C.ok)}${kv('Email', e.email || '—')}${kv('Telefon', phoneMask(e.phone))}${kv("Bo'lim", e.department || e.dept || '—')}${kv("Yo'nalish", [].concat(e.langs || e.languages || e.subjects || e.lang || []).map(l => ({ english: 'Ingliz', russian: 'Rus', pmt: 'PMT', german: 'Nemis', korean: 'Koreys', math: 'Matematika' })[l] || l).join(' · ') || '—')}${kv('Login', e.login || '—')}${e.hiredAt || e.startDate ? kv('Ishga kirgan', e.hiredAt || e.startDate) : ''}`, '', 'gap:8px')}
     <div class="grid2"><a class="btn s" href="tel:${esc(tel)}">${svg('phone', 18)}Qo'ng'iroq</a><a class="btn s" href="https://t.me/${esc(tel.replace('+', ''))}" target="_blank" rel="noopener">${svg('send', 18)}Telegram</a></div>
     ${['admin', 'hr', 'rop'].includes(store.cab) ? card(sect('Amallar') + row(tile('alert', C.bad, T.bad, 34), 'Jarima qo\'shish', '', chev(), '', `data-pen="${esc(id)}"`) + row(tile('cal', C.brand, T.brand, 34), 'Ruxsat berish', '', chev(), '', `data-lv="${esc(id)}"`) + row(tile('fingerprint', C.vio, T.vio, 34), 'Face ID rasmi', '', chev(), '#/hr/faces'), 'tight') : ''}`;
   return { nobar: true, html, mount(el) {
@@ -59,16 +59,46 @@ async function leaveSheet(empId) {
 
 // ── Xodimlar davomati (Face ID) ─────────────────────────────────────────────
 route('/hr/attendance', async ({ q }) => {
-  const date = q.d || iso();
-  const d = await api('/api/attendance/day?date=' + date);
-  const b = d.board || {};
-  const ST = { onTime: ['Vaqtida', C.ok, T.ok], late: ['Kechikdi', C.warn, T.warn], absent: ['Kelmadi', C.bad, T.bad], left: ['Ketdi', C.muted, T.grey], lunch: ['Tushlikda', C.brand, T.brand], dayOff: ['Dam olish', C.muted, T.grey], leave: ['Ruxsatda', C.vio, T.vio], atWork: ['Ishda', C.ok, T.ok] };
-  const html = `${tophead('Davomat', 'Face ID · bino lokatsiyasi', `${iconbtn('cal', 'Sana', '', false, 'data-date')}${['admin', 'hr'].includes(store.cab) ? iconbtn('fingerprint', "Qo'lda belgi", '', false, 'data-man') + iconbtn('grid', 'Sozlamalar', '#/hr/face-settings') : ''}`)}
-    <div class="hero gd"><span class="lbl">${esc(dateLabel(date))}</span><div class="big">${b.atWork ?? b.arrived ?? 0}/${b.expected ?? b.total ?? 0} <span style="font-size:15px;opacity:.8">ishda</span></div><div class="mini"><div><b>${b.onTime ?? 0}</b><span>vaqtida</span></div><div><b>${b.late ?? 0}</b><span>kechikdi</span></div><div><b>${b.absent ?? 0}</b><span>kelmadi</span></div></div></div>
-    ${(d.rows || []).length ? card(d.rows.map(r => { const s = ST[r.state || r.status] || [r.statusLabel || r.state || '—', C.muted, T.grey];
-      return row(avatar(r.name, 40, { src: r.avatar || '' }), r.name, [r.firstIn || r.in ? `Keldi ${r.firstIn || r.in}` : '', r.lastOut || r.out ? `Ketdi ${r.lastOut || r.out}` : '', r.lateMinutes ? `${r.lateMinutes} daq kech` : ''].filter(Boolean).join(' · ') || roleL(r.role), pill(s[0], s[1], s[2])); }).join(''), 'tight') : empty("Bu kunda belgi yo'q", 'facescan')}
-    ${d.unlinked ? `<div style="text-align:center;font-size:12.5px;color:${C.warn}">${d.unlinked} ta xodim Face ID'ga ulanmagan</div>` : ''}`;
-  return { html, mount(el) { el.querySelector('[data-man]') && (el.querySelector('[data-man]').onclick = async () => (await import('./hrflow.js')).manualMark()); el.querySelector('[data-date]').onclick = () => sheet(`<h3>Sana</h3>${field('Sana', `id="d" type="date" value="${date}" max="${iso()}"`)}${btn("Ko'rish", 'check', 'p', 'data-ok')}`, { onMount: (s, c) => s.querySelector('[data-ok]').onclick = () => { c(); go('/hr/attendance?d=' + s.querySelector('#d').value, true); } }); } };
+  const per = q.p || 'today'; const today = iso(); const yd = iso(new Date(Date.now() - 864e5));
+  const d0 = new Date(); const wk = iso(new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() - ((d0.getDay() + 6) % 7))); const mo = today.slice(0, 8) + '01';
+  const [from, to] = per === 'today' ? [today, today] : per === 'yday' ? [yd, yd] : per === 'week' ? [wk, today] : per === 'month' ? [mo, today] : [q.f || today, q.t || today];
+  const single = from === to;
+  const ST = { onTime: ["O'z vaqtida", C.ok, T.ok], ok: ["O'z vaqtida", C.ok, T.ok], late: ['Kech', C.warn, T.warn], absent: ['Kelmadi', C.bad, T.bad], left: ['Ketdi', C.muted, T.grey], lunch: ['Tushlikda', C.brand, T.brand], dayOff: ['Dam olish', C.muted, T.grey], leave: ['Ruxsatda', C.vio, T.vio], atWork: ['Ishda', C.ok, T.ok] };
+  let tiles, rowsHtml, exportRows;
+  const emp = id => (store.state.hrEmployees || []).find(e => e.id === id) || {};
+  if (single) {
+    const d = await api('/api/attendance/day?date=' + from).catch(e => ({ error: e.message }));
+    const b = d.board || {}; const rows = d.rows || [];
+    tiles = [[`${b.atWork ?? b.arrived ?? 0} / ${b.expected ?? b.total ?? 0}`, 'Bugun ishda / jami', C.brand], [b.onTime ?? 0, "O'z vaqtida", C.ok], [b.late ?? 0, 'Kechikkanlar', C.warn], [b.absent ?? 0, 'Kelmaganlar', C.bad]];
+    rowsHtml = rows.map(r => { const k = r.state || r.status; const s = ST[k] || [r.statusLabel || k || '—', C.muted, T.grey]; const lbl = k === 'late' && r.lateMinutes ? `Kech ${r.lateMinutes} daq` : s[0];
+      const dept = r.department || r.deptLabel || emp(r.employeeId || r.id).department || roleL(r.role);
+      const sub = [dept, (r.firstIn || r.in) ? `keldi ${r.firstIn || r.in}` : "belgi yo'q", (r.firstIn || r.in) ? (r.source === 'manual' || r.manual ? "qo'lda" : 'Face ID') : ''].filter(Boolean).join(' · ');
+      return row(avatar(r.name, 40, { src: r.avatar || '' }), r.name, sub, pill(lbl, s[1], s[2])); });
+    exportRows = rows.map(r => ({ Xodim: r.name, Holat: (ST[r.state || r.status] || [r.state])[0], Keldi: r.firstIn || r.in || '', Ketdi: r.lastOut || r.out || '', 'Kechikish (daq)': r.lateMinutes || 0 }));
+  } else {
+    const d = await api(`/api/attendance/range?from=${from}&to=${to}`).catch(e => ({ error: e.message, rows: [], employees: [] }));
+    const rs = d.rows || []; const by = {};
+    rs.forEach(r => { const x = by[r.employeeId] ||= { id: r.employeeId, n: 0, ok: 0, late: 0, absent: 0, lateMin: 0 }; x.n++; if (r.result === 'late') { x.late++; x.lateMin += r.lateMinutes || 0; } else if (r.result === 'absent') x.absent++; else x.ok++; });
+    const nm = id => (d.employees || []).find(e => e.id === id)?.name || emp(id).name || 'Xodim';
+    const tot = Object.values(by);
+    tiles = [[`${tot.length}`, 'Xodimlar (davr)', C.brand], [rs.filter(r => !['late', 'absent'].includes(r.result)).length, "O'z vaqtida", C.ok], [rs.filter(r => r.result === 'late').length, 'Kechikkanlar', C.warn], [rs.filter(r => r.result === 'absent').length, 'Kelmaganlar', C.bad]];
+    rowsHtml = tot.sort((a, b) => b.late + b.absent - a.late - a.absent).map(x => row(avatar(nm(x.id), 40), nm(x.id), `${x.n} kun · ${x.ok} o'z vaqtida${x.lateMin ? ` · ${x.lateMin} daq kech` : ''}`, pill(x.absent ? `${x.absent} kelmadi` : x.late ? `${x.late} kech` : "A'lo", x.absent ? C.bad : x.late ? C.warn : C.ok, x.absent ? T.bad : x.late ? T.warn : T.ok)));
+    exportRows = tot.map(x => ({ Xodim: nm(x.id), Kunlar: x.n, "O'z vaqtida": x.ok, Kech: x.late, 'Kechikish (daq)': x.lateMin, Kelmadi: x.absent }));
+  }
+  const adm = ['admin', 'hr'].includes(store.cab);
+  const html = `${tophead('Davomat', 'Face ID · yuz + Mavr binosi lokatsiyasi', adm ? iconbtn('grid', 'Sozlamalar', '#/hr/face-settings') : '')}
+    ${grid(tiles.map(([v, l, c]) => `<div style="background:rgba(255,255,255,.75);border-radius:16px;padding:11px 12px"><div style="font-size:19px;font-weight:800;color:${c}">${v}</div><div style="font-size:12px;color:${C.muted};font-weight:500">${l}</div></div>`))}
+    ${chips([['today', 'Bugun'], ['yday', 'Kecha'], ['week', 'Hafta'], ['month', 'Oy'], ['range', 'Oraliq']], per, 'ap')}
+    ${card(sect(single ? (per === 'yday' ? 'Kechagi belgilar' : per === 'today' ? 'Bugungi belgilar' : dateLabel(from) + ' belgilari') : `${from.split('-').reverse().join('.')} — ${to.split('-').reverse().join('.')}`, 'Excel', '', 'data-xls') + (rowsHtml.join('') || `<div style="font-size:13px;color:${C.muted}">Bu davrda belgi yo'q</div>`), 'tight')}
+    ${adm ? `<div class="grid2">${btn("Qo'lda belgi", 'fingerprint', 's', 'data-man')}${btn('Xodimlar havolasi', 'send', 'p', 'data-link')}</div>` : ''}`;
+  return { html, mount(el) {
+    el.querySelectorAll('[data-ap]').forEach(b => b.onclick = () => b.dataset.ap === 'range'
+      ? sheet(`<h3>Oraliq</h3><div class="grid2">${field('Boshlanish', `id="f" type="date" value="${from}" max="${today}"`)}${field('Tugash', `id="t" type="date" value="${to}" max="${today}"`)}</div>${btn("Ko'rish", 'check', 'p', 'data-ok')}`, { onMount: (s2, c) => s2.querySelector('[data-ok]').onclick = () => { c(); go(`/hr/attendance?p=range&f=${s2.querySelector('#f').value}&t=${s2.querySelector('#t').value}`, true); } })
+      : go('/hr/attendance?p=' + b.dataset.ap, true));
+    el.querySelector('[data-man]') && (el.querySelector('[data-man]').onclick = async () => (await import('./hrflow.js')).manualMark());
+    el.querySelector('[data-link]') && (el.querySelector('[data-link]').onclick = async () => { const u = location.origin + '/davomat'; try { await navigator.clipboard.writeText(u); toast('Havola nusxalandi: ' + u); } catch { toast(u); } });
+    el.querySelector('[data-xls]') && (el.querySelector('[data-xls]').onclick = async () => { try { const X = await (await import('./groupflow.js')).loadXlsx(); const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, X.utils.json_to_sheet(exportRows), 'Davomat'); X.writeFile(wb, `davomat_${from}_${to}.xlsx`); } catch (e) { toast(e.message || 'Excel xatosi', true); } });
+  } };
 });
 
 // ── Vakansiya (kandidatlar voronkasi) ───────────────────────────────────────

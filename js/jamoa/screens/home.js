@@ -202,7 +202,7 @@ route('/menu', async () => {
   const html = `${tophead("Bo'limlar", "Rolingizga ochiq bo'limlar", iconbtn('search', 'Qidirish', '#/search'))}
     ${groups.map(([t, items]) => `${sect(t)}<div class="mtiles">${items.map(([ic, l, h, c, b]) => mtile(ic, l, h, c, b)).join('')}</div>`).join('')}
     ${sect('Shaxsiy')}
-    ${card(row(tile('clock', C.ok, T.ok, 36), 'Mening kunim', 'Face ID · davomat', chev(), '#/myday') + row(tile('wallet', C.brand, T.brand, 36), 'Mening maoshim', `${monthName()} hisob-kitobi`, chev(), '#/salary') + row(tile('users', C.vio, T.vio, 36), 'Muloqot', 'Hamkasblar bilan yozishish', chev(), '#/chat') + row(tile('note', C.navy, 'rgba(22,35,59,0.07)', 36), 'Profil', CAB_NAMES[store.cab] || '', chev(), '#/profile'), 'tight')}`;
+    ${card(row(tile('clock', C.ok, T.ok, 36), 'Mening kunim', 'Davomat · jarima · ruxsat', chev(), '#/myday') + row(tile('wallet', C.brand, T.brand, 36), 'Mening maoshim', `${monthName()} hisob-kitobi`, chev(), '#/salary') + row(tile('users', C.vio, T.vio, 36), 'Muloqot', 'Hamkasblar bilan yozishish', chev(), '#/chat') + row(tile('note', C.navy, 'rgba(22,35,59,0.07)', 36), 'Profil', CAB_NAMES[store.cab] || '', chev(), '#/profile'), 'tight')}`;
   return { html };
 });
 
