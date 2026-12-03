@@ -23,9 +23,9 @@ body.v2 .card { border-radius: 22px; }
 @keyframes v2rise { from { transform: translateY(14px); opacity: 0 } to { transform: none; opacity: 1 } }
 .rise { animation: v2rise .6s cubic-bezier(.2,.8,.2,1) both; }
 
-/* Sidebar (kanvas nav.gd: 232px, radius 26, padding 20 12, gap 2) */
+/* Sidebar (kanvas nav.gd: 232px + padding 24 + border 2 = 258px (kanvasda content-box), radius 26, padding 20 12, gap 2) */
 body.v2 .sidebar {
-    position: sticky; top: 18px; width: 232px; min-width: 232px; height: calc(100vh - 36px); box-sizing: border-box;
+    position: sticky; top: 18px; width: 258px; min-width: 258px; height: calc(100vh - 36px); box-sizing: border-box;
     border-radius: 26px; padding: 20px 12px; display: flex; flex-direction: column; gap: 2px; color: #FFFFFF; overflow: hidden;
     background: rgba(22,35,59,0.80); border: 1px solid rgba(255,255,255,0.14);
     backdrop-filter: blur(26px) saturate(170%); -webkit-backdrop-filter: blur(26px) saturate(170%);
