@@ -233,7 +233,7 @@ route('/my-penalties', async ({ q }) => {
   const which = q.m === 'prev' ? 'prev' : 'cur'; const base = which === 'prev' ? prevD : d0;
   const cap = n => n.charAt(0).toUpperCase() + n.slice(1);
   const me = myEmp();
-  const d = await api(`/api/penalties?month=${monthKey(base)}${me ? '&employeeId=' + encodeURIComponent(me.id) : ''}`).catch(e => ({ error: e.message }));
+  const d = await api(`/api/penalties/me?month=${monthKey(base)}`).catch(e => ({ error: e.message }));
   const list = (d.penalties || []).filter(p => !me || p.employeeId === me.id);
   const act = list.filter(p => p.status !== 'cancelled');
   const total = act.reduce((s, p) => s + Number(p.amount || 0), 0); const late = act.filter(p => p.kind === 'late').length;
@@ -245,13 +245,12 @@ route('/my-penalties', async ({ q }) => {
 });
 
 // ── Ruxsat so'rash (xodim) ──────────────────────────────────────────────────
-// CRM: POST /api/leaves {pending:true} — server faqat HR/ROP/admin rollariga ruxsat beradi; boshqa xodimlar
-// uchun so'rov @mavriy_bot «Ruxsat so'rash» oqimi orqali yuboriladi (shu holatda botga yo'naltiramiz).
+// /api/leaves/me — xodim o'zi uchun «kutilmoqda» so'rov yuboradi (rahbarlarga botda tugmali xabar boradi).
 route('/leave', async ({ q }) => {
   const mode = q.t === 'h' ? 'h' : 'd'; const me = myEmp();
   const kinds = [['shaxsiy', 'Shaxsiy sabab'], ['tatil', "Ta'til"], ['kasallik', 'Kasallik'], ['boshqa', 'Boshqa']];
-  const h = me ? await api(`/api/leaves?employeeId=${encodeURIComponent(me.id)}`).catch(e => ({ error: e.message })) : { error: 'Xodim kartasi topilmadi' };
-  const mine = [...(h.pending || []).filter(r => r.employeeId === me?.id), ...(h.requests || []).filter(r => r.status !== 'pending')].slice(0, 10);
+  const h = await api('/api/leaves/me').catch(e => ({ error: e.message }));
+  const mine = [...(h.pending || []), ...(h.requests || []).filter(r => r.status !== 'pending')].slice(0, 10);
   const SL = { approved: ['Tasdiqlandi', C.ok, T.ok], rejected: ['Rad etildi', C.bad, T.bad], cancelled: ['Bekor qilingan', C.muted, T.grey], pending: ['Kutilmoqda', C.warn, T.warn] };
   const md = d => { const x = new Date(d); return isNaN(x) ? d : `${x.getDate()}-${monthName(x.getMonth())}`; };
   const hist = mine.map(r => row(tile('cal', C.brand, T.brand, 34), `${md(r.from)} · ${r.days || 1} kun`, [SL[r.status]?.[0], r.decidedBy].filter(Boolean).join(' · '), pill(...(SL[r.status] || [r.status, C.muted, T.grey])))).join('');
@@ -269,9 +268,8 @@ route('/leave', async ({ q }) => {
       const from = el.querySelector('#fr').value; const days = Math.max(1, Math.min(90, Number(el.querySelector('#dy').value) || 1)); const reason = el.querySelector('#rs').value.trim();
       if (reason.length < 3) return toast('Sababni yozing', true);
       const to = iso(new Date(new Date(from + 'T00:00:00').getTime() + (days - 1) * 864e5));
-      if (!me) { toast("Xodim kartangiz topilmadi — botdan yuboring", true); return window.open(bot, '_blank'); }
       ok.disabled = true;
-      try { await api('/api/leaves', { method: 'POST', body: { employeeId: me.id, kind: el.querySelector('#kd').value, from, to, reason, pending: true } }); toast("So'rov yuborildi — HR javobini kuting"); dispatchEvent(new HashChangeEvent('hashchange')); }
+      try { await api('/api/leaves/me', { method: 'POST', body: { kind: el.querySelector('#kd').value, from, to, reason } }); toast("So'rov yuborildi — HR javobini kuting"); dispatchEvent(new HashChangeEvent('hashchange')); }
       catch (e) { ok.disabled = false; if (/ruxsat yo'q/i.test(e.message)) { toast("So'rov bot orqali yuboriladi"); window.open(bot, '_blank'); } else toast(e.message, true); }
     };
   } };
