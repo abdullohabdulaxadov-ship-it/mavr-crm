@@ -20,6 +20,7 @@ const notifCount = () => allLeads().filter(l => isToday(l.createdAt) && (store.c
 
 route('/', async () => {
   const cab = store.cab;
+  if (String(store.user?.realRole || store.user?.role || '').toLowerCase() === 'boshqaruvchi') return managerHome();
   if (cab === 'admin') return adminHome();
   if (cab === 'rop') return ropHome();
   if (cab === 'sales') return salesHome();
@@ -34,20 +35,8 @@ route('/', async () => {
 });
 
 // ── V2: Boshqaruvchi va Tozalovchi (J2-ManagerHome, J2-CleanerHome) ────────
-async function managerHome() {
-  const att = await cached('home:att', () => api('/api/attendance/day').catch(() => null));
-  const b = att?.board || {};
-  const html = `${head()}
-    ${statCard('Bugun', [statBox('Ishda / jami', b.expected != null || b.total != null ? `${b.atWork ?? b.arrived ?? 0} / ${b.expected ?? b.total}` : '—'), statBox('Kechikkanlar', b.late ?? '—', C.warn)])}
-    ${listCard([['wallet', C.ok, T.ok, 'Kassa', '#/cash'], ['home', C.brand, T.brand, 'Kommunal', '#/soon/kommunal'], ['check', C.vio, T.vio, 'Davomat', '#/attendance'], ['users', C.warn, T.warn, 'Xodimlar', '#/hr']].map(([ic, c, bg, t, h]) => todoRow(ic, c, bg, t, '', null, h)))}`;
-  return { html };
-}
-async function cleanerHome() {
-  const html = `${head()}
-    ${statCard('Bugun', [statBox('Vazifalar', '—'), statBox('Smena', '—')])}
-    ${listCard([['note', C.brand, T.brand, 'Kabinet', '#/profile'], ['clock', C.ok, T.ok, 'Mening kunim', '#/myday'], ['wallet', C.vio, T.vio, 'Mening maoshim', '#/salary']].map(([ic, c, bg, t, h]) => todoRow(ic, c, bg, t, '', null, h)))}`;
-  return { html };
-}
+async function managerHome() { return (await import('./opsV2.js')).managerHome(); }
+async function cleanerHome() { return (await import('./opsV2.js')).cleanerHome(); }
 
 // ── Rahbariyat ──────────────────────────────────────────────────────────────
 async function adminHome() {
@@ -229,7 +218,7 @@ route('/menu', async () => {
   const html = `${tophead("Bo'limlar", "Rolingizga ochiq bo'limlar", iconbtn('search', 'Qidirish', '#/search'))}
     ${groups.map(([t, items]) => { const main = items.filter(x => !EXTRA_M.includes(x[2])); return main.length ? `${sect(t)}<div class="mtiles">${main.map(([ic, l, h, c, b]) => mtile(ic, l, h, c, b)).join('')}</div>` : ''; }).join('')}
     ${sect('Shaxsiy')}
-    ${card(row(tile('clock', C.ok, T.ok, 36), 'Mening kunim', 'Davomat · jarima · ruxsat', chev(), '#/myday') + row(tile('wallet', C.brand, T.brand, 36), 'Mening maoshim', `${monthName()} hisob-kitobi`, chev(), '#/salary'), 'tight')}
+    ${card(row(tile('clock', C.ok, T.ok, 36), 'Mening kunim', 'Davomat · jarima · ruxsat', chev(), '#/myday') + row(tile('wallet', C.brand, T.brand, 36), 'Mening maoshim', `${monthName()} hisob-kitobi`, chev(), '#/salary') + row(tile('users', C.ok, T.ok, 36), 'Onlayn ofis', 'Kim qayerda · jonli', chev(), '#/office'), 'tight')}
     ${(() => { const ex = groups.flatMap(([, items]) => items).filter(x => EXTRA_M.includes(x[2])); return `${sect('Qo\'shimcha')}${ex.length ? `<div class="mtiles">${ex.map(([ic, l, h, c, b]) => mtile(ic, l, h, c, b)).join('')}</div>` : ''}${card(row(tile('users', C.vio, T.vio, 36), 'Muloqot', 'Hamkasblar bilan yozishish', chev(), '#/chat') + row(tile('note', C.navy, 'rgba(22,35,59,0.07)', 36), 'Profil', CAB_NAMES[store.cab] || '', chev(), '#/profile'), 'tight')}<div style="height:90px"></div>`; })()}`;
   return { html };
 });
