@@ -91,13 +91,19 @@ route('/salary/:kind/:id', async ({ kind, id }) => {
     ${lines.length ? card(sect('Tafsilot') + lines.map(l => kv(l.label || l.title || l.kind, `${Number(l.amount) < 0 ? '' : '+'}${fmt(l.amount)}`, Number(l.amount) < 0 ? C.bad : C.ok)).join(''), '', 'gap:8px') : ''}` };
 });
 
-// ── Qabulxona kassasi: o'quvchini topib to'lov qabul qilish ─────────────────
+// ── Qabulxona kassasi (J-RecCash): bugungi tushum + to'lov qabul qilish ──────
+// CRM'da hozircha smena (ochish/yopish) va «bugungi to'lovlar» ro'yxati uchun API yo'q —
+// dizayn tuzilmasi halol bo'sh holat bilan ko'rsatiladi, raqam o'ylab topilmaydi.
 route('/cash', async ({ q }) => {
   const t = (q.s || '').trim();
-  const r = t.length >= 2 ? await api('/api/students?pageSize=20&q=' + encodeURIComponent(t)).catch(() => ({ data: [] })) : null;
-  const html = `${tophead('Kassa', "O'quvchini toping va to'lov qabul qiling")}
-    ${search('Ism, telefon yoki ID', t)}
-    ${r ? ((r.data || []).length ? card(r.data.map(s => row(avatar(s.name, 40, { bg: STU_G, src: s.avatarUrl || '' }), s.name, s.groups?.[0]?.name || s.phone || '', `<button class="btn ok sm" data-pay="${esc(s.id)}">${svg('wallet', 16)}To'lov</button>`)).join(''), 'tight') : empty("O'quvchi topilmadi")) : `<div class="empty"><img src="/images/jamoa/wallet.png" alt="">Qidiruvga kamida 2 ta harf yozing</div>`}`;
+  const r = t.length >= 2 ? await api('/api/students?pageSize=20&q=' + encodeURIComponent(t)).catch(e => ({ data: [], error: e.message })) : null;
+  const d = new Date(); const MN = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+  const na = `<span style="opacity:.75">—</span>`;
+  const html = `${tophead('Kassa', `${d.getDate()}-${MN[d.getMonth()]} · Qabulxona`)}
+    <div class="hero gd rise"><span class="lbl">Bugun qabul qilindi</span><div class="big">${na} <span style="font-size:15px;opacity:.8">so'm</span></div>
+      <div class="mini"><div><b>${na}</b><span>naqd</span></div><div><b>${na}</b><span>karta</span></div><div><b>${na}</b><span>Click/Payme</span></div></div></div>
+    ${card(sect("Bugungi to'lovlar") + `<div style="font-size:13px;color:${C.muted}">Ma'lumot yo'q — CRM'da kunlik kassa ro'yxati (smena hisoboti) API'si hali yo'q</div>`, 'tight')}
+    ${card(sect("To'lov qabul qilish") + search('Ism, telefon yoki ID', t) + (r ? (r.error ? `<div style="font-size:13px;color:${C.bad}">${esc(r.error)}</div>` : (r.data || []).length ? r.data.map(s => row(avatar(s.name, 40, { bg: STU_G, src: s.avatarUrl || '' }), s.name, [s.groups?.[0]?.name, s.phone].filter(Boolean).join(' · '), `<button class="btn ok sm" data-pay="${esc(s.id)}">${svg('wallet', 16)}To'lov</button>`)).join('') : `<div style="font-size:13px;color:${C.muted}">O'quvchi topilmadi</div>`) : `<div style="font-size:13px;color:${C.muted}">Qidiruvga kamida 2 ta harf yozing</div>`), '', 'gap:10px')}`;
   return { html, mount(el) {
     const i = el.querySelector('[data-search]'); if (t) { i.focus(); i.setSelectionRange(t.length, t.length); }
     i.oninput = debounce(e => go('/cash?s=' + encodeURIComponent(e.target.value), true), 400);

@@ -59,7 +59,7 @@ export async function smsTab(id, before) {
 export function studentActions(id, d) {
   const s = d.student || {}; const perm = d.permissions || {}; const mgr = ['admin', 'rop'].includes(store.cab);
   const items = [
-    ['note', 'Talabani tahrirlash', `#/student/${encodeURIComponent(id)}/edit`, C.brand, T.brand],
+    mgr ? ['note', 'Talabani tahrirlash', 'edit', C.brand, T.brand] : null,
     mgr ? ['users', "Guruhga qo'shish", 'grp', C.vio, T.vio] : null,
     perm.canTakePayment ? ['wallet', "To'lov qo'shish", 'pay', C.ok, T.ok] : null,
     perm.canManualDebit ? ['alert', 'Qarzdorlikka kiritish', 'debt', C.warn, T.warn] : null,
@@ -70,13 +70,14 @@ export function studentActions(id, d) {
     perm.canWriteNotes ? ['bell', 'Eslatmalar', 'rem', C.vio, T.vio] : null,
     perm.canArchive ? ['box', "Guruh a'zoligini arxivlash", 'arc', C.bad, T.bad] : null
   ].filter(Boolean);
-  sheet(`<div style="display:flex;align-items:center;gap:12px">${avatar(s.name, 48, { bg: STU_G })}<div><div style="font-size:12px;color:${C.muted}">Amallar</div><div style="font-weight:700;font-size:16px">${esc(s.name)}</div><div style="font-size:12.5px;color:${C.muted}">${esc((d.groups || []).map(g => g.name).join(', ') || 'Guruhsiz')}</div></div></div>
+  sheet(`<div style="display:flex;align-items:center;gap:12px">${avatar(s.name, 48, { bg: STU_G })}<div><div style="font-size:12px;color:${C.muted}">Amallar</div><div style="font-weight:700;font-size:16px">${esc(s.name)}</div><div style="font-size:12.5px;color:${C.muted}">${esc([s.serialCode || s.code ? 'ID ' + (s.serialCode || s.code) : '', (d.groups || []).map(g => g.name).join(', ') || 'Guruhsiz', [...new Set((d.groups || []).map(g => g.course).filter(Boolean))].join(', ')].filter(Boolean).join(' · '))}</div></div></div>
     ${card(items.map(([ic, t, a, c, b]) => row(tile(ic, c, b, 36), t, '', chev(), a.startsWith('#') ? a : '', a.startsWith('#') ? '' : `data-a="${a}"`)).join(''), 'tight')}`, {
     onMount: (sh, close) => {
       sh.querySelectorAll('a.row').forEach(a => a.addEventListener('click', close));
       sh.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
         close(); const a = b.dataset.a;
         if (a === 'pay') { const { payFlow } = await import('./students.js'); return payFlow(id); }
+        if (a === 'edit') return (await import('./students.js')).editSheet(id, d);
         if (a === 'app') return (await import('./finalflow.js')).appLogin(id, d.student?.name);
         ({ grp: addToGroup, debt: debitSheet, ref: refundSheet, rem: reminderSheet, arc: archiveSheet })[a](id, d);
       });
@@ -146,7 +147,7 @@ const REMOVE_REASONS = ["O'qishni tashladi", "Boshqa o'quv markaziga o'tdi", 'Na
 function archiveSheet(id, d) {
   const ms = memberships(d).filter(x => x.m.revision); if (!ms.length) return toast("Arxivlanadigan a'zolik yo'q", true);
   open(`${shead(d.student, "Talaba a'zoligini arxivlash")}<div style="font-size:13px;font-weight:700">A'zolik</div><div style="display:flex;flex-direction:column;gap:8px">${ms.map(({ g, m }) => `<label class="opt"><input type="checkbox" data-mem="${esc(m.id)}" checked style="width:18px;height:18px"><span>${esc(g.name)}</span></label>`).join('')}</div>
-    ${select('Sababi', REMOVE_REASONS.map(r => [r, r]), REMOVE_REASONS[0], 'id="rs"')}${area('Izoh', 'id="nt" rows="2"')}${field('Sana', `id="dt" type="date" value="${d.today || iso()}" max="${d.today || iso()}"`)}${foot('Arxivlash', 'd')}`, (s, close) => {
+    ${area('Izoh', 'id="nt" rows="2"')}${select('Sababi', REMOVE_REASONS.map(r => [r, r]), REMOVE_REASONS[0], 'id="rs"')}${field('Sana', `id="dt" type="date" value="${d.today || iso()}" max="${d.today || iso()}"`)}${foot('Arxivlash', 'd')}`, (s, close) => {
     s.querySelector('[data-ok]').onclick = async e => {
       const pick = ms.filter(x => s.querySelector(`[data-mem="${x.m.id}"]`).checked); if (!pick.length) return toast("A'zolikni tanlang", true);
       const note = s.querySelector('#nt').value.trim(); if (s.querySelector('#rs').value === 'Boshqa' && !note) return toast('«Boshqa» uchun izoh yozing', true);
