@@ -219,13 +219,20 @@ route('/notif', async ({ q }) => {
     const lv = await cached('notif:lv', () => api('/api/leaves').catch(() => null));
     (lv?.pending || []).forEach(r => items.push({ k: 'hr', at: r.createdAt, ic: 'brief', c: C.warn, t: T.warn, title: "Ruxsat so'rovi", sub: `${r.employeeName || ''} · ${r.from}`, href: '#/hr/leaves' }));
   }
+  const sys = [];
+  const gr = await groupsList().catch(() => ({ groups: [] }));
+  if (['admin', 'rop', 'teacher', 'asst'].includes(store.cab) && (gr.groups || []).some(g => g.status === 'active' && (g.weekdays || []).includes(todayWd()))) sys.push({ id: 'att_' + iso(), ic: 'check', c: C.brand, t: T.brand, title: 'Davomat eslatmasi', sub: 'Bugun dars kuni — davomatni belgilashni unutmang', href: '#/attendance' });
+  if (['admin', 'rop', 'target'].includes(store.cab)) { const lb = store.state.leads || {}; const tot = Object.values(lb).reduce((a, v) => a + (v || []).length, 0); if (tot) sys.push({ id: 'leads_summary', ic: 'chat', c: C.ok, t: T.ok, title: 'Organik lidlar', sub: `Jami ${fmt(tot)} ta lid (${(lb.english || []).length} ingliz, ${(lb.russian || []).length} rus, ${(lb.pmt || []).length} PMT)`, href: '#/leads' }); }
+  if (['admin', 'rop'].includes(store.cab)) (store.state.teachers || []).filter(t => t.expectedLessons != null).forEach(t => { const exp = Number(t.expectedLessons), done = Number(t.completedLessons || 0); if (exp && done / exp < .5) sys.push({ id: 'kpi_' + t.id + monthKey(), ic: 'alert', c: C.warn, t: T.warn, title: 'Past KPI', sub: `${t.name}: ${done}/${exp} dars (${Math.round(done / exp * 100)}%)`, href: '#/salary' }); });
+  let read = []; try { read = JSON.parse(localStorage.getItem('jm_notif_read') || '[]'); } catch {}
+  const sysHtml = f === 'all' && sys.length ? card(sys.map(i => `<div style="position:relative">${row(tile(i.ic, i.c, i.t, 40), i.title, i.sub, read.includes(i.id) ? '' : `<span style="width:8px;height:8px;border-radius:4px;background:${C.bad}"></span>`, i.href)}</div>`).join(''), 'tight') : '';
   const list = items.filter(i => f === 'all' || i.k === f).sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 60);
   const day = v => isToday(v) ? 'Bugun' : (iso(new Date(v)) === iso(new Date(Date.now() - 864e5)) ? 'Kecha' : 'Avvalroq');
   const groups = {}; list.forEach(i => (groups[day(i.at)] ||= []).push(i));
-  const html = `${backhead('Bildirishnomalar')}
+  const html = `${backhead('Bildirishnomalar', sys.length ? `<button type="button" data-readall style="border:0;background:none;color:${C.brand};font-size:13px;font-weight:600">Barchasini o'qildi</button>` : '')}
     <div class="chips">${[['all', 'Hammasi'], ['lead', 'Lidlar'], ['pay', "To'lovlar"], ['hr', 'HR']].map(([v, l]) => `<button class="chip ${v === f ? 'on' : ''}" data-f="${v}">${l}</button>`).join('')}</div>
-    ${Object.keys(groups).length ? Object.entries(groups).map(([g, arr]) => card(sect(g) + arr.map(i => row(tile(i.ic, i.c, i.t, 40), i.title, i.sub, `<span style="font-size:12px;color:${C.muted}">${dateLabel(i.at)}</span>`, i.href)).join(''), 'tight')).join('') : empty("Yangi bildirishnoma yo'q", 'bell')}`;
-  return { nobar: true, html, mount(el) { el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => go('/notif?f=' + b.dataset.f, true)); } };
+    ${Object.keys(groups).length ? Object.entries(groups).map(([g, arr]) => card(sect(g) + arr.map(i => row(tile(i.ic, i.c, i.t, 40), i.title, i.sub, `<span style="font-size:12px;color:${C.muted}">${dateLabel(i.at)}</span>`, i.href)).join(''), 'tight')).join('') : sysHtml ? '' : empty("Yangi bildirishnoma yo'q", 'bell')}`.replace('<div class="chips">', sysHtml + '<div class="chips">');
+  return { nobar: true, html, mount(el) { el.querySelector('[data-readall]') && (el.querySelector('[data-readall]').onclick = () => { localStorage.setItem('jm_notif_read', JSON.stringify(sys.map(i => i.id))); dispatchEvent(new HashChangeEvent('hashchange')); }); el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => go('/notif?f=' + b.dataset.f, true)); } };
 });
 
 // ── Qidiruv ─────────────────────────────────────────────────────────────────

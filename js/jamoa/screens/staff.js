@@ -175,16 +175,27 @@ route('/leave', async () => ({ nobar: true, html: `${backhead("Ruxsat so'rash")}
 // ── Profil ──────────────────────────────────────────────────────────────────
 const pm = (ic, t, h, attrs = '') => row(tile(ic, C.navy, 'rgba(22,35,59,0.07)', 34), t, '', chev(), h, attrs);
 route('/profile', async () => {
-  const u = store.user;
+  const u = store.user; const full = ['admin', 'rop'].includes(store.cab);
+  const done = Math.round([u.name, u.phone, u.avatar, u.location, u.bio].filter(Boolean).length / 5 * 100);
   const html = `${backhead('Profil')}
     <div style="display:flex;align-items:center;gap:12px">${avatar(u.name, 60, { src: u.avatar })}<div style="flex:1"><div style="font-size:18px;font-weight:700">${esc(u.name)}</div><div style="font-size:13px;color:${C.muted}">${esc(CAB_NAMES[store.cab] || '')}</div></div></div>
+    ${card(`<div style="display:flex;justify-content:space-between;font-size:13px;font-weight:600"><span>Profil to'ldirilgan: ${done}%</span><a href="#/profile/edit" style="font-size:13px">To'ldirish</a></div>${bar(done, done >= 100 ? C.ok : C.brand, 8)}`, '', 'gap:8px')}
     <div class="lbl">Profil</div>
-    ${card(pm('note', 'Profilni tahrirlash', '#/profile/edit') + pm('wallet', 'Mening maoshim', '#/salary') + pm('alert', 'Jarimalarim', '#/my-penalties') + pm('fingerprint', 'Mening kunim (Face ID)', '#/myday') + pm('bell', 'Bildirishnomalar', '#/profile/notifs') + (['admin', 'rop', 'teacher', 'asst'].includes(store.cab) ? pm('users', "O'quvchi faoliyati", '#/profile/activity') : ''), 'tight')}
-    <div class="lbl">Xavfsizlik · muloqot</div>
-    ${card(pm('lock', 'Parol', '#/profile/password') + pm('mobile', 'Sessiyalar', '#/profile/sessions') + pm('cal', "Ruxsat so'rash", '#/leave') + pm('chat', "Qo'llab-quvvatlash", '#/support'), 'tight')}
+    ${card(pm('note', 'Profilni tahrirlash', '#/profile/edit') + pm('wallet', 'Mening maoshim', '#/salary') + pm('bell', 'Bildirishnomalar', '#/profile/notifs') + pm('fingerprint', 'Mening kunim (Face ID)', '#/myday') + pm('alert', 'Jarimalarim', '#/my-penalties'), 'tight')}
+    <div class="lbl">Xavfsizlik · Muloqot · Kuzatuv</div>
+    ${card(pm('lock', 'Parol', '#/profile/password') + pm('mobile', 'Sessiyalar', '#/profile/sessions') + pm('chat', "Qo'llab-quvvatlash", '#/support') + (full ? pm('users', 'Maqsaddoshlar suhbati', '#/profile/peers') + pm('chart', "O'quvchi faoliyati", '#/profile/activity') : '') + pm('cal', "Ruxsat so'rash", '#/leave'), 'tight')}
     <button type="button" class="btn g" style="color:${C.bad}" data-out>${svg('logout', 18)}Chiqish</button>
     <div style="display:flex;flex-direction:column;align-items:center;gap:4px;margin-top:6px;opacity:.7">${logo(90, '#94A3B8', '#94A3B8')}<div style="font-size:11.5px;color:${C.muted}">Mavr o'quv markazi · Andijon</div></div>`;
   return { nobar: true, html, mount(el) { el.querySelector('[data-out]').onclick = async () => { if (await confirmSheet('Chiqish', 'Hisobdan chiqasizmi?', 'Chiqish', true)) logout(); }; } };
+});
+
+route('/profile/peers', async ({ q }) => {
+  const sid = store.state.demoStudentId || ''; const all = (store.state.peerMessages || {})[sid] || {};
+  const th = Object.entries(all).map(([pid, t]) => ({ pid, ...t, msgs: t.messages || [] })).sort((a, b) => new Date(b.msgs.at(-1)?.time || 0) - new Date(a.msgs.at(-1)?.time || 0));
+  if (q.p) { const t = th.find(x => x.pid === q.p) || { msgs: [] };
+    return { nobar: true, html: `${backhead(t.peerName || 'Suhbat')}${t.msgs.length ? t.msgs.map(m => `<div style="align-self:${m.from === sid || m.mine ? 'flex-end' : 'flex-start'};max-width:80%;padding:10px 12px;border-radius:16px;background:${m.from === sid || m.mine ? C.brand : 'rgba(255,255,255,.85)'};color:${m.from === sid || m.mine ? '#fff' : C.navy};font-size:14px">${esc(m.text || '')}<div style="font-size:10.5px;opacity:.7;margin-top:3px">${esc(dateLabel(m.time))}</div></div>`).join('') : empty("Xabar yo'q", 'chat')}` }; }
+  return { nobar: true, html: `${backhead('Maqsaddoshlar suhbati')}<div style="font-size:12.5px;color:${C.muted}">Ilovadagi "Maqsaddoshlar" bo'limida namuna o'quvchi yozgan xabarlar</div>
+    ${!sid ? empty("Namuna o'quvchi hali belgilanmagan", 'users') : th.length ? card(th.map(t => row(avatar(t.peerName, 40), t.peerName || "O'quvchi", t.msgs.at(-1)?.text || '', `<span style="font-size:11.5px;color:${C.muted}">${t.msgs.at(-1) ? esc(dateLabel(t.msgs.at(-1).time)) : ''}</span>`, `#/profile/peers?p=${encodeURIComponent(t.pid)}`)).join(''), 'tight') : empty("Hali hamkurs suhbatlari yo'q", 'chat')}` };
 });
 
 route('/profile/edit', async () => {
