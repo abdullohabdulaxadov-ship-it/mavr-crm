@@ -4245,6 +4245,9 @@ async function init() {
     await initSchema();
     // Lidlar V2: yangi bosqich ustuni (stage) — eski status saqlanadi, faqat map qilinadi
     await require('./services/leadBoard').migrate(pool);
+    // V2: 2+6 (sertifikat, Face ID) va Kitoblar jadvallari — faqat qo'shiladi
+    await require('./services/twoSix').migrate(pool);
+    await require('./services/books').migrate(pool);
     await seedIfEmpty();
     await migrateMultipleChoiceCorrectIndex().catch(err => console.error('[DB] correctIndex tuzatishda xatolik:', err.message));
     await migrateMultipleChoiceManualFixes().catch(err => console.error('[DB] correctIndex qo\'lda tuzatishda xatolik:', err.message));
