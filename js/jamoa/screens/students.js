@@ -58,7 +58,7 @@ route('/student/:id', async ({ id, q }) => {
       return `<a class="card g" href="#/group/${encodeURIComponent(g.id)}" style="gap:8px;color:var(--navy)"><div style="display:flex;align-items:center;gap:10px">${tile('users', C.vio, T.vio, 40)}<div style="flex:1;min-width:0"><b>${esc(g.name)}</b><div style="font-size:12.5px;color:${C.muted}">${esc([g.teacher?.name || g.teacher, (g.weekdays || []).map(w => WD[w]).join('-'), g.time].filter(Boolean).join(' · '))}</div></div>${pill(st[0], st[1], st[2])}</div>
         ${kv('Balans', fmt(g.balance?.amount ?? g.balance?.postedAmount ?? 0) + " so'm", (g.balance?.amount ?? g.balance?.postedAmount ?? 0) < 0 ? C.bad : '')}${kv('Oylik narx', g.price != null ? fmt(g.price?.effective ?? g.price) : '—')}${kv("Qo'shilgan", dateLabel(m.startDate))}</a>`; }).join('') || card(`<div style="font-size:13px;color:${C.muted}">Guruhga biriktirilmagan</div>`)}
       ${(d.trials || []).length ? card(sect('Sinov darslari') + d.trials.map(t => row(tile('cal', C.brand, T.brand, 34), t.groupName || 'Sinov', dateLabel(t.date || t.createdAt), pill(t.status || 'Yozilgan'))).join(''), 'tight') : ''}
-      ${d.pinnedNote ? card(sect('Muhim eslatma') + `<div style="font-size:14px;line-height:1.5">${esc(d.pinnedNote.text || d.pinnedNote.body || '')}</div>`) : ''}`;
+      ${card(sect('Muhim eslatma', 'Ko\'proq', `#/student/${encodeURIComponent(id)}?t=notes`) + (d.pinnedNote ? `<div style="font-size:14px;line-height:1.5">${esc(d.pinnedNote.text || d.pinnedNote.body || '')}</div>` : `<div style="font-size:13px;color:${C.muted}">Mahkamlangan eslatma yo'q — Izohlar bo'limida izohni mahkamlang</div>`), '', 'gap:6px')}`;
   } else if (tab === 'pay') {
     const led = await api(`/api/students/${encodeURIComponent(id)}/ledger`).catch(() => null);
     const items = led?.entries || led?.items || led?.ledger || [];
@@ -76,7 +76,7 @@ route('/student/:id', async ({ id, q }) => {
     body = card(sect('Tarix') + (items.length ? items.slice(0, 60).map(e => row(tile('clock', C.muted, T.grey, 32), e.title || e.action || e.type || 'Hodisa', [dateLabel(e.createdAt || e.at), e.actorName || e.actor].filter(Boolean).join(' · '))).join('') : `<div style="font-size:13px;color:${C.muted}">Tarix bo'sh</div>`), 'tight');
   }
   const html = `
-    ${backhead("O'quvchi", ['admin', 'rop', 'rec'].includes(store.cab) ? iconbtn('note', 'Amallar', '', false, 'data-act') : '')}
+    ${backhead('Talaba', ['admin', 'rop', 'rec'].includes(store.cab) ? iconbtn('note', 'Amallar', '', false, 'data-act') : '')}
     ${card(`<div style="display:flex;align-items:center;gap:12px">${stuAvatar({ name: s.name, avatarUrl: s.avatarUrl }, 58)}<div style="flex:1;min-width:0"><div style="font-size:19px;font-weight:700">${esc(s.name)}</div><div style="font-size:13px;color:${C.muted}">${phoneMask(s.phone)}</div></div></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">${balPill(d.balance)}${(d.groups || []).length ? pill((d.groups.length) + ' ta guruh', C.vio, T.vio) : ''}</div>
       <div class="grid3"><a class="btn s sm" style="width:100%" href="tel:${esc(tel)}">${svg('phone', 16)}Qo'ng'iroq</a><a class="btn s sm" style="width:100%" href="https://t.me/${esc(tel.replace('+', ''))}" target="_blank" rel="noopener">${svg('send', 16)}Telegram</a><a class="btn s sm" style="width:100%" href="sms:${esc(tel)}">${svg('sms', 16)}SMS</a></div>`, '', 'gap:12px')}
