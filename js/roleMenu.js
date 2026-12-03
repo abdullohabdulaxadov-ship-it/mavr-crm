@@ -239,7 +239,7 @@
     }
     const salesTabsFor = roleKey => (SALES_TABS[roleKey] || []).slice();
     // Sidebar'da ko'rinmaydigan, lekin rolga ochiq sahifalar (kanvasda bo'lim ichidan ochiladi)
-    const EXTRA_TABS = { admin: ['salaries', 'rooms', 'schoolCatalog', 'assistants', 'twosix'], hr: ['salaries'], rop: ['rooms', 'schoolCatalog'], sotuv: ['schoolCatalog'], qabulxona: ['rooms'] };
+    const EXTRA_TABS = { admin: ['salaries', 'rooms', 'schoolCatalog', 'assistants'], hr: ['salaries'], rop: ['rooms', 'schoolCatalog'], sotuv: ['schoolCatalog'], qabulxona: ['rooms'] };
 
     // Desktop: rol ko'ra oladigan tab'lar (profile, settings qoidasi bilan)
     function desktopTabsFor(roleKey) {

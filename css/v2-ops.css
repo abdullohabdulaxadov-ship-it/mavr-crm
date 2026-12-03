@@ -121,4 +121,4 @@ button.v2o-li { cursor: pointer; } button.v2o-li:focus-visible { outline: 2px so
 /* D-B1: admin bosh sahifasida o'ng widget paneli kanvasda yo'q */
 body.v2-home-admin #tab-dashboard.active ~ *, body.v2-home-admin:has(#tab-dashboard.active) #rightPanel{display:none!important}
 /* «Onlayn ofis» tugmasi faqat D-K9b dagidek — Lidlar sahifasi tepa panelida; boshqa ekranlarda kanvasdagidek yo'q */
-body.v2:not(:has(#tab-leads2.active)) #v2OfficeBtn { display: none !important; }
+body.v2:not(:has(#tab-leads2.active)) #v2OfficeBtn, body.v2:not(.v2-leads-board) #v2OfficeBtn { display: none !important; }

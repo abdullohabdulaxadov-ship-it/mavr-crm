@@ -323,6 +323,7 @@
     async function paint() {
         if (!root) return;
         const keepSearch = document.activeElement?.id === 'v2LeadSearch';
+        document.body.classList.toggle('v2-leads-board', S.view === 'board'); // «Onlayn ofis» tugmasi faqat shu yerda (D-K9b)
         if (S.view === 'stats') {
             shell().setTitle(S.statsKind === '2+6' ? "Sotuv bo'limi" : 'Statistika', S.statsKind === '2+6' ? "Yordamchi ustozlar yechgan testlar → sertifikat zaxirasi → o'quvchilar" : 'Lidlar voronkasi va chiqib ketish sabablari');
             root.innerHTML = `<div class="v2-page">${tabsHtml('stats')}${statsKindChips()}${S.statsKind === 'umumiy' ? toolbar() : ''}<div id="v2Body" style="display:grid;gap:14px"><div class="v2-empty">Yuklanmoqda…</div></div></div>`;
@@ -364,6 +365,8 @@
     function render(ctx = {}) {
         root = document.getElementById('leads2Root');
         S.view = ['stats', 'teams'].includes(ctx.leadsView) ? ctx.leadsView : 'board';
+        if (ctx.statsKind) S.statsKind = ctx.statsKind;
+        if (ctx.toifa) { S.course = 'english'; S.toifa = ctx.toifa; }
         if (S.view === 'board' && !S.data) paint();
         window.TwoSixV2?.loadCounts().then(() => { if (S.view === 'board' && !S.toifa && S.data) paint(); });
         refresh();

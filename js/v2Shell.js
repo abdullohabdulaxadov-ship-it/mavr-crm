@@ -148,6 +148,12 @@
     function guard(tab, ctx = {}) {
         // 8-bosqich: oy oxiri qulfi — boshqaruvchi faqat Kommunal sahifasiga kira oladi
         if (window.V2Ops?.isLocked() && !(tab === 'v2page' && ctx.v2page === 'kommunal')) return { tab: 'v2page', ctx: { v2page: 'kommunal' } };
+        // 2+6: ruxsati yo'q rollar (admin) uchun — subsidiya (Moliya), kanban (Lidlar · 2+6) va statistika (sertifikatlar)
+        if (tab === 'twosix' && !allowedTabs.has(tab) && allowedTabs.has('leads2')) {
+            if (ctx.twosixView === 'subsidy' && allowedTabs.has('finance')) return { tab, ctx };
+            if (ctx.twosixView === 'certs') return { tab: 'leads2', ctx: { leadsView: 'stats', statsKind: '2+6' } };
+            return { tab: 'leads2', ctx: { toifa: '2+6' } };
+        }
         if (!MAIN_TABS.has(tab) || allowedTabs.has(tab)) {
             if (tab === 'sales') {
                 const sec = ctx.salesSection || 'leads';
