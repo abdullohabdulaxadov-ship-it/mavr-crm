@@ -97,6 +97,13 @@ route('/student/:id', async ({ id, q }) => {
   } };
 });
 
+async function applyPaidPrefs(id) {
+  let p = null; try { p = JSON.parse(sessionStorage.getItem('jm_paid_prefs') || 'null'); } catch {}
+  if (!p || p.studentId !== id) return; sessionStorage.removeItem('jm_paid_prefs');
+  if (p.assistantId) { const list = store.state.students || []; const next = list.map(x => x.id === id ? { ...x, assistantTeacherId: p.assistantId } : x);
+    try { const r = await api('/api/state', { method: 'PATCH', body: { students: next } }); store.state.students = (r?.state?.students || next).map(({ password: _p, ...x }) => x); toast('Yordamchi ustoz biriktirildi'); } catch (e) { toast(e.message, true); } }
+  if (p.createAppLogin) setTimeout(async () => (await import('./finalflow.js')).appLogin(id), 400);
+}
 async function payFlow(id) {
   let o; try { o = await api(`/api/students/${encodeURIComponent(id)}/payment-options`); } catch (e) { return toast(e.message, true); }
   const mem = (o.memberships || []).filter(m => m.canPay);
@@ -121,7 +128,9 @@ async function payFlow(id) {
           const body = { groupId: m.groupId, memberId: m.memberId, amount, method, date: sh.querySelector('#dt').value };
           const note = sh.querySelector('#nt').value.trim(); if (note) body.note = note;
           await api(`/api/students/${encodeURIComponent(id)}/payments`, { method: 'POST', body, headers: { 'X-Cash-Actor-Id': o.actorId || store.user.id, 'Idempotency-Key': key } });
-          close(); toast(`${money(amount)} qabul qilindi ✓`); dropCache('cash'); dispatchEvent(new HashChangeEvent('hashchange'));
+          close(); toast(`${money(amount)} qabul qilindi ✓`); dropCache('cash');
+          await applyPaidPrefs(id);
+          dispatchEvent(new HashChangeEvent('hashchange'));
         } catch (err) { sh.querySelector('#pe').textContent = err.message; e.target.disabled = false; }
       };
     }

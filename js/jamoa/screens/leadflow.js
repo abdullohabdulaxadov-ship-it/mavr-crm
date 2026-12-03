@@ -340,11 +340,12 @@ export async function paidFlow(l, grp = null) {
   if (!l.activeStudentId) return toast("Avval \"To'lov jarayonida\" — guruhga biriktiring", true);
   const st = (store.state.students || []).find?.(x => x.id === l.activeStudentId) || {};
   const asst = (store.state.hrEmployees || []).filter(e => e.role === 'yordamchi' && e.status !== 'inactive');
+  const rs = await api('/api/receipt-delivery/settings').catch(() => null); const rcOn = !!(rs?.settings?.enabled ?? rs?.enabled);
   open(`${head(l, "To'lov yopildi", "Saqlangach to'lov to'liq yopiladi va lid <b>o'quvchiga aylanadi</b>")}
     ${card(kv('Guruh', grp?.name || st.groupName || l.englishTrialGroup?.groupName || '—') + kv("Yo'nalish", LANGS.find(x => x[0] === l.language)?.[1] || l.language) + kv("To'landi", fmt(l.englishPayment?.paidAmount || 0) + " so'm", C.ok), '', 'gap:6px')}
     ${select('Yordamchi ustoz (ixtiyoriy)', [['', "O'quvchi ilovada o'zi tanlaydi"], ...asst.map(a => [a.id, a.name])], '', 'id="as"')}
-    <label class="opt"><input type="checkbox" id="lg" checked style="width:18px;height:18px"><span style="flex:1">Ilovaga login yaratish<br><small style="font-weight:500;color:${C.muted}">Parol SMS bilan boradi</small></span></label>
-    <label class="opt"><input type="checkbox" id="rc" checked style="width:18px;height:18px"><span style="flex:1">Ota-onaga chek<br><small style="font-weight:500;color:${C.muted}">Telegram + SMS</small></span></label>
+    <label class="opt"><span style="flex:1">Ilovaga login yaratish<br><small style="font-weight:500;color:${C.muted}">To'lovdan keyin login oynasi ochiladi</small></span><input type="checkbox" class="tgl" id="lg" checked></label>
+    <label class="opt"><span style="flex:1">Ota-onaga chek<br><small style="font-weight:500;color:${C.muted}">${rcOn ? "Telegram + SMS — to'lovdan keyin avtomatik" : "Cheklar sozlamada o'chiq (Moliya → Chek sozlamalari)"}</small></span><input type="checkbox" class="tgl" id="rc" ${rcOn ? 'checked' : ''} disabled></label>
     ${foot("O'quvchi qilish")}`, ctx => {
     ctx.s.querySelector('[data-ok]').onclick = async () => {
       const prefs = { assistantId: ctx.s.querySelector('#as').value, createAppLogin: ctx.s.querySelector('#lg').checked, sendReceipt: ctx.s.querySelector('#rc').checked };
