@@ -19,7 +19,7 @@ const bell = `<a href="#/notif" class="g" aria-label="Bildirishnomalar" style="$
 const backA = `<button type="button" data-back class="g" aria-label="Orqaga" style="${RB};border:0;padding:0"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg></button>`;
 const head = (sub, title, back = false) => `<div style="display:flex;align-items:center;gap:12px">${back ? backA : ''}<div style="flex:1;min-width:0"><div style="font-size:13px;color:#4B5870;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(sub)}</div><div style="font-size:19px;font-weight:700">${esc(title)}</div></div>${bell}</div>`;
 const sec = (inner, title = '', st = '') => `<section class="g j2s" style="border-radius:20px;padding:14px;${st}">${title ? `<b class="h" style="font-size:15px">${esc(title)}</b>` : ''}${inner}</section>`;
-const row = (l, sub, r, attrs = '') => `<div ${attrs} style="display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px"><span>${l}${sub ? `<div style="font-size:11.5px;color:#4A5873">${sub}</div>` : ''}</span><b style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">${r}</b></div>`;
+const row = (l, sub, r, attrs = '') => `<div ${attrs} style="${attrs ? 'cursor:pointer;' : ''}display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px"><span>${l}${sub ? `<div style="font-size:11.5px;color:#4A5873">${sub}</div>` : ''}</span><b style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">${r}</b></div>`;
 const chipsBar = (items, on, key) => `<div style="display:flex;gap:6px;overflow-x:auto;-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)">${items.map(([v, l]) => `<button type="button" data-${key}="${esc(v)}" style="border:0;white-space:nowrap;padding:7px 11px;border-radius:12px;font-size:12px;font-weight:700;${v === on ? 'background:#16233B;color:#FFFFFF' : 'background:rgba(255,255,255,.7);color:#33415C'}">${esc(l)}</button>`).join('')}</div>`;
 const tile = (l, v, s) => `<div class="g" style="border-radius:18px;padding:12px"><div style="font-size:11px;font-weight:700;color:#33415C;text-transform:uppercase">${esc(l)}</div><div class="h" style="font-size:20px;font-weight:700">${v}</div><div style="font-size:11.5px;color:#27519F;font-weight:600">${esc(s)}</div></div>`;
 const bigBtn = (t, attrs, primary = true) => `<button type="button" ${attrs} style="display:block;width:100%;text-align:center;padding:12px;border:0;border-radius:14px;${primary ? 'background:#27519F;color:#FFFFFF' : 'background:rgba(39,81,159,.1);color:#16233B'};font-weight:700;font-size:13.5px">${esc(t)}</button>`;
@@ -94,8 +94,8 @@ route('/hr/staff/:id', async ({ id }) => {
     ${sec(row('Pasport · karta', 'har ochish tarixga yoziladi', d.can.reveal ? `<span data-sv>${esc([d.sensitive.passport, d.sensitive.card].filter(Boolean).join(' · ') || '—')}</span> <button type="button" data-eye style="border:0;background:transparent;padding:0">👁</button>` : `•••• ${lock}`)
       + row('Kabinetiga kirish', '', d.can.impersonate ? `<button type="button" data-imp style="border:0;background:transparent;color:#27519F;font-weight:700">Kirish ›</button>` : lock)
       + row('Face ID belgisini qoʻlda qoʻyish', '', d.can.manualFace ? `<button type="button" data-face style="border:0;background:transparent;color:#27519F;font-weight:700">Qoʻyish ›</button>` : lock), 'Faqat admin')}
-    ${sec(row('Sessiyalar', `${d.sessions.filter(s => s.mobile).length ? 'telefon' : ''}${d.sessions.some(s => s.mobile) && d.sessions.some(s => !s.mobile) ? ' · ' : ''}${d.sessions.some(s => !s.mobile) ? 'kompyuter' : ''} · tugatish`, `${d.sessions.length} ›`, 'data-sess style="cursor:pointer"')
-      + row('Jarimalar', 'bekor qilish — sabab bilan', `${fmt(d.penalties.total)} ›`, 'data-pens style="cursor:pointer"')
+    ${sec(row('Sessiyalar', `${d.sessions.filter(s => s.mobile).length ? 'telefon' : ''}${d.sessions.some(s => s.mobile) && d.sessions.some(s => !s.mobile) ? ' · ' : ''}${d.sessions.some(s => !s.mobile) ? 'kompyuter' : ''} · tugatish`, `${d.sessions.length} ›`, 'data-sess')
+      + row('Jarimalar', 'bekor qilish — sabab bilan', `${fmt(d.penalties.total)} ›`, 'data-pens')
       + row('Davomat', d.attendance ? `kechikdi ${d.attendance.late} marta` : '', d.attendance ? `${d.attendance.came}/${d.attendance.workDays} kun` : '—'))}`;
   return { nobar: false, html, mount: mount(el => {
     el.querySelector('[data-eye]') && (el.querySelector('[data-eye]').onclick = async ev => { try {
@@ -168,8 +168,8 @@ route('/institutions', async ({ q }) => {
   const range = ty => { const x = d.types.find(z => z.id === ty); return x ? `${x.label} · ${x.min}–${x.max}-${x.unit}` : ty; };
   const showSchool = t === 'all' || t === 'maktab';
   const html = `${STYLE}${head(`${d.types.length} turdagi muassasa`, 'Muassasalar', true)}${chipsBar([['all', 'Hammasi'], ...d.types.map(x => [x.id, x.label])], t, 't')}
-    ${items.map(i => sec(row(esc(i.name), range(i.type), `${i.leads || '—'} lid <span style='color:#9AA6BD'>›</span>`, `data-i="${esc(i.id)}" style="cursor:pointer"`))).join('')}
-    ${showSchool ? sec(row('Maktablar katalogi', range('maktab'), `${d.schoolsInCatalog || '—'} <span style='color:#9AA6BD'>›</span>`, 'data-cat style="cursor:pointer"')) : ''}
+    ${items.map(i => sec(row(esc(i.name), range(i.type), `${i.leads || '—'} lid <span style='color:#9AA6BD'>›</span>`, `data-i="${esc(i.id)}"`))).join('')}
+    ${showSchool ? sec(row('Maktablar katalogi', range('maktab'), `${d.schoolsInCatalog || '—'} <span style='color:#9AA6BD'>›</span>`, 'data-cat')) : ''}
     ${!items.length && !showSchool ? sec(row('—', '', '')) : ''}
     ${['admin', 'rop', 'sotuv'].includes(roleKey()) ? bigBtn('Muassasa qoʻshish', 'data-add', false) : ''}`;
   return { html, mount: mount(el => {
