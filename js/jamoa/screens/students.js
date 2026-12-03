@@ -1,6 +1,6 @@
 // O'quvchilar: ro'yxat, profil, to'lov qabul qilish, izohlar, tarix
 import { route, store, api, esc, toast, sheet, go, fmt, money, dateLabel, phoneMask, debounce, iso, cached, dropCache, monthKey } from '../core.js';
-import { tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, iconbtn, skel, STU_G } from '../ui.js';
+import { maskPhone, tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, iconbtn, skel, STU_G } from '../ui.js';
 
 const LIFE = [['active', "Faol o'quvchilar"], ['trial', 'Sinov darsidagilar'], ['frozen', 'Muzlatilganlar'], ['left', 'Tark etganlar'], ['graduated', 'Tamomlaganlar'], ['unassigned', 'Guruhsizlar']];
 const lifeLabel = v => (LIFE.find(x => x[0] === v) || [, v || '—'])[1];
@@ -76,8 +76,8 @@ route('/student/:id', async ({ id, q }) => {
     body = card(sect('Tarix') + (items.length ? items.slice(0, 60).map(e => row(tile('clock', C.muted, T.grey, 32), e.title || e.action || e.type || 'Hodisa', [dateLabel(e.createdAt || e.at), e.actorName || e.actor].filter(Boolean).join(' · '))).join('') : `<div style="font-size:13px;color:${C.muted}">Tarix bo'sh</div>`), 'tight');
   }
   const html = `
-    ${backhead('Talaba', ['admin', 'rop', 'rec'].includes(store.cab) ? iconbtn('note', 'Amallar', '', false, 'data-act') : '')}
-    ${card(`<div style="display:flex;align-items:center;gap:12px">${stuAvatar({ name: s.name, avatarUrl: s.avatarUrl }, 58)}<div style="flex:1;min-width:0"><div style="font-size:19px;font-weight:700">${esc(s.name)}</div><div style="font-size:13px;color:${C.muted}">${phoneMask(s.phone)}</div></div></div>
+    ${backhead('Talaba', ['admin', 'rop', 'rec'].includes(store.cab) ? iconbtn('grid', 'Amallar', '', false, 'data-act') : '')}
+    ${card(`<div style="display:flex;align-items:center;gap:12px">${stuAvatar({ name: s.name, avatarUrl: s.avatarUrl }, 58)}<div style="flex:1;min-width:0"><div style="font-size:19px;font-weight:700">${esc(s.name)}</div><div style="font-size:13px;color:${C.muted}">${esc([s.serialCode || s.code ? 'ID ' + (s.serialCode || s.code) : '', maskPhone(s.phone)].filter(Boolean).join(' · '))}</div></div></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">${balPill(d.balance)}${(d.groups || []).length ? pill((d.groups.length) + ' ta guruh', C.vio, T.vio) : ''}</div>
       <div class="grid3"><a class="btn s sm" style="width:100%" href="tel:${esc(tel)}">${svg('phone', 16)}Qo'ng'iroq</a><a class="btn s sm" style="width:100%" href="https://t.me/${esc(tel.replace('+', ''))}" target="_blank" rel="noopener">${svg('send', 16)}Telegram</a><a class="btn s sm" style="width:100%" href="sms:${esc(tel)}">${svg('sms', 16)}SMS</a></div>`, '', 'gap:12px')}
     ${perm.canTakePayment ? btn("To'lov qabul qilish", 'wallet', 'p', 'data-pay') : ''}

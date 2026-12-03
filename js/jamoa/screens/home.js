@@ -203,8 +203,8 @@ route('/menu', async () => {
   const html = `${tophead("Bo'limlar", "Rolingizga ochiq bo'limlar", iconbtn('search', 'Qidirish', '#/search'))}
     ${groups.map(([t, items]) => { const main = items.filter(x => !EXTRA_M.includes(x[2])); return main.length ? `${sect(t)}<div class="mtiles">${main.map(([ic, l, h, c, b]) => mtile(ic, l, h, c, b)).join('')}</div>` : ''; }).join('')}
     ${sect('Shaxsiy')}
-    ${card(row(tile('clock', C.ok, T.ok, 36), 'Mening kunim', 'Davomat · jarima · ruxsat', chev(), '#/myday') + row(tile('wallet', C.brand, T.brand, 36), 'Mening maoshim', `${monthName()} hisob-kitobi`, chev(), '#/salary') + row(tile('users', C.vio, T.vio, 36), 'Muloqot', 'Hamkasblar bilan yozishish', chev(), '#/chat') + row(tile('note', C.navy, 'rgba(22,35,59,0.07)', 36), 'Profil', CAB_NAMES[store.cab] || '', chev(), '#/profile'), 'tight')}
-    ${(() => { const ex = groups.flatMap(([, items]) => items).filter(x => EXTRA_M.includes(x[2])); return ex.length ? `${sect('Qo\'shimcha')}<div class="mtiles">${ex.map(([ic, l, h, c, b]) => mtile(ic, l, h, c, b)).join('')}</div>` : ''; })()}`;
+    ${card(row(tile('clock', C.ok, T.ok, 36), 'Mening kunim', 'Davomat · jarima · ruxsat', chev(), '#/myday') + row(tile('wallet', C.brand, T.brand, 36), 'Mening maoshim', `${monthName()} hisob-kitobi`, chev(), '#/salary'), 'tight')}
+    ${(() => { const ex = groups.flatMap(([, items]) => items).filter(x => EXTRA_M.includes(x[2])); return `${sect('Qo\'shimcha')}${ex.length ? `<div class="mtiles">${ex.map(([ic, l, h, c, b]) => mtile(ic, l, h, c, b)).join('')}</div>` : ''}${card(row(tile('users', C.vio, T.vio, 36), 'Muloqot', 'Hamkasblar bilan yozishish', chev(), '#/chat') + row(tile('note', C.navy, 'rgba(22,35,59,0.07)', 36), 'Profil', CAB_NAMES[store.cab] || '', chev(), '#/profile'), 'tight')}<div style="height:90px"></div>`; })()}`;
   return { html };
 });
 

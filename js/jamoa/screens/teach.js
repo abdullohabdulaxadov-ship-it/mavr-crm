@@ -85,7 +85,7 @@ route('/group/:id', async ({ id, q }) => {
     ${manage ? `<div class="grid2"><button type="button" class="btn g" data-sms style="background:rgba(255,255,255,.85);color:${C.navy}">${svg('sms', 18)}Xabar</button>${btn("Qo'shish", 'plus', 'p', 'data-add')}</div>` : ''}
     ${chips([['stu', "O'quvchilar"], ['att', 'Davomat'], ['grades', 'Baholash'], ['mat', 'Materiallar'], ['disc', 'Chegirmali narx'], ['exams', 'Imtihonlar'], ['hist', 'Tarix'], ['notes', 'Izohlar']], tab, 't')}
     ${body}`;
-  return { nobar: true, html, async mount(el) {
+  return { html, async mount(el) {
     el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => go(`/group/${encodeURIComponent(id)}?t=${b.dataset.t}`, true));
     const F = await import('./groupflow.js');
     el.querySelectorAll('[data-mem]').forEach(b => b.onclick = () => F.memberActions(g, mem.find(m => m.id === b.dataset.mem)));
