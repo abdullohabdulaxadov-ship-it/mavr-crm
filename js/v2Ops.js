@@ -172,6 +172,25 @@ ${sect('Mening kunim', `<div style="display: flex; gap: 10px">${cell('Keldim', d
 <div style="display: grid; grid-template-columns: 1.3fr 1fr; gap: 14px">${sect('Vazifalarim', c.tasks.map(([a, b]) => `<div style="display: flex; justify-content: space-between; padding: 10px 0; border-top: 1px solid rgba(22,35,59,0.07); font-size: 13.5px"><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join(''))}${sect('Eslatma', `<p style="margin: 0; font-size: 14px; color: #33415C">${esc(c.note)}</p>`)}</div></div>`;
     }
 
+
+    // ── D-S13: ROP ko'rinishi — jamoa kabineti (kanvas markupi) ──
+    async function ropHome(el, user) {
+        const name = String(user?.name || '—');
+        shell().setTitle(`${name} jamoasi`, "ROP ko'rinishi — faqat o'z menejerlari");
+        const t = await api('/api/leads/teams').catch(() => null);
+        const members = Object.values(t?.teams || {}).flat().map(m => typeof m === 'string' ? m : (m?.name || m?.id || '')).filter(Boolean);
+        const TABS = [['Lidlar', 'leads2', {}], ['Statistika', 'leads2', { leadsView: 'stats' }], ['Reyting', 'sales', { salesSection: 'rating' }], ['Kitoblar', 'books2', {}], ['Muassasalar', 'v2page', { v2page: 'institutions' }], ['Sotuv rejasi', 'sales', { salesSection: 'sales-plan' }], ['Jamoalar', 'leads2', { leadsView: 'teams' }]];
+        const tab = (x, i) => `<a href="#" role="tab" data-i="${i}" aria-selected="${i === 2}" style="height: 36px; padding: 0 14px; border-radius: 12px; display: flex; align-items: center; gap: 6px; font-size: 13.5px; ${i === 2 ? 'font-weight: 700; background: #16233B; color: #FFFFFF' : 'font-weight: 500; color: #33415C'}">${x[0]}</a>`;
+        const kp = (img, d, l, sub) => `<div class="g rise" style="position: relative; border-radius: 22px; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow: hidden"><img src="${IMG}${img}" alt="" class="fl" style="position: absolute; right: 12px; top: 10px; width: 54px; height: 54px; animation-delay: -${d}s"><span style="font-size: 12px; font-weight: 600; color: #4A5873; text-transform: uppercase; letter-spacing: .04em; padding-right: 56px">${l}</span><span class="h" style="font-size: 28px; font-weight: 700; color: #16233B">—</span><span style="font-size: 12.5px; color: #27519F; font-weight: 600">${sub}</span></div>`;
+        const row = (i, n) => `<div style="display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid rgba(22,35,59,0.07)"><b class="h" style="width: 26px; font-size: 18px; color: #27519F">${i}</b><span style="width: 40px; height: 40px; border-radius: 20px; background: linear-gradient(135deg,#3568C4,#5EC8F2); color: #FFFFFF; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: 0 0 0 2px #FFFFFF">${esc(String(n).split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase() || '—')}</span><b style="flex: 1">${esc(n)}</b><span style="font-size: 13px">— sotuv · —</span></div>`;
+        el.innerHTML = `<div style="display:flex;flex-direction:column;gap:14px">
+<div class="g" role="tablist" style="display: flex; gap: 4px; padding: 5px; border-radius: 16px; align-self: flex-start; flex-wrap: wrap">${TABS.map(tab).join('')}</div>
+<div style="display: flex; gap: 8px"><span style="font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; background: rgba(39,81,159,0.10); color: #1D3E7D; white-space: nowrap">Siz koʻrayotgan jamoa: ${esc(name)}</span></div>
+<div style="display: grid; grid-template-columns: repeat(4,1fr); gap: 14px">${kp('funnel.png', 0, 'Jamoa lidlari', 'bugun +—')}${kp('funnel.png', 1, 'Jamoa sotuvi', 'reja —')}${kp('chart.png', 2, 'Konversiya', 'jamoa')}${kp('coins.png', 3, 'Bonus fondi', 'oy oxirida')}</div>
+<section class="g" style="border-radius: 24px; padding: 20px 22px; "><div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px"><h2 class="h" style="margin: 0; font-size: 18px">Jamoa ichidagi reyting</h2></div>${(members.length ? members : ['—']).map((n, i) => row(i + 1, n)).join('')}</section></div>`;
+        el.querySelectorAll('[data-i]').forEach(a => a.onclick = e => { e.preventDefault(); const x = TABS[a.dataset.i]; window.switchTab(x[1], x[2]); });
+    }
+
     // Bosh sahifa: Boshqaruvchi va Tozalovchi o'z kabinetini ko'radi (app.js → renderDashboard)
 
     // ── Admin bosh sahifa tanasi (D-B1) — kanvas markupi, real ma'lumot bilan ──
@@ -214,12 +233,12 @@ ${sect('Bugun darslar', lessons.map(l => `<div style="display: flex; gap: 12px; 
         const sec = document.getElementById('tab-dashboard');
         if (!sec) return false;
         const r = realRole();
-        const kind = r === 'boshqaruvchi' ? 'manager' : (r === 'tozalovchi' || r === 'employee') ? 'cleaner' : ['admin', 'boshliq'].includes(r) ? 'admin' : ROLE_CAB[r] ? 'role' : '';
+        const kind = r === 'boshqaruvchi' ? 'manager' : (r === 'tozalovchi' || r === 'employee') ? 'cleaner' : ['admin', 'boshliq'].includes(r) ? 'admin' : ROLE_CAB[r] ? 'role' : r === 'rop' ? 'rop' : '';
         let root = document.getElementById('v2HomeRoot');
-        document.body.classList.toggle('v2-home-admin', kind === 'admin' || kind === 'role'); // D-B1: o'ng panel yo'q
+        document.body.classList.toggle('v2-home-admin', kind === 'admin' || kind === 'role' || kind === 'rop'); // D-B1: o'ng panel yo'q
         if (!kind) { if (root) { root.remove(); [...sec.children].forEach(c => { c.style.display = ''; }); } return false; }
         if (!root) { [...sec.children].forEach(c => { c.style.display = 'none'; }); sec.insertAdjacentHTML('afterbegin', '<div id="v2HomeRoot"></div>'); root = document.getElementById('v2HomeRoot'); }
-        (kind === 'manager' ? managerHome(root, user) : kind === 'role' ? roleHome(root, user, r) : kind === 'admin' ? adminHome(root) : cleanerHome(root)).catch(e => { root.innerHTML = `<div class="g v2-placeholder"><b>—</b>${esc(e.message)}</div>`; });
+        (kind === 'manager' ? managerHome(root, user) : kind === 'role' ? roleHome(root, user, r) : kind === 'rop' ? ropHome(root, user) : kind === 'admin' ? adminHome(root) : cleanerHome(root)).catch(e => { root.innerHTML = `<div class="g v2-placeholder"><b>—</b>${esc(e.message)}</div>`; });
         return true;
     }
 
