@@ -471,6 +471,8 @@ route('/schools', async ({ q }) => {
 
 // ── Kitoblar yetkazib berish ────────────────────────────────────────────────
 route('/books', async ({ q }) => {
+  // Kitoblar endi pul oqimi (J-Books): menejer → qabulxona → kassa → berildi. Eski pochta bosqichlari: /books/post
+  if (!q.post) return '/bookmoney' + (q.s ? '?s=' + encodeURIComponent(q.s) : '');
   const lang = q.lang || 'english';
   const ST = [['yangi-oquvchi', "Yangi o'quvchi"], ['manzil-olindi', 'Manzil olindi'], ['pochtaga-tayyorlandi', 'Pochtaga tayyorlandi'], ['pochtaga-topshirildi', 'Pochtaga topshirildi'], ['pochta-yetib-bordi', 'Pochta yetib bordi']];
   const norm = v => ST.some(x => x[0] === v) ? v : 'yangi-oquvchi';
