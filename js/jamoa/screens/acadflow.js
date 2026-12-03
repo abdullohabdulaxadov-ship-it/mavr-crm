@@ -1,6 +1,6 @@
 // Akademik bo'lim: J-AcadDirGroups, AcadGroupEdit, AcadPmtGroups, AcadTrial, AcadRating, AcadTeacherProfile, AcadTextbook, AcadBoard
 import { route, store, api, esc, toast, sheet, go, fmt, dateLabel, iso, monthKey, monthName } from '../core.js';
-import { tophead, backhead, card, sect, row, pill, kpi, grid, chips, empty, avatar, tile, svg, C, T, btn, field, area, select, kv, chev } from '../ui.js';
+import { tophead, backhead, card, sect, row, pill, kpi, grid, chips, empty, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, iconbtn } from '../ui.js';
 import { groupsList, staffName } from './teach.js';
 
 const LANGS = [['english', 'Ingliz tili'], ['russian', 'Rus tili'], ['german', 'Nemis tili'], ['korean', 'Koreys tili'], ['math', 'Matematika'], ['native', 'Ona tili'], ['homework', 'Vazifaga yordam'], ['programming', 'Dasturlash']];
@@ -122,11 +122,24 @@ route('/acad/textbook', async ({ q }) => {
   const ro = store.cab === 'teacher' || store.cab === 'asst'; const mc = store.state.mobileContent || {};
   const docs = (mc.documents || []).filter(d => d.tbSection === sec && (!d.lang || d.lang === lang));
   const yt = u => (String(u || '').match(/(?:youtu\.be\/|v=|shorts\/)([\w-]{11})/) || [])[1];
-  return { html: `${backhead('Darslik')}${chips(LANGS.slice(0, 3).concat([['pmt', 'PMT']]), lang, 'lg')}${chips(TB, sec, 'sec')}
+  const v = q.v || 'muqova';
+  const TS = window.MAVR_TWOSIX || {}; const parts = TS.BOOK_PARTS || []; const price = TS.BOOK_PRICE || 40000;
+  const allDocs = (mc.documents || []).filter(d => !d.lang || d.lang === 'english');
+  const tabs = `<div style="display:flex;gap:6px;overflow-x:auto;scrollbar-width:none">${[['muqova', 'Muqova'], ['malumot', "Ma'lumot"], ['jadval', 'Jadval'], ['kurs', 'Kurs rejasi']].map(([k, l]) => `<button type="button" data-tv="${k}" style="white-space:nowrap;padding:7px 11px;border-radius:12px;font-size:12px;font-weight:700;${v === k ? 'background:#16233B;color:#fff' : 'background:rgba(255,255,255,.7);color:#33415C'}">${l}</button>`).join('')}</div>`;
+  const kvr = (k, val, href = '') => `<${href ? `a href="${href}"` : 'div'} style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px;color:${C.navy}"><span>${esc(k)}</span><b>${val}</b></${href ? 'a' : 'div'}>`;
+  const info = `<section class="g" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">Ma'lumot</b>${kvr('Daraja', esc(parts.length ? `${parts[0].level} – ${parts[parts.length - 1].level}` : '—'))}${kvr('Narx', `${fmt(price)} so'm / qism`)}${kvr('Jadval', `${parts.length} qism`)}${kvr('Kurs rejasi', `${allDocs.filter(d => d.tbSection === 'kurs-rejasi').length} material ›`, '#/acad/textbook?v=kurs')}</section>`;
+  if (v !== 'kurs') {
+    const covers = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${parts.map(p => `<div class="g" style="border-radius:18px;padding:10px"><div class="h" style="height:92px;border-radius:12px;background:linear-gradient(160deg,#3568C4,#27519F);color:#fff;display:grid;place-items:center;font-weight:800;font-size:18px">${esc(p.level)}<span style="font-size:12px;font-weight:600">${esc(p.label.split('·')[1] || '')}</span></div><div style="font-size:12.5px;font-weight:700;margin-top:8px">${esc(p.label)}</div><div style="font-size:11.5px;color:#4A5873">muqova · ${fmt(price)} so'm</div></div>`).join('')}</div>`;
+    const body = v === 'muqova' ? covers + info : v === 'malumot' ? info : `<section class="g" style="border-radius:20px;padding:14px">${parts.map((p, i) => kvr(`${i + 1}-qism`, esc(p.label))).join('')}</section>`;
+    return { html: `<div class="sh"><div class="t"><div class="e">Ingliz tili · ${parts.length} qism · ${fmt(price)} so'm</div><h1 class="h">Darslik</h1></div>${iconbtn('bell', 'Bildirishnomalar', '#/notif')}</div>${tabs}${body}`,
+      mount(el) { el.querySelectorAll('[data-tv]').forEach(b => b.onclick = () => go('/acad/textbook?v=' + b.dataset.tv, true)); } };
+  }
+  return { html: `${backhead('Darslik')}${tabs}${chips(LANGS.slice(0, 3).concat([['pmt', 'PMT']]), lang, 'lg')}${chips(TB, sec, 'sec')}
     ${card(sect(`${TB.find(x => x[0] === sec)[1]} (${docs.length} ta)`) + (docs.map(d => `<a class="row" href="${esc(d.fileUrl)}" target="_blank" rel="noopener">${yt(d.fileUrl) ? `<img src="https://img.youtube.com/vi/${yt(d.fileUrl)}/mqdefault.jpg" alt="" style="width:64px;height:40px;object-fit:cover;border-radius:8px">` : tile('file', C.brand, T.brand, 38)}<div class="m"><div class="tt">${esc(d.title)}</div><div class="ss">${esc([d.description, d.createdAt].filter(Boolean).join(' · '))}</div></div>${ro ? chev() : `<button type="button" class="ib g" style="width:34px;height:34px" data-del="${esc(d.id)}" aria-label="O'chirish">${svg('x', 16)}</button>`}</a>`).join('') || `<div style="font-size:13px;color:${C.muted}">${TB.find(x => x[0] === sec)[1]} uchun hali material qo'shilmagan</div>`), 'tight')}
     ${ro ? '' : `<div class="grid2">${btn('Havola / YouTube', 'globe', 's', 'data-link')}${btn('Fayl yuklash', 'file', 'p', 'data-file')}</div>`}`,
     mount(el) {
-      const nav = p => go('/acad/textbook?' + new URLSearchParams({ lang, sec, ...p }), true);
+      const nav = p => go('/acad/textbook?' + new URLSearchParams({ v: 'kurs', lang, sec, ...p }), true);
+      el.querySelectorAll('[data-tv]').forEach(b => b.onclick = () => go('/acad/textbook?v=' + b.dataset.tv, true));
       el.querySelectorAll('[data-lg]').forEach(b => b.onclick = () => nav({ lang: b.dataset.lg }));
       el.querySelectorAll('[data-sec]').forEach(b => b.onclick = () => nav({ sec: b.dataset.sec }));
       const save = async docsNext => { const next = { ...(store.state.mobileContent || {}), documents: docsNext }; await api('/api/state', { method: 'PATCH', body: { mobileContent: next } }); store.state.mobileContent = next; };

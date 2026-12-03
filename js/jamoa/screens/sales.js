@@ -1,6 +1,6 @@
 // Sotuv: lidlar, lid kartasi, reyting, reja, skriptlar, qarzdorlar, maktablar
 import { route, store, api, esc, toast, sheet, go, fmt, money, dateLabel, phoneMask, monthKey, monthName, debounce, loadState, iso, confirmSheet } from '../core.js';
-import { tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, avatar, tile, svg, C, T, btn, field, area, select, bar, kv, chev, iconbtn, soon, mtile } from '../ui.js';
+import { subhead, tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, avatar, tile, svg, C, T, btn, field, area, select, bar, kv, chev, iconbtn, soon, mtile } from '../ui.js';
 
 export const LANGS = [['english', 'Ingliz tili'], ['russian', 'Rus tili'], ['pmt', 'PMT'], ['german', 'Nemis tili'], ['korean', 'Koreys tili'], ['math', 'Matematika'], ['native', 'Ona tili'], ['homework', 'Homework'], ['programming', 'Dasturlash']];
 const EN = [['yangi-lidlar', 'Yangi lidlar'], ['boglanishga-urinilmoqda', "Bog'lanishga urinilmoqda"], ['malumot-berildi', "Ma'lumot berildi"], ['level-testga-yozildi', 'Level Testga yozildi'], ['kelmadi', 'Kelmadi'], ['test-topshirdi', 'Test topshirdi'], ['yonalish-tanlandi', "Yo'nalish tanlandi"], ['sinov-darsida', 'Sinov darsida'], ['qaror-jarayonida', 'Qaror jarayonida'], ['tolov-jarayonida', "To'lov jarayonida"], ['tolov-yopildi', "To'lov yopildi"], ['muvaffaqiyatsiz-sotuv', 'Muvaffaqiyatsiz sotuv'], ['sifatsiz-lidlar', 'Sifatsiz lid']];
@@ -250,14 +250,22 @@ route('/rating', async ({ q }) => {
   const table = view === 'res'
     ? `<div class="tbl"><div class="tr th" style="grid-template-columns:1fr 50px 50px 56px"><span>Menejer</span><span>Bitim</span><span>Reja</span><span style="text-align:right">Yetish</span></div>${st.map(m => { const g = goal(m.id); return `<div class="tr" style="grid-template-columns:1fr 50px 50px 56px;${m.id === me ? 'background:rgba(39,81,159,.08);border-radius:10px' : ''}"><span style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(short(m.name))}</span><span>${m.deals}</span><span>${g || '—'}</span><span style="text-align:right;font-weight:700">${g ? Math.round(m.deals / g * 100) : 0}%</span></div>`; }).join('') || empty("Menejerlar yo'q")}</div>`
     : `<div class="tbl"><div class="tr th" style="grid-template-columns:1fr 60px 90px"><span>Menejer</span><span>Merra</span><span style="text-align:right">Bonus</span></div>${st.map(m => { const h = hist.filter(x => x.managerId === m.id); return `<div class="tr" style="grid-template-columns:1fr 60px 90px"><span style="font-weight:600">${esc(short(m.name))}</span><span>${h.length}</span><span style="text-align:right;font-weight:700">${fmt(h.reduce((a, x) => a + (Number(x.amount) || 0), 0))}</span></div>`; }).join('')}</div>`;
-  const html = `${tophead('Reyting', "Sotuv bo'limi", iconbtn('trophy', 'Bonuslar', '#/bonuses'))}
-    ${seg([['lb', 'Leaderboard'], ['list', "Bonuslar ro'yxati"], ['won', 'Bonus olganlar']], 'lb', 'bt')}
-    <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:8px">${seg([['res', 'Natijalar'], ['mer', 'Merralar']], view, 'v')}${seg([['d', 'Kunlik'], ['w', 'Haftalik'], ['m', 'Oylik']], per, 'p')}</div>
-    ${top.length ? `<div style="display:flex;gap:8px;align-items:flex-end">${pod}</div>` : ''}
-    ${card(table)}`;
+  const tr = await api('/api/leads/teams').catch(() => ({ teams: {} }));
+  const teams = Object.entries(tr.teams || {});
+  const anyDeal = st.some(m => m.deals > 0);
+  const MN = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+  const pseg = `<div class="g" style="display:flex;gap:2px;padding:4px;border-radius:13px">${[['d', 'Kunlik'], ['w', 'Haftalik'], ['m', 'Oylik']].map(([v, l]) => `<button type="button" data-p="${v}" style="padding:7px 10px;border-radius:10px;font-size:12px;font-weight:700;${per === v ? 'background:#16233B;color:#fff' : 'color:#33415C'}">${l}</button>`).join('')}</div>`;
+  const vsel = `<button type="button" class="g" data-vt style="flex:1;padding:9px 10px;border-radius:13px;font-size:12px;font-weight:700;text-align:center">${view === 'res' ? 'Natijalar' : 'Merralar'} ▾</button>`;
+  const sec = (t, inner) => `<section class="g" style="border-radius:20px;padding:14px">${t ? `<b class="h" style="font-size:15px">${esc(t)}</b>` : ''}${inner}</section>`;
+  const teamSec = teams.length ? sec('Jamoa', teams.map(([rop, ids]) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px"><span>${esc(mgrName(rop) || 'ROP')} jamoasi<div style="font-size:11.5px;color:#4A5873">${esc(ids.map(id => String(mgrName(id) || '').split(/\s+/)[0]).filter(Boolean).slice(0, 3).join(' · '))}</div></span><b style="white-space:nowrap">${ids.length} menejer</b></div>`).join('')) : '';
+  const html = `${subhead(`Sotuv bo'limi · ${MN[d0.getMonth()]}`, 'Reyting', iconbtn('trophy', 'Bonuslar', '#/bonuses'))}
+    <div style="display:flex;gap:6px;align-items:center">${pseg}${vsel}</div>
+    ${anyDeal || view !== 'res' ? `${top.length && anyDeal ? `<div style="display:flex;gap:8px;align-items:flex-end">${pod}</div>` : ''}${sec('', table)}`
+    : sec('', `<div style="text-align:center;padding:22px 8px"><div style="width:56px;height:56px;margin:0 auto 10px;border-radius:18px;background:rgba(39,81,159,.1);color:${C.brand};display:grid;place-items:center">${svg('trophy', 26)}</div><b style="font-size:15px">Hali bitim yo'q</b><div style="font-size:12.5px;color:#4A5873;margin-top:4px">Shu davrda birorta lid o'quvchiga aylantirilmagan. Birinchi sotuvdan keyin reyting shu yerda chiqadi.</div></div>`)}
+    ${teamSec}`;
   return { html, mount(el) { const nav = p => go('/rating?' + new URLSearchParams({ p: per, v: view, ...p }), true);
     el.querySelectorAll('[data-p]').forEach(b => b.onclick = () => nav({ p: b.dataset.p })); el.querySelectorAll('[data-v]').forEach(b => b.onclick = () => nav({ v: b.dataset.v }));
-    el.querySelectorAll('[data-bt]').forEach(b => b.onclick = () => b.dataset.bt !== 'lb' && go('/bonuses?t=' + b.dataset.bt)); } };
+    el.querySelector('[data-vt]').onclick = () => nav({ v: view === 'res' ? 'mer' : 'res' }); } };
 });
 
 // ── Sotuv rejasi ───────────────────────────────────────────────────────────
