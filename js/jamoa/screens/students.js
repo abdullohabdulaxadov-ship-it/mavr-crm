@@ -1,5 +1,5 @@
 // O'quvchilar: ro'yxat, profil, to'lov qabul qilish, izohlar, tarix
-import { route, store, api, esc, toast, sheet, go, fmt, money, dateLabel, phoneMask, debounce, iso, cached, dropCache } from '../core.js';
+import { route, store, api, esc, toast, sheet, go, fmt, money, dateLabel, phoneMask, debounce, iso, cached, dropCache, monthKey } from '../core.js';
 import { tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, iconbtn, skel, STU_G } from '../ui.js';
 
 const LIFE = [['active', 'Faol'], ['trial', 'Sinov darsida'], ['frozen', 'Muzlatilgan'], ['unassigned', 'Guruhsiz'], ['left', 'Tark etgan'], ['graduated', 'Bitirgan']];
@@ -16,19 +16,26 @@ route('/students', async ({ q }) => {
   const params = new URLSearchParams({ pageSize: '50', page: q.p || '1' });
   if (q.s) params.set('q', q.s); else if (life !== 'all') params.set('lifecycle', life);
   if (q.b) params.set('balanceState', q.b);
+  for (const [k, n] of [['c', 'courseId'], ['g', 'groupId'], ['t', 'teacherId'], ['m', 'managerId']]) if (q[k]) params.set(n, q[k]);
+  const sel = q.sel === '1'; const fOn = ['c', 'g', 't', 'm', 'b'].some(k => q[k]);
   const data = await api('/api/students?' + params).catch(e => ({ data: [], error: e.message, pagination: {} }));
   const list = data.data || []; const pg = data.pagination || {};
   const html = `
-    ${tophead("O'quvchilar", "Sinovdan faol ta'limgacha yagona ro'yxat", `${iconbtn('filter', 'Qarzdorlar', '', !!q.b, 'data-debt')}${['admin', 'rop', 'rec'].includes(store.cab) ? iconbtn('plus', "Yangi o'quvchi", '#/students/new') : ''}`)}
+    ${tophead("O'quvchilar", "Sinovdan faol ta'limgacha yagona ro'yxat", `${iconbtn('check', sel ? 'Tanlashni yopish' : 'Tanlash', '', sel, 'data-sel')}${iconbtn('filter', 'Filtrlar', '', fOn, 'data-debt')}${['admin', 'rop', 'rec'].includes(store.cab) ? iconbtn('plus', "Yangi o'quvchi", '#/students/new') : ''}`)}
     ${chips([['all', 'Hammasi'], ...LIFE], q.s ? '' : life, 'l')}
     ${search("Ism, telefon yoki ID", q.s || '')}
-    ${data.error ? empty(data.error) : list.length ? card(list.map(s => row(stuAvatar(s), s.name, [s.groups?.[0]?.name || s.groups?.[0]?.groupName, s.managerName].filter(Boolean).join(' · ') || phoneMask(s.phone), balPill(s.balance), `#/student/${encodeURIComponent(s.id)}`)).join(''), 'tight') : empty("O'quvchi topilmadi", 'rocket')}
+    ${sel ? `<div style="display:flex;align-items:center;gap:10px"><b data-cnt style="flex:1">0 ta tanlandi</b>${btn('Amallar', 'right', 'p sm', 'data-bulk')}</div>` : ''}
+    ${data.error ? empty(data.error) : list.length ? card(list.map(s => sel ? `<label class="row" style="cursor:pointer"><input type="checkbox" data-pick="${esc(s.id)}" style="width:20px;height:20px">${stuAvatar(s)}<div class="m"><div class="tt">${esc(s.name)}</div><div class="ss">${esc([(s.groups || []).map(g => g.name).join(', '), phoneMask(s.phone)].filter(Boolean).join(' · '))}</div></div>${balPill(s.balance)}</label>` : row(stuAvatar(s), s.name, [s.groups?.[0]?.name || s.groups?.[0]?.groupName, s.managerName].filter(Boolean).join(' · ') || phoneMask(s.phone), balPill(s.balance), `#/student/${encodeURIComponent(s.id)}`)).join(''), 'tight') : empty("O'quvchi topilmadi", 'rocket')}
     ${pg.totalPages > 1 ? `<div style="display:flex;gap:10px;align-items:center;justify-content:center">${pg.page > 1 ? btn('Oldingi', 'back', 's sm', 'data-pp') : ''}<span style="font-size:13px;color:${C.muted}">${pg.page} / ${pg.totalPages} · Jami ${pg.totalItems}</span>${pg.page < pg.totalPages ? btn('Keyingi', 'right', 's sm', 'data-np') : ''}</div>` : `<div style="text-align:center;font-size:13px;color:${C.muted}">Jami: ${pg.totalItems ?? list.length} ta</div>`}`;
   return { html, mount(el) {
-    const nav = p => go('/students?' + new URLSearchParams(Object.fromEntries(Object.entries({ l: life, s: q.s || '', b: q.b || '', ...p }).filter(([, v]) => v))).toString(), true);
+    const nav = p => go('/students?' + new URLSearchParams(Object.fromEntries(Object.entries({ l: life, s: q.s || '', b: q.b || '', c: q.c || '', g: q.g || '', t: q.t || '', m: q.m || '', sel: q.sel || '', ...p }).filter(([, v]) => v))).toString(), true);
     el.querySelectorAll('[data-l]').forEach(b => b.onclick = () => nav({ l: b.dataset.l, s: '', p: '' }));
     el.querySelector('[data-search]').oninput = debounce(e => nav({ s: e.target.value, p: '' }), 400);
-    el.querySelector('[data-debt]').onclick = () => nav({ b: q.b ? '' : 'debt', p: '' });
+    el.querySelector('[data-debt]').onclick = async () => (await import('./studentflow.js')).studentFilterSheet(q, nav);
+    el.querySelector('[data-sel]').onclick = () => nav({ sel: sel ? '' : '1' });
+    const picked = () => list.filter(x => el.querySelector(`[data-pick="${CSS.escape(x.id)}"]`)?.checked);
+    el.querySelectorAll('[data-pick]').forEach(c => c.onchange = () => { el.querySelector('[data-cnt]').textContent = `${picked().length} ta tanlandi`; });
+    el.querySelector('[data-bulk]') && (el.querySelector('[data-bulk]').onclick = async () => { const p = picked(); if (!p.length) return toast("O'quvchilarni tanlang", true); (await import('./studentflow.js')).bulkSheet(p); });
     el.querySelector('[data-pp]') && (el.querySelector('[data-pp]').onclick = () => nav({ p: String(pg.page - 1) }));
     el.querySelector('[data-np]') && (el.querySelector('[data-np]').onclick = () => nav({ p: String(pg.page + 1) }));
   } };
@@ -42,17 +49,23 @@ route('/student/:id', async ({ id, q }) => {
   const tel = String(s.phone || '').replace(/[^\d+]/g, '');
   let body = '';
   if (tab === 'main') {
-    body = `${card(sect('Guruhlar') + ((d.groups || []).map(g => row(tile('users', C.vio, T.vio, 36), g.name || g.groupName || 'Guruh', [g.teacherName, g.schedule || g.days, g.status && g.status !== 'active' ? g.status : ''].filter(Boolean).join(' · '), balPill(g.balance), g.id || g.groupId ? `#/group/${encodeURIComponent(g.id || g.groupId)}` : '')).join('') || `<div style="font-size:13px;color:${C.muted}">Guruhga biriktirilmagan</div>`), 'tight')}
+    const WD = ['', 'Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya'];
+    body = `${(d.groups || []).map(g => { const m = (g.memberships || []).find(x => x.status !== 'archived') || g.memberships?.[0] || {}; const st = { active: ['Faol', C.ok, T.ok], frozen: ['Muzlatilgan', '#0E7490', 'rgba(14,116,144,.12)'], archived: ['Arxiv', C.muted, T.grey] }[m.status] || [m.status || '—', C.muted, T.grey];
+      return `<a class="card g" href="#/group/${encodeURIComponent(g.id)}" style="gap:8px;color:var(--navy)"><div style="display:flex;align-items:center;gap:10px">${tile('users', C.vio, T.vio, 40)}<div style="flex:1;min-width:0"><b>${esc(g.name)}</b><div style="font-size:12.5px;color:${C.muted}">${esc([g.teacher?.name || g.teacher, (g.weekdays || []).map(w => WD[w]).join('-'), g.time].filter(Boolean).join(' · '))}</div></div>${pill(st[0], st[1], st[2])}</div>
+        ${kv('Balans', fmt(g.balance?.amount ?? g.balance?.postedAmount ?? 0) + " so'm", (g.balance?.amount ?? g.balance?.postedAmount ?? 0) < 0 ? C.bad : '')}${kv('Oylik narx', g.price != null ? fmt(g.price?.effective ?? g.price) : '—')}${kv("Qo'shilgan", dateLabel(m.startDate))}</a>`; }).join('') || card(`<div style="font-size:13px;color:${C.muted}">Guruhga biriktirilmagan</div>`)}
       ${(d.trials || []).length ? card(sect('Sinov darslari') + d.trials.map(t => row(tile('cal', C.brand, T.brand, 34), t.groupName || 'Sinov', dateLabel(t.date || t.createdAt), pill(t.status || 'Yozilgan'))).join(''), 'tight') : ''}
-      ${d.pinnedNote ? card(sect('Muhim izoh') + `<div style="font-size:14px;line-height:1.5">${esc(d.pinnedNote.text || d.pinnedNote.body || '')}</div>`) : ''}`;
+      ${d.pinnedNote ? card(sect('Muhim eslatma') + `<div style="font-size:14px;line-height:1.5">${esc(d.pinnedNote.text || d.pinnedNote.body || '')}</div>`) : ''}`;
   } else if (tab === 'pay') {
     const led = await api(`/api/students/${encodeURIComponent(id)}/ledger`).catch(() => null);
     const items = led?.entries || led?.items || led?.ledger || [];
-    body = card(sect("To'lovlar va hisob") + (items.length ? items.slice(0, 60).map(e => row(tile(e.kind === 'payment' ? 'coin' : 'file', e.kind === 'payment' ? C.ok : C.warn, e.kind === 'payment' ? T.ok : T.warn, 34), e.kind === 'payment' ? "To'lov" : e.kind === 'debit' ? 'Hisoblandi' : (e.kind || 'Yozuv'), [dateLabel(e.date), e.groupName, e.method].filter(Boolean).join(' · '), `<b style="color:${e.kind === 'payment' ? C.ok : C.navy};${e.voidedAt ? 'text-decoration:line-through;opacity:.5' : ''}">${e.kind === 'payment' ? '+' : '−'}${fmt(e.amount)}</b>`)).join('') : `<div style="font-size:13px;color:${C.muted}">Yozuv yo'q</div>`), 'tight');
+    body = card(sect("To'lovlar va hisob") + (items.length ? items.slice(0, 60).map(e => row(tile(e.kind === 'payment' ? 'coin' : 'file', e.kind === 'payment' ? C.ok : C.warn, e.kind === 'payment' ? T.ok : T.warn, 34), e.kind === 'payment' ? "To'lov" : ({ charge: 'Oylik hisob', debit: "Qo'shimcha hisob", refund: 'Qaytarish', adjust: "Boshlang'ich balans", credit: 'Kredit' })[e.kind] || 'Yozuv', [dateLabel(e.date), e.groupName, e.method].filter(Boolean).join(' · '), `<b style="color:${e.kind === 'payment' ? C.ok : C.navy};${e.voidedAt ? 'text-decoration:line-through;opacity:.5' : ''}">${e.kind === 'payment' ? '+' : '−'}${fmt(e.amount)}</b>`)).join('') : `<div style="font-size:13px;color:${C.muted}">Yozuv yo'q</div>`), 'tight');
   } else if (tab === 'notes') {
     const n = await api(`/api/students/${encodeURIComponent(id)}/notes`).catch(() => ({ notes: [] }));
     const notes = n.notes || n.items || [];
     body = card(sect('Izohlar', perm.canWriteNotes ? "Qo'shish" : '', '', 'data-addnote') + (notes.length ? notes.map(x => `<div style="padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07)"><div style="display:flex;justify-content:space-between;font-size:12px;color:${C.muted}"><b style="color:${C.navy}">${esc(x.authorName || x.author || '—')}</b><span>${dateLabel(x.createdAt)}</span></div><div style="font-size:14px;margin-top:3px;line-height:1.45;white-space:pre-wrap">${esc(x.text || x.body || '')}</div></div>`).join('') : `<div style="font-size:13px;color:${C.muted}">Izoh yo'q</div>`), '', 'gap:4px');
+  } else if (['att', 'lead', 'calls', 'sms'].includes(tab)) {
+    const F = await import('./studentflow.js');
+    body = tab === 'att' ? await F.attTab(id, q.mon || monthKey()) : tab === 'lead' ? await F.leadTab(id, q.bf) : tab === 'calls' ? await F.callsTab(id, q.bf) : await F.smsTab(id, q.bf);
   } else if (tab === 'hist') {
     const h = await api(`/api/students/${encodeURIComponent(id)}/audit`).catch(() => ({}));
     const items = h.items || h.events || h.audit || [];
@@ -64,20 +77,19 @@ route('/student/:id', async ({ id, q }) => {
       <div style="display:flex;gap:8px;flex-wrap:wrap">${balPill(d.balance)}${(d.groups || []).length ? pill((d.groups.length) + ' ta guruh', C.vio, T.vio) : ''}</div>
       <div class="grid3"><a class="btn s sm" style="width:100%" href="tel:${esc(tel)}">${svg('phone', 16)}Qo'ng'iroq</a><a class="btn s sm" style="width:100%" href="https://t.me/${esc(tel.replace('+', ''))}" target="_blank" rel="noopener">${svg('send', 16)}Telegram</a><a class="btn s sm" style="width:100%" href="sms:${esc(tel)}">${svg('sms', 16)}SMS</a></div>`, '', 'gap:12px')}
     ${perm.canTakePayment ? btn("To'lov qabul qilish", 'wallet', 'p', 'data-pay') : ''}
-    ${chips([['main', 'Asosiy'], ['pay', "To'lovlar"], ['notes', 'Izohlar'], ['hist', 'Tarix']], tab, 't')}
+    ${chips([['main', 'Guruhlar'], ['notes', 'Izohlar'], ['att', 'Davomat'], ['pay', "To'lovlar"], ['lead', 'Lid tarixi'], ['calls', "Qo'ng'iroqlar"], ['sms', 'SMS'], ['hist', 'Tarix']], tab, 't')}
     ${body}`;
   return { nobar: true, html, mount(el) {
     el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => go(`/student/${encodeURIComponent(id)}?t=${b.dataset.t}`, true));
+    el.querySelectorAll('[data-mon]').forEach(b => b.onclick = () => go(`/student/${encodeURIComponent(id)}?t=att&mon=${b.dataset.mon}`, true));
+    el.querySelectorAll('[data-more]').forEach(b => b.onclick = () => go(`/student/${encodeURIComponent(id)}?t=${tab}&bf=${encodeURIComponent(b.dataset.more)}`, true));
     el.querySelector('[data-pay]') && (el.querySelector('[data-pay]').onclick = () => payFlow(id));
     el.querySelector('[data-addnote]') && (el.querySelector('[data-addnote]').onclick = () => sheet(`<h3>Izoh qo'shish</h3>${area('Izoh', 'id="nt" rows="4"')}${btn('Saqlash', 'check', 'p', 'data-ok')}`, {
       onMount: (sh, close) => sh.querySelector('[data-ok]').onclick = async () => {
         const text = sh.querySelector('#nt').value.trim(); if (!text) return;
-        try { await api(`/api/students/${encodeURIComponent(id)}/notes`, { method: 'POST', body: { text } }); close(); toast('Saqlandi'); dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) { toast(e.message, true); }
+        try { await api(`/api/students/${encodeURIComponent(id)}/notes`, { method: 'POST', headers: { 'Idempotency-Key': crypto.randomUUID() }, body: { text } }); close(); toast('Saqlandi'); dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) { toast(e.message, true); }
       } }));
-    el.querySelector('[data-act]') && (el.querySelector('[data-act]').onclick = () => sheet(`<h3>Amallar</h3>
-      <a class="opt" href="#/student/${encodeURIComponent(id)}/edit">${svg('note', 18)}Ma'lumotlarni tahrirlash</a>
-      ${perm.canTakePayment ? `<button class="opt" data-a="pay">${svg('wallet', 18)}To'lov qabul qilish</button>` : ''}
-      <a class="opt" href="#/student/${encodeURIComponent(id)}?t=pay">${svg('file', 18)}Cheklar va hisob</a>`, { onMount: (sh, close) => sh.querySelector('[data-a="pay"]') && (sh.querySelector('[data-a="pay"]').onclick = () => { close(); payFlow(id); }) }));
+    el.querySelector('[data-act]') && (el.querySelector('[data-act]').onclick = async () => (await import('./studentflow.js')).studentActions(id, d));
   } };
 });
 
