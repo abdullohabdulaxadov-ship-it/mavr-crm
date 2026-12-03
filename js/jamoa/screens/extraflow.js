@@ -14,9 +14,11 @@ const months = () => Array.from({ length: 6 }, (_, i) => { const d = new Date();
 
 // ── J-SalesStats: sotuv voronkasi ──────────────────────────────────────────
 route('/sales/stats', async ({ q }) => {
-  const lang = q.lang || 'english', mg = q.mg || '', basis = q.b || 'crm';
+  const lang = q.lang || 'english', mg = q.mg || '', basis = q.b || 'assigned';
+  const from = q.f || `${monthKey()}-01`, to = q.t || iso();
   const { COLS } = await import('./sales.js');
-  const list = (store.state.leads?.[lang] || []).filter(l => !mg || l.managerId === mg);
+  const dOf = l => String((basis === 'assigned' ? (l.assignedAt || l.managerAssignedAt) : null) || l.createdAt || l.date || '').slice(0, 10);
+  const list = (store.state.leads?.[lang] || []).filter(l => (!mg || l.managerId === mg) && dOf(l) >= from && dOf(l) <= to);
   const cols = COLS(lang).filter(([id]) => !['sifatsiz-lidlar'].includes(id));
   const order = cols.map(c => c[0]); const idx = s => order.indexOf(s);
   const reached = cols.map(([id]) => list.filter(l => idx(l.status) >= idx(id) && l.status !== 'muvaffaqiyatsiz-sotuv' || l.status === id).length);
@@ -28,9 +30,9 @@ route('/sales/stats', async ({ q }) => {
     ${card(`<div style="font-size:12px;font-weight:700;letter-spacing:.04em;color:${C.muted}">${esc(LANGS.find(x => x[0] === lang)[1].toUpperCase())} — JAMI ${list.length} TA · KONVERSIYA ${conv}%</div>
       ${cols.filter(([id]) => id !== 'muvaffaqiyatsiz-sotuv').map(([id, l], i, arr) => { const w = 100 - i * (55 / Math.max(1, arr.length - 1)); const n = list.filter(x => x.status === id).length;
         return `<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;display:flex;justify-content:center"><div style="width:${w}%;height:30px;border-radius:9px;background:${id === 'tolov-yopildi' ? C.ok : `rgba(39,81,159,${1 - i * .06})`};color:#fff;font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center">${n}</div></div><span style="width:120px;font-size:12px;color:${C.muted};font-weight:600;line-height:1.2">${esc(l)}</span></div>`; }).join('')}`, '', 'gap:8px')}`,
-    mount(el) { const nav = p => go('/sales/stats?' + new URLSearchParams({ lang, mg, b: basis, ...p }), true);
+    mount(el) { const nav = p => go('/sales/stats?' + new URLSearchParams({ lang, mg, b: basis, f: from, t: to, ...p }), true);
       el.querySelectorAll('[data-lg]').forEach(b => b.onclick = () => nav({ lang: b.dataset.lg })); el.querySelector('[data-mgp]').onclick = () => sheet(`<h3>Menejer</h3>${[['', 'Barcha menejerlar'], ...(store.state.salesManagers || []).map(m => [m.id, m.name])].map(([k, l]) => `<button type="button" class="opt ${k === mg ? 'on' : ''}" data-mp="${esc(k)}">${esc(l)}</button>`).join('')}`, { onMount: (s2, c) => s2.querySelectorAll('[data-mp]').forEach(x => x.onclick = () => { c(); nav({ mg: x.dataset.mp }); }) });
-      el.querySelector('[data-cal]').onclick = () => nav({ b: basis === 'crm' ? 'assigned' : 'crm' }); el.querySelectorAll('[data-bs]').forEach(b => b.onclick = () => nav({ b: b.dataset.bs })); } };
+      el.querySelector('[data-cal]').onclick = () => sheet(`<h3>Davr</h3><div class="grid2">${field('Boshlanish', `id="f" type="date" value="${from}"`)}${field('Tugash', `id="t" type="date" value="${to}"`)}</div>${btn("Ko'rish", 'check', 'p', 'data-ok')}`, { onMount: (s2, c) => s2.querySelector('[data-ok]').onclick = () => { c(); nav({ f: s2.querySelector('#f').value, t: s2.querySelector('#t').value }); } }); el.querySelectorAll('[data-bs]').forEach(b => b.onclick = () => nav({ b: b.dataset.bs })); } };
 });
 
 // ── J-SalesPlanParams: individual reja ─────────────────────────────────────
