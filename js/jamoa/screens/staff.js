@@ -179,7 +179,7 @@ route('/profile', async () => {
   const html = `${backhead('Profil')}
     <div style="display:flex;align-items:center;gap:12px">${avatar(u.name, 60, { src: u.avatar })}<div style="flex:1"><div style="font-size:18px;font-weight:700">${esc(u.name)}</div><div style="font-size:13px;color:${C.muted}">${esc(CAB_NAMES[store.cab] || '')}</div></div></div>
     <div class="lbl">Profil</div>
-    ${card(pm('note', 'Profilni tahrirlash', '#/profile/edit') + pm('wallet', 'Mening maoshim', '#/salary') + pm('alert', 'Jarimalarim', '#/my-penalties') + pm('fingerprint', 'Mening kunim (Face ID)', '#/myday'), 'tight')}
+    ${card(pm('note', 'Profilni tahrirlash', '#/profile/edit') + pm('wallet', 'Mening maoshim', '#/salary') + pm('alert', 'Jarimalarim', '#/my-penalties') + pm('fingerprint', 'Mening kunim (Face ID)', '#/myday') + pm('bell', 'Bildirishnomalar', '#/profile/notifs') + (['admin', 'rop', 'teacher', 'asst'].includes(store.cab) ? pm('users', "O'quvchi faoliyati", '#/profile/activity') : ''), 'tight')}
     <div class="lbl">Xavfsizlik · muloqot</div>
     ${card(pm('lock', 'Parol', '#/profile/password') + pm('mobile', 'Sessiyalar', '#/profile/sessions') + pm('cal', "Ruxsat so'rash", '#/leave') + pm('chat', "Qo'llab-quvvatlash", '#/support'), 'tight')}
     <button type="button" class="btn g" style="color:${C.bad}" data-out>${svg('logout', 18)}Chiqish</button>

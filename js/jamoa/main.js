@@ -12,6 +12,7 @@ import './screens/acadflow.js';
 import './screens/finflow.js';
 import './screens/faceflow.js';
 import './screens/extraflow.js';
+import { forgot } from './screens/finalflow.js';
 import { impersonationBar } from './screens/hrflow.js';
 import './screens/staff.js';
 import './screens/finance.js';
@@ -50,7 +51,8 @@ function loginScreen() {
       <div id="lerr" style="color:var(--bad);font-size:13px;font-weight:600;min-height:0"></div>
       <button class="btn p" type="submit">Kirish</button>
     </form>
-    <div style="text-align:center;font-size:12px;color:var(--muted)">Kirish muammosi bo'lsa — administratorga murojaat qiling</div></div>`;
+    <button type="button" id="fg" style="text-align:center;font-size:13px;color:var(--brand);font-weight:600">Parolni unutdim</button></div>`;
+  $('#fg').onclick = forgot;
   $('#lf').onsubmit = async e => {
     e.preventDefault(); const f = new FormData(e.target); const b = e.target.querySelector('button'); b.disabled = true; $('#lerr').textContent = '';
     try {

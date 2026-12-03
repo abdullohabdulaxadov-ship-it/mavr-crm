@@ -28,8 +28,8 @@ route('/marketing', async () => {
         const cur = store.state.targetDailyAdSpend || {}; const next = { ...cur, [m2]: { ...(cur[m2] || {}), [dk]: { budget: Number(s.querySelector('#bd').value) || 0, leadCount: Number(s.querySelector('#lc').value) || 0 } } };
         try { await api('/api/state', { method: 'PATCH', body: { targetDailyAdSpend: next } }); store.state.targetDailyAdSpend = next; close(); toast('Saqlandi'); dispatchEvent(new HashChangeEvent('hashchange')); } catch (err) { toast(err.message, true); }
       } }); };
-    el.querySelector('[data-add]') && (el.querySelector('[data-add]').onclick = () => open(iso()));
-    el.querySelectorAll('[data-day]').forEach(b => b.onclick = () => open(b.dataset.day));
+    el.querySelector('[data-add]') && (el.querySelector('[data-add]').onclick = async () => (await import('./finalflow.js')).targetDaily());
+    el.querySelectorAll('[data-day]').forEach(b => b.onclick = async () => (await import('./finalflow.js')).targetDaily(b.dataset.day));
   } };
 });
 
@@ -87,17 +87,7 @@ route('/analytics', async ({ q }) => {
 });
 
 // ── Mobil ilova (Student App) boshqaruvi ───────────────────────────────────
-route('/appadmin', async () => {
-  const mc = store.state.mobileContent || {};
-  const html = `${tophead('Mobil ilova', 'Student App boshqaruvi')}
-    ${grid([kpi((mc.lessons || []).length, 'Darslar', C.brand, 'book'), kpi((mc.videos || []).length, 'Videolar', C.vio, 'eye', T.vio), kpi((mc.courses || []).length, 'Kurslar', C.ok, 'grad', T.ok), kpi((mc.documents || []).length, 'Hujjatlar', C.warn, 'file', T.warn)])}
-    ${card(sect("E'lon yuborish") + area("E'lon matni", 'id="msg" rows="3" placeholder="Ertaga 10:00 da oylik imtihon. Tayyorlanib keling!"') + field('Sarlavha', 'id="ttl" value="Mavr"') + btn('Push yuborish', 'send', 'p', 'data-push'))}
-    <div style="font-size:12.5px;color:${C.muted};text-align:center">Dars va kontentni tahrirlash — CRM'dagi Mobil ilova bo'limida</div>`;
-  return { html, mount(el) { el.querySelector('[data-push]').onclick = async () => {
-    const body = el.querySelector('#msg').value.trim(); if (!body) return toast('Matnni yozing', true);
-    try { await api('/api/state/notifications/manual', { method: 'POST', body: { title: el.querySelector('#ttl').value || 'Mavr', body, message: body, audience: 'all' } }); toast("E'lon yuborildi"); el.querySelector('#msg').value = ''; } catch (e) { toast(e.message, true); }
-  }; } };
-});
+
 
 // ── Sozlamalar → Telegram bot: kim ulanmagan ───────────────────────────────
 route('/settings/bot', async ({ q }) => {

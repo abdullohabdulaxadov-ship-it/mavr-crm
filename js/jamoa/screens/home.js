@@ -44,7 +44,8 @@ async function adminHome() {
     ${grid([kpi(stu?.pagination?.totalItems ?? '—', "Faol o'quvchilar", C.brand, 'grad', T.brand, '#/students'), kpi((gr.groups || []).filter(g => g.status === 'active').length, 'Guruhlar', C.vio, 'users', T.vio, '#/groups'), kpi(att?.board ? `${att.board.atWork ?? att.board.arrived ?? 0}/${att.board.expected ?? att.board.total ?? 0}` : '—', 'Xodim ishda', C.ok, 'brief', T.ok, '#/hr/attendance'), kpi(debt?.pagination?.totalItems ?? '—', 'Qarzdorlar', C.bad, 'alert', T.bad, '#/students?b=debt')])}
     ${card(sect(`Sotuv menejerlari · ${monthName()}`, 'Hammasi', '#/rating') + (st.length ? st.map((m, i) => `<div style="display:flex;align-items:center;gap:10px"><span style="width:18px;font-weight:800;color:${[C.brand, '#3568C4', '#5EC8F2'][i]}">${i + 1}</span><span style="flex:1;font-size:14px;font-weight:600">${esc(m.name)}</span><span style="font-size:13px;color:${C.muted}">${m.deals} sotuv</span></div>${bar(m.sum / max * 100, [C.brand, '#3568C4', '#5EC8F2'][i], 6)}`).join('') : `<div style="font-size:13px;color:${C.muted}">Bu oyda hali sotuv yo'q</div>`))}
     ${card(sect('Bugun', '', '') + row(tile('chat', C.brand, T.brand, 36), 'Yangi lidlar', `${today.length} ta`, chev(), '#/leads') + row(tile('users', C.vio, T.vio, 36), 'Darslar', `${(gr.groups || []).filter(g => g.status === 'active' && (g.weekdays || []).includes(todayWd())).length} ta guruh`, chev(), '#/timetable') + row(tile('clock', C.ok, T.ok, 36), 'Xodimlar davomati', att?.board ? `${att.board.late || 0} kechikdi · ${att.board.absent || 0} kelmadi` : '', chev(), '#/hr/attendance'), 'tight')}`;
-  return { html };
+  const F2 = await import('./finalflow.js');
+  return { html: html + F2.adminHome2() };
 }
 
 // ── ROP ─────────────────────────────────────────────────────────────────────

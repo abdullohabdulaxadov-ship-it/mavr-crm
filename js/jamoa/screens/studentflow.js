@@ -65,6 +65,7 @@ export function studentActions(id, d) {
     perm.canManualDebit ? ['alert', 'Qarzdorlikka kiritish', 'debt', C.warn, T.warn] : null,
     perm.canRequestRefund ? ['coin', "To'lovni qaytarish", 'ref', C.bad, T.bad] : null,
     perm.canRequestRefund ? ['clock', "Qaytarish so'rovlari", `#/student/${encodeURIComponent(id)}/refunds`, C.warn, T.warn] : null,
+    mgr ? ['mobile', 'Ilovaga kirish (platforma)', 'app', C.vio, T.vio] : null,
     perm.canViewReceipts ? ['file', 'Cheklar va PDF', `#/student/${encodeURIComponent(id)}/receipts`, C.brand, T.brand] : null,
     perm.canWriteNotes ? ['bell', 'Eslatmalar', 'rem', C.vio, T.vio] : null,
     perm.canArchive ? ['box', "Guruh a'zoligini arxivlash", 'arc', C.bad, T.bad] : null
@@ -76,6 +77,7 @@ export function studentActions(id, d) {
       sh.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
         close(); const a = b.dataset.a;
         if (a === 'pay') { const { payFlow } = await import('./students.js'); return payFlow(id); }
+        if (a === 'app') return (await import('./finalflow.js')).appLogin(id, d.student?.name);
         ({ grp: addToGroup, debt: debitSheet, ref: refundSheet, rem: reminderSheet, arc: archiveSheet })[a](id, d);
       });
     }
