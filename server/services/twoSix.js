@@ -438,9 +438,14 @@ async function faceStats(pool, user, month = sg.todayTashkent().slice(0, 7)) {
     const hrName = id => hr.find(h => h.id === id)?.name || '—';
     const agg = {};
     const tot = { students: 0, face: 0, came: 0, cameNoFace: 0, lost: 0, risk: 0, hasFace: false };
+    const list = []; // D-F2: o'quvchilar bo'yicha subsidiya jadvali
     for (const l of leads) {
         const sid = studentIdOf(l, ctx);
         const sub = sid ? subsidy(sid, ctx) : null;
+        const mm = sub?.months.find(x => x.month === month);
+        const cameN = sid ? (ctx.attendance.get(sid) || []).filter(x => x.date.startsWith(month) && x.status === 'present').length : 0;
+        const member = sid ? (ctx.members.get(sid) || [])[0] : null;
+        list.push({ name: l.name || '—', group: member ? (ctx.groups.get(member.group_id)?.name || '—') : '—', came: mm ? cameN : null, lessons: mm ? mm.pastLessons : null, risk: Boolean(sub?.risk) });
         const legacy = sub?.price === TS.LEGACY_PRICE;
         const key = legacy ? 'legacy' : (teamOf(l.managerId) || '-');
         const a = (agg[key] ||= { key, name: legacy ? `Eski o'quvchilar (${TS.LEGACY_PRICE.toLocaleString('ru-RU').replace(/,/g, ' ')})` : key === '-' ? 'Jamoasiz' : `${hrName(key)} jamoasi`, students: 0, face: 0, came: 0, cameNoFace: 0, lost: 0, risk: 0, hasFace: false });
@@ -461,7 +466,7 @@ async function faceStats(pool, user, month = sg.todayTashkent().slice(0, 7)) {
         }
     }
     const view = x => ({ ...x, coverage: x.hasFace && x.came ? x.face / x.came : null, cameNoFace: x.hasFace ? x.cameNoFace : null, lost: x.hasFace ? x.lost : null });
-    return { month, total: view(tot), teams: Object.values(agg).map(view), formula: { price: TS.PRICE, legacyPrice: TS.LEGACY_PRICE, threshold: TS.RISK_THRESHOLD } };
+    return { month, total: view(tot), teams: Object.values(agg).map(view), students: list, formula: { price: TS.PRICE, legacyPrice: TS.LEGACY_PRICE, threshold: TS.RISK_THRESHOLD } };
 }
 
 

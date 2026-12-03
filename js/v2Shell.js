@@ -132,6 +132,8 @@
             if (sc > score) { score = sc; best = id; }
         });
         if (!best && tab === 'v2page' && ['kommunal', 'salary'].includes(ctx.v2page) && document.querySelector('[data-v2-item="finance"]')) best = 'finance';
+        if (!best && tab === 'twosix' && ctx.twosixView === 'subsidy' && document.querySelector('[data-v2-item="finance"]')) best = 'finance';
+        if (!best && tab === 'assistant-sessions' && document.querySelector('[data-v2-item="academic"]')) best = 'academic';
         document.querySelectorAll('[data-v2-item]').forEach(el => {
             const on = el.dataset.v2Item === best;
             el.classList.toggle('active', on);

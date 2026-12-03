@@ -270,8 +270,36 @@
         return certs + plat + face;
     }
 
+
+    // ── D-F2: Moliya · 2+6 subsidiya — kanvas markupi ──
+    async function renderSubsidyPage() {
+        const el = document.getElementById('twosixRoot');
+        shell().setTitle('Moliya · 2+6 subsidiya', '2+6: 1–2-oy Yonda orqali, 3–8-oy davlat subsidiyasi davomatga qarab');
+        el.innerHTML = '<div class="v2-empty">Yuklanmoqda…</div>';
+        let f;
+        try { f = await api('/api/twosix/faceid/stats'); } catch (e) { el.innerHTML = `<div class="g v2-placeholder"><b>—</b>${esc(e.message)}</div>`; return; }
+        const IMG = 'images/v2/';
+        const TABS = [['Umumiy', 'finance', { financeSection: 'kpi' }], ['Kassa', 'finance', { financeSection: 'tolovlar' }], ['Tushumlar', 'finance', { financeSection: 'cashflow' }], ['Xarajatlar', 'finance', { financeSection: 'xarajatlar' }], ['Maoshlar', 'v2page', { v2page: 'salary' }], ['2+6 subsidiya', 'twosix', { twosixView: 'subsidy' }], ['Kommunal', 'v2page', { v2page: 'kommunal' }], ['Hisobot', 'finance', { financeSection: 'moliyaviy-reja' }]];
+        const kp = (img, d, l, v, sub) => `<div class="g rise" style="position: relative; border-radius: 22px; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow: hidden"><img src="${IMG}${img}" alt="" class="fl" style="position: absolute; right: 12px; top: 10px; width: 54px; height: 54px; animation-delay: -${d}s"><span style="font-size: 12px; font-weight: 600; color: #4A5873; text-transform: uppercase; letter-spacing: .04em; padding-right: 56px">${l}</span><span class="h" style="font-size: 28px; font-weight: 700; color: #16233B">${esc(v)}</span><span style="font-size: 12.5px; color: #27519F; font-weight: 600">${sub}</span></div>`;
+        const chev = '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
+        const fb = t => `<button type="button" class="g" style="height: 40px; padding: 0 14px; border-radius: 13px; font-size: 13.5px; font-weight: 600; color: #16233B; display: flex; align-items: center; gap: 6px">${t}${chev}</button>`;
+        const th = (t, a) => `<th scope="col" style="padding: 12px 14px; text-align: ${a}; position: sticky; top: 0; background: rgba(244,247,253,0.96)">${t}</th>`;
+        const td = (v, a) => `<td style="padding: 8px 14px; text-align: ${a}">${v}</td>`;
+        const badge = r => r ? '<span style="font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; background: rgba(194,65,12,0.10); color: #9A3412; white-space: nowrap">Xavf: kam davomat</span>' : '<span style="font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; background: rgba(21,128,61,0.10); color: #15803D; white-space: nowrap">Hisoblandi</span>';
+        const st = f.students || [];
+        const MON = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+        el.innerHTML = `<div style="display:flex;flex-direction:column;gap:14px">
+<div class="g" role="tablist" style="display: flex; gap: 4px; padding: 5px; border-radius: 16px; align-self: flex-start; flex-wrap: wrap">${TABS.map((t, i) => `<a href="#" role="tab" data-ft="${i}" aria-selected="${i === 5}" style="height: 36px; padding: 0 14px; border-radius: 12px; display: flex; align-items: center; gap: 6px; font-size: 13.5px; ${i === 5 ? 'font-weight: 700; background: #16233B; color: #FFFFFF' : 'font-weight: 500; color: #33415C'}">${t[0]}</a>`).join('')}</div>
+<div style="display: grid; grid-template-columns: repeat(4,1fr); gap: 14px">${kp('cap.png', 0, "2+6 o'quvchilar", String(f.total.students), 'faol = toʻlov qildi + naqd')}${kp('coins.png', 1, "Yonda to'lovlari", '—', `1–2-oy · o'quvchi ${fmt(f.formula.price)}`)}${kp('coins.png', 2, 'Yonda qaytargani', '—', "~650 000 / o'quvchi")}${kp('coins.png', 3, 'Kutilgan subsidiya', '—', '3–8-oy · davomatga qarab')}</div>
+<div style="display: flex; gap: 8px">${fb(`Oy: ${MON[Number(f.month.slice(5)) - 1] || f.month}`)}${fb('Guruh')}${fb('Holat')}<span style="margin-left: auto"></span><button type="button" class="g" style="height: 44px; padding: 0 16px; border-radius: 14px; font-weight: 600; font-size: 14px; color: #16233B; display: flex; align-items: center; gap: 8px" id="tsPlatBulk"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11l5 6M14 11l-5 6"/></svg>Yonda hisobotini yuklash</button></div>
+<section class="g" style="border-radius: 24px; padding: 4px 6px; "><table style="width: 100%; border-collapse: collapse; font-size: 13.5px"><thead><tr style="font-size: 11.5px; color: #4A5873; text-transform: uppercase; letter-spacing: .04em">${th("O'quvchi", 'left')}${th('Guruh', 'left')}${th('Kelgan / dars', 'right')}${th('Davomat', 'right')}${th('Subsidiya', 'right')}${th('Holat', 'left')}</tr></thead><tbody>${st.map(x => `<tr style="border-top: 1px solid rgba(22,35,59,0.07); height: 48px">${td(`<b>${esc(x.name)}</b>`, 'left')}${td(esc(x.group), 'left')}${td(x.lessons == null ? '—' : `${x.came}/${x.lessons}`, 'right')}${td(x.lessons ? Math.round(x.came / x.lessons * 100) + '%' : '—', 'right')}${td('—', 'right')}${td(badge(x.risk), 'left')}</tr>`).join('') || '<tr><td colspan="6" style="padding: 14px">—</td></tr>'}</tbody></table></section>
+<p style="margin: 0; font-size: 13px; color: #4A5873">Sababsiz qoldirilgan har bir dars — yo'qotilgan subsidiya. Davomat 70% dan pastga tushsa o'quvchi «xavf» ro'yxatiga va ustozga eslatma ketadi. Subsidiya summasi qoidasi kiritilgach hisoblanadi.</p></div>`;
+        el.querySelectorAll('[data-ft]').forEach(a => a.onclick = e => { e.preventDefault(); const t = TABS[a.dataset.ft]; window.switchTab(t[1], { ...t[2] }); });
+    }
+
     // ── Yordamchi: Sertifikat sahifasi (J2-AsstCerts desktop ekvivalenti) ────
-    async function renderCertsPage() {
+    async function renderCertsPage(ctx) {
+        if (ctx?.twosixView === 'subsidy') return renderSubsidyPage();
         const el = document.getElementById('twosixRoot');
         shell().setTitle('Sertifikat qoʻshish', 'Ibrat farzandlari testi · har sertifikat alohida ID bilan qoʻshiladi');
         el.innerHTML = '<div class="v2-empty">Yuklanmoqda…</div>';
