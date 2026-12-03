@@ -9,6 +9,7 @@ import './screens/leadflow.js';
 import './screens/groupflow.js';
 import './screens/studentflow.js';
 import './screens/acadflow.js';
+import { impersonationBar } from './screens/hrflow.js';
 import './screens/staff.js';
 import './screens/finance.js';
 import './screens/misc.js';
@@ -148,7 +149,7 @@ async function boot() {
     await loadState(true);
     if (location.hash.startsWith('#/login') || !location.hash) go('/', true);
     document.title = `Mavr Jamoa · ${CAB_NAMES[store.cab] || ''}`;
-    render();
+    render(); impersonationBar();
   } catch (e) {
     if (e.status === 423) return;
     if (e.status === 401) { loginScreen(); return; }

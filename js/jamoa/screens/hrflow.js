@@ -1,0 +1,183 @@
+// HR amallari: J-HREmployeeMenu, HREmployeeEdit, HRImpersonate, HRFaceSettings, HRFacePhoto, HRFaceLink,
+// HRManualMark, HRLeaveDecision, HRCandidate — CRM API (state.hrEmployees, /api/auth, /api/face-attendance, /api/leaves, /api/hr)
+import { route, store, api, esc, toast, sheet, go, dateLabel, phoneMask, iso, setSession } from '../core.js';
+import { backhead, card, row, pill, avatar, tile, svg, C, T, btn, field, area, select, kv, chev } from '../ui.js';
+
+const ROLES = [['sotuv-menejeri', 'Sotuv menejeri'], ['rop', 'ROP'], ['oqituvchi', "O'qituvchi"], ['ingliz-oqituvchi', "Ingliz tili o'qituvchisi"], ['rus-oqituvchi', "Rus tili o'qituvchisi"], ['head-of-teachers', 'Head of teachers'], ['yordamchi', 'Yordamchi ustoz'], ['administrator', 'Qabulxona administratori'], ['marketolog', 'Marketolog'], ['targetolog', 'Targetolog'], ['hr', 'HR menejer'], ['boshqaruvchi', 'Boshqaruvchi']];
+const DEPTS = ['Sotuv', 'Akademik', 'Marketing', 'Qabulxona', 'HR', 'Boshqaruv', 'Moliya'];
+const LANGS = [['english', 'Ingliz tili'], ['russian', 'Rus tili'], ['pmt', 'PMT'], ['german', 'Nemis tili'], ['korean', 'Koreys tili'], ['math', 'Matematika']];
+const MAIN_T = ['oqituvchi', 'ingliz-oqituvchi', 'rus-oqituvchi', 'head-of-teachers'];
+const loginRole = r => r === 'rop' ? 'rop' : r === 'sotuv-menejeri' ? 'sales_manager' : r === 'yordamchi' ? 'yordamchi' : MAIN_T.includes(r) ? 'teacher' : r === 'targetolog' ? 'targetolog' : r === 'administrator' ? 'administrator' : r === 'boshqaruvchi' ? 'boshqaruvchi' : r === 'hr' ? 'hr' : 'employee';
+const roleL = r => ROLES.find(x => x[0] === r)?.[1] || r || 'Xodim';
+const phoneLogin = p => { const d = String(p || '').replace(/\D/g, ''); return d.length >= 9 ? d.slice(-9) : ''; };
+const refresh = () => dispatchEvent(new HashChangeEvent('hashchange'));
+const foot = (ok = 'Saqlash', kind = 'p') => `<div class="grid2">${btn('Bekor qilish', '', 's', 'data-x')}${btn(ok, kind === 'd' ? 'x' : 'check', kind, 'data-ok')}</div>`;
+function open(html, fn) { sheet(html, { onMount: (s, close) => { s.querySelector('[data-x]') && (s.querySelector('[data-x]').onclick = close); fn(s, close); } }); }
+async function saveEmployees(list) {
+  const clean = list.map(({ password, ...r }) => r);
+  const r = await api('/api/state', { method: 'PATCH', body: { hrEmployees: clean } });
+  store.state.hrEmployees = r?.state?.hrEmployees || clean;
+}
+
+// ── J-HREmployeeMenu ───────────────────────────────────────────────────────
+export function employeeMenu(e) {
+  const admin = store.cab === 'admin' && !store.impersonatedBy;
+  const items = [['note', 'Tahrirlash', `#/hr/emp/${encodeURIComponent(e.id)}/edit`, C.brand, T.brand], admin && e.login ? ['eye', 'Kabinetiga kirish', 'imp', C.vio, T.vio] : null,
+    ['alert', 'Jarima yozish', 'pen', C.warn, T.warn], ['cal', 'Ruxsat berish', 'lv', C.ok, T.ok], ['fingerprint', "Qo'lda davomat belgisi", 'mark', '#0E7490', 'rgba(14,116,144,.12)'], ['x', "O'chirish", 'del', C.bad, T.bad]].filter(Boolean);
+  sheet(`<div style="display:flex;align-items:center;gap:12px">${avatar(e.name, 50, { src: e.avatar || e.photo || '' })}<div style="flex:1"><div style="font-weight:700;font-size:16px">${esc(e.name)}</div><div style="font-size:12.5px;color:${C.muted}">${esc(roleL(e.role))} · ${phoneMask(e.phone)}</div><div style="font-size:12px;color:${C.muted}">${esc([].concat(e.langs || e.lang || []).map(l => LANGS.find(x => x[0] === l)?.[1] || l).join(' · '))}</div></div>${pill(e.status === 'inactive' ? 'NOFAOL' : 'ACTIVE', e.status === 'inactive' ? C.muted : C.ok, e.status === 'inactive' ? T.grey : T.ok)}</div>
+    ${card(items.map(([ic, t, a, c, b]) => row(tile(ic, c, b, 36), t, '', chev(), a.startsWith('#') ? a : '', a.startsWith('#') ? '' : `data-a="${a}"`)).join(''), 'tight')}`, {
+    onMount: (s, close) => {
+      s.querySelectorAll('a.row').forEach(a => a.addEventListener('click', close));
+      s.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
+        close(); const a = b.dataset.a;
+        if (a === 'imp') return impersonate(e);
+        if (a === 'mark') return manualMark(e.id);
+        if (a === 'del') return removeEmployee(e);
+        const st = await import('./staff.js'); (a === 'pen' ? st.penaltySheet : st.leaveSheet)(e.id);
+      });
+    }
+  });
+}
+function removeEmployee(e) {
+  open(`<h3>Xodimni o'chirish</h3><div style="font-size:14px;line-height:1.5"><b>${esc(e.name)}</b> xodimlar ro'yxatidan olib tashlanadi. Tarixi (davomat, jarima, maosh) saqlanib qoladi.</div>${foot("O'chirish", 'd')}`, (s, close) => {
+    s.querySelector('[data-ok]').onclick = async ev => { const b = ev.currentTarget; b.disabled = true;
+      try { await saveEmployees((store.state.hrEmployees || []).filter(x => x.id !== e.id)); close(); toast("O'chirildi"); go('/hr', true); } catch (err) { toast(err.message, true); b.disabled = false; } };
+  });
+}
+
+// ── J-HRImpersonate: kabinetiga kirish (4 soat) ────────────────────────────
+function impersonate(e) {
+  open(`<h3>Kabinetiga kirish</h3><div style="font-size:14px;line-height:1.5"><b>${esc(e.name)}</b> kabinetiga 4 soatga kirasiz. Tepada «Adminga qaytish» paneli turadi. Kirish sessiyalarda qayd etiladi, u yerda parol va sessiyalarni o'zgartirib bo'lmaydi.</div>${foot('Kirish')}`, (s, close) => {
+    s.querySelector('[data-ok]').onclick = async ev => { const b = ev.currentTarget; b.disabled = true;
+      try { const r = await api('/api/auth/impersonate', { method: 'POST', body: { login: e.login } });
+        localStorage.setItem('jm_admin_token', localStorage.getItem('mv_token') || ''); localStorage.setItem('jm_admin_user', localStorage.getItem('mv_currentUser') || '');
+        setSession(r.token, r.user); close(); location.hash = '#/'; location.reload();
+      } catch (err) { toast(err.message, true); b.disabled = false; } };
+  });
+}
+export function impersonationBar() {
+  const t = localStorage.getItem('jm_admin_token'); if (!t || !store.impersonatedBy) { if (t && !store.impersonatedBy) { localStorage.removeItem('jm_admin_token'); localStorage.removeItem('jm_admin_user'); } return; }
+  if (document.getElementById('impbar')) return;
+  const bar = document.createElement('div'); bar.id = 'impbar';
+  bar.style.cssText = 'position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 6px);z-index:60;display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:16px;background:#16233B;color:#fff;font-size:13px;font-weight:600;box-shadow:0 8px 24px rgba(22,35,59,.3)';
+  bar.innerHTML = `<span style="flex:1">${esc(store.user?.name || '')} kabineti</span><button type="button" style="background:#fff;color:#16233B;border-radius:10px;padding:6px 10px;font-weight:700">Adminga qaytish</button>`;
+  bar.querySelector('button').onclick = async () => { try { await api('/api/auth/logout', { method: 'POST', body: {} }); } catch {} setSession(t, JSON.parse(localStorage.getItem('jm_admin_user') || 'null')); localStorage.removeItem('jm_admin_token'); localStorage.removeItem('jm_admin_user'); location.hash = '#/hr'; location.reload(); };
+  document.body.appendChild(bar);
+}
+
+// ── J-HREmployeeEdit: xodim qo'shish / tahrir ──────────────────────────────
+function empForm(e = {}) {
+  const ls = [].concat(e.langs || e.lang || []);
+  return `${field('Ism familiya', 'id="nm"', e.name || '')}${select('Lavozim', ROLES, e.role || 'sotuv-menejeri', 'id="rl"')}${select("Bo'lim", [['', '—'], ...DEPTS.map(d => [d, d])], e.department || '', 'id="dp"')}
+    ${field('Telefon', 'id="ph" inputmode="tel" placeholder="+998"', e.phone || '')}${field('Email', 'id="em" type="email"', e.email || '')}
+    <div style="font-size:13px;font-weight:700">Yo'nalishlar</div><div class="chips" style="flex-wrap:wrap;flex:none">${LANGS.map(([k, l]) => `<button type="button" class="chip ${ls.includes(k) ? 'on' : ''}" data-lg="${k}">${l}</button>`).join('')}</div>
+    ${field('Login', 'id="lg" autocapitalize="none"', e.login || '')}${field(e.id ? 'Yangi parol (ixtiyoriy)' : 'Parol', 'id="pw" type="password" autocomplete="new-password"')}
+    ${e.id ? `<label class="opt"><input type="checkbox" id="in" ${e.status === 'inactive' ? 'checked' : ''} style="width:18px;height:18px"><span>Nofaol (ishdan ketgan)</span></label>` : ''}`;
+}
+function empMount(el, e) {
+  el.querySelectorAll('[data-lg]').forEach(b => b.onclick = () => b.classList.toggle('on'));
+  el.querySelector('#ph').addEventListener('change', ev => { if (!el.querySelector('#lg').value) el.querySelector('#lg').value = phoneLogin(ev.target.value); });
+  el.querySelector('[data-ok]').onclick = async ev => {
+    const v = s => el.querySelector(s)?.value.trim() || '';
+    const name = v('#nm'), role = v('#rl'), login = v('#lg') || phoneLogin(v('#ph')), pw = el.querySelector('#pw').value.trim();
+    const langs = [...el.querySelectorAll('[data-lg].on')].map(b => b.dataset.lg);
+    if (!name) return toast('Ism familiyani kiriting', true); if (!langs.length) return toast("Kamida bitta yo'nalishni tanlang", true);
+    if (!login) return toast('Login kiritilishi shart', true); if (!e.id && pw.length < 4) return toast("Parol kamida 4 ta belgi bo'lishi kerak", true);
+    const list = store.state.hrEmployees || [];
+    if (list.some(x => x.id !== e.id && (x.login === login || phoneLogin(x.phone) === login))) return toast('Bu login allaqachon mavjud', true);
+    const [first, ...rest] = name.split(' ');
+    const next = { ...e, id: e.id || 'hr' + Date.now(), name, firstName: e.firstName || first, lastName: e.lastName || rest.join(' '), role, department: v('#dp'), phone: v('#ph'), email: v('#em'), login, langs, lang: langs[0], status: el.querySelector('#in')?.checked ? 'inactive' : 'active', joinDate: e.joinDate || iso(), startDate: e.startDate || iso() };
+    const b = ev.currentTarget; b.disabled = true;
+    try {
+      if (!e.id || pw || login !== e.login || role !== e.role || name !== e.name) {
+        const lr = loginRole(role);
+        await api('/api/auth/create-user', { method: 'POST', body: { name, login, operation: e.id ? 'update' : 'create', employee: next, employeeId: next.id, previousLogin: e.login || '', ...(pw ? { password: pw } : {}), role: lr, salesManagerId: lr === 'sales_manager' ? next.id : '' } })
+          .catch(err => { if (!e.id || pw) throw err; });
+      }
+      await saveEmployees(e.id ? list.map(x => x.id === e.id ? next : x) : [...list, next]);
+      toast('Saqlandi'); go(`/hr/emp/${encodeURIComponent(next.id)}`, true);
+    } catch (err) { toast(err.message, true); b.disabled = false; }
+  };
+}
+route('/hr/emp/new', async () => ({ nobar: true, html: `${backhead('Yangi xodim')}${card(empForm(), '', 'gap:12px')}${btn('Saqlash', 'check', 'p', 'data-ok')}`, mount: el => empMount(el, {}) }));
+route('/hr/emp/:id/edit', async ({ id }) => {
+  const e = (store.state.hrEmployees || []).find(x => x.id === id); if (!e) return '/hr';
+  return { nobar: true, html: `${backhead('Xodimni tahrirlash')}${card(empForm(e), '', 'gap:12px')}${btn('Saqlash', 'check', 'p', 'data-ok')}`, mount: el => empMount(el, e) };
+});
+
+// ── J-HRFaceSettings: bino, radius, IP, bosh burish ────────────────────────
+route('/hr/face-settings', async () => {
+  const d = await api('/api/face-attendance/settings'); const st = d.settings || {}; const o = st.office || st;
+  const faces = await api('/api/face-attendance/faces').catch(() => ({ faces: [] }));
+  return { nobar: true, html: `${backhead('Davomat sozlamalari')}
+    ${card(`<div class="sect"><h2>Mavr binosi (lokatsiya)</h2></div>${field('Nomi', 'id="nm"', o.name || 'Mavr binosi')}
+      <div class="grid2">${field('Kenglik (lat)', 'id="la" inputmode="decimal"', o.lat ?? '')}${field('Uzunlik (lng)', 'id="ln" inputmode="decimal"', o.lng ?? '')}</div>${field('Radius (metr)', 'id="rd" type="number"', o.radius ?? 150)}
+      <div class="grid2">${btn('Hozirgi joyimni bino deb olish', 'flag', 's sm', 'data-geo')}<a class="btn s sm" data-map target="_blank" rel="noopener" href="https://maps.google.com/?q=${esc(o.lat || '')},${esc(o.lng || '')}">${svg('globe', 16)}Xaritada ko'rish</a></div>
+      ${area('Ofis IP manzillari (ixtiyoriy, har qatorda bittadan)', 'id="ip" rows="2"', (st.officeIps || []).join('\n'))}<div style="font-size:12px;color:${C.muted}">Sizning IP: ${esc(d.yourIp || '—')}</div>
+      <label class="opt"><input type="checkbox" id="tr" ${st.checkTurnDirection !== false ? 'checked' : ''} style="width:18px;height:18px"><span>Bosh aynan ko'rsatilgan tomonga burilsin</span></label>`, '', 'gap:10px')}
+    ${btn('Saqlash', 'check', 'p', 'data-ok')}
+    ${card(`<div class="sect"><h2>Xodimlar</h2></div>` + ((faces.faces || []).map(f => row(avatar(f.employeeName || '—', 36), f.employeeName || '—', dateLabel(f.createdAt || f.reviewedAt), pill(f.status === 'approved' ? 'Tasdiqlangan' : f.status === 'pending' ? 'Kutilmoqda' : 'Rad etilgan', f.status === 'approved' ? C.ok : f.status === 'pending' ? C.warn : C.bad, f.status === 'approved' ? T.ok : f.status === 'pending' ? T.warn : T.bad), '', f.status === 'pending' ? `data-face="${esc(f.id)}"` : '')).join('') || `<div style="font-size:13px;color:${C.muted}">Yuz namunalari yo'q</div>`), 'tight')}
+    ${btn('Xodimlar uchun havola', 'send', 's', 'data-link')}`,
+    mount(el) {
+      el.querySelector('[data-geo]').onclick = () => { if (!navigator.geolocation) return toast("Joylashuv aniqlanmadi", true);
+        navigator.geolocation.getCurrentPosition(p => { el.querySelector('#la').value = p.coords.latitude.toFixed(6); el.querySelector('#ln').value = p.coords.longitude.toFixed(6); toast(`Aniqlik: ±${Math.round(p.coords.accuracy)} m`); }, err => toast(err.message, true), { enableHighAccuracy: true, timeout: 15000 }); };
+      el.querySelector('[data-ok]').onclick = async ev => { const b = ev.currentTarget; b.disabled = true;
+        const office = { name: el.querySelector('#nm').value.trim(), lat: Number(el.querySelector('#la').value), lng: Number(el.querySelector('#ln').value), radius: Number(el.querySelector('#rd').value) || 150 };
+        try { await api('/api/face-attendance/settings', { method: 'PUT', body: { settings: { ...st, office, officeIps: el.querySelector('#ip').value.split(/\s+/).filter(Boolean), checkTurnDirection: el.querySelector('#tr').checked } } }); toast('Saqlandi'); refresh(); } catch (err) { toast(err.message, true); b.disabled = false; } };
+      el.querySelectorAll('[data-face]').forEach(b => b.onclick = () => facePhoto((faces.faces || []).find(f => String(f.id) === b.dataset.face)));
+      el.querySelector('[data-link]').onclick = () => faceLink();
+    } };
+});
+
+// ── J-HRFacePhoto: yuz namunasini ko'rish va qaror ─────────────────────────
+export async function facePhoto(f) {
+  const ids = [].concat(f.photoIds || f.photos || (f.photoId ? [f.photoId] : [f.id]));
+  open(`<h3>${esc(f.employeeName || 'Xodim')} — yuz namunasi</h3><div style="font-size:13px;color:${C.muted}">${ids.length} ta rasm · ${dateLabel(f.createdAt)} yuborilgan</div><div class="grid2" data-ph>${ids.map(() => '<div class="skel" style="aspect-ratio:3/4;border-radius:16px"></div>').join('')}</div>
+    <div class="grid2">${btn('Rad etish', 'x', 'd', 'data-no')}${btn('Tasdiqlash', 'check', 'p', 'data-ok')}</div>`, async (s, close) => {
+    const urls = await Promise.all(ids.map(id => api(`/api/face-attendance/photos/${encodeURIComponent(id)}`, { raw: true }).then(r => r.blob()).then(b => URL.createObjectURL(b)).catch(() => '')));
+    s.querySelector('[data-ph]').innerHTML = urls.map(u => u ? `<img src="${u}" alt="Yuz namunasi" style="width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:16px">` : `<div class="empty">Rasm yo'q</div>`).join('');
+    const rv = async (decision, b) => { b.disabled = true; try { await api(`/api/face-attendance/faces/${encodeURIComponent(f.id)}/review`, { method: 'POST', body: { decision } }); close(); toast(decision === 'approved' ? 'Tasdiqlandi' : 'Rad etildi'); refresh(); } catch (err) { toast(err.message, true); b.disabled = false; } };
+    s.querySelector('[data-ok]').onclick = ev => rv('approved', ev.currentTarget); s.querySelector('[data-no]').onclick = ev => rv('rejected', ev.currentTarget);
+  });
+}
+
+// ── J-HRFaceLink ───────────────────────────────────────────────────────────
+export function faceLink() {
+  const url = location.origin + '/davomat';
+  sheet(`<h3>Xodimlar uchun sahifa</h3>${card(`<div style="display:flex;align-items:center;gap:10px">${tile('fingerprint', C.brand, T.brand, 40)}<div><b style="word-break:break-all">${esc(url.replace(/^https?:\/\//, ''))}</b><div style="font-size:12px;color:${C.muted}">CRM login/parol bilan kiriladi</div></div></div>`)}
+    <div style="font-size:13.5px;line-height:1.5;color:${C.muted}">Xodim telefonida ochadi → yuzini ro'yxatdan o'tkazadi → siz tasdiqlaysiz → har kuni Keldim / Tushlik / Ketdim.</div>${btn('Havolani nusxalash', 'send', 'p', 'data-ok')}`, {
+    onMount: (s, close) => s.querySelector('[data-ok]').onclick = async () => { try { await navigator.clipboard.writeText(url); } catch {} close(); toast('Havola nusxalandi'); }
+  });
+}
+
+// ── J-HRManualMark ─────────────────────────────────────────────────────────
+export function manualMark(empId = '') {
+  const es = (store.state.hrEmployees || []).filter(e => e.status !== 'inactive');
+  const now = new Date(); const hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  open(`<h3>Qo'lda belgi qo'yish</h3>${select('Xodim', es.map(e => [e.id, e.name]), empId || es[0]?.id || '', 'id="em"')}<div class="grid2">${field('Sana', `id="dt" type="date" value="${iso()}" max="${iso()}"`)}${field('Vaqt', `id="tm" type="time" value="${hm}"`)}</div>
+    ${select('Belgi turi', [['in', 'Keldim'], ['break', 'Tushlikka chiqdim'], ['out', 'Ketdim']], 'in', 'id="kd"')}${area('Izoh', 'id="nt" rows="2" placeholder="Sababi: telefoni ishlamadi"')}${foot()}<div style="font-size:12px;color:${C.muted};text-align:center">Jurnalda «qo'lda» deb ko'rinadi</div>`, (s, close) => {
+    s.querySelector('[data-ok]').onclick = async ev => { const note = s.querySelector('#nt').value.trim(); if (!note) return toast('Sababini yozing', true); const b = ev.currentTarget; b.disabled = true;
+      try { await api('/api/face-attendance/manual', { method: 'POST', body: { employeeId: s.querySelector('#em').value, date: s.querySelector('#dt').value, time: s.querySelector('#tm').value, kind: s.querySelector('#kd').value, note } }); close(); toast('Belgi qo\'yildi'); refresh(); }
+      catch (err) { toast(err.message, true); b.disabled = false; } };
+  });
+}
+
+// ── J-HRLeaveDecision ──────────────────────────────────────────────────────
+export function leaveDecision(r, kinds = {}) {
+  open(`<h3>Ruxsat so'rovi</h3>${card(kv('Xodim', r.employeeName || '—') + kv('Turi', kinds[r.kind] || r.kind || '—') + kv('Sana', `${dateLabel(r.from)}${r.to && r.to !== r.from ? ' → ' + dateLabel(r.to) : ''}`) + (r.fromTime ? kv('Vaqt', `${r.fromTime}–${r.toTime || ''}`) : '') + kv('Sabab', r.reason || '—'), '', 'gap:6px')}
+    ${area('Izoh', 'id="nt" rows="2"')}<div class="grid2">${btn('Rad etish', 'x', 'd', 'data-no')}${btn('Tasdiqlash', 'check', 'p', 'data-ok')}</div>`, (s, close) => {
+    const act = async (a, b) => { b.disabled = true; try { await api(`/api/leaves/${encodeURIComponent(r.id)}/${a}`, { method: 'POST', body: { note: s.querySelector('#nt').value.trim(), reason: s.querySelector('#nt').value.trim() } }); close(); toast(a === 'approve' ? 'Tasdiqlandi' : 'Rad etildi'); refresh(); } catch (err) { toast(err.message, true); b.disabled = false; } };
+    s.querySelector('[data-ok]').onclick = ev => act('approve', ev.currentTarget); s.querySelector('[data-no]').onclick = ev => act('reject', ev.currentTarget);
+  });
+}
+
+// ── J-HRCandidate ──────────────────────────────────────────────────────────
+export function candidateSheet(c, stages) {
+  const tel = String(c.phone || '').replace(/[^\d+]/g, '');
+  open(`<h3>${esc(c.name || 'Kandidat')}</h3>${card(kv('Vakansiya', c.vacancy || c.position || '—') + kv('Telefon', phoneMask(c.phone)) + (c.address || c.region ? kv('Manzil', c.address || c.region) : '') + (c.birthYear || c.age ? kv("Tug'ilgan yil", c.birthYear || c.age) : '') + kv('Kelgan sana', dateLabel(c.createdAt)) + (c.experience ? kv('Tajriba', c.experience) : ''), '', 'gap:6px')}
+    <a class="btn s" href="tel:${esc(tel)}">${svg('phone', 18)}Qo'ng'iroq</a>${select('Bosqich', stages.map(s => [s.id, s.label]), c.status || c.stage, 'id="sg"')}${area('Izoh', 'id="nt" rows="3"', c.note || '')}${foot()}`, (s, close) => {
+    s.querySelector('[data-ok]').onclick = async ev => { const b = ev.currentTarget; b.disabled = true;
+      try { await api(`/api/hr/candidates/${encodeURIComponent(c.id)}`, { method: 'PATCH', body: { status: s.querySelector('#sg').value, note: s.querySelector('#nt').value } }); close(); toast('Saqlandi'); refresh(); } catch (err) { toast(err.message, true); b.disabled = false; } };
+  });
+}
+export { go };

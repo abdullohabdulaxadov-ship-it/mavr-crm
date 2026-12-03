@@ -13,7 +13,7 @@ route('/hr', async ({ q }) => {
   const r = q.r || 'all'; const t = (q.s || '').toLowerCase();
   const all = emps(); const roles = [...new Set(all.map(e => e.role).filter(Boolean))];
   const list = all.filter(e => (r === 'all' || e.role === r) && (!t || (e.name || '').toLowerCase().includes(t)));
-  const html = `${tophead("HR bo'limi", `Xodimlar · ${all.length}`)}
+  const html = `${tophead("HR bo'limi", `Xodimlar · ${all.length}`, ['admin', 'hr'].includes(store.cab) ? iconbtn('plus', "Xodim qo'shish", '#/hr/emp/new') : '')}
     ${chips([['emp', 'Xodimlar'], ['leaves', 'Ruxsatlar'], ['pen', 'Jarimalar'], ['org', 'Org Struktura'], ['faces', 'Face ID']], 'emp', 'sec')}
     ${chips([['all', 'Barchasi'], ...roles.map(x => [x, roleL(x)])], r, 'r')}
     ${list.length ? list.map(e => `<a class="card g" href="#/hr/emp/${encodeURIComponent(e.id)}" style="gap:6px;color:var(--navy)"><div style="display:flex;align-items:center;gap:12px">${avatar(e.name, 44, { src: e.avatar || e.photo || '' })}<div style="flex:1;min-width:0"><div style="font-weight:700">${esc(e.name)}</div><div style="font-size:12.5px;color:${C.muted}">${esc(roleL(e.role))}</div></div>${pill(e.status === 'inactive' ? 'NOFAOL' : 'ACTIVE', e.status === 'inactive' ? C.muted : C.ok, e.status === 'inactive' ? T.grey : T.ok)}</div><div style="font-size:12.5px;color:${C.muted}">${phoneMask(e.phone)}${e.languages ? ' · ' + esc([].concat(e.languages).join(' · ')) : ''}</div></a>`).join('') : empty("Xodim topilmadi")}`;
@@ -26,13 +26,14 @@ route('/hr', async ({ q }) => {
 route('/hr/emp/:id', async ({ id }) => {
   const e = (store.state.hrEmployees || []).find(x => x.id === id); if (!e) return '/hr';
   const tel = String(e.phone || '').replace(/[^\d+]/g, '');
-  const html = `${backhead('Xodim')}
+  const html = `${backhead('Xodim', ['admin', 'hr', 'rop'].includes(store.cab) ? iconbtn('grid', 'Amallar', '', false, 'data-menu') : '')}
     ${card(`<div style="display:flex;align-items:center;gap:12px">${avatar(e.name, 58, { src: e.avatar || e.photo || '' })}<div style="flex:1;min-width:0"><div style="font-size:19px;font-weight:700">${esc(e.name)}</div><div style="font-size:13px;color:${C.muted}">${esc(roleL(e.role))}</div></div></div>
-      ${kv('Holat', e.status === 'inactive' ? 'Nofaol' : 'Faol', e.status === 'inactive' ? C.muted : C.ok)}${kv('Telefon', phoneMask(e.phone))}${kv("Bo'lim", e.department || e.dept || '—')}${kv("Yo'nalish", [].concat(e.languages || e.subjects || []).join(' · ') || '—')}${kv('Login', e.login || '—')}${e.hiredAt || e.startDate ? kv('Ishga kirgan', e.hiredAt || e.startDate) : ''}`, '', 'gap:8px')}
+      ${kv('Holat', e.status === 'inactive' ? 'Nofaol' : 'Faol', e.status === 'inactive' ? C.muted : C.ok)}${kv('Telefon', phoneMask(e.phone))}${kv("Bo'lim", e.department || e.dept || '—')}${kv("Yo'nalish", [].concat(e.langs || e.languages || e.subjects || e.lang || []).map(l => ({ english: 'Ingliz', russian: 'Rus', pmt: 'PMT', german: 'Nemis', korean: 'Koreys', math: 'Matematika' })[l] || l).join(' · ') || '—')}${kv('Login', e.login || '—')}${e.hiredAt || e.startDate ? kv('Ishga kirgan', e.hiredAt || e.startDate) : ''}`, '', 'gap:8px')}
     <div class="grid2"><a class="btn s" href="tel:${esc(tel)}">${svg('phone', 18)}Qo'ng'iroq</a><a class="btn s" href="https://t.me/${esc(tel.replace('+', ''))}" target="_blank" rel="noopener">${svg('send', 18)}Telegram</a></div>
     ${['admin', 'hr', 'rop'].includes(store.cab) ? card(sect('Amallar') + row(tile('alert', C.bad, T.bad, 34), 'Jarima qo\'shish', '', chev(), '', `data-pen="${esc(id)}"`) + row(tile('cal', C.brand, T.brand, 34), 'Ruxsat berish', '', chev(), '', `data-lv="${esc(id)}"`) + row(tile('fingerprint', C.vio, T.vio, 34), 'Face ID rasmi', '', chev(), '#/hr/faces'), 'tight') : ''}`;
   return { nobar: true, html, mount(el) {
     el.querySelector('[data-pen]') && (el.querySelector('[data-pen]').onclick = () => penaltySheet(id));
+    el.querySelector('[data-menu]') && (el.querySelector('[data-menu]').onclick = async () => (await import('./hrflow.js')).employeeMenu(e));
     el.querySelector('[data-lv]') && (el.querySelector('[data-lv]').onclick = () => leaveSheet(id));
   } };
 });
@@ -62,12 +63,12 @@ route('/hr/attendance', async ({ q }) => {
   const d = await api('/api/attendance/day?date=' + date);
   const b = d.board || {};
   const ST = { onTime: ['Vaqtida', C.ok, T.ok], late: ['Kechikdi', C.warn, T.warn], absent: ['Kelmadi', C.bad, T.bad], left: ['Ketdi', C.muted, T.grey], lunch: ['Tushlikda', C.brand, T.brand], dayOff: ['Dam olish', C.muted, T.grey], leave: ['Ruxsatda', C.vio, T.vio], atWork: ['Ishda', C.ok, T.ok] };
-  const html = `${tophead('Davomat', 'Face ID · bino lokatsiyasi', iconbtn('cal', 'Sana', '', false, 'data-date'))}
+  const html = `${tophead('Davomat', 'Face ID · bino lokatsiyasi', `${iconbtn('cal', 'Sana', '', false, 'data-date')}${['admin', 'hr'].includes(store.cab) ? iconbtn('fingerprint', "Qo'lda belgi", '', false, 'data-man') + iconbtn('grid', 'Sozlamalar', '#/hr/face-settings') : ''}`)}
     <div class="hero gd"><span class="lbl">${esc(dateLabel(date))}</span><div class="big">${b.atWork ?? b.arrived ?? 0}/${b.expected ?? b.total ?? 0} <span style="font-size:15px;opacity:.8">ishda</span></div><div class="mini"><div><b>${b.onTime ?? 0}</b><span>vaqtida</span></div><div><b>${b.late ?? 0}</b><span>kechikdi</span></div><div><b>${b.absent ?? 0}</b><span>kelmadi</span></div></div></div>
     ${(d.rows || []).length ? card(d.rows.map(r => { const s = ST[r.state || r.status] || [r.statusLabel || r.state || '—', C.muted, T.grey];
       return row(avatar(r.name, 40, { src: r.avatar || '' }), r.name, [r.firstIn || r.in ? `Keldi ${r.firstIn || r.in}` : '', r.lastOut || r.out ? `Ketdi ${r.lastOut || r.out}` : '', r.lateMinutes ? `${r.lateMinutes} daq kech` : ''].filter(Boolean).join(' · ') || roleL(r.role), pill(s[0], s[1], s[2])); }).join(''), 'tight') : empty("Bu kunda belgi yo'q", 'facescan')}
     ${d.unlinked ? `<div style="text-align:center;font-size:12.5px;color:${C.warn}">${d.unlinked} ta xodim Face ID'ga ulanmagan</div>` : ''}`;
-  return { html, mount(el) { el.querySelector('[data-date]').onclick = () => sheet(`<h3>Sana</h3>${field('Sana', `id="d" type="date" value="${date}" max="${iso()}"`)}${btn("Ko'rish", 'check', 'p', 'data-ok')}`, { onMount: (s, c) => s.querySelector('[data-ok]').onclick = () => { c(); go('/hr/attendance?d=' + s.querySelector('#d').value, true); } }); } };
+  return { html, mount(el) { el.querySelector('[data-man]') && (el.querySelector('[data-man]').onclick = async () => (await import('./hrflow.js')).manualMark()); el.querySelector('[data-date]').onclick = () => sheet(`<h3>Sana</h3>${field('Sana', `id="d" type="date" value="${date}" max="${iso()}"`)}${btn("Ko'rish", 'check', 'p', 'data-ok')}`, { onMount: (s, c) => s.querySelector('[data-ok]').onclick = () => { c(); go('/hr/attendance?d=' + s.querySelector('#d').value, true); } }); } };
 });
 
 // ── Vakansiya (kandidatlar voronkasi) ───────────────────────────────────────
@@ -82,12 +83,7 @@ route('/hr/vacancy', async ({ q }) => {
     ${list.length ? card(list.map(c => row(avatar(c.name, 40), c.name || 'Kandidat', [c.vacancy || c.position, phoneMask(c.phone), dateLabel(c.createdAt)].filter(Boolean).join(' · '), chev(), '', `data-c="${esc(c.id)}"`)).join(''), 'tight') : empty("Bu bosqichda kandidat yo'q", 'rocket')}`;
   return { html, mount(el) {
     el.querySelectorAll('[data-st]').forEach(b => b.onclick = () => go('/hr/vacancy?st=' + b.dataset.st, true));
-    el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => {
-      const c = all.find(x => String(x.id) === b.dataset.c); const tel = String(c.phone || '').replace(/[^\d+]/g, '');
-      sheet(`<h3>${esc(c.name)}</h3>${kv('Vakansiya', c.vacancy || c.position || '—')}${kv('Telefon', phoneMask(c.phone))}${c.age ? kv('Yosh', c.age) : ''}${c.experience ? kv('Tajriba', c.experience) : ''}${c.note || c.comment ? `<div style="font-size:14px;line-height:1.5">${esc(c.note || c.comment)}</div>` : ''}
-        <a class="btn s" href="tel:${esc(tel)}">${svg('phone', 18)}Qo'ng'iroq</a>${select("Bosqichga o'tkazish", stages.map(s => [s.id, s.label]), c.stage || c.status, 'id="sg"')}${btn('Saqlash', 'check', 'p', 'data-ok')}`, {
-        onMount: (s, close) => s.querySelector('[data-ok]').onclick = async () => { try { await api(`/api/hr/candidates/${encodeURIComponent(c.id)}`, { method: 'PATCH', body: { stage: s.querySelector('#sg').value } }); close(); toast('Saqlandi'); dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) { toast(e.message, true); } } });
-    });
+    el.querySelectorAll('[data-c]').forEach(b => b.onclick = async () => (await import('./hrflow.js')).candidateSheet(all.find(x => String(x.id) === b.dataset.c), stages));
   } };
 });
 
@@ -104,8 +100,8 @@ route('/hr/leaves', async () => {
   return { nobar: true, html, mount(el) {
     el.querySelector('[data-new]').onclick = () => leaveSheet('');
     const act = async (id, a) => { try { await api(`/api/leaves/${encodeURIComponent(id)}/${a}`, { method: 'POST', body: {} }); toast('Saqlandi'); dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) { toast(e.message, true); } };
-    el.querySelectorAll('[data-ap]').forEach(b => b.onclick = () => act(b.dataset.ap, 'approve'));
-    el.querySelectorAll('[data-rj]').forEach(b => b.onclick = () => act(b.dataset.rj, 'reject'));
+    el.querySelectorAll('[data-ap]').forEach(b => b.onclick = async ev => { ev.stopPropagation(); (await import('./hrflow.js')).leaveDecision(pend.find(r => String(r.id) === b.dataset.ap), kinds); });
+    el.querySelectorAll('[data-rj]').forEach(b => b.onclick = async ev => { ev.stopPropagation(); (await import('./hrflow.js')).leaveDecision(pend.find(r => String(r.id) === b.dataset.rj), kinds); });
   } };
 });
 
@@ -134,13 +130,16 @@ route('/hr/faces', async () => {
   const d = await api('/api/face-attendance/faces');
   const faces = d.faces || [];
   const pend = faces.filter(f => f.status === 'pending');
-  const html = `${backhead('Face ID')}
+  const html = `${backhead('Face ID', `${iconbtn('send', 'Xodimlar uchun havola', '', false, 'data-link')}${iconbtn('grid', 'Sozlamalar', '#/hr/face-settings')}`)}
     <div style="display:flex;align-items:center;gap:12px">${'<img src="' + IMG('facescan') + '" alt="" style="width:80px;height:80px;object-fit:contain">'}<div style="font-size:14px;color:${C.muted};line-height:1.5">Xodim ilovada yuzini ro'yxatdan o'tkazadi — HR tasdiqlagach davomat avtomatik belgilanadi.</div></div>
-    ${pend.length ? card(sect('Tasdiqlash kutilmoqda') + pend.map(f => `<div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07)"><img src="/api/face-attendance/photos/${encodeURIComponent(f.photoId || f.id)}" alt="" style="width:56px;height:56px;border-radius:16px;object-fit:cover;background:#E8EEF8"><div style="flex:1;min-width:0"><div style="font-weight:600">${esc(f.employeeName || empName(f.employeeId))}</div><div style="font-size:12.5px;color:${C.muted}">${dateLabel(f.createdAt)}</div></div><button class="ib g" style="width:36px;height:36px;color:${C.ok}" data-ok="${esc(f.id)}" aria-label="Tasdiqlash">${svg('check', 16)}</button><button class="ib g" style="width:36px;height:36px;color:${C.bad}" data-no="${esc(f.id)}" aria-label="Rad etish">${svg('x', 16)}</button></div>`).join(''), 'tight') : empty("Tasdiqlash kutayotgan rasm yo'q")}
+    ${pend.length ? card(sect('Tasdiqlash kutilmoqda') + pend.map(f => `<div data-fid="${esc(f.id)}" style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07)"><img src="/api/face-attendance/photos/${encodeURIComponent(f.photoId || f.id)}" alt="" style="width:56px;height:56px;border-radius:16px;object-fit:cover;background:#E8EEF8"><div style="flex:1;min-width:0"><div style="font-weight:600">${esc(f.employeeName || empName(f.employeeId))}</div><div style="font-size:12.5px;color:${C.muted}">${dateLabel(f.createdAt)}</div></div><button class="ib g" style="width:36px;height:36px;color:${C.ok}" data-ok="${esc(f.id)}" aria-label="Tasdiqlash">${svg('check', 16)}</button><button class="ib g" style="width:36px;height:36px;color:${C.bad}" data-no="${esc(f.id)}" aria-label="Rad etish">${svg('x', 16)}</button></div>`).join(''), 'tight') : empty("Tasdiqlash kutayotgan rasm yo'q")}
     ${card(sect('Tasdiqlangan') + (faces.filter(f => f.status === 'approved').map(f => row(avatar(f.employeeName || empName(f.employeeId), 36), f.employeeName || empName(f.employeeId), dateLabel(f.reviewedAt || f.createdAt), pill('Faol', C.ok, T.ok))).join('') || `<div style="font-size:13px;color:${C.muted}">Hali yo'q</div>`), 'tight')}`;
   return { nobar: true, html, mount(el) {
     const rv = async (id, decision) => { try { await api(`/api/face-attendance/faces/${encodeURIComponent(id)}/review`, { method: 'POST', body: { decision, status: decision } }); toast('Saqlandi'); dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) { toast(e.message, true); } };
     el.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => rv(b.dataset.ok, 'approved'));
+    el.querySelector('[data-link]').onclick = async () => (await import('./hrflow.js')).faceLink();
+    el.querySelectorAll('img[src*="/api/face-attendance/photos"]').forEach(im => { const u = im.getAttribute('src'); im.removeAttribute('src'); api(u, { raw: true }).then(r => r.blob()).then(b => { im.src = URL.createObjectURL(b); }).catch(() => {}); });
+    el.querySelectorAll('img[src*="/api/face-attendance/photos"]').forEach(im => { im.style.cursor = 'pointer'; im.onclick = async () => { const id = (im.closest('[data-fid]') || im).dataset.fid; const f = (d.faces || []).find(x => String(x.id) === id) || (d.faces || []).find(x => im.src.includes(encodeURIComponent(x.photoId || x.id))); f && (await import('./hrflow.js')).facePhoto(f); }; });
     el.querySelectorAll('[data-no]').forEach(b => b.onclick = () => rv(b.dataset.no, 'rejected'));
   } };
 });
