@@ -7,20 +7,32 @@ import { groupsList, staffName, todayWd, endTime, daysLabel } from './teach.js';
 import { emps, roleL } from './staff.js';
 
 // ── Marketing (Target monitoringi) ─────────────────────────────────────────
-route('/marketing', async () => {
-  const mk = monthKey(); const sp = store.state.targetDailyAdSpend || {}; const month = sp[mk] || {};
-  const L = allLeads().filter(l => l.leadType === 'target' || /target/i.test(l.source || ''));
-  const today = iso(); const tEntry = month[today] || {};
+route('/marketing', async ({ q }) => {
+  const mk = q.m || monthKey(); const lang = q.l || 'english'; const sp = store.state.targetDailyAdSpend || {}; const month = sp[mk] || {};
+  const L = allLeads().filter(l => (l.leadType === 'target' || /target/i.test(l.source || '')) && (l.language || 'english') === lang);
+  const mLeads = L.filter(l => String(l.createdAt || '').slice(0, 7) === mk);
+  const good = mLeads.filter(l => !['sifatsiz-lidlar', 'notogri-raqam', 'spam'].includes(l.status));
   const spent = Object.values(month).reduce((a, v) => a + (Number(v?.budget) || 0), 0);
-  const mLeads = L.filter(l => inMonth(l.createdAt)); const sold = mLeads.filter(l => l.status === 'tolov-yopildi');
+  const dayLeads = Object.values(month).reduce((a, v) => a + (Number(v?.leadCount) || 0), 0);
+  const lc = dayLeads || mLeads.length;
+  const plan = (store.state.targetMonitoringPlan || {})[mk] || {};
+  const usd = v => v ? '$' + Number(v).toFixed(Number(v) % 1 ? 2 : 0) : '—', n = v => v ? fmt(v) : '—';
+  const M = [['coin', 'Budget (USD)', usd(plan.budget), usd(spent)], ['chat', 'Lid soni', n(plan.lidSoni), n(lc)], ['mega', 'Lid narxi', plan.lidSoni ? usd(plan.budget / plan.lidSoni) : '—', lc ? usd(spent / lc) : '—'],
+    ['check', 'Sifatli lid soni', n(plan.kvalLidSoni), n(good.length)], ['target', 'Sifatli lid narxi', plan.kvalLidSoni ? usd(plan.budget / plan.kvalLidSoni) : '—', good.length && spent ? usd(spent / good.length) : '—'],
+    ['chart', 'Lid → Sifatli lid %', plan.lidSoni ? Math.round(plan.kvalLidSoni / plan.lidSoni * 100) + '%' : '—', lc ? Math.round(good.length / lc * 100) + '%' : '—']];
+  const mOpts = Array.from({ length: 6 }, (_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); const k = iso(d).slice(0, 7); const mn = monthName(d.getMonth()); return [k, `${mn[0].toUpperCase() + mn.slice(1)} ${d.getFullYear()}${i ? '' : ' (joriy)'}`]; });
   const days = Object.keys(month).sort().reverse();
   const canEdit = ['admin', 'rop', 'target'].includes(store.cab);
-  const html = `${tophead('Marketing', 'Target monitoringi', canEdit ? iconbtn('target', 'Oylik reja', '', false, 'data-tplan') + iconbtn('plus', 'Kunlik maʼlumot', '', false, 'data-add') : '')}
-    ${chips([['t', 'Target'], ['k', 'Kontent reja'], ['r', 'Raqobatchilar'], ['s', 'Statistika'], ['sms', 'SMS rassilka']], 't', 'mk')}
-    <div class="hero gd rise"><span class="lbl">Bugun · Instagram target</span><div class="mini"><div><b>${tEntry.leadCount ?? L.filter(l => String(l.createdAt || '').slice(0, 10) === today).length}</b><span>lid</span></div><div><b>${tEntry.budget ? '$' + (tEntry.budget / Math.max(1, tEntry.leadCount || 1)).toFixed(2) : '—'}</b><span>lid narxi</span></div><div><b>$${Number(tEntry.budget || 0).toFixed(0)}</b><span>sarflandi</span></div></div></div>
-    ${grid([kpi(mLeads.length, `Lid · ${monthName()}`, C.brand, 'chat'), kpi('$' + spent.toFixed(0), 'Sarflangan', C.warn, 'coin', T.warn), kpi(mLeads.length ? '$' + (spent / mLeads.length).toFixed(2) : '—', "O'rtacha lid narxi", C.vio, 'mega', T.vio), kpi(sold.length, 'Sotuv (oy)', C.ok, 'check', T.ok)])}
-    ${card(sect('Kunlik maʼlumot') + (days.length ? days.map(d => row(tile('cal', '#DB2777', 'rgba(219,39,119,0.10)', 34), dateLabel(d), `${month[d].leadCount || 0} lid`, `<b>$${Number(month[d].budget || 0).toFixed(2)}</b>`, '', canEdit ? `data-day="${d}"` : '')).join('') : `<div style="font-size:13px;color:${C.muted}">Bu oyda hali kiritilmagan</div>`), 'tight')}`;
+  const ddmm = d => d.slice(8, 10) + '.' + d.slice(5, 7);
+  const html = `${tophead('Marketing', 'Target monitoringi', canEdit ? iconbtn('target', 'Oylik reja', '', false, 'data-tplan') : '')}
+    ${chips([['t', 'Target monitoringi'], ['k', 'Kontent reja'], ['r', 'Raqobatchilar tahlili'], ['s', 'Statistika'], ['sms', 'SMS rassilka']], 't', 'mk')}
+    <div style="display:flex;gap:10px;align-items:flex-end"><div style="flex:1;min-width:0">${select('Oy', mOpts, mk, 'id="mo"')}</div><div style="flex:1;min-width:0">${seg([['english', 'Ingliz'], ['russian', 'Rus'], ['pmt', 'PMT']], lang, 'l')}</div></div>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${M.map(([ic, t, p, f]) => `<div style="background:rgba(255,255,255,.75);border-radius:16px;padding:11px 12px;display:flex;flex-direction:column;gap:6px">${tile(ic, C.brand, T.brand, 28)}<div style="font-size:12.5px;font-weight:700">${t}</div><div style="display:flex;gap:14px;font-size:11.5px;color:${C.muted}"><span>Plan <b style="color:${C.navy}">${p}</b></span><span>Fakt <b style="color:${C.navy}">${f}</b></span></div></div>`).join('')}</div>
+    ${card(`<div class="sect"><h2>Kunlik reklama ma'lumotlari</h2>${canEdit ? `<button type="button" class="chip on" data-add style="height:32px">+ Kiritish</button>` : ''}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;font-size:11.5px;font-weight:700;color:${C.muted};text-transform:uppercase;padding:0 4px"><span>Sana</span><span>Sarf ($)</span><span>Lidlar</span></div>
+      ${(days.length ? days : [iso(), iso(new Date(Date.now() - 864e5))].filter(d => d.startsWith(mk))).map(d => `<div ${canEdit ? `data-day="${d}"` : ''} style="display:grid;grid-template-columns:1fr 1fr 1fr;font-size:14px;padding:10px 4px;border-top:1px solid rgba(22,35,59,.07)"><b>${ddmm(d)}</b><span>${month[d] ? '$' + Number(month[d].budget || 0).toFixed(2) : '—'}</span><span>${month[d] ? month[d].leadCount || 0 : '—'}</span></div>`).join('')}`, '', 'gap:6px')}`;
   return { html, mount(el) { el.querySelector('[data-tplan]') && (el.querySelector('[data-tplan]').onclick = async () => (await import('./extraflow.js')).targetPlan());
+    el.querySelector('#mo').onchange = e => go('/marketing?' + new URLSearchParams({ m: e.target.value, l: lang }), true); el.querySelectorAll('[data-l]').forEach(b => b.onclick = () => go('/marketing?' + new URLSearchParams({ m: mk, l: b.dataset.l }), true));
     el.querySelectorAll('[data-mk]').forEach(b => b.onclick = () => go({ t: '/marketing', k: '/soon/kontent', r: '/soon/raqobat', s: '/soon/mstat', sms: '/sms' }[b.dataset.mk]));
     const open = d => { const e = month[d] || {}; sheet(`<h3>Kunlik reklama — ${esc(dateLabel(d))}</h3>${field('Sana', `id="dt" type="date" value="${d}" max="${iso()}"`)}${field('Reklamaga sarflangan ($ USD)', 'id="bd" inputmode="decimal"', e.budget ?? '')}${field('Shu kuni kelgan lidlar soni', 'id="lc" inputmode="numeric"', e.leadCount ?? '')}${btn('Saqlash', 'check', 'p', 'data-ok')}`, {
       onMount: (s, close) => s.querySelector('[data-ok]').onclick = async () => {
