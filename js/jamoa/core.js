@@ -36,6 +36,7 @@ export async function api(path, { method = 'GET', body, timeout = 20000, raw = f
   if (!res.ok) {
     if (res.status === 401 && !path.startsWith('/api/auth/login')) { clearSession(); location.hash = '#/login'; }
     if (res.status === 423 && /^BOT_/.test(data.error || '')) { bus.emit('botlock', data); }
+    if (res.status === 423 && data.error === 'KOMMUNAL_LOCKED' && !location.hash.startsWith('#/kommunal')) { location.hash = '#/kommunal'; }
     if (res.status === 409 && data.code === 'CLIENT_OUTDATED') { await loadClientVersion(); }
     throw new ApiError(data.message || data.error || `Xatolik (${res.status})`, res.status, data);
   }

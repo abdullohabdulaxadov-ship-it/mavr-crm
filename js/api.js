@@ -57,6 +57,8 @@ async function apiFetch(path, options = {}) {
         if (res.status === 423 && ['BOT_LINK_REQUIRED', 'BOT_CHATS_REQUIRED'].includes(data.error) && typeof window.showBotLock === 'function') {
             window.showBotLock(data);
         }
+        // Kommunal qulfi (serverda ham): qulf ekranini darhol ko'rsatamiz
+        if (res.status === 423 && data.error === 'KOMMUNAL_LOCKED' && window.V2Ops?.checkLock) window.V2Ops.checkLock();
         if (res.status === 409 && data.code === 'CLIENT_OUTDATED' && typeof window.markCrmOutdated === 'function') {
             window.markCrmOutdated();
         }
