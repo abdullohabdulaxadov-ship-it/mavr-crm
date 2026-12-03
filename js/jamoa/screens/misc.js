@@ -438,7 +438,27 @@ route('/chat/:sid', async ({ sid }) => {
 // ── Qabulxona: tashrif (yangi kelgan odamni lid qilib qayd etish) ──────────
 const WK_SRC = ['Instagram', 'Tanish', 'Banner', 'Maktab', 'Telegram'];
 const LT_SLOTS = ['10:00', '11:00', '12:00', '14:00', '15:00', '16:00', '17:30', '18:00']; // leadflow.js level test jadvali bilan bir xil
-route('/walkin', async () => {
+// J-RecWalkin: qabulxona — telefon bo'yicha lidni ko'rish va menejerga xabar berish
+async function walkinLookup(q) {
+  const ph = String(q.p || '').trim();
+  const r = ph.replace(/\D/g, '').length >= 7 ? await api('/api/v2/walkin/lookup?phone=' + encodeURIComponent(ph)).catch(e => ({ error: e.message, leads: [] })) : { leads: [] };
+  const l = (r.leads || [])[0];
+  const MN = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+  const vd = v => { if (!v) return '—'; const d = new Date(v.date + 'T00:00:00'); return `${isNaN(d) ? v.date : `${d.getDate()}-${MN[d.getMonth()]}`}${v.time ? ' · ' + v.time : ''}`; };
+  const html = `<div style="display:grid;gap:12px;align-content:start">${wirehead('Tashrif', "Markazga kelgan mijoz · lidlar faqat ko'rish", iconbtn('bell', 'Bildirishnomalar', '#/notif'))}
+    <section class="g" style="border-radius:20px;padding:14px"><div style="font-size:12px;font-weight:700;color:#4A5873;margin-bottom:6px">Telefon bo'yicha qidirish</div><input class="inp" data-ph inputmode="tel" placeholder="+998 90 123 45 67" value="${esc(ph)}" style="height:auto;padding:11px 12px;border-radius:12px;background:rgba(255,255,255,.8);font-size:13.5px;font-weight:400;border:1px solid rgba(22,35,59,.08)"></section>
+    ${wsec('Lid', l ? wrow('Ism familiya', '', esc(l.name)) + wrow('Bosqich', '', esc(l.stageLabel)) + wrow('Menejer', '', esc(l.managerName || '—')) + wrow('Tashrif vaqti', '', esc(vd(l.visit)))
+      : wrow('Ism familiya', '', r.error ? esc(r.error) : ph ? 'Topilmadi' : '—') + wrow('Bosqich', '', '—') + wrow('Menejer', '', '—') + wrow('Tashrif vaqti', '', '—'))}
+    <div style="font-size:12px;color:#33415C;line-height:1.45">Lid yaratish va bosqichni o'zgartirish — sotuv menejeri. Qabulxona faqat ko'radi va menejerga xabar beradi.</div>
+    <button type="button" data-ntf style="display:block;width:100%;text-align:center;padding:12px;border-radius:14px;background:${C.brand};color:#fff;font-weight:700;font-size:13.5px">Menejerga xabar berish</button></div>`;
+  return { html, mount(el) {
+    const i = el.querySelector('[data-ph]'); if (ph) { i.focus(); i.setSelectionRange(ph.length, ph.length); }
+    i.oninput = debounce(e => go('/walkin?p=' + encodeURIComponent(e.target.value), true), 500);
+    const b = el.querySelector('[data-ntf]'); b.onclick = !l ? () => { toast('Avval lidni telefon orqali toping', true); i.focus(); } : async () => { b.disabled = true; try { const x = await api('/api/v2/walkin/notify', { method: 'POST', body: { leadId: l.id } }); toast(x.sent ? `${x.managerName || 'Menejer'}ga xabar yuborildi` : "Izoh lidga yozildi (menejer botga ulanmagan)"); } catch (e) { toast(e.message, true); b.disabled = false; } };
+  } };
+}
+route('/walkin', async ({ q }) => {
+  if (['rec', 'manager'].includes(store.cab)) return walkinLookup(q);
   const today = allLeads().filter(l => String(l.createdAt || '').slice(0, 10) === iso() && /tashrif|qabulxona|walk/i.test(l.source || ''));
   const days = []; for (let i = 0; days.length < 6; i++) { const d = new Date(); d.setDate(d.getDate() + i); if (d.getDay() !== 0) days.push(iso(d)); }
   const taken = new Set(allLeads().filter(x => x.levelTest?.date).map(x => x.levelTest.date + ' ' + x.levelTest.time));
