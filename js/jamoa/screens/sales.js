@@ -91,15 +91,14 @@ export function leadActionSheet(l) {
     canEdit ? ['right', "Boshqa bosqichga o'tkazish", 'stg', C.vio, T.vio] : null,
     ['sms', 'SMS xabar yuborish', 'sms', C.ok, T.ok],
     ['send', 'Telegramdan xabar yozish', 'tg', '#0088CC', 'rgba(0,136,204,0.12)'],
-    canEdit ? ['globe', "Boshqa bo'limga o'tkazish", 'dep', C.warn, T.warn] : null,
+    canEdit ? ['send', "Boshqa bo'limga o'tkazish", 'dep', C.warn, T.warn] : null,
     ['chat', `Izohlar (${(l.comments || []).length})`, '#/lead/' + encodeURIComponent(id) + '/comments', C.brand, T.brand],
-    canEdit ? ['bell', 'Eslatma', 'rem', C.bad, T.bad] : null,
+    canEdit ? ['bell', 'Eslatma', 'rem', C.warn, T.warn] : null,
     ['mic', "Qo'ng'iroq yozuvlari", '#/lead/' + encodeURIComponent(id) + '/calls', C.vio, T.vio],
-    ['file', "Lid ma'lumotlari", '#/lead/' + encodeURIComponent(id), C.navy, 'rgba(22,35,59,0.07)'],
     ['admin', 'rop'].includes(store.cab) ? ['x', "Lidni o'chirish", 'del', C.bad, T.bad] : null
   ].filter(Boolean);
   sheet(`<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><h3 style="margin:0">${esc(l.name || 'Lid')}</h3><div style="font-size:13px;color:${C.muted}">${esc(stLabel(l.status))} · ${esc(l.source || 'Organik')}</div></div><button type="button" class="ib g" data-x aria-label="Yopish" style="width:36px;height:36px">${svg('x', 16)}</button></div>
-    <div style="display:flex;flex-direction:column">${items.map(([ic, t, a, c, b]) => row(tile(ic, c, b, 36), t, '', chev(), a.startsWith('#') ? a : '', a.startsWith('#') ? '' : `data-la="${a}"`)).join('')}</div>`, {
+    <div style="display:flex;flex-direction:column;background:rgba(255,255,255,.85);border-radius:20px;padding:4px 14px">${items.map(([ic, t, a, c, b]) => row(tile(ic, c, b, 36), t, '', chev(), a.startsWith('#') ? a : '', a.startsWith('#') ? '' : `data-la="${a}"`)).join('')}</div>`, {
     onMount: (s2, close) => { s2.querySelector('[data-x]').onclick = close; s2.querySelectorAll('a.row').forEach(x => x.addEventListener('click', () => close()));
       s2.querySelectorAll('[data-la]').forEach(x => x.onclick = async () => { const a = x.dataset.la; close(); const F = await import('./leadflow.js');
         if (a === 'stg') return stageSheet(l);

@@ -27,7 +27,7 @@ route('/hr/emp/:id', async ({ id }) => {
   const e = (store.state.hrEmployees || []).find(x => x.id === id); if (!e) return '/hr';
   const tel = String(e.phone || '').replace(/[^\d+]/g, '');
   const html = `${backhead('Xodim', ['admin', 'hr', 'rop'].includes(store.cab) ? iconbtn('grid', 'Amallar', '', false, 'data-menu') : '')}
-    ${card(`<div style="display:flex;align-items:center;gap:12px">${avatar(e.name, 58, { src: e.avatar || e.photo || '' })}<div style="flex:1;min-width:0"><div style="font-size:19px;font-weight:700">${esc(e.name)}</div><div style="font-size:13px;color:${C.muted}">${esc(roleL(e.role))}</div></div></div>
+    ${card(`<div style="display:flex;align-items:center;gap:12px">${avatar(e.name, 58, { src: e.avatar || e.photo || '' })}<div style="flex:1;min-width:0"><div style="font-size:19px;font-weight:700">${esc(e.name)}</div><div style="font-size:13px;color:${C.muted}">${esc(roleL(e.role))}</div></div>${pill(e.status === 'inactive' ? 'NOFAOL' : 'ACTIVE', e.status === 'inactive' ? C.muted : C.ok, e.status === 'inactive' ? T.grey : T.ok)}</div>
       ${kv('Holat', e.status === 'inactive' ? 'Nofaol' : 'Faol', e.status === 'inactive' ? C.muted : C.ok)}${kv('Email', e.email || '—')}${kv('Telefon', maskPhone(e.phone))}${kv("Bo'lim", e.department || e.dept || '—')}${kv("Yo'nalish", [].concat(e.langs || e.languages || e.subjects || e.lang || []).map(l => ({ english: 'Ingliz', russian: 'Rus', pmt: 'PMT', german: 'Nemis', korean: 'Koreys', math: 'Matematika' })[l] || l).join(' · ') || '—')}${kv('Login', e.login || '—')}${e.hiredAt || e.startDate ? kv('Ishga kirgan', e.hiredAt || e.startDate) : ''}`, '', 'gap:8px')}
     <div class="grid2"><a class="btn s" href="tel:${esc(tel)}">${svg('phone', 18)}Qo'ng'iroq</a><a class="btn s" href="https://t.me/${esc(tel.replace('+', ''))}" target="_blank" rel="noopener">${svg('send', 18)}Telegram</a></div>
     ${['admin', 'hr', 'rop'].includes(store.cab) ? card(sect('Amallar') + row(tile('alert', C.bad, T.bad, 34), 'Jarima qo\'shish', '', chev(), '', `data-pen="${esc(id)}"`) + row(tile('cal', C.brand, T.brand, 34), 'Ruxsat berish', '', chev(), '', `data-lv="${esc(id)}"`) + row(tile('fingerprint', C.vio, T.vio, 34), 'Face ID rasmi', '', chev(), '#/hr/faces'), 'tight') : ''}`;
@@ -186,13 +186,13 @@ route('/salary', async ({ q }) => {
   const d = await api(`/api/salaries/me?start=${start}&end=${end}`).catch(e => ({ error: e.message }));
   const segH = seg([['prev', cap(monthName(prevD.getMonth()))], ['cur', cap(monthName(d0.getMonth()))]], which, 'm');
   const mount = el => el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => go('/salary?m=' + b.dataset.m, true));
-  if (d.error) return { nobar: true, mount, html: backhead('Mening maoshim') + segH + empty(d.error, 'wallet') };
-  const cur = d.current || d.month || d;
+  const err = d.error; const cur = err ? {} : (d.current || d.month || d);
   const total = cur.total ?? cur.net ?? cur.amount ?? 0;
   const lines = cur.lines || cur.items || cur.breakdown || [];
   const st = { paid: "To'langan", approved: 'Tasdiqlangan' }[cur.status];
   const html = `${backhead('Mening maoshim')}${segH}
     <div class="hero gd"><span class="lbl">${st || 'Hozircha hisoblangan'}</span><div class="big">${fmt(total)} <span style="font-size:15px;opacity:.8">so'm</span></div><div style="font-size:12.5px;opacity:.8">${st ? `${cap(monthName(base.getMonth()))} oyi` : 'Yakuniy summa oy oxirida tasdiqlanadi'}</div></div>
+    ${err ? `<div style="font-size:13px;color:${C.warn};background:${T.warn};border-radius:12px;padding:10px 12px">${esc(err)}</div>` : ''}
     ${card(sect('Tarkibi') + (lines.map(l => kv(l.label || l.title || l.kind, `${Number(l.amount) < 0 ? '' : '+'}${fmt(l.amount)}`, Number(l.amount) < 0 ? C.bad : C.ok)).join('') || `<div style="font-size:13px;color:${C.muted}">Hali hisob yo'q</div>`) + `<div style="border-top:1px solid rgba(22,35,59,.1);margin-top:4px;padding-top:8px">${kv('<b>Jami</b>'.replace(/<[^>]+>/g, ''), fmt(total) + " so'm", C.navy)}</div>`, '', 'gap:8px')}
     ${card(sect("To'lovlar tarixi") + ((d.history || d.payments || []).map(h => row(tile('check', C.ok, T.ok, 34), h.monthLabel || h.month || dateLabel(h.date), [dateLabel(h.paidAt || h.date), h.method || h.paymentMethod].filter(Boolean).join(' · '), `<b>${fmt(h.total ?? h.amount)}</b>`)).join('') || `<div style="font-size:13px;color:${C.muted}">To'lov yo'q</div>`), 'tight')}`;
   return { nobar: true, html, mount };

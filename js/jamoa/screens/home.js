@@ -11,9 +11,9 @@ const roleLine = () => { const c = store.cab, lg = LANG_L[store.user.subject || 
 const titleLine = () => store.cab === 'admin' ? `Xush kelibsiz, ${first(store.user.name) || 'Admin'}!` : store.cab === 'teacher' ? `${first(store.user.name)} ustoz` : (store.user.name || '');
 const head = () => `<div class="top">${avatar(store.user.name, 44, { src: store.user.avatar, href: '#/profile', label: 'Mening kabinetim' })}
   <div class="t"><div class="sub">${esc(roleLine())}</div><div style="font-size:19px;font-weight:700;line-height:1.2;${store.cab === 'admin' ? '' : 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis'}">${esc(titleLine())}</div></div>
-  ${store.cab === 'admin' ? iconbtn('search', 'Qidirish', '#/search') : ''}${iconbtn('bell', 'Bildirishnomalar', '#/notif', notifCount() > 0)}</div>`;
+  ${['admin', 'rec'].includes(store.cab) ? iconbtn('search', 'Qidirish', '#/search') : ''}${iconbtn('bell', 'Bildirishnomalar', '#/notif', notifCount() > 0)}</div>`;
 const listCard = items => `<div class="card g" style="padding:6px 14px;gap:0">${items.join('')}</div>`;
-const todoRow = (ic, c, b, t, sub, n, h) => `<a href="${h}" style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07);color:${C.navy}">${tile(ic, c, b, 36)}<div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t)}</div><div style="font-size:12.5px;color:${C.muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(sub)}</div></div>${n != null ? `<span style="min-width:28px;height:28px;border-radius:14px;background:${b};color:${c};font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;padding:0 8px">${n}</span>` : chev()}</a>`;
+const todoRow = (ic, c, b, t, sub, n, h) => `<a href="${h}" style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07);color:${C.navy}">${tile(ic, c, b, 36)}<div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t)}</div><div style="font-size:12.5px;color:${C.muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(sub)}</div></div>${n != null ? `<span style="min-width:28px;height:28px;border-radius:14px;background:${ic === 'eye' ? C.bad : b};color:${ic === 'eye' ? '#fff' : c};font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;padding:0 8px">${n}</span>` : chev()}</a>`;
 const hhmm = v => { const d = new Date(v); return isNaN(d) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const isToday = v => v && iso(new Date(v)) === iso();
 const notifCount = () => allLeads().filter(l => isToday(l.createdAt) && (store.cab !== 'sales' || l.managerId === myManagerId())).length;
@@ -122,7 +122,7 @@ async function teacherHome() {
     ${grid([kpi(today.length, 'Bugungi dars', C.brand, 'cal', T.brand), kpi(stuCount, "O'quvchilarim", C.vio, 'grad', T.vio, '#/students'), kpi(attPct != null ? Math.round(attPct) + '%' : '—', 'Davomat (oy)', C.ok, 'check', T.ok, '#/attendance')], 3)}
     <div class="sect"><h2>Bugungi darslar</h2><a href="#/timetable" style="font-size:13px;font-weight:600">Jadval</a></div>
     ${today.length ? today.map(lesson).join('') : empty("Bugun dars yo'q", 'calendar')}
-    ${listCard([todoRow('file', C.warn, T.warn, "O'quvchini tekshirish", hw ? `${hw} ta uy vazifa tekshiruvni kutyapti` : "Tekshiruv kutayotgan vazifa yo'q", hw || null, '#/students')])}`;
+    ${listCard([todoRow('eye', C.vio, T.vio, "O'quvchini tekshirish", hw ? `${hw} ta uy vazifa tekshiruvni kutyapti` : "Tekshiruv kutayotgan vazifa yo'q", hw || null, '#/students')])}`;
   return { html };
 }
 
@@ -157,7 +157,7 @@ async function recHome() {
   const total = rows.length;
   const html = `${head()}
     <div class="hero gd rise" style="gap:6px"><span class="lbl">Bugun markazga keladi</span><div class="big">${total} <span style="font-size:16px;opacity:.8">kishi</span></div><div style="font-size:12.5px;color:rgba(255,255,255,.78)">${tests.length} level test · ${trials.length} sinov darsi · ${pays.length} to'lov</div></div>
-    <div class="grid2">${btn('Yangi tashrif', 'plus', 'p', 'onclick="location.hash=\'#/walkin\'"')}${btn("To'lov qabul", 'wallet', 's', 'onclick="location.hash=\'#/cash\'"')}</div>
+    <div class="grid2">${[['plus', 'Yangi tashrif', '#/walkin', C.brand, T.brand], ['wallet', "To'lov qabul", '#/cash', C.ok, T.ok]].map(([ic, l, h, c, b]) => `<a href="${h}" class="card g" style="flex-direction:row;align-items:center;gap:10px;padding:12px;color:${C.navy};font-weight:700;font-size:14.5px">${tile(ic, c, b, 36)}${l}</a>`).join('')}</div>
     <div class="sect"><h2>Kelishi kutilmoqda</h2><a href="#/timetable" style="font-size:13px;font-weight:600">Jadval</a></div>
     ${rows.length ? listCard(rows.map(([t, l, sub, act]) => `<a href="${act === 'Kassa' ? '#/cash' : '#/lead/' + encodeURIComponent(l.id)}" style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07);color:${C.navy}"><b style="width:46px;font-size:14px">${esc(t || '—')}</b><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600">${esc(l.name || '')}</div><div style="font-size:12.5px;color:${C.muted}">${esc(sub)}</div></div>${pill(act, act === 'Kassa' ? C.ok : C.brand, act === 'Kassa' ? T.ok : T.brand)}</a>`)) : empty('Bugun hech kim kutilmayapti', 'calendar')}`;
   return { html };

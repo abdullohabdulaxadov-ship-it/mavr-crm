@@ -79,11 +79,10 @@ route('/group/:id', async ({ id, q }) => {
     body = card(sect('Tarix') + ((d.events || []).slice(0, 60).map(e => row(tile('clock', C.muted, T.grey, 32), e.text || e.kind, [dateLabel(e.createdAt), e.actor].filter(Boolean).join(' · '))).join('') || `<div style="font-size:13px;color:${C.muted}">Bo'sh</div>`), 'tight');
   }
   const pinned = (g.pinnedBy || []).includes(store.user?.id);
-  const html = `${backhead(g.name, `${iconbtn('flag', pinned ? 'Mahkamlangan' : 'Mahkamlash', '', pinned, 'data-pin')}${manage ? iconbtn('note', 'Tahrirlash', `#/group/${encodeURIComponent(id)}/edit`) : ''}`)}
+  const html = `${backhead(g.name, `${manage ? iconbtn('note', 'Tahrirlash', `#/group/${encodeURIComponent(id)}/edit`) : ''}`)}
     ${(() => { const room = (store.extra.groups?.v?.settings?.rooms || []).find(r => r.id === g.roomId); const dd = v => v ? String(v).slice(0, 10).split('-').reverse().join('.') : '—';
-      return card(`<div style="display:flex;gap:8px;flex-wrap:wrap">${pill(g.status === 'active' ? 'Faol' : g.status === 'upcoming' ? 'Kutilmoqda' : 'Tugatilgan', g.status === 'active' ? C.ok : C.warn, g.status === 'active' ? T.ok : T.warn)}${pill(`${mem.length}${room?.capacity ? '/' + room.capacity : ''} o'quvchi`, C.vio, T.vio)}</div>
-      ${kv('Kurs', g.courseName || g.course?.name || g.level || '—')}${kv("O'qituvchi", staffName(g.teacherId) || '—')}${g.secondTeacherId ? kv('Yordamchi', staffName(g.secondTeacherId)) : ''}${kv('Narx', g.price != null ? fmt(g.price?.amount ?? g.price) + " so'm" : '—')}${kv('Vaqt', `${daysLabel(g)}${g.timeStart ? ' · ' + g.timeStart : ''}`)}${kv('Xona', room ? `${room.name}${room.capacity ? " · sig'im " + room.capacity : ''}` : '—')}${kv("Mashg'ulotlar", `${dd(g.startDate)} — ${dd(g.endDate)}`)}${kv('Teglar', (g.tags || []).join(', ') || '—')}`, '', 'gap:8px'); })()}
-    ${manage ? `<div class="grid2">${btn('Xabar', 'sms', 's', 'data-sms')}${btn("Qo'shish", 'plus', 'p', 'data-add')}</div>` : ''}
+      return card(`${kv('Kurs', g.courseName || g.course?.name || g.level || '—')}${kv("O'qituvchi", staffName(g.teacherId) || '—')}${g.secondTeacherId ? kv('Yordamchi', staffName(g.secondTeacherId)) : ''}${kv('Narx', g.price != null ? fmt(g.price?.amount ?? g.price) + " so'm" : '—')}${kv('Vaqt', `${daysLabel(g)}${g.timeStart ? ' · ' + g.timeStart : ''}`)}${kv('Xona', room ? `${room.name}${room.capacity ? " · sig'im " + room.capacity : ''}` : '—')}${kv("Mashg'ulotlar", g.startDate || g.endDate ? `${dd(g.startDate)} — ${dd(g.endDate)}` : '—')}${kv('Teglar', (g.tags || []).join(', ') || '—')}`, '', 'gap:8px'); })()}
+    ${manage ? `<div class="grid2"><button type="button" class="btn g" data-sms style="background:rgba(255,255,255,.85);color:${C.navy}">${svg('sms', 18)}Xabar</button>${btn("Qo'shish", 'plus', 'p', 'data-add')}</div>` : ''}
     ${chips([['stu', "O'quvchilar"], ['att', 'Davomat'], ['grades', 'Baholash'], ['mat', 'Materiallar'], ['disc', 'Chegirmali narx'], ['exams', 'Imtihonlar'], ['hist', 'Tarix'], ['notes', 'Izohlar']], tab, 't')}
     ${body}`;
   return { nobar: true, html, async mount(el) {
@@ -96,7 +95,7 @@ route('/group/:id', async ({ id, q }) => {
     el.querySelector('[data-matadd]') && (el.querySelector('[data-matadd]').onclick = () => F.materialAdd(g));
     el.querySelector('[data-sms]') && (el.querySelector('[data-sms]').onclick = () => F.groupSms(g, d));
     el.querySelector('[data-add]') && (el.querySelector('[data-add]').onclick = () => F.addMember(g, d));
-    el.querySelector('[data-pin]').onclick = async () => { try { await api(`/api/groups/${encodeURIComponent(id)}/pin`, { method: 'POST', body: {} }); dropCache('groups'); dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) { toast(e.message, true); } };
+    el.querySelector('[data-pin]') && (el.querySelector('[data-pin]').onclick = async () => { try { await api(`/api/groups/${encodeURIComponent(id)}/pin`, { method: 'POST', body: {} }); dropCache('groups'); dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) { toast(e.message, true); } });
   } };
 });
 
@@ -161,7 +160,8 @@ route('/timetable', async ({ q }) => {
   const wd = Number(q.d || Math.min(todayWd(), 6));
   const expand = d => { d = Number(d); return [1, 3, 5].includes(d) ? [1, 3, 5] : [2, 4, 6].includes(d) ? [2, 4, 6] : [d]; };
   const wdShort = ['', 'Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya'];
-  const workDays = t ? [...new Set((t.workSlots || []).map(k => Number(String(k).split('_')[0])).concat(Object.keys(t.workHours || {}).map(Number)))].filter(Boolean).sort() : [];
+  const workDays0 = t ? [...new Set((t.workSlots || []).map(k => Number(String(k).split('_')[0])).concat(Object.keys(t.workHours || {}).map(Number)))].filter(Boolean).sort() : [];
+  const workDays = workDays0.length ? workDays0 : t ? [...new Set((store.state.students || []).filter(x => x.teacherId === t.id && x.lessonDayOfWeek != null).flatMap(x => expand(x.lessonDayOfWeek)))].sort() : [];
   const short = n => { const p = String(n || '').trim().split(/\s+/); return p.length > 1 ? `${p[0]} ${p[1][0]}.` : p[0] || "O'quvchi"; };
   const entries = [];
   if (t) {
@@ -178,6 +178,8 @@ route('/timetable', async ({ q }) => {
       rows.push(`<div style="display:flex;align-items:center;gap:10px;padding:4px 0"><span style="width:46px;font-size:13px;font-weight:700;color:${C.muted}">${tm}</span><a href="#/student/${encodeURIComponent(e.id)}" style="flex:1;min-height:38px;border-radius:11px;${sty};font-size:13px;font-weight:700;display:flex;align-items:center;padding:0 12px;border:1px solid rgba(22,35,59,.08)">${e.kind === 'lead' ? 'Lid (sotuv)' : e.dur + ' daq'} · ${esc(short(e.name))}</a></div>`);
       m += Math.max(15, e.dur); continue; }
     const off = ws && !ws.has(`${wd}_${tm}`);
+    if (!off) { let e2 = m + 15; while (e2 < end && !entries.find(x => x.time === toT(e2)) && !(ws && !ws.has(`${wd}_${toT(e2)}`))) e2 += 15;
+      if (e2 - m > 15) { rows.push(`<div style="display:flex;align-items:center;gap:10px;padding:4px 0"><span style="width:46px;font-size:13px;font-weight:700;color:${C.muted}">${tm}</span><span style="flex:1;height:38px;border-radius:11px;background:rgba(255,255,255,.85);color:${C.muted};font-size:13px;font-weight:700;display:flex;align-items:center;padding:0 12px;border:1px solid rgba(22,35,59,.08)">Bo'sh · ${tm}–${toT(e2)}</span></div>`); m = e2; continue; } }
     if (!off) rows.push(`<div style="display:flex;align-items:center;gap:10px;padding:4px 0"><span style="width:46px;font-size:13px;font-weight:700;color:${C.muted}">${tm}</span><span style="flex:1;height:38px;border-radius:11px;background:rgba(255,255,255,.85);color:${C.muted};font-size:13px;font-weight:700;display:flex;align-items:center;padding:0 12px;border:1px solid rgba(22,35,59,.08)">Bo'sh</span></div>`);
     m += 15; }
   const dayBtns = week.map(x => `<button type="button" data-d="${x.wd}" style="flex:1;height:56px;border-radius:16px;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;${x.wd === wd ? `background:${C.brand};color:#fff` : `background:rgba(255,255,255,.65);color:${C.navy}`}"><span style="font-size:11.5px;font-weight:600;opacity:.85">${wdShort[x.wd]}</span><span style="font-size:17px;font-weight:800">${x.d.getDate()}</span></button>`).join('');
