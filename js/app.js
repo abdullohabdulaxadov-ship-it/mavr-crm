@@ -983,6 +983,7 @@ function switchTab(tab, ctx = {}) {
 }
 
 function switchSalesSection(section) {
+    if (section !== 'rating') window.V2Ops?.salesLeave?.();
     _tabContext.salesSection = section;
     document.querySelectorAll('.section-nav-item').forEach(el => {
         el.classList.toggle('active', el.dataset.salesSection === section);
@@ -35259,6 +35260,17 @@ function pctToPlanColor(pct) {
 function renderRating() {
     const panel = document.querySelector('[data-sales-panel="rating"]');
     if (!panel) return;
+    // V2 (D-S4): Leaderboard — kanvas markupi (v2Ops.rating); Bonuslar bo'limlari eski ko'rinishda
+    if (window.V2Ops?.rating && _ratingSection === 'leaderboard' && document.body.classList.contains('v2')) {
+        const _cu = getCurrentUser();
+        const _lang = leadLangKey(_leadsLangFilter);
+        const _all = getSalesManagers(_lang);
+        const _ms = _cu && _cu.role === 'rop' ? (getCurrentUserLangs(_cu).includes(_lang) ? _all : []) : _all;
+        const rows = _ms.map(m => ({ id: m.id, name: m.name, avatar: m.avatar || m.photoUrl || '', sales: getManagerSalesForPeriod(m.id, _ratingPeriod), deals: getManagerDealsCount(m.id, _ratingPeriod), leads: getManagerTotalLeads(m.id), target: getManagerPeriodTarget(m.id, _ratingPeriod) })).sort((a, b) => b.sales - a.sales);
+        window.V2Ops.rating({ period: _ratingPeriod, rows, setPeriod: v => { _ratingPeriod = v; renderRating(); }, setSection: v => { _ratingSection = v; window.V2Ops.salesLeave(); renderRating(); } });
+        return;
+    }
+    window.V2Ops?.salesLeave?.();
 
     panel.querySelectorAll('.rating-main-tab').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.ratingMain === _ratingSection);

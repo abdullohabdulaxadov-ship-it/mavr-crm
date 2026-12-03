@@ -191,6 +191,36 @@ ${sect('Mening kunim', `<div style="display: flex; gap: 10px">${cell('Keldim', d
         el.querySelectorAll('[data-i]').forEach(a => a.onclick = e => { e.preventDefault(); const x = TABS[a.dataset.i]; window.switchTab(x[1], x[2]); });
     }
 
+
+    // ── Sotuv bo'limi tab paneli (D-S4, D-S13 kanvasidagi) ──
+    const SALES_TABS = [['Lidlar', 'leads2', {}], ['Statistika', 'leads2', { leadsView: 'stats' }], ['Reyting', 'sales', { salesSection: 'rating' }], ['Kitoblar', 'books2', {}], ['Muassasalar', 'v2page', { v2page: 'institutions' }], ['Sotuv rejasi', 'sales', { salesSection: 'sales-plan' }], ['Jamoalar', 'leads2', { leadsView: 'teams' }]];
+    const seg = (items, on, attr) => `<div class="g" role="tablist" style="display: flex; gap: 4px; padding: 5px; border-radius: 16px; align-self: flex-start; flex-wrap: wrap">${items.map(([v, l]) => `<a href="#" role="tab" ${attr}="${v}" aria-selected="${v === on}" style="height: 36px; padding: 0 14px; border-radius: 12px; display: flex; align-items: center; gap: 6px; font-size: 13.5px; ${v === on ? 'font-weight: 700; background: #16233B; color: #FFFFFF' : 'font-weight: 500; color: #33415C'}">${l}</a>`).join('')}</div>`;
+    const salesTabs = on => seg(SALES_TABS.map((x, i) => [String(i), x[0]]), String(on), 'data-st');
+    const bindSalesTabs = el => el.querySelectorAll('[data-st]').forEach(a => a.onclick = e => { e.preventDefault(); const x = SALES_TABS[a.dataset.st]; window.switchTab(x[1], x[2]); });
+    function salesLeave() {
+        const sec = document.getElementById('tab-sales'); const root = document.getElementById('v2SalesRoot');
+        if (!sec || !root) return;
+        root.remove(); [...sec.children].forEach(c => { c.style.display = c.dataset.v2hid === '1' ? '' : c.style.display; delete c.dataset.v2hid; });
+    }
+    function rating({ period, rows, setPeriod, setSection }) {
+        const sec = document.getElementById('tab-sales'); if (!sec) return;
+        let root = document.getElementById('v2SalesRoot');
+        if (!root) { [...sec.children].forEach(c => { if (c.style.display !== 'none') { c.dataset.v2hid = '1'; c.style.display = 'none'; } }); sec.insertAdjacentHTML('afterbegin', '<div id="v2SalesRoot" style="display:flex;flex-direction:column;gap:14px"></div>'); root = document.getElementById('v2SalesRoot'); }
+        shell().setTitle('Sotuv boʻlimi', `Menejerlar reytingi · ${MONTHS[new Date().getMonth()]}`);
+        const so = n => `${fmt(n)} so'm`;
+        const ava = (r, sz) => r.avatar ? `<img src="${esc(r.avatar)}" alt="" style="width: ${sz}px; height: ${sz}px; border-radius: ${sz / 2}px; object-fit: cover; flex-shrink: 0; box-shadow: 0 0 0 2px #FFFFFF">` : `<span style="width: ${sz}px; height: ${sz}px; border-radius: ${sz / 2}px; background: linear-gradient(135deg,#3568C4,#5EC8F2); color: #FFFFFF; font-size: ${Math.round(sz / 3)}px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: 0 0 0 2px #FFFFFF">${esc(initials(r.name))}</span>`;
+        const pod = (r, i) => `<div class="${i ? 'g' : 'gd'}" style="border-radius: 24px; padding: 20px; display: grid; gap: 8px; justify-items: center; ${i ? '' : 'color: #FFFFFF; transform: translateY(-10px)'}">${ava(r, 56)}<span style="font-size: 13px; font-weight: 700; opacity: .8">${i + 1}-o'rin</span><span class="h" style="font-size: 18px; font-weight: 700">${esc(r.name)}</span><span style="font-size: 13px">${r.deals} ta to'lov · ${r.leads} lid</span><span class="h" style="font-size: 22px; font-weight: 700">${so(r.sales)}</span></div>`;
+        const th = (t, a = 'right') => `<th scope="col" style="padding: 12px 14px; text-align: ${a}; position: sticky; top: 0; background: rgba(244,247,253,0.96)">${t}</th>`;
+        const td = (v, a = 'right') => `<td style="padding: 8px 14px; text-align: ${a}">${v}</td>`;
+        const tr = r => `<tr style="border-top: 1px solid rgba(22,35,59,0.07); height: 48px">${td(`<div style="display: flex; gap: 10px; align-items: center">${ava(r, 30)}<b>${esc(r.name)}</b></div>`, 'left')}${td(r.leads)}${td(r.deals)}${td(r.leads ? Math.round(r.deals / r.leads * 100) + '%' : '—')}${td(so(r.sales))}${td(r.target ? Math.round(r.sales / r.target * 100) + '%' : '—')}</tr>`;
+        root.innerHTML = `${salesTabs(2)}<div style="display: flex; gap: 8px">${seg([['kunlik', 'Kunlik'], ['haftalik', 'Haftalik'], ['oylik', 'Oylik']], period, 'data-per')}${seg([['leaderboard', 'Leaderboard'], ['bonuslar', 'Bonuslar'], ['bonus-history', 'Bonus olganlar']], 'leaderboard', 'data-sec')}</div>
+<div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; align-items: end">${rows.slice(0, 3).map(pod).join('')}</div>
+<section class="g" style="border-radius: 24px; padding: 6px 8px; "><table style="width: 100%; border-collapse: collapse; font-size: 13.5px"><thead><tr style="font-size: 11.5px; color: #4A5873; text-transform: uppercase; letter-spacing: .04em">${th('Menejer', 'left')}${th('Lidlar')}${th("To'lovlar")}${th('Konversiya')}${th('Tushum')}${th('Rejaga yetish')}</tr></thead><tbody>${rows.map(tr).join('') || `<tr><td colspan="6" style="padding: 14px; color: #4A5873">—</td></tr>`}</tbody></table></section>`;
+        bindSalesTabs(root);
+        root.querySelectorAll('[data-per]').forEach(a => a.onclick = e => { e.preventDefault(); setPeriod(a.dataset.per); });
+        root.querySelectorAll('[data-sec]').forEach(a => a.onclick = e => { e.preventDefault(); if (a.dataset.sec !== 'leaderboard') setSection(a.dataset.sec); });
+    }
+
     // Bosh sahifa: Boshqaruvchi va Tozalovchi o'z kabinetini ko'radi (app.js → renderDashboard)
 
     // ── Admin bosh sahifa tanasi (D-B1) — kanvas markupi, real ma'lumot bilan ──
@@ -366,5 +396,5 @@ ${sect('Bugun darslar', lessons.map(l => `<div style="display: flex; gap: 12px; 
         pollToasts(); setInterval(pollToasts, 30000);
     }
 
-    window.V2Ops = { kommunal, managerHome, cleanerHome, renderHome, openOffice, closeOffice, checkLock, syncLock, isLocked, init, _officeHtml: officeHtml };
+    window.V2Ops = { rating, salesLeave, kommunal, managerHome, cleanerHome, renderHome, openOffice, closeOffice, checkLock, syncLock, isLocked, init, _officeHtml: officeHtml };
 })();
