@@ -263,11 +263,42 @@
             return entries.map(([rop, ids]) => `<div class="g v2-panel"><h2>${esc(full(rop))}</h2><div class="v2-list">${ids.map(id => `<div>${esc(full(id))}</div>`).join('') || '<div>—</div>'}</div></div>`).join('');
         }
         const teams = r.teams || {};
+        if (document.body.classList.contains('v2')) return teamsCards(teams, emps.filter(e => e.status !== 'inactive'), ms.filter(m => (emps.find(e => String(e.id) === String(m.id))?.status || '') !== 'inactive'), full);
         return `<div class="g v2-panel"><h2>ROP jamoalari</h2><p style="margin:0;color:#4A5873;font-size:13.5px">Har bir sotuv menejeri bitta ROP jamoasida. ROP faqat o'z jamoasi lidlarini ko'radi.</p>
             ${rops.map(rp => `<div style="border-top:1px solid rgba(22,35,59,.08);padding-top:10px"><b>${esc(rp.name)}</b><div class="v2-chips" style="margin-top:6px">${ms.map(m => `<button type="button" class="v2-chip ${(teams[rp.id] || []).includes(String(m.id)) ? 'on' : ''}" data-team="${esc(rp.id)}" data-member="${esc(m.id)}">${esc(m.name)}</button>`).join('') || '—'}</div></div>`).join('') || '<div>—</div>'}
             <div><button type="button" class="v2-primary" id="v2TeamsSave">Saqlash</button></div></div>`;
     }
+
+    // D-S11: ROP jamoalari kartalarda (kanvas markupi) — har amal darhol saqlanadi
+    const TEAM_COL = ['#27519F', '#0E7490', '#7C3AED', '#B45309'];
+    function teamsCards(teams, emps, ms, full) {
+        const ini = n => String(n || '?').split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase();
+        const av = (n, sz) => `<span style="width: ${sz}px; height: ${sz}px; border-radius: ${sz / 2}px; background: linear-gradient(135deg,#3568C4,#5EC8F2); color: #FFFFFF; font-size: ${sz > 40 ? 17 : 10}px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0">${esc(ini(n))}</span>`;
+        const assigned = new Set(Object.values(teams).flat().map(String));
+        const free = ms.filter(m => !assigned.has(String(m.id)));
+        const ropIds = Object.keys(teams).filter(id => emps.some(e => String(e.id) === id));
+        const freeRops = emps.filter(e => e.role === 'rop' && !ropIds.includes(String(e.id)));
+        const leads = S.data?.items || S.data?.leads || [];
+        const stat = ids => { const mine = leads.filter(l => ids.includes(String(l.managerId))); const won = mine.filter(l => /tolov|aylandi/.test(String(l.stage || l.status))).length; return [mine.length || '—', won || '—', mine.length ? Math.round(won / mine.length * 100) + '%' : '—', '—']; };
+        const card = (id, i) => { const ids = (teams[id] || []).map(String); const col = TEAM_COL[i % TEAM_COL.length]; const st = stat(ids);
+            return `<section class="g rise" style="border-radius: 24px; padding: 20px; display: grid; gap: 12px; border-top: 4px solid ${col}"><div style="display: flex; gap: 12px; align-items: center">${av(full(id), 48)}<div style="flex: 1"><span style="font-size: 11.5px; font-weight: 700; color: ${col}; text-transform: uppercase">ROP</span><h3 class="h" style="margin: 0; font-size: 18px">${esc(full(id))}</h3></div><span style="font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; background: rgba(39,81,159,0.10); color: #1D3E7D; white-space: nowrap">${ids.length} menejer</span></div><div style="display: grid; grid-template-columns: repeat(4,1fr); gap: 8px; padding: 12px; border-radius: 16px; background: rgba(39,81,159,0.06)">${[['Lidlar', st[0]], ['Sotuv', st[1]], ['Konv.', st[2]], ['Reja', st[3]]].map(([l, v]) => `<div><b class="h" style="font-size: 18px">${v}</b><div style="font-size: 11.5px; color: #4A5873">${l}</div></div>`).join('')}</div><div>${ids.map(m => `<div style="display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid rgba(22,35,59,0.07)">${av(full(m), 30)}<span style="flex: 1; font-size: 13.5px">${esc(full(m))}</span><span style="font-size: 12px; color: #4A5873">faol</span><button type="button" data-out="${esc(id)}" data-m="${esc(m)}" aria-label="Olib tashlash" style="border: 0; background: none; color: #B42318; font-size: 12px">chiqarish</button></div>`).join('')}</div>${free.length ? `<label class="g" style="height: 40px; border-radius: 12px; font-weight: 600; color: #27519F; display: flex; align-items: center; justify-content: center; position: relative">+ Menejer biriktirish<select data-add="${esc(id)}" aria-label="Menejer biriktirish" style="position: absolute; inset: 0; opacity: 0; cursor: pointer"><option value=""></option>${free.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</select></label>` : '<button type="button" class="g" disabled style="height: 40px; border-radius: 12px; font-weight: 600; color: #27519F">+ Menejer biriktirish</button>'}</section>`; };
+        return `<div style="display: flex; gap: 8px"><label style="height: 44px; padding: 0 18px; border-radius: 14px; border: 0; background: #27519F; color: #FFFFFF; font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 8px; box-shadow: 0 8px 18px rgba(39,81,159,0.28); position: relative"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>Yangi jamoa (ROP)<select data-newrop aria-label="Yangi jamoa uchun ROP" style="position: absolute; inset: 0; opacity: 0; cursor: pointer"><option value=""></option>${freeRops.map(e => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('')}</select></label><button type="button" class="g" style="height: 44px; padding: 0 16px; border-radius: 14px; font-weight: 600; font-size: 14px; color: #16233B; display: flex; align-items: center; gap: 8px">Biriktirilmaganlar: ${free.length}</button></div>
+<div style="display: grid; grid-template-columns: repeat(3,1fr); gap: 14px" data-teams='${esc(JSON.stringify(teams))}'>${ropIds.map(card).join('')}<section style="border-radius: 24px; border: 2px dashed rgba(39,81,159,0.3); display: grid; place-items: center; text-align: center; padding: 30px; color: #4A5873"><div><img src="images/v2/people.png" alt="" class="fl" style="width: 90px"><h3 class="h" style="margin: 8px 0 4px; color: #16233B">Yangi jamoa</h3><div style="font-size: 13px">ROP tanlang → menejerlarni biriktiring.<br>Bir menejer faqat bitta jamoada bo'ladi.</div></div></section></div>
+<section class="g" style="border-radius: 24px; padding: 20px 22px; "><div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px"><h2 class="h" style="margin: 0; font-size: 18px">Kim nimani koʻradi</h2></div><div style="display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; font-size: 13px"><div style="padding: 14px; border-radius: 16px; background: rgba(39,81,159,0.06)"><b>Admin / boshliq</b><div style="color: #33415C; margin-top: 4px">Hamma jamoa · tepada jamoa filtri · jamoalar taqqoslanadi</div></div><div style="padding: 14px; border-radius: 16px; background: rgba(39,81,159,0.06)"><b>ROP</b><div style="color: #33415C; margin-top: 4px">Faqat oʻz jamoasi: lidlar, sotuv, reyting, reja. Boshqa ROP menejerlari koʻrinmaydi</div></div><div style="padding: 14px; border-radius: 16px; background: rgba(39,81,159,0.06)"><b>Menejer</b><div style="color: #33415C; margin-top: 4px">Faqat oʻz lidlari · reytingda oʻz jamoasi ichida oʻrni</div></div></div></section>`;
+    }
+    async function saveTeams(teams) {
+        try { await api('/api/leads/teams', { method: 'PUT', body: JSON.stringify({ teams }) }); window.showMiniToast?.('Jamoalar saqlandi'); } catch (e) { window.showMiniToast?.(e.message); }
+        paint();
+    }
     function bindTeams(root) {
+        const tEl = root.querySelector('[data-teams]');
+        if (tEl) {
+            const teams = JSON.parse(tEl.dataset.teams || '{}');
+            root.querySelectorAll('[data-out]').forEach(b => b.onclick = () => { teams[b.dataset.out] = (teams[b.dataset.out] || []).filter(x => String(x) !== b.dataset.m); saveTeams(teams); });
+            root.querySelectorAll('[data-add]').forEach(sel => sel.onchange = () => { if (!sel.value) return; Object.keys(teams).forEach(k => { teams[k] = teams[k].filter(x => String(x) !== sel.value); }); teams[sel.dataset.add] = [...(teams[sel.dataset.add] || []), sel.value]; saveTeams(teams); });
+            root.querySelector('[data-newrop]')?.addEventListener('change', e => { if (!e.target.value) return; teams[e.target.value] = []; saveTeams(teams); });
+            return;
+        }
         root.querySelectorAll('[data-team]').forEach(b => b.onclick = () => {
             const on = !b.classList.contains('on');
             if (on) root.querySelectorAll(`[data-member="${CSS.escape(b.dataset.member)}"]`).forEach(x => x.classList.remove('on'));
@@ -342,7 +373,8 @@
         }
         if (S.view === 'teams') {
             const active = (shell()?.salesTabs() || []).includes('team') ? 'team' : 'teams';
-            shell().setTitle(MENU.ITEMS[active].label, 'ROP va sotuv menejerlari');
+            if (shell()?.roleKey === 'admin') shell().setTitle('Sotuv jamoalari', "ROP istalgancha · har biriga menejerlar · ROP faqat oʻz jamoasini koʻradi");
+            else shell().setTitle(MENU.ITEMS[active].label, 'ROP va sotuv menejerlari');
             root.innerHTML = `<div class="v2-page">${tabsHtml(active)}<div id="v2Body" style="display:grid;gap:14px"><div class="v2-empty">Yuklanmoqda…</div></div></div>`;
             bindCommon(root);
             try { const b = root.querySelector('#v2Body'); b.innerHTML = await teamsHtml(); bindTeams(b); } catch (e) { root.querySelector('#v2Body').innerHTML = `<div class="v2-empty">${esc(e.message)}</div>`; }
