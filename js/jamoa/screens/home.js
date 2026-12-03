@@ -25,7 +25,7 @@ route('/', async () => {
   if (cab === 'sales') return salesHome();
   if (cab === 'teacher') return teacherHome();
   if (cab === 'asst') return asstHome();
-  if (cab === 'rec') return recHome();
+  if (cab === 'rec') return (await import('./twoSixV2.js')).recHome();
   if (cab === 'target') return targetHome();
   if (cab === 'hr') return hrHome();
   if (cab === 'manager') return managerHome();

@@ -1,7 +1,7 @@
 // Mavr Jamoa — Lidlar V2 (J2-Leads): bosqich chiplari, kurs, Filtr, Qo'ng'iroq, Bosqich bottom sheet.
 // Desktop bilan bir xil logika: js/leadStagesV2.js + /api/leads/board, /stage, /funnel, /teams.
-import { route, store, api, esc, toast, sheet, go, dateLabel, phoneMask, debounce } from '../core.js';
-import { tophead, backhead, card, sect, chips, search, empty, svg, C, T, btn, iconbtn } from '../ui.js';
+import { route, store, api, esc, toast, sheet, go, dateLabel, phoneMask } from '../core.js';
+import { tophead, backhead, card, sect, chips, empty, svg, C, T, btn, iconbtn } from '../ui.js';
 
 const ST = window.MAVR_LEAD_STAGES;
 const MENU = window.MAVR_ROLE_MENU;
@@ -82,11 +82,12 @@ function filterSheet(f, course, apply) {
   const render = async (s) => {
     const rs = await reasons().catch(() => []);
     const grp = (k, items) => `<div class="chips" style="flex-wrap:wrap">${items.map(([v, l]) => `<button type="button" class="chip ${(draft[k] || []).includes(v) ? 'on' : ''}" data-fk="${k}" data-fv="${esc(v)}">${esc(l)}</button>`).join('')}</div>`;
-    s.querySelector('#fb').innerHTML = `
+    s.querySelector('#fb').innerHTML = `<div class="fld"><label>Qidiruv</label><input class="inp" id="fq" placeholder="Ism yoki telefon" value="${esc(draft.q || '')}"></div>
       <div style="font-size:12px;font-weight:700;color:${C.muted}">KURS</div>${chips(ST.COURSES.map(c => [c.id || 'all', c.label]), course || 'all', 'fc')}
       ${roleKey() !== 'sotuv' ? `<div style="font-size:12px;font-weight:700;color:${C.muted}">MENEJER</div>${grp('manager', [...mgrs.map(m => [m.id, m.name]), ['-', 'Biriktirilmagan']])}` : ''}
       <div style="font-size:12px;font-weight:700;color:${C.muted}">LID TURI</div>${grp('type', [['organic', 'Organik'], ['target', 'Target'], ['promo', 'Promo']])}
       <div style="font-size:12px;font-weight:700;color:${C.muted}">BEKOR SABABI</div>${grp('reason', rs.map(r => [r, r]))}`;
+    s.querySelector('#fq').oninput = e => { draft.q = e.target.value; };
     s.querySelectorAll('[data-fk]').forEach(b => b.onclick = () => { const a = (draft[b.dataset.fk] ||= []); const i = a.indexOf(b.dataset.fv); if (i >= 0) a.splice(i, 1); else a.push(b.dataset.fv); render(s); });
     s.querySelectorAll('[data-fc]').forEach(b => b.onclick = () => { course = b.dataset.fc === 'all' ? '' : b.dataset.fc; render(s); });
   };
@@ -95,7 +96,7 @@ function filterSheet(f, course, apply) {
     onMount: (s, close) => {
       render(s);
       s.querySelector('[data-rs]').onclick = () => { for (const k of ['manager', 'type', 'reason']) draft[k] = []; render(s); };
-      s.querySelector('[data-ok]').onclick = () => { close(); apply(draft, course); };
+      s.querySelector('[data-ok]').onclick = () => { draft.q = (s.querySelector('#fq')?.value || '').trim(); close(); apply(draft, course); };
     }
   });
 }
@@ -111,14 +112,13 @@ route('/leads', async ({ q }) => {
   const ms = Math.round(performance.now() - t0);
   const col = data.columns[0];
   const all = Object.fromEntries((await api('/api/leads/board?' + new URLSearchParams({ course, limit: '1', meta: '0', ...(f.q ? { q: f.q } : {}) }))).columns.map(c => [c.id, c.count]));
-  const fOn = ['manager', 'type', 'reason'].some(k => f[k]?.length);
+  const fOn = ['manager', 'type', 'reason'].some(k => f[k]?.length) || Boolean(f.q);
   const todayNew = (col.items || []).filter(i => dateLabel(i.createdAt).includes(':')).length;
   const canAdd = can('leads.stage');
   const html = `
     ${tophead('Lidlar', stage === 'yangi' ? `Bugun · ${todayNew} ta yangi` : "Sotuv bo'limi", `${canAdd ? iconbtn('plus', "Lid qo'shish", '#/leads/new?lang=' + (course || 'english')) : ''}${iconbtn('bell', 'Bildirishnomalar', '#/notif')}`)}
     ${chips(ST.STAGES.map(s => [s.id, s.label, all[s.id] ?? 0]), stage, 'st')}
     <div style="display:flex;gap:8px"><button type="button" class="search g" data-course style="flex:1;justify-content:flex-start;font-weight:600;color:${C.navy}">Kurs: ${esc(courseLabel(course))} ▾</button><button type="button" class="chip ${fOn ? 'on' : ''}" data-flt style="height:46px;padding:0 16px">Filtr</button></div>
-    ${search('Ism yoki telefon', f.q || '')}
     <div id="ll" style="display:flex;flex-direction:column;gap:12px">${col.items.length ? col.items.map(leadCardV2).join('') : empty("Bu bosqichda lid yo'q", 'rocket')}</div>
     ${col.count > col.items.length ? btn(`Yana yuklash (${col.count - col.items.length})`, '', 's sm', 'data-more') : ''}
     <div style="text-align:center;font-size:11.5px;color:${C.muted}">Yuklandi: ${ms} ms</div>`;
@@ -127,10 +127,9 @@ route('/leads', async ({ q }) => {
       const items = [...col.items];
       const nav = p => go('/leads?' + new URLSearchParams({ c: course, st: stage, ...p }).toString(), true);
       el.querySelectorAll('[data-st]').forEach(b => b.onclick = () => nav({ st: b.dataset.st }));
-      el.querySelector('[data-search]').oninput = debounce(e => { setF({ ...getF(), q: e.target.value.trim() }); nav({}); }, 350);
       el.querySelector('[data-course]').onclick = () => sheet(`<h3>Kurs</h3>${ST.COURSES.map(c => `<button type="button" class="opt ${c.id === course ? 'on' : ''}" data-cc="${c.id}"><span style="flex:1">${esc(c.label)}</span></button>`).join('')}<div style="font-size:12px;color:${C.muted}">Sahifa doim Ingliz tilidan ochiladi</div>`,
         { onMount: (s, close) => s.querySelectorAll('[data-cc]').forEach(b => b.onclick = () => { close(); nav({ c: b.dataset.cc }); }) });
-      el.querySelector('[data-flt]').onclick = () => filterSheet(f, course, (nf, nc) => { setF({ ...nf, q: f.q }); nav({ c: nc }); });
+      el.querySelector('[data-flt]').onclick = () => filterSheet(f, course, (nf, nc) => { setF(nf); nav({ c: nc }); });
       const bindStage = root => root.querySelectorAll('[data-stg]').forEach(b => b.onclick = () => { const it = items.find(x => x.id === b.dataset.stg); if (it) stageSheetV2(it); });
       bindStage(el);
       const more = el.querySelector('[data-more]');

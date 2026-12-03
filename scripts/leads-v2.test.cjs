@@ -35,11 +35,18 @@ test('bosqich → saqlash statusi va Bekor sababi', () => {
     assert.equal(STAGES.DEFAULT_COURSE, 'english');
 });
 
-const labels = key => MENU.itemsFor(key).map(id => MENU.ITEMS[id].label);
-test('sotuv va qabulxona menyulari topshiriq bo\'yicha', () => {
-    assert.deepEqual(labels('sotuv'), ['Lidlar', 'Statistika', 'Reyting', 'Kitoblar', 'Muassasalar', 'Sotuv rejasi', 'Jamoalar']);
-    assert.deepEqual(labels('qabulxona'), ['Bugun', 'Tashrif', 'Kassa', 'Kitoblar', 'Lidlar', 'Guruhlar', "O'quvchilar", 'Dars jadvali', 'Davomat']);
-    for (const banned of ['Qarzdorlar', 'Skriptlar', 'Bonuslar']) assert.ok(!labels('sotuv').includes(banned));
+const labels = key => MENU.MENUS[key].flatMap(([, ids]) => ids).map(id => MENU.ITEMS[id].label);
+const tabs = key => MENU.salesTabsFor(key).map(id => MENU.ITEMS[id].label);
+test("menyular kanvas (D-B1, D-R1…R8) va topshiriq bo'yicha", () => {
+    // Sotuv sahifasi tablari (topshiriq): Qarzdorlar, Skriptlar, Bonuslar yo'q
+    assert.deepEqual(tabs('sotuv'), ['Lidlar', 'Statistika', 'Reyting', 'Kitoblar', 'Muassasalar', 'Sotuv rejasi', 'Jamoalar']);
+    for (const banned of ['Qarzdorlar', 'Skriptlar', 'Bonuslar']) assert.ok(!MENU.itemsFor('sotuv').map(id => MENU.ITEMS[id].label).includes(banned));
+    // Yon menyu — kanvas bilan aynan
+    assert.deepEqual(labels('admin'), ['Bosh sahifa', 'Sotuv', 'Marketing', 'Guruhlar', "O'quvchilar", 'Dars jadvali', 'Akademik', 'Moliya', 'HR', 'Analitika', 'Mobil ilova']);
+    assert.deepEqual(labels('sotuv'), ['Bugun', 'Lidlarim', 'Reyting', 'Reja', "O'quvchilarim", 'Mening kabinetim']);
+    assert.deepEqual(labels('qabulxona'), ['Bugun', 'Tashrif', 'Kassa', 'Kitoblar', 'Lidlar (koʻrish)', 'Guruhlar', "O'quvchilar", 'Dars jadvali', 'Davomat', 'Yordamchi ustozlar', 'Mening kabinetim']);
+    assert.deepEqual(labels('boshqaruvchi'), ['Bugun', 'Kassa', 'Kommunal', 'Xodimlar', 'Dars jadvali', 'Mening kabinetim']);
+    assert.deepEqual(labels('tozalovchi'), ['Bugun', 'Mening kabinetim']);
 });
 
 test('Sozlamalar faqat admin; har rol uchun pastki panel', () => {
@@ -67,7 +74,9 @@ test('ruxsatlar matritsasi (D-Z3)', () => {
     assert.equal(MENU.can('admin', 'leads.delete'), true);
     assert.equal(MENU.can('rop', 'leads.delete'), false);
     assert.equal(MENU.roleKeyOf({ role: 'admin', realRole: 'administrator' }), 'qabulxona');
-    assert.equal(MENU.roleKeyOf({ role: 'admin', realRole: 'boshqaruvchi' }), 'boshqaruvchi');
+    // Abdulloh qarori: Boshqaruvchi — admin huquqlari bilan (roleMenu.js → BOSHQARUVCHI_AS)
+    assert.equal(MENU.BOSHQARUVCHI_AS, 'admin');
+    assert.equal(MENU.roleKeyOf({ role: 'admin', realRole: 'boshqaruvchi' }), 'admin');
     assert.equal(MENU.roleKeyOf({ role: 'tozalovchi' }), 'tozalovchi');
 });
 
@@ -147,7 +156,8 @@ test('API: doska, bosqich, voronka, ruxsatlar', { skip: !DB && 'DATABASE_URL yo\
     // Qabulxona va Boshqaruvchi faqat ko'radi
     assert.equal((await call(rec, 'GET', '/api/leads/board?course=english')).status, 200);
     assert.equal((await call(rec, 'POST', `/api/leads/${dId}/stage`, { stage: 'yangi' })).status, 403);
-    assert.equal((await call(bosh, 'POST', `/api/leads/${dId}/stage`, { stage: 'yangi' })).status, 403);
+    // Boshqaruvchi — admin bilan bir xil (rop2 jamoasidagi lidni ham o'zgartiradi)
+    assert.equal((await call(bosh, 'POST', `/api/leads/${dId}/stage`, { stage: 'urinilmoqda' })).status, 200);
     assert.equal((await call(clean, 'GET', '/api/leads/board')).status, 403);
     // Aylangan lid: bosqich o'zgarmaydi, o'chirilmaydi; o'chirish faqat admin
     assert.equal((await call(s1, 'POST', `/api/leads/l${P}e/stage`, { stage: 'yangi' })).status, 409);

@@ -138,7 +138,10 @@ function subsidy(studentId, ctx, today = sg.todayTashkent()) {
         m.subsidy = TS.monthSubsidy({ price, faceLessons: m.faceLessons, monthLessons: m.monthLessons, blocked: i >= 2 && blocked === true });
         m.lost = m.faceLessons == null ? null : Math.round(price * Math.max(0, m.pastLessons - m.faceLessons) / (m.monthLessons || 1));
     });
-    return { price, groupId: group.id, groupName: group.name || '', teacherId: group.teacherId || '', months, rate, risk: rate != null && rate < TS.RISK_THRESHOLD, blocked: blocked === true };
+    const WD = ['', 'Du', 'Se', 'Chor', 'Pay', 'Ju', 'Sha', 'Ya']; // studyGroups.dateWeekday: 1=Du … 7=Ya
+    const end = group.timeStart && group.duration ? sg.addMinutes(group.timeStart, Number(group.duration)) : '';
+    const schedule = [(group.weekdays || []).map(d => WD[d] || d).join('-'), group.timeStart ? `${group.timeStart}${end ? '–' + end : ''}` : ''].filter(Boolean).join(' ');
+    return { price, groupId: group.id, groupName: group.name || '', schedule, teacherId: group.teacherId || '', months, rate, risk: rate != null && rate < TS.RISK_THRESHOLD, blocked: blocked === true };
 }
 
 function maskPhone(p) { const d = String(p || '').replace(/\D/g, ''); return d.length >= 9 ? `+998 ${d.slice(-9, -7)} ••• •• ${d.slice(-2)}` : '—'; }
@@ -148,7 +151,9 @@ function rowFor(lead, ctx, opts) {
     const m = sid ? money(ctx.ledger.get(sid)) : null;
     const sub = sid ? subsidy(sid, ctx) : null;
     const confirmed = lead.twoSixConfirmedAt || '';
-    const reg = lead.twoSixRegisteredAt || (String(lead.date || '').match(/^\d{4}-\d{2}-\d{2}$/) ? lead.date : (lead.createdAt ? new Date(lead.createdAt).toISOString().slice(0, 10) : ''));
+    const stage = TS.stageOf(lead);
+    // Ro'yxat sanasi faqat ro'yxatdan o'tgandan keyin (kutilmoqda — «—»)
+    const reg = stage === 'kutilmoqda' ? '' : (lead.twoSixRegisteredAt || (String(lead.date || '').match(/^\d{4}-\d{2}-\d{2}$/) ? lead.date : ''));
     const wait = reg && confirmed ? Math.max(0, Math.round((new Date(confirmed) - new Date(reg)) / 864e5)) : null;
     return {
         id: lead.id, name: lead.name, phone: opts.showPhone ? lead.phone : maskPhone(lead.phone),
@@ -157,7 +162,7 @@ function rowFor(lead, ctx, opts) {
         registeredAt: reg || '', confirmedAt: confirmed, waitDays: wait,
         test: lead.twoSixTest || null, cert: lead.twoSixCert || null,
         studentId: sid, paid: m ? m.paid : null, debt: m ? m.debt : null, months: m ? m.months : null,
-        group: sub ? sub.groupName : '', teacherId: sub ? sub.teacherId : '',
+        group: sub ? [sub.groupName, sub.schedule].filter(Boolean).join(' · ') : '', teacherId: sub ? sub.teacherId : '',
         faceRate: sub ? sub.rate : null, risk: sub ? sub.risk : false, subsidyBlocked: sub ? sub.blocked : false,
         lastComment: (lead.comments || []).filter(c => c?.text).slice(-1)[0]?.text || '', updatedAt: lead.updatedAt,
     };
@@ -263,7 +268,10 @@ async function setStage(pool, db, user, id, body = {}) {
             await client.query(`UPDATE twosix_certs SET state='ishlatildi', lead_id=$2, used_by=$3, used_by_name=$4, used_at=now() WHERE id=$1`,
                 [certRow.id, id, String(user.id || ''), actorName(user)]);
             patch.twoSixCert = { id: certRow.id, level: certRow.level, certNo: certRow.cert_no, by: certRow.added_by_name, at: new Date().toISOString() };
-            patch.twoSixRegisteredAt = sg.todayTashkent();
+            patch.twoSixRegisteredAt = sg.isDate(body.date) ? body.date : sg.todayTashkent();
+            // D-S1g: testni shu sertifikatni yechgan yordamchi ustoz yechgan hisoblanadi
+            patch.twoSixTest = { by: certRow.added_by, byName: certRow.added_by_name, at: patch.twoSixRegisteredAt,
+                score: body.score === undefined || body.score === null || body.score === '' ? null : Number(body.score) };
         }
         if (stage === 'tasdiqlandi' && !lead.twoSixConfirmedAt) patch.twoSixConfirmedAt = sg.todayTashkent();
         if (stage === 'bekor') patch.twoSixCancelReason = String(body.reason || '').trim().slice(0, 200);

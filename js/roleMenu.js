@@ -25,8 +25,8 @@
 
     // Boshqaruvchi roli QAYSI huquqlar bilan ishlaydi — yagona sozlash nuqtasi.
     // 'boshqaruvchi' — D-Z3 matritsasi (cheklangan: lidlarni faqat ko'radi, Sozlamalarsiz);
-    // 'admin' — eski xatti-harakat (admin bilan to'liq bir xil). Abdulloh tasdig'i kutilmoqda.
-    const BOSHQARUVCHI_AS = 'boshqaruvchi';
+    // 'admin' — admin bilan to'liq bir xil. Abdulloh qarori (2026-12-04): Boshqaruvchi — admin huquqlari bilan.
+    const BOSHQARUVCHI_AS = 'admin';
 
     // users.role (yoki asl realRole) → kanonik kalit
     const LOGIN_ROLE_TO_KEY = {
@@ -52,18 +52,29 @@
     const ITEMS = {
         home:        { label: 'Bosh sahifa', ic: 'home', desktop: { tab: 'dashboard' }, jamoa: '/' },
         today:       { label: 'Bugun', ic: 'sun', desktop: { tab: 'dashboard' }, jamoa: '/' },
+        sales:       { label: 'Sotuv', ic: 'funnel', desktop: { tab: 'leads2' }, jamoa: '/leads' },
         leads:       { label: 'Lidlar', ic: 'chat', desktop: { tab: 'leads2' }, jamoa: '/leads' },
+        myLeads:     { label: 'Lidlarim', ic: 'chat', desktop: { tab: 'leads2' }, jamoa: '/leads' },
+        leadsView:   { label: "Lidlar (koʻrish)", ic: 'funnel', desktop: { tab: 'leads2' }, jamoa: '/leads' },
+        myStudents:  { label: "O'quvchilarim", ic: 'grad', desktop: { tab: 'students' }, jamoa: '/students' },
+        myGroups:    { label: 'Guruhlarim', ic: 'users', desktop: { tab: 'guruhlar' }, jamoa: '/groups' },
+        timetableShort: { label: 'Jadval', ic: 'cal', desktop: { tab: 'timetable' }, jamoa: '/timetable' },
+        textbook:    { label: 'Darslik', ic: 'book', desktop: { tab: 'teachers-section', ctx: { teachersSection: 'textbook' } }, jamoa: '/acad/textbook' },
+        assistants:  { label: 'Yordamchi ustozlar', ic: 'users', desktop: { tab: 'assistant-sessions' }, jamoa: '/rec/asst' },
+        target:      { label: 'Target', ic: 'target', desktop: { tab: 'marketing' }, jamoa: '/marketing' },
+        bookCash:    { label: 'Kitoblar', ic: 'book', desktop: { tab: 'books2', ctx: { booksView: 'cash' } }, jamoa: '/bookmoney' },
         stats:       { label: 'Statistika', ic: 'chart', desktop: { tab: 'leads2', ctx: { leadsView: 'stats' } }, jamoa: '/leads/funnel' },
         rating:      { label: 'Reyting', ic: 'trophy', desktop: { tab: 'sales', ctx: { salesSection: 'rating' } }, jamoa: '/rating' },
-        books:       { label: 'Kitoblar', ic: 'book', desktop: { tab: 'sales', ctx: { salesSection: 'book-roadmap' } }, jamoa: '/books' },
+        books:       { label: 'Kitoblar', ic: 'book', desktop: { tab: 'books2' }, jamoa: '/bookmoney' },
         schools:     { label: 'Muassasalar', ic: 'flag', desktop: { tab: 'sales', ctx: { salesSection: 'schools' } }, jamoa: '/schools' },
+        planShort:   { label: 'Reja', ic: 'target', desktop: { tab: 'sales', ctx: { salesSection: 'sales-plan' } }, jamoa: '/plan' },
         plan:        { label: 'Sotuv rejasi', ic: 'target', desktop: { tab: 'sales', ctx: { salesSection: 'sales-plan' } }, jamoa: '/plan' },
         teams:       { label: 'Jamoalar', ic: 'users', desktop: { tab: 'leads2', ctx: { leadsView: 'teams' } }, jamoa: '/team' },
         team:        { label: 'Jamoa', ic: 'users', desktop: { tab: 'leads2', ctx: { leadsView: 'teams' } }, jamoa: '/team' },
         debtors:     { label: 'Qarzdorlar', ic: 'alert', desktop: { tab: 'sales', ctx: { salesSection: 'debtors' } }, jamoa: '/debtors' },
         scripts:     { label: 'Skriptlar', ic: 'file', desktop: { tab: 'sales', ctx: { salesSection: 'scripts' } }, jamoa: '/scripts' },
         bonuses:     { label: 'Bonuslar', ic: 'trophy', desktop: null, jamoa: '/bonuses' },
-        twosix:      { label: '2+6', ic: 'grad', desktop: { tab: 'placeholder', ctx: { placeholder: 'twosix' } }, jamoa: '/soon/twosix' },
+        twosix:      { label: '2+6', ic: 'grad', desktop: { tab: 'twosix' }, jamoa: '/twosix' },
         marketing:   { label: 'Marketing', ic: 'mega', desktop: { tab: 'marketing' }, jamoa: '/marketing' },
         sms:         { label: 'SMS rassilka', ic: 'sms', desktop: null, jamoa: '/sms' },
         groups:      { label: 'Guruhlar', ic: 'users', desktop: { tab: 'guruhlar' }, jamoa: '/groups' },
@@ -73,7 +84,7 @@
         attendance:  { label: 'Davomat', ic: 'check', desktop: { tab: 'teachers-section', ctx: { teachersSection: 'attendance' } }, jamoa: '/attendance' },
         walkin:      { label: 'Tashrif', ic: 'plus', desktop: { tab: 'placeholder', ctx: { placeholder: 'walkin' } }, jamoa: '/walkin' },
         cash:        { label: 'Kassa', ic: 'wallet', desktop: { tab: 'finance', ctx: { financeSection: 'tolovlar' } }, jamoa: '/cash' },
-        bookMoney:   { label: 'Kitob puli', ic: 'coin', desktop: { tab: 'placeholder', ctx: { placeholder: 'kitob-puli' } }, jamoa: '/soon/kitob-puli' },
+        bookMoney:   { label: 'Kitob puli', ic: 'coin', desktop: { tab: 'books2', ctx: { booksView: 'cash' } }, jamoa: '/bookmoney' },
         finance:     { label: 'Moliya', ic: 'coin', desktop: { tab: 'finance' }, jamoa: '/finance' },
         kommunal:    { label: 'Kommunal', ic: 'home', desktop: { tab: 'placeholder', ctx: { placeholder: 'kommunal' } }, jamoa: '/soon/kommunal' },
         hr:          { label: 'HR', ic: 'brief', desktop: { tab: 'hr' }, jamoa: '/hr' },
@@ -87,66 +98,88 @@
         app:         { label: 'Mobil ilova', ic: 'mobile', desktop: { tab: 'student-app' }, jamoa: '/appadmin' },
         bookings:    { label: 'Bronlar', ic: 'cal', desktop: { tab: 'assistant-sessions' }, jamoa: '/bookings' },
         slots:       { label: "Bo'sh vaqt", ic: 'clock', desktop: { tab: 'assistant-sessions' }, jamoa: '/slots' },
-        certs:       { label: 'Sertifikat', ic: 'file', desktop: { tab: 'placeholder', ctx: { placeholder: 'sertifikat' } }, jamoa: '/soon/sertifikat' },
+        certs:       { label: 'Sertifikat', ic: 'file', desktop: { tab: 'twosix', ctx: { twosixView: 'certs' } }, jamoa: '/certs' },
         guides:      { label: "Yo'riqnomalar", ic: 'file', desktop: { tab: 'guides' }, jamoa: '/guides' },
-        cabinet:     { label: 'Kabinet', ic: 'note', desktop: { tab: 'profile' }, jamoa: '/profile' },
+        cabinet:     { label: 'Mening kabinetim', ic: 'note', desktop: { tab: 'profile' }, jamoa: '/profile' },
         settings:    { label: 'Sozlamalar', ic: 'send', desktop: { tab: 'settings' }, jamoa: '/settings' },
     };
 
     // Placeholder bo'limlar nomi (real ma'lumot yo'q — ekranda «—»)
-    const PLACEHOLDERS = { twosix: '2+6', walkin: 'Tashrif', 'kitob-puli': 'Kitob puli', kommunal: 'Kommunal', sertifikat: 'Sertifikat' };
+    const PLACEHOLDERS = { walkin: 'Tashrif', kommunal: 'Kommunal' };
 
-    // Desktop yon menyu: [guruh nomi | '', [bo'limlar]]
+    // Desktop yon menyu — kanvasdagi D-B1 (admin/ROP) va D-R1…R8 kabinetlari bilan aynan bir xil.
+    // [guruh nomi | '', [bo'limlar]]. «Sotuv» bandi Sotuv sahifasini ochadi, uning ichki tablari — SALES_TABS.
     const MENUS = {
         admin: [
             ['', ['home']],
-            ['Sotuv', ['leads', 'stats', 'rating', 'books', 'schools', 'plan', 'teams', 'debtors', 'scripts', 'marketing']],
-            ["Ta'lim", ['groups', 'students', 'timetable', 'academic', 'attendance']],
-            ['Boshqaruv', ['finance', 'cash', 'kommunal', 'hr', 'analytics']],
+            ['Sotuv', ['sales', 'marketing']],
+            ["Ta'lim", ['groups', 'students', 'timetable', 'academic']],
+            ['Boshqaruv', ['finance', 'hr', 'analytics']],
             ['Ilova', ['app']],
-        ],
-        sotuv: [
-            ['Sotuv', ['leads', 'stats', 'rating', 'books', 'schools', 'plan', 'teams']],
         ],
         rop: [
             ['', ['home']],
-            ['Sotuv', ['leads', 'stats', 'rating', 'books', 'schools', 'plan', 'team']],
-            ["Ta'lim", ['groups', 'students', 'timetable']],
+            ['Sotuv', ['sales', 'marketing']],
+            ["Ta'lim", ['groups', 'students', 'timetable', 'academic']],
+            ['Men', ['cabinet']],
+        ],
+        sotuv: [
+            ['', ['today']],
+            ['Sotuv', ['myLeads', 'rating', 'planShort']],
+            ["Ta'lim", ['myStudents']],
+            ['Men', ['cabinet']],
         ],
         qabulxona: [
             ['', ['today']],
-            ['Qabulxona', ['walkin', 'cash', 'books', 'leads']],
-            ["Ta'lim", ['groups', 'students', 'timetable', 'attendance']],
+            ['Qabul', ['walkin', 'cash', 'bookCash']],
+            ['Sotuv', ['leadsView']],
+            ["Ta'lim", ['groups', 'students', 'timetable', 'attendance', 'assistants']],
+            ['Men', ['cabinet']],
         ],
         ustoz: [
             ['', ['today']],
-            ["Ta'lim", ['attendance', 'groups', 'students', 'timetable', 'academic']],
+            ["Ta'lim", ['attendance', 'myGroups', 'timetableShort', 'textbook']],
+            ['Men', ['cabinet']],
         ],
         yordamchi: [
             ['', ['today']],
-            ['Ish', ['bookings', 'certs', 'attendance', 'groups', 'students', 'timetable']],
+            ["Ta'lim", ['bookings', 'slots', 'students', 'certs']],
+            ['Men', ['cabinet']],
         ],
         boshqaruvchi: [
             ['', ['today']],
-            ['Boshqaruv', ['cash', 'kommunal', 'books', 'staff', 'penalties']],
-            ["Ta'lim", ['groups', 'students', 'timetable', 'attendance', 'leads']],
+            ['Boshqaruv', ['cash', 'kommunal', 'staff', 'timetable']],
+            ['Men', ['cabinet']],
         ],
         hr: [
-            ['', ['home']],
-            ['HR', ['staff', 'hrAttendance', 'vacancy', 'penalties', 'leaves', 'orgChart', 'guides']],
+            ['', ['today']],
+            ['HR', ['staff', 'hrAttendance', 'vacancy']],
+            ['Men', ['cabinet']],
         ],
         target: [
-            ['', ['home']],
-            ['Marketing', ['marketing', 'leads', 'stats']],
+            ['', ['today']],
+            ['Marketing', ['target', 'leads', 'sms']],
+            ['Men', ['cabinet']],
         ],
         tozalovchi: [
-            ['', ['cabinet']],
+            ['', ['today']],
+            ['Men', ['cabinet']],
         ],
+    };
+
+    // Sotuv sahifasining ichki tablari (D-S1a2 tepasidagi qator) — rolga qarab
+    const SALES_TABS = {
+        admin: ['leads', 'stats', 'rating', 'books', 'schools', 'plan', 'teams', 'debtors', 'scripts'],
+        rop: ['leads', 'stats', 'rating', 'books', 'schools', 'plan', 'team'],
+        sotuv: ['leads', 'stats', 'rating', 'books', 'schools', 'plan', 'teams'],
+        qabulxona: ['leads', 'books'],
+        boshqaruvchi: ['leads', 'books'],
+        target: ['leads', 'stats'],
     };
 
     // Jamoa App pastki paneli (5 ta) — oxirgisi doim «Ko'proq»
     const MORE = ["Ko'proq", 'grid', '/menu'];
-    const tab = (id, label) => [label || ITEMS[id].label, ITEMS[id].ic, ITEMS[id].jamoa];
+    const tab = (id, label) => [label || (id === 'cabinet' ? 'Kabinet' : ITEMS[id].label), ITEMS[id].ic, ITEMS[id].jamoa];
     const JAMOA_TABS = {
         sotuv: [['Asosiy', 'home', '/'], tab('leads'), tab('twosix'), tab('cabinet'), MORE],
         rop: [['Asosiy', 'home', '/'], tab('leads'), tab('team'), tab('cabinet'), MORE],
@@ -190,11 +223,12 @@
     // Rolga ochiq bo'limlar (tartib bilan, takrorsiz)
     function itemsFor(roleKey) {
         const seen = new Set(); const out = [];
-        (MENUS[roleKey] || MENUS.tozalovchi).forEach(([, ids]) => ids.forEach(id => {
-            if (!seen.has(id) && ITEMS[id]) { seen.add(id); out.push(id); }
-        }));
+        const add = id => { if (!seen.has(id) && ITEMS[id]) { seen.add(id); out.push(id); } };
+        (MENUS[roleKey] || MENUS.tozalovchi).forEach(([, ids]) => ids.forEach(add));
+        (SALES_TABS[roleKey] || []).forEach(add);
         return out;
     }
+    const salesTabsFor = roleKey => (SALES_TABS[roleKey] || []).slice();
 
     // Desktop: rol ko'ra oladigan tab'lar (profile, settings qoidasi bilan)
     function desktopTabsFor(roleKey) {
@@ -217,7 +251,7 @@
     }
 
     return {
-        ROLES, LOGIN_ROLE_TO_KEY, BOSHQARUVCHI_AS, ITEMS, MENUS, JAMOA_TABS, PERMS, PLACEHOLDERS,
+        ROLES, LOGIN_ROLE_TO_KEY, BOSHQARUVCHI_AS, ITEMS, MENUS, SALES_TABS, salesTabsFor, JAMOA_TABS, PERMS, PLACEHOLDERS,
         roleKeyOf, can, itemsFor, desktopTabsFor, jamoaMoreFor,
     };
 });

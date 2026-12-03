@@ -956,6 +956,8 @@ function switchTab(tab, ctx = {}) {
         placeholder: ctx.placeholder || null,
         salesSection: tab === 'sales' ? (ctx.salesSection || 'leads') : (ctx.salesSection || null),
         leadsView: tab === 'leads2' ? (ctx.leadsView || null) : null,
+        twosixView: tab === 'twosix' ? (ctx.twosixView || null) : null,
+        booksView: tab === 'books2' ? (ctx.booksView || null) : null,
         teachersSection: ctx.teachersSection || null,
         studentsSection: tab === 'students' ? (ctx.studentsSection || 'faol') : (_tabContext.studentsSection || 'faol'),
         hrSection: tab === 'hr' ? (ctx.hrSection || 'xodimlar') : (_tabContext.hrSection || 'xodimlar'),
@@ -1286,6 +1288,8 @@ function renderTab(tab) {
         case 'profile': renderProfile(); break;
         case 'placeholder': renderPlaceholder(); break;
         case 'leads2': window.LeadsV2?.render(_tabContext); break;
+        case 'twosix': window.TwoSixV2?.renderCertsPage(_tabContext); break;
+        case 'books2': window.BooksV2?.render(_tabContext); break;
         case 'student-app': renderStudentApp(); break;
         case 'teachers-section': renderTeachersSection(); break;
         case 'hr-employees': renderHrEmployees(); break;

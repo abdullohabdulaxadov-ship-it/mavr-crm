@@ -1,0 +1,171 @@
+// Mavr Jamoa — 2+6 (J2-TwoSix, J2-TwoSixCard), Sertifikat (J2-AsstCerts, J2-CertPick),
+// Kitob puli (J2-BookMoney) va Qabulxona bosh sahifasi (J2-RecHome). Desktop bilan bir xil API va qoidalar.
+import { route, store, api, esc, toast, sheet, go } from '../core.js';
+import { tophead, backhead, card, chips, btn, empty, iconbtn, chev, C, T } from '../ui.js';
+
+const TS = window.MAVR_TWOSIX;
+const MENU = window.MAVR_ROLE_MENU;
+const roleKey = () => MENU.roleKeyOf(store.user);
+const fmt = n => n == null ? '—' : String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+const d8 = v => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || '')); return m ? `${m[3]}.${m[2]}.${m[1]}` : '—'; };
+const MONTHS = ['2026-11', '2026-12', '2027-01', '2027-02', '2027-03', '2027-04'];
+const MONTH_L = ['Noyabr', 'Dekabr', 'Yanvar', 'Fevral', 'Mart', 'Aprel'];
+const bell = iconbtn('bell', 'Bildirishnomalar', '#/notif');
+// Kanvas J2 qatori: chap matn, o'ng qiymat, past chiziq
+const line = (l, r, href = '', rc = '') => { const inner = `<span style="flex:1;font-size:14px;color:${C.navy}">${esc(l)}</span><span style="font-size:13.5px;font-weight:700;${rc ? 'color:' + rc : ''}">${r}</span>`;
+  return href ? `<a href="${href}" style="display:flex;align-items:center;gap:8px;min-height:44px;border-bottom:1px solid rgba(22,35,59,.07);color:${C.navy}">${inner}<span style="color:${C.muted}">›</span></a>` : `<div style="display:flex;align-items:center;gap:8px;min-height:44px;border-bottom:1px solid rgba(22,35,59,.07)">${inner}</div>`; };
+const h3 = t => `<div style="font-size:16px;font-weight:800;color:${C.navy}">${esc(t)}</div>`;
+
+let cache = null;
+async function list(cat = '') { cache = await api('/api/twosix/list?' + new URLSearchParams({ category: cat })); return cache; }
+
+// ── J2-TwoSix ───────────────────────────────────────────────────────────────
+route('/twosix', async ({ q }) => {
+  const cat = TS.CATEGORY_IDS.includes(q.t) ? q.t : '';
+  const d = await list(cat);
+  const risk = d.items.filter(i => i.risk).length;
+  const html = `${tophead('2+6 dasturi', `Toifa: ${(TS.CATEGORIES.find(c => c.id === cat) || TS.CATEGORIES[0]).label} · Kanban | Jadval`, bell)}
+    ${chips(TS.CATEGORIES.map(c => [c.id || 'all', c.label]), cat || 'all', 't')}
+    ${card(h3('Bosqichlar') + TS.STAGES.map(s => line(s.label, d.counts[s.id], `#/twosix/list?st=${s.id}&t=${cat}`)).join(''), '', 'gap:0')}
+    ${card(h3('Xavf · 70% qoidasi') + `<div style="font-size:13.5px;color:${C.navy};margin-top:4px">3-oyga subsidiya xavfida</div>` + line("1–2-oy Face ID davomati 70% dan past → 3-oydan subsidiya 0", risk, `#/twosix/list?risk=1&t=${cat}`), '', 'gap:0')}
+    <a href="#/twosix/list?t=${cat}" class="btn s" style="width:100%">Jadval koʻrinishi</a>`;
+  return { html, mount(el) { el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => go('/twosix?t=' + (b.dataset.t === 'all' ? '' : b.dataset.t), true)); } };
+});
+
+route('/twosix/list', async ({ q }) => {
+  const d = await list(q.t || '');
+  let items = d.items;
+  if (q.st) items = items.filter(i => i.stage === q.st);
+  if (q.risk) items = items.filter(i => i.risk);
+  const title = q.st ? TS.STAGE_LABEL[q.st] : q.risk ? '3-oyga xavfda' : '2+6 roʻyxati';
+  const html = `${backhead(title)}${items.map(i => `<a href="#/twosix/${encodeURIComponent(i.id)}" class="card g" style="padding:14px 16px;gap:6px;color:${C.navy}">
+      <div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:15.5px">${esc(i.name)}</b><span style="font-size:12px;color:${C.muted}">${esc(i.school || '')}</span></div>
+      <div style="font-size:13px;color:${C.muted}">Roʻyxat ${d8(i.registeredAt)} · Tasdiq ${d8(i.confirmedAt)}${i.group ? ' · ' + esc(i.group) : ''}</div>
+      ${i.paid ? `<div style="font-size:13px;font-weight:700;color:${C.ok}">${fmt(i.paid)} soʻm${i.risk ? ` · <span style="color:${C.bad}">Face ID &lt;70%</span>` : ''}</div>` : ''}</a>`).join('') || empty("Roʻyxat boʻsh", 'rocket')}`;
+  return { nobar: true, html };
+});
+
+// ── J2-TwoSixCard ───────────────────────────────────────────────────────────
+route('/twosix/:id', async ({ id }) => {
+  const d = await api('/api/twosix/lead/' + encodeURIComponent(id));
+  const can = Boolean(MENU.can(roleKey(), 'leads.stage'));
+  const dec = d.subsidy?.months.find(m => m.month === new Date().toISOString().slice(0, 7)) || d.subsidy?.months.slice(-1)[0];
+  const box = (l, v) => `<div style="background:rgba(255,255,255,.7);border-radius:14px;padding:10px 12px"><div style="font-size:11px;color:${C.muted}">${l}</div><div style="font-size:14px;font-weight:700">${v}</div></div>`;
+  const html = `<div class="bh"><button type="button" class="ib g" data-back aria-label="Orqaga">‹</button><div style="flex:1;min-width:0"><div style="font-size:12px;color:${C.muted}">${esc([d.school, d.group, d.teacherId ? 'Ustoz' : ''].filter(Boolean).join(' · '))}</div><h1 class="h" style="margin:0;font-size:22px">${esc(d.name)}</h1></div>${bell}</div>
+    ${card(h3("Toʻlovlar") + `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px">${MONTHS.map((m, k) => box(MONTH_L[k], d.months?.[m]?.sum ? fmt(d.months[m].sum) : '—')).join('')}</div>` + line('Qarz', d.debt == null ? '—' : fmt(d.debt), '', d.debt ? C.bad : ''), '', 'gap:0')}
+    ${card(h3('Davomat (Face ID)') + line(MONTH_L[MONTHS.indexOf(dec?.month)] || '—', dec ? `${dec.faceLessons ?? '—'} / ${dec.monthLessons} (kalendardan) dars` : '—') + line('70% belgisi', d.subsidy?.rate == null ? '—' : d.subsidy.risk ? 'xavf' : 'yaxshi', '', d.subsidy?.risk ? C.bad : C.ok) + line('Test yechgan', d.test ? `${esc(d.test.byName)}${d.test.score != null ? ' · ' + d.test.score + ' ball' : ''}` : '—'), '', 'gap:0')}
+    ${card(h3('Izohlar') + (d.comments.slice(0, 20).map(c => `<div style="font-size:13.5px;padding:8px 0;border-bottom:1px solid rgba(22,35,59,.07)">${esc(c.text)} · <span style="color:${C.muted}">${esc(c.author || '')} · ${d8(c.createdAt)}</span></div>`).join('') || `<div style="font-size:13px;color:${C.muted}">—</div>`), '', 'gap:0')}
+    ${can && d.stage !== 'tolov' ? btn('Bosqichni oʻzgartirish', 'right', 'p', 'data-stg') : ''}`;
+  return { nobar: true, html, mount(el) {
+    el.querySelector('[data-stg]') && (el.querySelector('[data-stg]').onclick = () => sheet(`<h3>Bosqich</h3>${TS.STAGES.filter(s => s.id !== 'tolov').map(s => `<button type="button" class="opt ${s.id === d.stage ? 'on' : ''}" data-s="${s.id}"><span style="flex:1">${esc(s.label)}</span></button>`).join('')}`, {
+      onMount: (s, close) => s.querySelectorAll('[data-s]').forEach(b => b.onclick = async () => {
+        close();
+        if (b.dataset.s === 'otdi') return go(`/twosix/${encodeURIComponent(id)}/pick`);
+        try { await api(`/api/twosix/lead/${encodeURIComponent(id)}/stage`, { method: 'POST', body: { stage: b.dataset.s } }); toast(TS.STAGE_LABEL[b.dataset.s]); dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) { toast(e.message, true); }
+      }) }));
+  } };
+});
+
+// ── J2-CertPick: zaxiradan sertifikat tanlash (majburiy) ────────────────────
+route('/twosix/:id/pick', async ({ id }) => {
+  const c = await api('/api/twosix/certs');
+  const stock = c.items.filter(i => i.state === 'zaxira').reverse();
+  const html = `<div class="bh"><button type="button" class="ib g" data-back aria-label="Orqaga">‹</button><div style="flex:1"><div style="font-size:12px;color:${C.muted}">Zaxiradan sertifikat tanlang (majburiy)</div><h1 class="h" style="margin:0;font-size:22px">Roʻyxatdan oʻtdi</h1></div>${bell}</div>
+    ${card(h3('Zaxira') + (stock.map(x => `<button type="button" data-c="${esc(x.id)}" style="display:flex;align-items:center;gap:8px;min-height:52px;border:0;border-bottom:1px solid rgba(22,35,59,.07);background:none;text-align:left;width:100%;color:${C.navy}"><span style="flex:1"><b style="font-size:14px">${esc(x.level)} · ID ${esc(x.certNo)}</b><br><small style="color:${C.muted}">yechgan: ${esc(x.addedBy)} · ${d8(x.createdAt)}</small></span><span style="font-weight:700;font-size:13px">Tanlash ›</span></button>`).join('') || `<div style="font-size:13px;color:${C.muted}">—</div>`), '', 'gap:0')}
+    <div style="border-radius:18px;padding:12px 14px;background:${T.bad};color:${C.bad};font-size:13px;font-weight:700">▲ Zaxira tugasa — oʻtkazib boʻlmaydi, yordamchilarga avtomatik eslatma</div>
+    ${btn('Tanlash va oʻtkazish', '', 'p', 'data-ok ' + (stock.length ? '' : ''))}`;
+  return { nobar: true, html, mount(el) {
+    let pick = stock[0]?.id || '';
+    const mark = () => el.querySelectorAll('[data-c]').forEach(b => { b.style.background = b.dataset.c === pick ? 'rgba(39,81,159,.08)' : 'none'; });
+    mark();
+    el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { pick = b.dataset.c; mark(); });
+    el.querySelector('[data-ok]').onclick = async () => {
+      try { await api(`/api/twosix/lead/${encodeURIComponent(id)}/stage`, { method: 'POST', body: { stage: 'otdi', certId: pick } }); toast("Roʻyxatdan oʻtdi"); go(`/twosix/${encodeURIComponent(id)}`, true); }
+      catch (e) { toast(e.message, true); }
+    };
+  } };
+});
+
+// ── J2-AsstCerts: yordamchi sertifikat qo'shadi ─────────────────────────────
+route('/certs', async () => {
+  const c = await api('/api/twosix/certs');
+  const me = c.items.filter(i => i.addedById === String(store.user?.id || '') && i.state === 'zaxira');
+  const lv = {}; me.forEach(i => { lv[i.level] = (lv[i.level] || 0) + 1; });
+  const rowIn = (l, inner) => `<label style="display:flex;align-items:center;gap:8px;min-height:48px;border-bottom:1px solid rgba(22,35,59,.07)"><span style="flex:1;font-size:14px">${l}</span>${inner}</label>`;
+  const html = `${tophead('Sertifikat qoʻshish', 'Ibrat farzandlari testi', bell)}
+    ${card(h3('Yangi sertifikat') + rowIn('Daraja', `<select id="lv" style="border:0;background:none;font-weight:700;font-size:14px">${c.levels.map(l => `<option ${l === 'B2' ? 'selected' : ''}>${l}</option>`).join('')}</select>`)
+      + rowIn('Sertifikat ID', `<input id="no" placeholder="[ID]" style="border:0;background:none;text-align:right;font-weight:700;font-size:14px;width:140px">`)
+      + rowIn('Rasm', `<span id="ph" style="font-weight:700;font-size:14px">Yuklash</span><input id="pf" type="file" accept="image/*" style="display:none">`), '', 'gap:0')}
+    <div style="font-size:12.5px;color:${C.muted};padding:0 4px">Har sertifikat alohida ID bilan qoʻshiladi</div>
+    ${btn('Zaxiraga qoʻshish', '', 'p', 'data-add')}
+    ${card(h3('Mening zaxiram') + (Object.entries(lv).map(([l, n]) => line(l, `${n} ta`)).join('') || line('—', '0 ta')), '', 'gap:0')}`;
+  return { html, mount(el) {
+    let photo = '';
+    el.querySelector('#ph').parentElement.onclick = () => el.querySelector('#pf').click();
+    el.querySelector('#pf').onchange = e => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { photo = r.result; el.querySelector('#ph').textContent = '✓ ' + f.name.slice(0, 14); }; r.readAsDataURL(f); };
+    el.querySelector('[data-add]').onclick = async () => {
+      try { await api('/api/twosix/certs', { method: 'POST', body: { level: el.querySelector('#lv').value, certNo: el.querySelector('#no').value, photo } }); toast('Zaxiraga qoʻshildi'); dispatchEvent(new HashChangeEvent('hashchange')); }
+      catch (e) { toast(e.message, true); }
+    };
+  } };
+});
+
+// ── Kitob puli: J2-BookMoney (menejer) va J2-RecHome navbati (qabulxona) ────
+const partL = id => TS.BOOK_PARTS.find(p => p.id === id)?.label.replace(' · ', ' ') || id;
+const ago = v => { if (!v) return '—'; const d = new Date(v); const n = Math.floor((Date.now() - d) / 864e5); return n === 0 ? 'bugun ' + d.toTimeString().slice(0, 5) : n === 1 ? 'kecha' : d8(d.toISOString()); };
+async function bookAct(fn) { try { await fn(); dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) { toast(e.message, true); } }
+
+function recQueue(d) {
+  const q = d.rows.filter(r => r.state === 'topshirildi');
+  return card(h3('Kitob puli navbati') + (q.map(r => `<div style="padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07);display:grid;gap:8px">
+      <div style="display:flex;justify-content:space-between"><b style="font-size:14px">${esc(r.managerName)} → ${esc(r.name)}</b><span style="font-size:14px;font-weight:700">${fmt(r.amount)}</span></div>
+      <div style="font-size:12.5px;color:${C.muted};margin-top:-6px">${esc(partL(r.part))}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button type="button" class="btn p sm" data-acc="${esc(r.orderId)}">Qabul qildim</button><button type="button" class="btn s sm" data-rej="${esc(r.orderId)}" style="color:${C.bad}">Mos emas</button></div></div>`).join('')
+    || `<div style="font-size:13px;color:${C.muted}">Navbat boʻsh</div>`)
+    + d.rows.filter(r => r.state === 'qabul').map(r => `<div style="display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07)"><span style="flex:1;font-size:14px">${esc(r.name)} · ${esc(partL(r.part))}</span><button type="button" class="btn p sm" data-give="${esc(r.orderId)}">Kitob berildi</button></div>`).join(''), '', 'gap:0');
+}
+function bindRec(el) {
+  el.querySelectorAll('[data-acc]').forEach(b => b.onclick = () => bookAct(async () => { const r = await api(`/api/books/${b.dataset.acc}/accept`, { method: 'POST', body: {} }); toast(`Kassaga: ${fmt(r.receipt.amount)} · chek yozildi`); }));
+  el.querySelectorAll('[data-rej]').forEach(b => b.onclick = () => sheet(`<h3>Mos emas — sabab</h3><div class="fld"><textarea class="inp" id="rs" rows="3" placeholder="Masalan: summa kam"></textarea></div>${btn('Menejerga qaytarish', '', 'p', 'data-ok')}`, {
+    onMount: (s, close) => s.querySelector('[data-ok]').onclick = () => { const reason = s.querySelector('#rs').value.trim(); if (!reason) return toast('Sabab majburiy', true); close(); bookAct(() => api(`/api/books/${b.dataset.rej}/reject`, { method: 'POST', body: { reason } })); } }));
+  el.querySelectorAll('[data-give]').forEach(b => b.onclick = () => bookAct(() => api(`/api/books/${b.dataset.give}/give`, { method: 'POST', body: {} })));
+}
+
+export async function recHome() {
+  const [d, att] = await Promise.all([api('/api/books'), api('/api/attendance/day').catch(() => null)]);
+  const st = d.stats;
+  const notMarked = att?.status?.unmarkedGroups ?? null;
+  const box = (l, v, s) => `<div class="card g" style="padding:12px 14px;gap:2px"><div style="font-size:10.5px;font-weight:800;letter-spacing:.04em;color:${C.navy}">${l}</div><div style="font-size:20px;font-weight:800">${v}</div><div style="font-size:11.5px;color:${C.brand}">${s}</div></div>`;
+  const html = `${tophead('Bugun', `${esc(store.user?.name || '')} · qabulxona`, bell)}
+    <div class="grid2">${box('KITOB PULI KUTILMOQDA', st.handed.n || '—', st.handed.sum ? fmt(st.handed.sum) : '—')}${box('DAVOMAT BELGILANMAGAN', notMarked ?? '—', 'guruh')}</div>
+    ${recQueue(d)}
+    ${card(h3('Koʻrish huquqi') + `<div style="font-size:13px;color:${C.muted};line-height:1.5">Lidlar (faqat koʻrish) · guruhlar · oʻquvchilar · jadval · davomat (Face ID boʻlmagan oʻquvchilar uchun nazorat) · kitob kassasi</div>`, '', 'gap:4px')}`;
+  return { html, mount: bindRec };
+}
+
+route('/bookmoney', async ({ q }) => {
+  const d = await api('/api/books?tab=all');
+  if (['qabulxona', 'boshqaruvchi'].includes(roleKey())) {
+    return { html: `${tophead('Kitob puli', 'Qabul qilish', bell)}${recQueue(d)}`, mount: bindRec };
+  }
+  const tab = q.s || 'menda';
+  const by = { olinmagan: r => r.state === 'tolanmagan', menda: r => r.state === 'menejerda', qabul: r => ['topshirildi', 'qabul'].includes(r.state), berildi: r => r.state === 'berildi' };
+  const rows = d.rows.filter(by[tab] || by.menda);
+  const mine = d.rows.filter(by.menda);
+  const last = d.rows.find(r => r.state === 'topshirildi' || r.state === 'qabul');
+  const rej = d.rows.find(r => r.rejectReason);
+  const html = `${backhead('Kitoblar').replace('<h1 class="h">Kitoblar</h1>', `<div style="flex:1"><div style="font-size:12px;color:${C.muted}">4 qism · ${fmt(d.price)}</div><h1 class="h" style="margin:0;font-size:22px">Kitoblar</h1></div>`)}
+    ${chips([['olinmagan', 'Pul olinmagan'], ['menda', 'Menda'], ['qabul', 'Qabulxonada'], ['berildi', 'Berildi']], tab, 's')}
+    ${rows.map(r => `<div class="card g" style="padding:14px 16px;gap:4px"><div style="display:flex;justify-content:space-between"><b style="font-size:15.5px">${esc(r.name)}</b><span style="font-size:15px">${r.amount ? fmt(r.amount) : '—'}</span></div>
+      <div style="font-size:12.5px;color:${C.muted}">${esc(partL(r.part))} · ${r.state === 'tolanmagan' ? 'toʻlanmagan' : 'olingan ' + ago(r.takenAt)}${r.rejectReason ? ` · <span style="color:${C.bad}">Mos emas: ${esc(r.rejectReason)}</span>` : ''}</div>
+      ${r.state === 'tolanmagan' && d.can.take ? `<button type="button" class="btn s sm" data-take="${esc(r.studentId)}" data-part="${r.part}">Pul oldim · ${fmt(d.price)}</button>` : ''}</div>`).join('') || empty('—')}
+    ${tab === 'menda' && mine.length && d.can.take ? btn(`Qabulxonaga topshirdim (${mine.length} ta · ${fmt(mine.length * d.price)})`, '', 'p', 'data-hand') : ''}
+    ${card(h3('Holat') + line('Qabulxonada', last ? `${esc(last.managerName)} · ${ago(last.handedAt)}` : '—') + line('Kassada', d.stats.acceptedToday ? `✓ ${fmt(d.stats.acceptedToday)}` : '—') + line('Qaytarildi', rej ? `«Mos emas» · ${esc(rej.rejectReason)}` : '—'), '', 'gap:0')}`;
+  return { nobar: false, html, mount(el) {
+    el.querySelectorAll('[data-s]').forEach(b => b.onclick = () => go('/bookmoney?s=' + b.dataset.s, true));
+    el.querySelectorAll('[data-take]').forEach(b => b.onclick = () => bookAct(() => api('/api/books/take', { method: 'POST', body: { studentId: b.dataset.take, part: b.dataset.part } })));
+    el.querySelector('[data-hand]') && (el.querySelector('[data-hand]').onclick = () => bookAct(() => api('/api/books/handover', { method: 'POST', body: { ids: mine.map(r => r.orderId) } })));
+  } };
+});
+
+export { chev };

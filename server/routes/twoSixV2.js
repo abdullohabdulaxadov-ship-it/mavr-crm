@@ -47,4 +47,12 @@ bk.post('/:id/give', ...w, h('POST books/give', req => books.give(pool, req.user
 bk.get('/reminders', authRequired, h('GET books/reminders', req => books.reminders(pool, req.user)));
 bk.get('/:id/receipt', authRequired, h('GET books/receipt', req => books.receipt(pool, req.user, req.params.id)));
 
-module.exports = { twoSixRouter: two, booksRouter: bk };
+// Sidebar «ONLAYN» bloki: so'nggi 10 daqiqada faol bo'lgan xodimlar (sessions.last_seen)
+const online = express.Router();
+online.get('/', authRequired, h('GET online', async () => {
+    const { rows } = await pool.query(`SELECT DISTINCT ON (u.id) u.id, u.name, u.avatar FROM sessions s JOIN users u ON u.id = s.user_id
+        WHERE s.last_seen > now() - interval '10 minutes' AND u.role <> 'student' ORDER BY u.id, s.last_seen DESC`);
+    return { count: rows.length, users: rows.slice(0, 5).map(r => ({ name: r.name, avatar: r.avatar || '' })) };
+}));
+
+module.exports = { twoSixRouter: two, booksRouter: bk, onlineRouter: online };
