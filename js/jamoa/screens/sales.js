@@ -266,9 +266,8 @@ route('/rating', async ({ q }) => {
     ? `<div class="tbl"><div class="tr th" style="grid-template-columns:1fr 50px 50px 56px"><span>Menejer</span><span>Bitim</span><span>Reja</span><span style="text-align:right">Yetish</span></div>${st.map(m => { const g = goal(m.id); return `<div class="tr" style="grid-template-columns:1fr 50px 50px 56px;${m.id === me ? 'background:rgba(39,81,159,.08);border-radius:10px' : ''}"><span style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(short(m.name))}</span><span>${m.deals}</span><span>${g || '—'}</span><span style="text-align:right;font-weight:700">${g ? Math.round(m.deals / g * 100) : 0}%</span></div>`; }).join('') || empty("Menejerlar yo'q")}</div>`
     : `<div class="tbl"><div class="tr th" style="grid-template-columns:1fr 60px 90px"><span>Menejer</span><span>Merra</span><span style="text-align:right">Bonus</span></div>${st.map(m => { const h = hist.filter(x => x.managerId === m.id); return `<div class="tr" style="grid-template-columns:1fr 60px 90px"><span style="font-weight:600">${esc(short(m.name))}</span><span>${h.length}</span><span style="text-align:right;font-weight:700">${fmt(h.reduce((a, x) => a + (Number(x.amount) || 0), 0))}</span></div>`; }).join('')}</div>`;
   const html = `${tophead('Reyting', "Sotuv bo'limi")}
-    ${chips([['lb', 'Leaderboard'], ['list', "Bonuslar ro'yxati"], ['won', 'Bonus olganlar']], 'lb', 'bt')}
-    ${seg([['res', 'Natijalar'], ['mer', 'Merralar']], view, 'v')}
-    ${seg([['d', 'Kunlik'], ['w', 'Haftalik'], ['m', 'Oylik']], per, 'p')}
+    ${seg([['lb', 'Leaderboard'], ['list', "Bonuslar ro'yxati"], ['won', 'Bonus olganlar']], 'lb', 'bt')}
+    <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:8px">${seg([['res', 'Natijalar'], ['mer', 'Merralar']], view, 'v')}${seg([['d', 'Kunlik'], ['w', 'Haftalik'], ['m', 'Oylik']], per, 'p')}</div>
     ${top.length ? `<div style="display:flex;gap:8px;align-items:flex-end">${pod}</div>` : ''}
     ${card(table)}`;
   return { html, mount(el) { const nav = p => go('/rating?' + new URLSearchParams({ p: per, v: view, ...p }), true);
@@ -360,7 +359,7 @@ route('/debtors', async ({ q }) => {
       el.querySelector('[data-dflt]') && (el.querySelector('[data-dflt]').onclick = () => sheet(`<h3>Saralash</h3><button type="button" class="opt" data-o="a">Qarz bo'yicha (ko'pdan)</button><button type="button" class="opt" data-o="d">Muddat bo'yicha</button>`, { onMount: (s2, close) => s2.querySelectorAll('[data-o]').forEach(x => x.onclick = () => { close(); go(`/debtors?lang=${lang}&o=${x.dataset.o}`, true); }) }));
       el.querySelectorAll('[data-dr]').forEach(b => b.onclick = async () => (await import('./finflow.js')).debtorEdit(list[Number(b.dataset.dr)])); },
     html: `${tophead('Qarzdorlar', "Sotuv bo'limi", `${iconbtn('filter', 'Filtr', '', false, 'data-dflt')}${['admin', 'rop'].includes(store.cab) ? iconbtn('plus', 'Qarzdorlikka kiritish', '', false, 'data-dadd') : ''}`)}${courseChips(lang)}
-    ${card(`<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${tileK('Jami qarzdorlar', list.length + ' ta')}${tileK('Jami qarz', fmt(tot), C.bad)}${tileK('Bu oy kutilgan', fmt(thisM), C.warn)}${tileK("Muddati o'tgan", over + ' ta', C.bad)}</div>`)}
+    ${(`<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${tileK('Jami qarzdorlar', list.length + ' ta')}${tileK('Jami qarz', fmt(tot), C.bad)}${tileK('Bu oy kutilgan', fmt(thisM), C.warn)}${tileK("Muddati o'tgan", over + ' ta', C.bad)}</div>`)}
     ${list.length ? card((q.o === 'd' ? list.slice().sort((a, b) => String(due(a)).localeCompare(String(due(b)))) : list).map(r => row(avatar(r.studentName || r.name, 40, { bg: 'linear-gradient(135deg,#5EC8F2,#3568C4)' }), r.studentName || r.name || "O'quvchi", [r.managerName, r.teacherName, r.tariff || r.plan, r.groupName || r.group].filter(Boolean).join(' · ') || fmt(amt(r)), pill(r.groupCode || r.groupName || fmt(r.balance ?? r.amount), C.bad, T.bad), '', `data-dr="${list.indexOf(r)}"`)).join(''), 'tight') : empty("Qarzdor yo'q 🎉", 'trophy')}` };
 });
 

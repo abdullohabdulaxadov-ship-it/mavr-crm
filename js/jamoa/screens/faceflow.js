@@ -1,7 +1,7 @@
 // Ilova ichidagi Face ID davomat (/davomat sahifasi bilan bir xil oqim va server):
 // J-MyDayMarked, FacePending, FaceCamera, FaceOk, FaceFailFace, FaceFailGeo (+ FaceRegister/FaceCheck)
-import { route, api, esc, toast } from '../core.js';
-import { backhead, card, svg, C, T, btn, pill, IMG } from '../ui.js';
+import { route, api, esc, toast, dateLabel, iso } from '../core.js';
+import { backhead, card, svg, C, T, btn, pill, IMG, row, tile, chev, iconbtn } from '../ui.js';
 
 const W = 360, H = 480;
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -29,10 +29,16 @@ async function home() {
   if (me.face === 'pending') { set(center('⏳', C.warn, 'Yuz namunangiz tekshirilmoqda', `<div style="color:${C.muted};font-size:14px;line-height:1.5">Rahbariyat tasdiqlagach shu sahifada «Keldim» tugmasi chiqadi.</div>${pill('Tasdiq kutmoqda', C.warn, T.warn)}`, btn('Yangilash', '', 's', 'data-re'))); return wire({ re: home }); }
   const tl = (me.today || []).map((m, i, a) => `<div class="ftl"><div class="d"><i style="background:${m.kind === 'out' ? C.muted : m.kind === 'break' ? C.warn : C.ok}"></i>${i < a.length - 1 || me.next?.length ? '<b></b>' : ''}</div><div style="padding-bottom:12px;flex:1"><div style="display:flex;justify-content:space-between"><b>${esc(m.label)}</b><b style="font-family:'Space Grotesk'">${esc(m.time)}</b></div><div style="font-size:12.5px;color:${C.muted}">${m.source === 'manual' ? "Qo'lda belgi" : 'Face ID'}${m.distance != null ? ` · bino ichida (${m.distance} m)` : ''}</div></div></div>`).join('');
   const nextL = (me.next || []).map(k => KIND[k]?.[0]).filter(Boolean).join(' / ');
-  set(`${css}${card(`<div style="display:flex;align-items:center;justify-content:space-between"><div><div style="font-size:12.5px;color:${C.muted}">Hozir</div><div style="font-size:34px;font-weight:800;font-family:'Space Grotesk'">${clock()}</div></div>${pill('Yuz namunasi tasdiqlangan', C.ok, T.ok)}</div>`)}
-    ${card(`<div class="sect"><h2>Bugun</h2></div>${tl || `<div style="font-size:13px;color:${C.muted}">Bugun hali belgi yo'q.</div>`}${nextL ? `<div class="ftl"><div class="d"><i style="background:transparent;border:2px dashed ${C.brand}"></i></div><div style="color:${C.muted};font-size:13.5px">Keyin: ${esc(nextL)}</div></div>` : ''}`, '', 'gap:4px')}
-    ${(me.next || []).map(k => btn(KIND[k][0], k === 'out' ? 'logout' : 'fingerprint', KIND[k][1], `data-k="${k}"`)).join('')}
-    <div style="text-align:center;font-size:12.5px;color:${C.muted}">${esc(me.office?.name || 'Mavr binosi')} — ${me.office?.radius || 150} m radiusda bo'lishingiz kerak</div>`);
+  const can = k => (me.next || []).includes(k);
+  const kb = (k, primary) => `<button type="button" data-k="${k}" ${can(k) ? '' : 'disabled'} style="height:${primary ? 54 : 46}px;border-radius:${primary ? 18 : 15}px;border:0;font-size:${primary ? 16 : 14}px;font-weight:700;${primary ? `background:${can(k) ? '#22C55E' : 'rgba(255,255,255,.15)'};color:#fff` : `background:rgba(255,255,255,${can(k) ? '.16' : '.08'});color:rgba(255,255,255,${can(k) ? '1' : '.5'})`};display:flex;align-items:center;justify-content:center;gap:8px">${svg(k === 'out' ? 'logout' : k === 'break' ? 'clock' : 'fingerprint', 18)}${KIND[k][0]}</button>`;
+  const sch = me.schedule ? (typeof me.schedule === 'string' ? me.schedule : `${me.schedule.from || me.schedule.start || ''}–${me.schedule.to || me.schedule.end || ''}`) : '';
+  set(`${css}<div style="display:flex;align-items:center;justify-content:space-between;gap:8px">${pill('Yuz namunasi tasdiqlangan', C.ok, T.ok)}<span style="font-size:12.5px;color:${C.muted}">Hozir (Toshkent) <b data-clk style="color:${C.navy}">${clock()}</b></span></div>
+    <div class="hero gd rise" style="gap:12px"><span class="lbl">Bugun · ${new Date().getDate()}-${['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'][new Date().getMonth()]}</span>
+      <div style="font-size:14px;opacity:.9">${tl ? '' : "Bugun hali belgi yo'q."}${sch ? ` Grafik: ${esc(sch)}` : ''}</div>
+      ${tl ? `<div style="background:rgba(255,255,255,.08);border-radius:14px;padding:10px 12px;color:#fff">${tl}</div>` : ''}
+      ${kb('in', true)}<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${kb('break')}${kb('out')}</div></div>
+    <div style="text-align:center;font-size:12.5px;color:${C.muted}">Har belgi: yuz (3 soniya to'g'ri qarash + bosh burish) va ${esc(me.office?.name || 'Mavr binosi')} lokatsiyasi (${me.office?.radius || 150} m)</div>
+    ${card(row(tile('wallet', C.brand, T.brand, 36), 'Mening maoshim', '', chev(), '#/salary') + row(tile('cal', C.vio, T.vio, 36), "Ruxsat so'rash", '', chev(), '#/leave') + row(tile('alert', C.bad, T.bad, 36), 'Jarimalarim', '', chev(), '#/my-penalties'), 'tight')}`);
   root.querySelectorAll('[data-k]').forEach(b => b.onclick = () => check(b.dataset.k, me));
 }
 function wire(map) { for (const [k, fn] of Object.entries(map)) { const el = root?.querySelector(`[data-${k}]`); if (el) el.onclick = fn; } }
@@ -91,6 +97,6 @@ function failGeo(res, me, loc, retry) {
   wire({ re: home, rt: retry });
 }
 
-route('/myday', async () => ({ nobar: true, html: `${backhead('Davomat')}<div data-face style="display:flex;flex-direction:column;gap:12px"></div>`,
+route('/myday', async () => ({ nobar: true, html: `${backhead('Davomat', iconbtn('bell', 'Bildirishnomalar', '#/notif'))}<div data-face style="display:flex;flex-direction:column;gap:12px"></div>`,
   mount(el) { root = el; home().catch(e => toast(e.message, true)); } }));
 export { svg };

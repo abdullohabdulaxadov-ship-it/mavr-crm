@@ -86,11 +86,11 @@ route('/hr/attendance', async ({ q }) => {
     exportRows = tot.map(x => ({ Xodim: nm(x.id), Kunlar: x.n, "O'z vaqtida": x.ok, Kech: x.late, 'Kechikish (daq)': x.lateMin, Kelmadi: x.absent }));
   }
   const adm = ['admin', 'hr'].includes(store.cab);
-  const html = `${tophead('Davomat', 'Face ID · yuz + Mavr binosi lokatsiyasi', adm ? iconbtn('grid', 'Sozlamalar', '#/hr/face-settings') : '')}
+  const html = `${tophead('Davomat', 'Face ID · yuz + Mavr binosi lokatsiyasi', adm ? iconbtn('note', 'Sozlamalar', '#/hr/face-settings') : '')}
     ${statCard('', tiles.map(([v, l, c]) => statBox(l, v, c)))}
     ${chips([['today', 'Bugun'], ['yday', 'Kecha'], ['week', 'Hafta'], ['month', 'Oy'], ['range', 'Oraliq']], per, 'ap')}
     ${card(sect(single ? (per === 'yday' ? 'Kechagi belgilar' : per === 'today' ? 'Bugungi belgilar' : dateLabel(from) + ' belgilari') : `${from.split('-').reverse().join('.')} — ${to.split('-').reverse().join('.')}`, 'Excel', '', 'data-xls') + (rowsHtml.join('') || `<div style="font-size:13px;color:${C.muted}">Bu davrda belgi yo'q</div>`), 'tight')}
-    ${adm ? `<div class="grid2">${btn("Qo'lda belgi", 'fingerprint', 's', 'data-man')}${btn('Xodimlar havolasi', 'send', 'p', 'data-link')}</div>` : ''}`;
+    ${adm ? `<div class="grid2">${btn("+ Qo'lda belgi", '', 'g', 'data-man style="background:rgba(255,255,255,.85);color:var(--navy)"')}${btn('Xodimlar havolasi', 'send', 'g', 'data-link style="background:rgba(255,255,255,.85);color:var(--navy)"')}</div>` : ''}`;
   return { html, mount(el) {
     el.querySelectorAll('[data-ap]').forEach(b => b.onclick = () => b.dataset.ap === 'range'
       ? sheet(`<h3>Oraliq</h3><div class="grid2">${field('Boshlanish', `id="f" type="date" value="${from}" max="${today}"`)}${field('Tugash', `id="t" type="date" value="${to}" max="${today}"`)}</div>${btn("Ko'rish", 'check', 'p', 'data-ok')}`, { onMount: (s2, c) => s2.querySelector('[data-ok]').onclick = () => { c(); go(`/hr/attendance?p=range&f=${s2.querySelector('#f').value}&t=${s2.querySelector('#t').value}`, true); } })

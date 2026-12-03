@@ -1,7 +1,7 @@
 // Qo'shimcha oynalar: J-SalesStats, SalesPlanParams, ScriptEdit, SmsTemplates, SchoolAdd, BookCard, TargetPlan, ManualMetric,
 // TeacherSchedule, TimetableMonth, TimetableEdit, ClosedTime, AsstSession, AsstAttendanceMonth
 import { route, store, api, esc, toast, sheet, go, fmt, dateLabel, iso, monthKey, monthName, loadState } from '../core.js';
-import { backhead, card, sect, row, pill, empty, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, bar } from '../ui.js';
+import { tophead, iconbtn, pickRow, backhead, card, sect, row, pill, empty, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, bar } from '../ui.js';
 import { groupsList, staffName } from './teach.js';
 
 const refresh = () => dispatchEvent(new HashChangeEvent('hashchange'));
@@ -22,13 +22,15 @@ route('/sales/stats', async ({ q }) => {
   const reached = cols.map(([id]) => list.filter(l => idx(l.status) >= idx(id) && l.status !== 'muvaffaqiyatsiz-sotuv' || l.status === id).length);
   const closed = list.filter(l => l.status === 'tolov-yopildi').length; const conv = list.length ? (closed / list.length * 100).toFixed(1) : '0';
   const max = Math.max(1, reached[0] || 0);
-  return { nobar: true, html: `${backhead('Sotuv voronkasi')}<div style="font-size:12.5px;color:${C.muted}">Lidlarning bosqichdan bosqichga o'tish tahlili</div>
+  return { html: `${tophead('Sotuv voronkasi', "Lidlarning bosqichdan bosqichga o'tish tahlili", iconbtn('cal', 'Sana', '', false, 'data-cal'))}
     <div class="chips">${LANGS.map(([k, l]) => `<button type="button" class="chip ${k === lang ? 'on' : ''}" data-lg="${k}">${l}</button>`).join('')}</div>
-    <div class="grid2">${select('Menejer', [['', 'Barcha menejerlar'], ...(store.state.salesManagers || []).map(m => [m.id, m.name])], mg, 'id="mg"')}<div style="display:flex;flex-direction:column;justify-content:flex-end"><div class="seg">${[['assigned', 'Biriktirilgan kun'], ['crm', "CRM'ga tushgan kun"]].map(([k, l]) => `<button type="button" class="${k === basis ? 'on' : ''}" data-bs="${k}">${l}</button>`).join('')}</div></div></div>
+    ${pickRow('Menejer', (store.state.salesManagers || []).find(m => m.id === mg)?.name || 'Barcha menejerlar', 'data-mgp')}<div class="seg">${[['assigned', 'Biriktirilgan kun'], ['crm', "CRM'ga tushgan kun"]].map(([k, l]) => `<button type="button" class="${k === basis ? 'on' : ''}" data-bs="${k}">${l}</button>`).join('')}</div>
     ${card(`<div style="font-size:12px;font-weight:700;letter-spacing:.04em;color:${C.muted}">${esc(LANGS.find(x => x[0] === lang)[1].toUpperCase())} — JAMI ${list.length} TA · KONVERSIYA ${conv}%</div>
-      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${cols.map(([id, l]) => `<div style="background:rgba(255,255,255,.75);border-radius:16px;padding:11px 12px"><div style="font-size:22px;font-weight:800;color:${id === 'tolov-yopildi' ? C.ok : id === 'muvaffaqiyatsiz-sotuv' ? C.bad : C.navy}">${list.filter(x => x.status === id).length}</div><div style="font-size:12px;color:${C.muted};font-weight:500">${esc(l)}</div></div>`).join('')}</div>`, '', 'gap:10px')}`,
+      ${cols.filter(([id]) => id !== 'muvaffaqiyatsiz-sotuv').map(([id, l], i, arr) => { const w = 100 - i * (55 / Math.max(1, arr.length - 1)); const n = list.filter(x => x.status === id).length;
+        return `<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;display:flex;justify-content:center"><div style="width:${w}%;height:30px;border-radius:9px;background:${id === 'tolov-yopildi' ? C.ok : `rgba(39,81,159,${1 - i * .06})`};color:#fff;font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center">${n}</div></div><span style="width:120px;font-size:12px;color:${C.muted};font-weight:600;line-height:1.2">${esc(l)}</span></div>`; }).join('')}`, '', 'gap:8px')}`,
     mount(el) { const nav = p => go('/sales/stats?' + new URLSearchParams({ lang, mg, b: basis, ...p }), true);
-      el.querySelectorAll('[data-lg]').forEach(b => b.onclick = () => nav({ lang: b.dataset.lg })); el.querySelector('#mg').onchange = e => nav({ mg: e.target.value }); el.querySelectorAll('[data-bs]').forEach(b => b.onclick = () => nav({ b: b.dataset.bs })); } };
+      el.querySelectorAll('[data-lg]').forEach(b => b.onclick = () => nav({ lang: b.dataset.lg })); el.querySelector('[data-mgp]').onclick = () => sheet(`<h3>Menejer</h3>${[['', 'Barcha menejerlar'], ...(store.state.salesManagers || []).map(m => [m.id, m.name])].map(([k, l]) => `<button type="button" class="opt ${k === mg ? 'on' : ''}" data-mp="${esc(k)}">${esc(l)}</button>`).join('')}`, { onMount: (s2, c) => s2.querySelectorAll('[data-mp]').forEach(x => x.onclick = () => { c(); nav({ mg: x.dataset.mp }); }) });
+      el.querySelector('[data-cal]').onclick = () => nav({ b: basis === 'crm' ? 'assigned' : 'crm' }); el.querySelectorAll('[data-bs]').forEach(b => b.onclick = () => nav({ b: b.dataset.bs })); } };
 });
 
 // ── J-SalesPlanParams: individual reja ─────────────────────────────────────
