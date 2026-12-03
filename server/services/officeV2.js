@@ -106,10 +106,10 @@ async function snapshot(pool, deps) {
         if (seenEmp.has(e.id)) continue;
         const s = live.get(e.id);
         if (!s || statusOf(s.liveStatus, false) !== 'ofis') continue;
-        const key = /sotuv|sales/.test(e.role) ? 'sotuv' : /rop/.test(e.role) ? 'rop' : /teacher|ustoz/.test(e.role) ? 'ustoz' : 'tozalovchi';
+        const key = /sotuv|sales/.test(e.role) ? 'sotuv' : /rop/.test(e.role) ? 'rop' : /yordam/.test(e.role) ? 'yordamchi' : /teacher|ustoz|oqituvchi|o'qituvchi/.test(e.role) ? 'ustoz' : 'tozalovchi';
         const gender = genderOf(e);
         people.push({ id: '', empId: e.id, name: e.name, role: MENU.ROLES[key], roleKey: key, avatar: '', gender, sprite: spriteOf(key, gender), room: roomOf(key, e.id),
-            status: 'ofis', since: s.firstIn || '', late: s.lateMinutes || 0, dept: ['sotuv', 'rop'].includes(key) ? 'sotuv' : key === 'ustoz' ? 'talim' : 'ofis' });
+            status: 'ofis', since: s.firstIn || '', late: s.lateMinutes || 0, dept: ['sotuv', 'rop'].includes(key) ? 'sotuv' : ['ustoz', 'yordamchi'].includes(key) ? 'talim' : 'ofis' });
     }
     const userOfEmp = new Map(people.filter(p => p.empId).map(p => [p.empId, p]));
     const events = [];
