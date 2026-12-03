@@ -1,5 +1,5 @@
 // Yakuniy oynalar: J-AppDars, AppNotify, AppStats, AppLogin, AdminHome2, Forgot, ProfileActivity, ProfileNotifs, TargetDaily
-import { route, store, api, esc, toast, sheet, go, dateLabel, iso, monthKey } from '../core.js';
+import { route, store, api, esc, toast, sheet, go, dateLabel, iso, monthKey, fmt } from '../core.js';
 import { tophead, backhead, card, sect, row, pill, kpi, grid, empty, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, bar } from '../ui.js';
 
 const refresh = () => dispatchEvent(new HashChangeEvent('hashchange'));
@@ -7,29 +7,54 @@ const foot = (ok = 'Saqlash') => `<div class="grid2">${btn('Bekor qilish', '', '
 function open(html, fn) { sheet(html, { onMount: (s, close) => { s.querySelector('[data-x]') && (s.querySelector('[data-x]').onclick = close); fn(s, close); } }); }
 
 // ── Mobil ilova: J-AppDars / AppNotify / AppStats ──────────────────────────
-const SCREENS = [['home', 'Asosiy oyna'], ['dars', 'Dars'], ['res', 'Resurslar'], ['chat', 'Muloqot'], ['prof', 'Mening profilim']];
+const SCREENS = [['notify', 'Bildirishnomalar'], ['home', 'Asosiy oyna'], ['dars', 'Dars'], ['res', 'Resurslar'], ['chat', 'Muloqot'], ['prof', 'Mening profilim']];
+const APP_URL = 'https://mavr-app-production.up.railway.app';
+const MLANGS = [['english', 'Ingliz tili'], ['russian', 'Rus tili'], ['pmt', 'PMT']];
+const note = t => `<div style="font-size:12.5px;color:${C.muted};text-align:center;line-height:1.5">${esc(t)}</div>`;
 route('/appadmin', async ({ q }) => {
-  const tab = q.t || 'dars'; const mc = store.state.mobileContent || {};
-  const lessons = (mc.lessons || []).slice().sort((a, b) => (a.order || a.number || 0) - (b.order || b.number || 0));
+  const top = q.v === 'stats' ? 'stats' : 'edit'; const tab = q.t || 'home'; const lang = q.l || 'english'; const sub = q.s || '';
+  const mc = store.state.mobileContent || {};
+  const courses = (mc.courses || []).filter(c => (c.lang || 'english') === lang); const cids = new Set(courses.map(c => c.id));
+  const lessons = (mc.lessons || []).filter(l => !l.courseId || cids.has(l.courseId)).slice().sort((a, b) => (a.order || a.number || 0) - (b.order || b.number || 0));
   const kinds = [['main', 'Asosiy dars'], ['bonus', 'Bonus darslar'], ['exam', 'Imtihonlar']]; const kd = q.k || 'main';
   let body = '';
-  if (tab === 'dars') {
+  if (top === 'stats') {
+    const v = (mc.videos || []).length, d = (mc.documents || []).length, p = (mc.documents || []).filter(x => /\.(ppt|pptx)$/i.test(x.fileUrl || '')).length, t = (mc.documents || []).filter(x => x.type === 'textbook').length;
+    body = `${grid([kpi(v, 'Videodarslar', C.vio, 'eye', T.vio), kpi(d, 'PDF va hujjatlar', C.brand, 'file'), kpi(t, 'Darsliklar', C.ok, 'book', T.ok), kpi((mc.lessons || []).length, 'Darslar', C.warn, 'grad', T.warn)])}
+      ${card(`<div class="tbl"><div class="tr th" style="grid-template-columns:1fr 60px"><span>Tur</span><span style="text-align:right">Soni</span></div>${[['Videodarslar', v], ['PDF va hujjatlar', d - p], ['Prezentatsiyalar', p], ['Darsliklar', t]].map(([a, b]) => `<div class="tr" style="grid-template-columns:1fr 60px"><span>${a}</span><b style="text-align:right">${b}</b></div>`).join('')}<div class="tr" style="grid-template-columns:1fr 60px"><b>Jami</b><b style="text-align:right">${v + d}</b></div></div>`)}`;
+  } else if (tab === 'dars') {
     const list = lessons.filter(l => (l.kind || l.type || 'main') === kd || (kd === 'main' && !['bonus', 'exam'].includes(l.kind || l.type)));
     body = `<div class="chips" style="flex:none">${kinds.map(([k, l]) => `<button type="button" class="chip ${k === kd ? 'on' : ''}" data-k="${k}">${l}</button>`).join('')}</div>
+      ${courses.length ? `<div style="font-size:12.5px;color:${C.muted}">Kurslar: ${esc(courses.map(c => c.name || c.title).join(', '))}</div>` : ''}
       ${list.length ? card(list.slice(0, 120).map((l, i) => row(tile('book', C.brand, T.brand, 36), `${l.number || l.order || i + 1}-dars · ${l.title || l.name || ''}`, [l.videoUrl || l.video ? 'Video' : '', l.pdfUrl || l.pdf ? 'PDF' : '', (l.tasks || l.homework) ? 'vazifa' : ''].filter(Boolean).join(' · ') || "Kontent qo'shilmagan", chev(), '', `data-ls="${esc(l.id || i)}"`)).join(''), 'tight') : empty("Bu bo'limda dars yo'q", 'rocket')}
-      <div style="font-size:12.5px;color:${C.muted};text-align:center">Darslar mazmuni (video, PDF, vazifa) Mavr English darsligidan avtomatik keladi</div>`;
+      ${note("Dars tarkibini to'liq tahrirlash (konspekt, lug'at, mashqlar) — CRM kompyuter versiyasida")}`;
   } else if (tab === 'notify') {
-    body = card(sect("E'lon yuborish") + field('Sarlavha', 'id="ttl" value="Mavr"') + area('Xabar', 'id="msg" rows="3" placeholder="Ertaga 10:00 da oylik imtihon. Tayyorlanib keling!"') + select('Kimga', [['all', "Barcha o'quvchilar"], ['english', "Barcha o'quvchilar (Ingliz tili)"], ['pmt', "Barcha o'quvchilar (PMT)"], ['russian', "Barcha o'quvchilar (Rus tili)"]], 'all', 'id="aud"') + btn('Yuborish', 'send', 'p', 'data-push'), '', 'gap:10px');
+    body = card(sect("E'lon yuborish") + field('Sarlavha', 'id="ttl" value="Mavr"') + area('Xabar', 'id="msg" rows="3" placeholder="Ertaga 10:00 da oylik imtihon. Tayyorlanib keling!"') + select('Kimga', [['all', "Barcha o'quvchilar"], ['english', "Barcha o'quvchilar (Ingliz tili)"], ['pmt', "Barcha o'quvchilar (PMT)"], ['russian', "Barcha o'quvchilar (Rus tili)"]], lang, 'id="aud"') + btn('Yuborish', 'send', 'p', 'data-push'), '', 'gap:10px');
+  } else if (tab === 'home') {
+    const prods = mc.shopProducts || [];
+    if (sub === 'shop') body = `${card(sect('Mavriyat Shop', `${prods.length} ta`) + (prods.length ? prods.map(p => row(tile('box', C.warn, T.warn, 36), p.name || p.title || 'Mahsulot', [p.category, p.price != null ? fmt(p.price) + " so'm" : ''].filter(Boolean).join(' · '))).join('') : `<div style="font-size:13px;color:${C.muted}">Mahsulotlar yo'q</div>`), 'tight')}${note("Mahsulot qo'shish va narxlarni o'zgartirish — CRM kompyuter versiyasida (Mobil ilova → Asosiy oyna → Mavriyat Shop)")}`;
+    else if (sub === 'radio') body = `${card(sect('Radio') + `<div style="font-size:13.5px;color:${C.muted};line-height:1.5">Radio stansiyalari ro'yxati ilovaga biriktirilgan. Efir jadvali va izohlar CRM kompyuter versiyasida boshqariladi.</div>`)}`;
+    else body = card(sect("Bosh sahifa bo'limlari") + row(tile('box', C.warn, T.warn, 40), 'Mavriyat Shop', 'Mahsulotlar, narxlar va kategoriyalar', chev(), '', 'data-sub="shop"') + row(tile('mic', C.brand, T.brand, 40), 'Radio', 'Barcha radio stansiyalar', chev(), '', 'data-sub="radio"'), 'tight');
+  } else if (tab === 'res') {
+    const vids = (mc.videos || []).filter(v => !v.lang || v.lang === lang), docs = (mc.documents || []).filter(d => !d.lang || d.lang === lang);
+    body = `${card(sect('Videodarslar', `${vids.length} ta`) + (vids.slice(0, 30).map(v => row(tile('eye', C.vio, T.vio, 36), v.title || v.name || 'Video', v.category || '')).join('') || `<div style="font-size:13px;color:${C.muted}">Ma'lumot yo'q</div>`), 'tight')}
+      ${card(sect('Hujjatlar va darsliklar', `${docs.length} ta`) + (docs.slice(0, 30).map(d => row(tile('file', C.brand, T.brand, 36), d.title || d.name || 'Hujjat', d.type || '')).join('') || `<div style="font-size:13px;color:${C.muted}">Ma'lumot yo'q</div>`), 'tight')}${note("Fayl yuklash — CRM kompyuter versiyasida")}`;
+  } else if (tab === 'chat') {
+    body = `${card(sect('Muloqot') + `<div style="font-size:13.5px;color:${C.muted};line-height:1.5">Guruh chatlari, sinfdoshlar suhbati va izohlar namuna o'quvchi orqali CRM kompyuter versiyasida ko'riladi.</div>`)}`;
   } else {
-    const v = (mc.videos || []).length, d = (mc.documents || []).length, p = (mc.documents || []).filter(x => /\.(ppt|pptx)$/i.test(x.fileUrl || '')).length, t = (mc.documents || []).filter(x => x.type === 'textbook').length;
-    body = `${grid([kpi(v, 'Videodarslar', C.vio, 'eye', T.vio), kpi(d, 'PDF va hujjatlar', C.brand, 'file'), kpi(t, 'Darsliklar', C.ok, 'book', T.ok), kpi(lessons.length, 'Darslar', C.warn, 'grad', T.warn)])}
-      ${card(`<div class="tbl"><div class="tr th" style="grid-template-columns:1fr 60px"><span>Tur</span><span style="text-align:right">Soni</span></div>${[['Videodarslar', v], ['PDF va hujjatlar', d - p], ['Prezentatsiyalar', p], ['Darsliklar', t]].map(([a, b]) => `<div class="tr" style="grid-template-columns:1fr 60px"><span>${a}</span><b style="text-align:right">${b}</b></div>`).join('')}<div class="tr" style="grid-template-columns:1fr 60px"><b>Jami</b><b style="text-align:right">${v + d}</b></div></div>`)}`;
+    body = empty("Mening profilim ekrani uchun tahrirlanadigan maydon yo'q", 'rocket');
   }
-  return { html: `${tophead('Mobil ilova', 'Student App boshqaruvi')}<div class="chips">${[['dars', 'Dars'], ['notify', 'Bildirishnomalar'], ['stats', 'Statistika']].map(([k, l]) => `<button type="button" class="chip ${k === tab ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}</div>
-    <div style="display:flex;gap:6px;overflow-x:auto;font-size:12px;color:${C.muted}">${SCREENS.map(([, l]) => `<span class="pill" style="background:${T.grey};color:${C.muted}">${l}</span>`).join('')}</div>${body}`,
+  return { html: `${tophead('Mobil ilova', top === 'stats' ? 'Mobil ilova statistikasi' : 'Mobil ilovani tahrirlash')}
+    <div class="chips"><button type="button" class="chip ${top === 'edit' ? 'on' : ''}" data-v="edit">Mobil ilovani tahrirlash</button><button type="button" class="chip ${top === 'stats' ? 'on' : ''}" data-v="stats">Mobil ilova statistikasi</button><a class="chip" href="${APP_URL}" target="_blank" rel="noopener">Ilovani ko'rish</a></div>
+    ${top === 'edit' ? `<div class="chips">${MLANGS.map(([k, l]) => `<button type="button" class="chip ${k === lang ? 'on' : ''}" data-l="${k}">${l}</button>`).join('')}</div>
+    <div class="seg" style="overflow-x:auto;flex-wrap:nowrap">${SCREENS.map(([k, l]) => `<button type="button" class="${k === tab ? 'on' : ''}" data-t="${k}" style="white-space:nowrap;padding:0 12px">${l}</button>`).join('')}</div>` : ''}${body}`,
     mount(el) {
-      el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => go('/appadmin?t=' + b.dataset.t, true));
-      el.querySelectorAll('[data-k]').forEach(b => b.onclick = () => go('/appadmin?t=dars&k=' + b.dataset.k, true));
+      const nav = p => go('/appadmin?' + new URLSearchParams({ v: top, t: tab, l: lang, ...p }), true);
+      el.querySelectorAll('[data-v]').forEach(b => b.onclick = () => nav({ v: b.dataset.v }));
+      el.querySelectorAll('[data-l]').forEach(b => b.onclick = () => nav({ l: b.dataset.l, s: sub }));
+      el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => nav({ t: b.dataset.t }));
+      el.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => nav({ s: b.dataset.sub }));
+      el.querySelectorAll('[data-k]').forEach(b => b.onclick = () => nav({ k: b.dataset.k }));
       el.querySelectorAll('[data-ls]').forEach(b => b.onclick = () => { const l = lessons.find((x, i) => String(x.id || i) === b.dataset.ls) || {};
         sheet(`<h3>${esc(l.title || l.name || 'Dars')}</h3>${card(kv('Raqam', l.number || l.order || '—') + kv('Video', l.videoUrl || l.video ? 'Bor' : "Yo'q") + kv('PDF', l.pdfUrl || l.pdf ? 'Bor' : "Yo'q") + kv('Vazifa', (l.tasks || l.homework) ? 'Bor' : "Yo'q") + kv("So'zlar", (l.words || []).length), '', 'gap:6px')}${l.description ? `<div style="font-size:14px;line-height:1.5">${esc(l.description)}</div>` : ''}`); });
       el.querySelector('[data-push]') && (el.querySelector('[data-push]').onclick = async ev => { const body = el.querySelector('#msg').value.trim(); if (!body) return toast('Matnni yozing', true); const b = ev.currentTarget; b.disabled = true;
@@ -42,8 +67,16 @@ export function appLogin(id, name = '') {
   const list = store.state.students || []; const s = list.find(x => x.id === id) || { id, name };
   const mc = store.state.mobileContent || {}; const courses = (mc.courses || []).filter(c => !s.subject || (c.lang || 'english') === s.subject);
   const cur = (mc.courses || []).find(c => c.id === s.platformCourseId);
-  open(`<h3>Platformaga qo'shish</h3><div style="font-size:13px;color:${C.muted}">${esc(s.name || name)} · hozirgi kurs: ${esc(cur?.name || cur?.title || '—')}</div>
+  open(`<h3>Ilovaga kirish</h3><div style="font-size:12px;font-weight:700;letter-spacing:.04em;color:${C.muted}">TALABA</div>
+    ${card(`<div style="display:flex;align-items:center;gap:12px">${avatar(s.name || name || "O'quvchi", 48)}<div style="flex:1;min-width:0"><b style="font-size:16px">${esc(s.name || name || "O'quvchi")}</b><div data-sub style="font-size:12.5px;color:${C.muted}">${esc([s.serialCode || s.code ? 'ID ' + (s.serialCode || s.code) : ''].filter(Boolean).join(' · ') || '…')}</div></div></div>`)}
+    <div class="sect"><h2>Guruhlar</h2></div><div data-grs>${card(`<div style="font-size:13px;color:${C.muted}">Yuklanmoqda…</div>`)}</div>
+    <div class="sect"><h2>Platformaga qo'shish</h2></div><div style="font-size:13px;color:${C.muted}">Hozirgi kurs: ${esc(cur?.name || cur?.title || '—')}</div>
     ${select('Kursni tanlang', [['', '—'], ...courses.map(c => [c.id, c.name || c.title])], s.platformCourseId || courses[0]?.id || '', 'id="cr"')}${field('Login (ilovaga kirish uchun)', 'id="lg" autocapitalize="none"', s.login || String(s.phone || '').replace(/\D/g, '').slice(-9))}${field('Parol', 'id="pw" type="text" placeholder="kamida 4 belgi"')}${foot()}`, (sh, close) => {
+    api(`/api/students/${encodeURIComponent(id)}`).then(d => { const st = d.student || {}; const gs = (d.groups || []).filter(g => (g.memberships || []).some(m => m.status !== 'archived') || !(g.memberships || []).length);
+      const lvl = gs[0]?.level || st.level || '';
+      const subEl = sh.querySelector('[data-sub]'); if (subEl) subEl.textContent = [st.serialCode || st.code || s.serialCode || s.code ? 'ID ' + (st.serialCode || st.code || s.serialCode || s.code) : '', gs[0]?.name, lvl].filter(Boolean).join(' · ') || '—';
+      const g = sh.querySelector('[data-grs]'); if (g) g.innerHTML = gs.length ? card(gs.map(x => row(tile('users', C.vio, T.vio, 36), x.name || 'Guruh', [x.teacher?.name || x.teacher, x.time].filter(Boolean).join(' · '))).join(''), 'tight') : card(`<div style="font-size:13px;color:${C.muted}">Guruhga biriktirilmagan</div>`);
+    }).catch(() => { const g = sh.querySelector('[data-grs]'); if (g) g.innerHTML = card(`<div style="font-size:13px;color:${C.muted}">Ma'lumot yo'q</div>`); });
     sh.querySelector('[data-ok]').onclick = async ev => {
       const login = sh.querySelector('#lg').value.trim(), password = sh.querySelector('#pw').value.trim();
       if (!login) return toast('Login kiriting', true); if (!s.passwordHash && password.length < 4) return toast("Parol kamida 4 ta belgi bo'lsin", true);

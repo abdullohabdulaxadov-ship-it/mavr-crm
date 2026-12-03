@@ -30,7 +30,7 @@ function groupsScreen(lang) {
   const rows = Array.from({ length: 50 }, (_, i) => i + 1).map(n => { const g = by[n]; const ok = complete(g, pmt);
     const sub = g ? [DAYS[g.days], g.timeStart && g.timeEnd ? `${g.timeStart}–${g.timeEnd}` : '', pmt ? [g.englishTeacherId && 'ingliz: ' + short(ename(g.englishTeacherId)), g.mathTeacherId && 'matem: ' + short(ename(g.mathTeacherId))].filter(Boolean).join(' · ') : short(ename(g.teacherId))].filter(Boolean).join(' · ') : "Ma'lumot kiritilmagan";
     return row(tile('users', ok ? C.vio : C.muted, ok ? T.vio : T.grey, 36), label(n), sub, ok ? pill("To'liq", C.ok, T.ok) : pill("To'liq emas", C.warn, T.warn), '', canEdit() ? `data-ed="${n}"` : ''); });
-  return { nobar: true, html: `${backhead(pmt ? 'PMT guruhlari' : "Yo'nalish guruhlari", `<span style="font-size:12.5px;color:${C.muted};font-weight:600">To'liq: ${done} / 50</span>`)}
+  return { html: `${backhead(pmt ? 'PMT guruhlari' : "Yo'nalish guruhlari", `<span style="font-size:12.5px;color:${C.muted};font-weight:600">To'liq: ${done} / 50</span>`)}
     ${pmt ? '' : chips(LANGS.map(([k, l]) => [k, l]), lang, 'lg')}
     <div style="font-size:12.5px;color:${C.muted};line-height:1.45">Sotuv bo'limida lidni «Sinov darsida» va «To'lov jarayonida» ustunlariga o'tkazishda faqat shu yo'nalishning to'liq guruhlarini tanlash mumkin</div>
     ${card(rows.join(''), 'tight')}`,
@@ -73,7 +73,7 @@ route('/acad/trial', async ({ q }) => {
   const all = Object.entries(store.state.leads || {}).flatMap(([l, arr]) => (arr || []).map(x => ({ ...x, language: x.language || l })));
   const list = all.filter(l => l.status === 'sinov-darsida' && l.language === lang);
   const tg = l => l.englishTrialGroup || l.pmtTrialGroup || l.trialLesson || {};
-  return { nobar: true, html: `${backhead('Sinov darsi', `<span style="font-size:12.5px;color:${C.muted};font-weight:600">Jami: ${list.length} ta</span>`)}
+  return { html: `${backhead('Sinov darsi', `<span style="font-size:12.5px;color:${C.muted};font-weight:600">Jami: ${list.length} ta</span>`)}
     ${chips([['english', 'Ingliz tili'], ['russian', 'Rus tili'], ['pmt', 'PMT']], lang, 'lg')}
     ${list.length ? card(list.map(l => { const t = tg(l); return row(avatar(l.name, 40, { bg: 'linear-gradient(135deg,#5EC8F2,#3568C4)' }), l.name, [t.groupName || t.name || (t.number ? (lang === 'pmt' ? 'PMT ' : 'A') + t.number : ''), t.date ? dateLabel(t.date) : '', t.time || t.timeStart, t.teacher || short(ename(t.teacherId))].filter(Boolean).join(' · '), pill('Sinov darsida', '#166534', 'rgba(22,163,74,0.12)'), ['admin', 'rop', 'sales'].includes(store.cab) ? `#/lead/${encodeURIComponent(l.id)}` : ''); }).join(''), 'tight') : empty("Sinov darsidagi lid yo'q", 'calendar')}`,
     mount(el) { el.querySelectorAll('[data-lg]').forEach(b => b.onclick = () => go('/acad/trial?lang=' + b.dataset.lg, true)); } };
@@ -108,7 +108,7 @@ route('/acad/teacher/:id', async ({ id }) => {
   const salary = pay?.rows ? pay.rows.filter(r => !r.teacherId || r.teacherId === id).reduce((a, r) => a + (Number(r.amount ?? r.total) || 0), 0) : (pay?.total || 0);
   const today = iso(); const trials = Object.values(store.state.leads || {}).flat().filter(l => l.status === 'sinov-darsida' && (l.englishTrialGroup?.date === today || l.pmtTrialGroup?.date === today) && myGroups.some(g => g.id === (l.englishTrialGroup || l.pmtTrialGroup)?.groupId));
   const e = emp().find(x => x.id === id) || {};
-  return { nobar: true, html: `${backhead('Ustoz profili')}
+  return { html: `${backhead('Ustoz profili')}
     ${card(`<div style="display:flex;align-items:center;gap:12px">${avatar(st.name, 54, { src: e.avatar || e.photo || '' })}<div><div style="font-size:12px;color:${C.muted}">Ustoz</div><div style="font-weight:700;font-size:17px">${esc(st.name)}</div><div style="font-size:12.5px;color:${C.muted}">${esc(e.position || (e.role === 'yordamchi' ? 'Yordamchi ustoz' : "O'qituvchi"))} · ${esc(e.branch || 'Asosiy')}</div></div></div>`)}
     ${grid([kpi(`${st.stu} ta`, "O'quvchilar", C.vio, 'users', T.vio), kpi(st.sch, 'Oy rejasi', C.brand, 'cal'), kpi(st.held, "O'tilgan", C.ok, 'check', T.ok), kpi(fmt(salary) + " so'm", 'Bu oy maoshi', C.warn, 'wallet', T.warn)])}
     ${card(sect('Bugungi probniy darslar') + (trials.map(l => row(avatar(l.name, 36), l.name, (l.englishTrialGroup || l.pmtTrialGroup)?.groupName || '', pill('Sinov'))).join('') || `<div style="font-size:13px;color:${C.muted}">Bugun probniy darslar yo'q</div>`), 'tight')}
@@ -122,7 +122,7 @@ route('/acad/textbook', async ({ q }) => {
   const ro = store.cab === 'teacher' || store.cab === 'asst'; const mc = store.state.mobileContent || {};
   const docs = (mc.documents || []).filter(d => d.tbSection === sec && (!d.lang || d.lang === lang));
   const yt = u => (String(u || '').match(/(?:youtu\.be\/|v=|shorts\/)([\w-]{11})/) || [])[1];
-  return { nobar: true, html: `${backhead('Darslik')}${chips(LANGS.slice(0, 3).concat([['pmt', 'PMT']]), lang, 'lg')}${chips(TB, sec, 'sec')}
+  return { html: `${backhead('Darslik')}${chips(LANGS.slice(0, 3).concat([['pmt', 'PMT']]), lang, 'lg')}${chips(TB, sec, 'sec')}
     ${card(sect(`${TB.find(x => x[0] === sec)[1]} (${docs.length} ta)`) + (docs.map(d => `<a class="row" href="${esc(d.fileUrl)}" target="_blank" rel="noopener">${yt(d.fileUrl) ? `<img src="https://img.youtube.com/vi/${yt(d.fileUrl)}/mqdefault.jpg" alt="" style="width:64px;height:40px;object-fit:cover;border-radius:8px">` : tile('file', C.brand, T.brand, 38)}<div class="m"><div class="tt">${esc(d.title)}</div><div class="ss">${esc([d.description, d.createdAt].filter(Boolean).join(' · '))}</div></div>${ro ? chev() : `<button type="button" class="ib g" style="width:34px;height:34px" data-del="${esc(d.id)}" aria-label="O'chirish">${svg('x', 16)}</button>`}</a>`).join('') || `<div style="font-size:13px;color:${C.muted}">${TB.find(x => x[0] === sec)[1]} uchun hali material qo'shilmagan</div>`), 'tight')}
     ${ro ? '' : `<div class="grid2">${btn('Havola / YouTube', 'globe', 's', 'data-link')}${btn('Fayl yuklash', 'file', 'p', 'data-file')}</div>`}`,
     mount(el) {
@@ -155,7 +155,7 @@ route('/acad/textbook', async ({ q }) => {
 });
 
 // ── J-AcadBoard: elektron doska ────────────────────────────────────────────
-route('/acad/board', async () => ({ nobar: true, html: `${backhead('Elektron doska', `<button type="button" class="btn p sm" data-png>${svg('check', 16)}Saqlash (PNG)</button>`)}
+route('/acad/board', async () => ({ html: `${backhead('Elektron doska', `<button type="button" class="btn p sm" data-png>${svg('check', 16)}Saqlash (PNG)</button>`)}
   <div style="font-size:12.5px;color:${C.muted}">Darsda yozish uchun</div>
   <div class="chips" style="flex:none">${['#16233B', '#27519F', '#DC2626', '#15803D'].map((c, i) => `<button type="button" class="chip ${i ? '' : 'on'}" data-col="${c}" aria-label="Rang"><i style="width:16px;height:16px;border-radius:8px;background:${c};display:inline-block"></i></button>`).join('')}<button type="button" class="chip" data-er>O'chirg'ich</button><button type="button" class="chip" data-clr>Tozalash</button></div>
   <canvas id="bd" style="width:100%;height:62vh;background:#fff;border-radius:18px;touch-action:none;box-shadow:0 2px 12px rgba(22,35,59,.08)"></canvas>`,

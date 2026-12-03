@@ -196,27 +196,88 @@ route('/timetable', async ({ q }) => {
 });
 
 // ── Yordamchi ustoz: mashg'ulotlar va bo'sh vaqt ───────────────────────────
-route('/bookings', async () => {
-  const r = await api('/api/assistant-sessions/bookings').catch(e => ({ error: e.message }));
-  const list = r.bookings || r.items || [];
-  const up = list.filter(b => !['cancelled', 'done', 'completed'].includes(b.status)).sort((a, b) => String(a.date + a.time).localeCompare(String(b.date + b.time)));
-  const html = `${tophead("Mashg'ulotlar", 'Yozilgan o\'quvchilar')}
-    ${r.error ? empty(r.error) : up.length ? card(up.map((b, i) => row(avatar(b.studentName, 40, { bg: STU_G }), b.studentName || "O'quvchi", `${dateLabel(b.date)} · ${b.time || b.slot || ''}${b.topic ? ' · ' + b.topic : ''}`, `<div style="display:flex;gap:6px"><button class="ib g" style="width:36px;height:36px;color:${C.ok}" data-done="${esc(b.id)}" aria-label="O'tkazildi">${svg('check', 16)}</button><button class="ib g" style="width:36px;height:36px;color:${C.bad}" data-cancel="${esc(b.id)}" aria-label="Bekor">${svg('x', 16)}</button></div>`, '', `data-bkg="${i}"`)).join(''), 'tight') : empty("Hozircha yozilgan mashg'ulot yo'q", 'calendar')}`;
+const MON = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+const dayHead = ds => { const d = new Date(ds + 'T00:00:00'); const t = iso(); const tm = iso(new Date(Date.now() + 864e5)); const ye = iso(new Date(Date.now() - 864e5));
+  const w = ds === t ? 'Bugun' : ds === tm ? 'Ertaga' : ds === ye ? 'Kecha' : WDF[d.getDay() || 7]; return `${w} · ${d.getDate()}-${MON[d.getMonth()]}`; };
+const shiftIso = n => iso(new Date(Date.now() + n * 864e5));
+// Rahbar uchun: qaysi yordamchi (CRM'dagi "Yordamchi mashg'ulotlari" bilan bir xil /config)
+async function asstScope(q) {
+  const cfg = await api('/api/assistant-sessions/config').catch(e => ({ error: e.message }));
+  if (cfg.error) return { cfg, id: '' };
+  const id = cfg.canManage ? (q.a && (cfg.assistants || []).some(x => x.id === q.a) ? q.a : '') : (cfg.myAssistantId || '');
+  return { cfg, id };
+}
+const asstPick = (cfg, id, allLabel) => cfg.canManage ? pickRow('Yordamchi ustoz', (cfg.assistants || []).find(x => x.id === id)?.name || allLabel, 'data-apick') : '';
+function wireAsstPick(el, cfg, id, nav, allowAll) {
+  const b = el.querySelector('[data-apick]'); if (!b) return;
+  b.onclick = () => sheet(`<h3>Yordamchi ustoz</h3>${[...(allowAll ? [['', 'Barcha yordamchilar']] : []), ...(cfg.assistants || []).map(x => [x.id, x.name])].map(([k, l]) => `<button type="button" class="opt ${k === id ? 'on' : ''}" data-ap="${esc(k)}">${esc(l)}</button>`).join('')}`,
+    { onMount: (s2, c) => s2.querySelectorAll('[data-ap]').forEach(x => x.onclick = () => { c(); nav(x.dataset.ap); }) });
+}
+const BST = { booked: ['Yozilgan', C.brand, T.brand], done: ["O'tdi", C.ok, T.ok], missed: ['Kelmadi', C.bad, T.bad], cancelled: ['Bekor', C.muted, T.grey] };
+route('/bookings', async ({ q }) => {
+  const tab = q.v || 'up'; const { cfg, id } = await asstScope(q);
+  const r = cfg.error ? { error: cfg.error } : await api('/api/assistant-sessions/bookings?' + new URLSearchParams({ from: shiftIso(-30), to: shiftIso(cfg.bookAheadDays || 14), ...(id ? { assistantId: id } : {}) })).catch(e => ({ error: e.message }));
+  const all = r.bookings || []; const today = iso();
+  const isPast = b => b.date < today || (b.date === today && String(b.end || b.start || '') < new Date(Date.now() + 5 * 36e5).toISOString().slice(11, 16));
+  const list = all.filter(b => tab === 'cancel' ? b.status === 'cancelled' : tab === 'past' ? b.status !== 'cancelled' && (b.status !== 'booked' || isPast(b)) : b.status === 'booked' && !isPast(b));
+  if (tab !== 'up') list.reverse();
+  const by = {}; list.forEach(b => (by[b.date] ||= []).push(b));
+  const item = (b, i) => { const st = BST[b.status] || [b.status || '—', C.muted, T.grey];
+    const acts = b.status === 'booked' && (b.date <= today) ? `<div style="display:flex;gap:6px"><button class="ib g" style="width:36px;height:36px;color:${C.ok}" data-done="${esc(b.id)}" aria-label="O'tdi">${svg('check', 16)}</button><button class="ib g" style="width:36px;height:36px;color:${C.bad}" data-miss="${esc(b.id)}" aria-label="Kelmadi">${svg('x', 16)}</button></div>` : pill(st[0], st[1], st[2]);
+    return `<div class="row" data-bkg="${esc(b.id)}" style="cursor:pointer"><div style="width:48px;font-weight:800;font-size:14px;color:${C.navy}">${esc(b.start || '')}</div><div class="m"><div class="tt">${esc(b.studentName || "O'quvchi")}</div><div class="ss">${esc([`${cfg.sessionMinutes || 30} daq`, b.topic || 'ingliz tili', id ? '' : b.assistantName].filter(Boolean).join(' · '))}</div></div>${acts}</div>`; };
+  const html = `${tophead("Mashg'ulotlar", `Keyingi ${cfg.bookAheadDays || 14} kun`)}
+    ${cfg.error ? '' : asstPick(cfg, id, 'Barcha yordamchilar')}
+    ${seg([['up', 'Kelgusi'], ['past', "O'tgan"], ['cancel', 'Bekor']], tab, 'v')}
+    ${r.error ? empty(r.error) : Object.keys(by).length ? Object.entries(by).map(([d, arr]) => `<div class="sect"><h2>${esc(dayHead(d))}</h2></div>${card(arr.map(item).join(''), 'tight')}`).join('') : empty(tab === 'up' ? "Hozircha yozilgan mashg'ulot yo'q" : tab === 'past' ? "O'tgan mashg'ulot yo'q" : "Bekor qilingan mashg'ulot yo'q", 'calendar')}
+    <div style="font-size:12.5px;color:${C.muted};text-align:center;line-height:1.5">O'quvchi Student App'dan yozilganda va bekor qilganda<br>sizga botdan xabar keladi</div>`;
   return { html, mount(el) {
-    const upd = async (id, status) => { try { await api(`/api/assistant-sessions/bookings/${encodeURIComponent(id)}`, { method: 'PATCH', body: { status } }); toast('Saqlandi'); dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) { toast(e.message, true); } };
-    el.querySelectorAll('[data-done]').forEach(b => b.onclick = () => upd(b.dataset.done, 'done'));
-    el.querySelectorAll('[data-cancel]').forEach(b => b.onclick = () => upd(b.dataset.cancel, 'cancelled'));
-    el.querySelectorAll('[data-bkg]').forEach(b => b.onclick = async ev => { if (ev.target.closest('[data-done],[data-cancel]')) return; (await import('./extraflow.js')).asstSession(up[Number(b.dataset.bkg)]); });
+    const nav = p => go('/bookings?' + new URLSearchParams({ v: tab, a: id, ...p }), true);
+    el.querySelectorAll('[data-v]').forEach(b => b.onclick = () => nav({ v: b.dataset.v }));
+    wireAsstPick(el, cfg, id, a => nav({ a }), true);
+    const upd = async (bid, status, btnEl) => { btnEl.disabled = true; try { await api(`/api/assistant-sessions/bookings/${encodeURIComponent(bid)}`, { method: 'PATCH', body: { status, ...(id ? { assistantId: id } : {}) } }); toast('Saqlandi'); dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) { toast(e.message, true); btnEl.disabled = false; } };
+    el.querySelectorAll('[data-done]').forEach(b => b.onclick = ev => { ev.stopPropagation(); upd(b.dataset.done, 'done', b); });
+    el.querySelectorAll('[data-miss]').forEach(b => b.onclick = ev => { ev.stopPropagation(); upd(b.dataset.miss, 'missed', b); });
+    el.querySelectorAll('[data-bkg]').forEach(b => b.onclick = async ev => { if (ev.target.closest('[data-done],[data-miss]')) return; const bk = all.find(x => String(x.id) === b.dataset.bkg); if (bk) (await import('./extraflow.js')).asstSession(bk); });
   } };
 });
-route('/slots', async () => {
-  const r = await api('/api/assistant-sessions/availability').catch(e => ({ error: e.message }));
-  const av = r.availability || r.slots || r.weekly || {};
-  const days = [1, 2, 3, 4, 5, 6, 7];
-  const get = d => (Array.isArray(av) ? av.filter(x => Number(x.weekday ?? x.day) === d) : (av[d] || av[String(d)] || []));
-  const html = `${tophead("Bo'sh vaqtim", "O'quvchilar shu vaqtlarga yoziladi")}
-    ${r.error ? empty(r.error) : days.map(d => { const s = get(d); return card(`<div class="sect"><h2>${WDF[d]}</h2>${pill(s.length ? `${s.length} ta oraliq` : "Bo'sh emas", s.length ? C.ok : C.muted, s.length ? T.ok : T.grey)}</div>${s.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px">${s.map(x => `<span class="chip on" style="height:30px;display:inline-flex;align-items:center">${esc(x.from || x.start || x)}${x.to || x.end ? '–' + esc(x.to || x.end) : ''}</span>`).join('')}</div>` : ''}`, '', 'gap:8px'); }).join('')}
-    <div style="font-size:12.5px;color:${C.muted};text-align:center">Vaqtlarni o'zgartirish — CRM'dagi Yordamchi ustoz bo'limida</div>`;
-  return { html };
+// Bo'sh vaqtim — CRM'dagi "Yordamchi mashg'ulotlari" bilan bir xil API (GET/PUT /api/assistant-sessions/availability)
+route('/slots', async ({ q }) => {
+  const { cfg, id } = await asstScope(q);
+  const step = cfg.sessionMinutes || 30, ahead = cfg.bookAheadDays || 14;
+  const r = cfg.error ? { error: cfg.error } : id ? await api('/api/assistant-sessions/availability?' + new URLSearchParams({ assistantId: id })).catch(e => ({ error: e.message })) : { windows: [] };
+  let wins = (r.windows || []).map(w => ({ weekday: Number(w.weekday), start: String(w.start).slice(0, 5), end: String(w.end).slice(0, 5) }));
+  const toM = t => { const [h, m] = String(t || '').split(':').map(Number); return h * 60 + (m || 0); };
+  const cnt = w => Math.max(0, Math.floor((toM(w.end) - toM(w.start)) / step));
+  const dayRow = d => { const ws = wins.filter(w => w.weekday === d); const n = ws.reduce((a, w) => a + cnt(w), 0);
+    return `<button type="button" class="row" data-day="${d}" style="width:100%;border:0;background:none;text-align:left;color:${C.navy}"><b style="width:30px;font-size:15px">${WD[d]}</b><div class="m"><div class="tt" style="${ws.length ? '' : `color:${C.muted};font-weight:500`}">${ws.length ? ws.map(w => `${w.start}–${w.end}`).join(', ') : 'Dam olish'}</div></div>${ws.length ? pill(`${n} ta`, C.ok, T.ok) : ''}<span style="color:${C.muted};display:flex">${svg('right', 16)}</span></button>`; };
+  const total = () => wins.reduce((a, w) => a + cnt(w), 0);
+  const body = () => `${card(`<div style="font-weight:700">Har vaqt ${step} daqiqaga bo'linadi</div><div style="font-size:12.5px;color:${C.muted}">Bitta mashg'ulot — 1 o'quvchi · ${ahead} kun oldinga ochiladi</div>`, '', 'gap:4px')}
+    ${card([1, 2, 3, 4, 5, 6, 7].map(dayRow).join(''), 'tight')}
+    ${card(`<div style="display:flex;justify-content:space-between;align-items:center"><span style="color:${C.muted};font-weight:600">Haftada</span><b style="font-size:17px">${total()} ta mashg'ulot</b></div>`)}
+    ${btn('Saqlash', 'check', 'p', 'data-save')}`;
+  const html = `${tophead("Bo'sh vaqtim", 'Haftalik jadval')}${cfg.error ? '' : asstPick(cfg, id, 'Yordamchini tanlang')}
+    ${r.error ? empty(r.error) : !id ? empty("Yordamchi ustozni tanlang", 'calendar') : `<div data-sl style="display:flex;flex-direction:column;gap:12px">${body()}</div>`}`;
+  return { html, mount(el) {
+    wireAsstPick(el, cfg, id, a => go('/slots?a=' + encodeURIComponent(a), true), false);
+    const host = el.querySelector('[data-sl]'); if (!host) return;
+    const paint = () => { host.innerHTML = body(); wire(); };
+    const edit = d => { const ws = wins.filter(w => w.weekday === d);
+      const rowH = (w, i) => `<div style="display:flex;align-items:flex-end;gap:8px" data-w="${i}">${field('Boshlanish', `type="time" step="${step * 60}" data-s value="${esc(w.start)}"`)}${field('Tugash', `type="time" step="${step * 60}" data-e value="${esc(w.end)}"`)}<button type="button" class="ib g" style="width:44px;height:50px;color:${C.bad};flex:none" data-rm aria-label="O'chirish">${svg('x', 16)}</button></div>`;
+      sheet(`<h3>${WDF[d]}</h3><div data-ws style="display:flex;flex-direction:column;gap:8px">${ws.map(rowH).join('')}</div>${btn("+ Vaqt qo'shish", '', 's', 'data-add')}<div class="grid2">${btn('Dam olish', '', 's', 'data-off')}${btn('Tayyor', 'check', 'p', 'data-ok')}</div>`, { onMount: (s2, close) => {
+        const box = s2.querySelector('[data-ws]');
+        const bindRm = () => box.querySelectorAll('[data-rm]').forEach(x => x.onclick = () => x.closest('[data-w]').remove());
+        bindRm();
+        s2.querySelector('[data-add]').onclick = () => { const last = [...box.querySelectorAll('[data-e]')].pop()?.value; const st = last || '14:00'; const en = (() => { const m = toM(st) + 120; return `${String(Math.min(23, Math.floor(m / 60))).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; })(); box.insertAdjacentHTML('beforeend', rowH({ start: st, end: en }, box.children.length)); bindRm(); };
+        s2.querySelector('[data-off]').onclick = () => { wins = wins.filter(w => w.weekday !== d); close(); paint(); };
+        s2.querySelector('[data-ok]').onclick = () => { const next = [...box.querySelectorAll('[data-w]')].map(x => ({ weekday: d, start: x.querySelector('[data-s]').value, end: x.querySelector('[data-e]').value })).filter(w => w.start && w.end);
+          if (next.some(w => toM(w.end) - toM(w.start) < step)) return toast(`Har oyna kamida ${step} daqiqa bo'lsin`, true);
+          wins = wins.filter(w => w.weekday !== d).concat(next).sort((a, b) => a.weekday - b.weekday || toM(a.start) - toM(b.start)); close(); paint(); };
+      } }); };
+    const wire = () => { host.querySelectorAll('[data-day]').forEach(b => b.onclick = () => edit(Number(b.dataset.day)));
+      host.querySelector('[data-save]').onclick = async ev => { const b = ev.currentTarget; b.disabled = true;
+        try { const res = await api('/api/assistant-sessions/availability', { method: 'PUT', body: { windows: wins, ...(cfg.canManage ? { assistantId: id } : {}) } }); wins = (res.windows || wins).map(w => ({ weekday: Number(w.weekday), start: String(w.start).slice(0, 5), end: String(w.end).slice(0, 5) })); toast('Saqlandi'); paint(); }
+        catch (e) { toast(e.message, true); b.disabled = false; } }; };
+    wire();
+  } };
 });
 export { gcard, endTime, todayWd, WDF };

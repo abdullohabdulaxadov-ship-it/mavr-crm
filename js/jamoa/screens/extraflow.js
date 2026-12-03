@@ -71,7 +71,7 @@ route('/sms/templates', async () => ({ nobar: true, html: `${backhead('SMS shabl
 const REGIONS = ['Andijon shahri', 'Xonobod shahri', 'Andijon tumani', 'Asaka tumani', 'Baliqchi tumani', 'Boʻston tumani', 'Buloqboshi tumani', 'Izboskan tumani', 'Jalolquduq tumani', 'Marhamat tumani', 'Oltinkoʻl tumani', 'Paxtaobod tumani', 'Qoʻrgʻontepa tumani', 'Shahrixon tumani', 'Ulugʻnor tumani', 'Xoʻjaobod tumani'];
 export function schoolAdd() {
   open(`<h3>Maktab qo'shish</h3><div class="seg"><button type="button" class="on" data-m="one">Bittalab</button><button type="button" data-m="xls">Excel import</button></div><div data-b></div>`, (s, close) => {
-    const one = () => { s.querySelector('[data-b]').innerHTML = `${select('Viloyat', [['Andijon', 'Andijon']], 'Andijon', 'disabled')}${select('Tuman', REGIONS.map(r => [r, r]), REGIONS[0], 'id="rg"')}${field('Maktab nomi yoki raqami', 'id="nm" placeholder="21 yoki Xususiy maktab nomi"')}${field("Mas'ul shaxs (direktor)", 'id="dn"')}${field('Telefon', 'id="dp" inputmode="tel"')}${foot()}`;
+    const one = () => { s.querySelector('[data-b]').innerHTML = `${field('Maktab nomi', 'id="nm" placeholder="21 yoki Xususiy maktab nomi"')}${select('Viloyat', [['Andijon', 'Andijon']], 'Andijon', 'disabled')}${select('Tuman', REGIONS.map(r => [r, r]), REGIONS[0], 'id="rg"')}${field("Mas'ul shaxs", 'id="dn" placeholder="Direktor ismi"')}${field('Telefon', 'id="dp" inputmode="tel"')}${foot()}`;
       s.querySelector('[data-x]').onclick = close;
       s.querySelector('[data-ok]').onclick = ev => { const nm = s.querySelector('#nm').value.trim(); if (!nm) return toast('Maktab nomini kiriting', true); const num = /^\d{1,3}$/.test(nm);
         saveBtn(ev, () => api('/api/schools/record', { method: 'PUT', body: { key: `${s.querySelector('#rg').value}|${num ? String(Number(nm)) : 'xususiy:' + nm}`, record: { name: num ? `${nm}-maktab` : nm, custom: !num, director: { name: s.querySelector('#dn').value.trim(), phone: s.querySelector('#dp').value.trim() } } } }).then(() => loadState(true)), "Maktab qo'shildi", close); }; };
@@ -121,12 +121,20 @@ export function manualMetric() {
 const WD = [['1', 'Du'], ['2', 'Se'], ['3', 'Ch'], ['4', 'Pa'], ['5', 'Ju'], ['6', 'Sh']];
 export function teacherSchedule(tid) {
   const ts = store.state.teachers || []; const t = ts.find(x => x.id === tid) || ts[0]; if (!t) return toast("Ustoz yo'q", true);
-  const wh = t.workHours || {};
-  open(`<h3>Ustoz ish jadvali</h3>${select("O'qituvchi", ts.map(x => [x.id, x.name]), t.id, 'id="tc"')}<div style="display:flex;gap:12px;font-size:12px;color:${C.muted}"><span>■ Ish vaqti</span><span style="opacity:.5">■ Belgilanmagan</span></div>
-    ${WD.map(([d, l]) => `<div style="display:flex;align-items:center;gap:8px"><b style="width:28px">${l}</b>${field('', `type="time" data-s="${d}" value="${esc(wh[d]?.from || '')}"`)}<span>–</span>${field('', `type="time" data-e="${d}" value="${esc(wh[d]?.to || '')}"`)}</div>`).join('')}${foot()}`, (s, close) => {
+  const w = JSON.parse(JSON.stringify(t.workHours || {}));
+  const line = d => w[d]?.from && w[d]?.to ? `${w[d].from}–${w[d].to}` : 'Belgilanmagan';
+  const rowH = ([d, l]) => { const on = w[d]?.from && w[d]?.to; return `<button type="button" data-day="${d}" style="display:flex;align-items:center;gap:12px;height:48px;padding:0 14px;border-radius:14px;border:1px solid rgba(22,35,59,.08);background:${on ? 'rgba(255,255,255,.95)' : 'rgba(22,35,59,.05)'};color:${on ? C.navy : C.muted};font-size:15px;text-align:left"><b style="width:26px">${l}</b><span style="flex:1;font-weight:${on ? 700 : 500}">${line(d)}</span>${svg('right', 16)}</button>`; };
+  open(`<h3>Ustoz ish jadvali</h3>${select("O'qituvchi", ts.map(x => [x.id, x.name]), t.id, 'id="tc"')}<div style="display:flex;gap:14px;font-size:12px;color:${C.muted};align-items:center"><span style="display:flex;align-items:center;gap:5px"><i style="width:12px;height:12px;border-radius:4px;background:#fff;border:1px solid rgba(22,35,59,.15)"></i>Ish vaqti (oq)</span><span style="display:flex;align-items:center;gap:5px"><i style="width:12px;height:12px;border-radius:4px;background:rgba(22,35,59,.08)"></i>Belgilanmagan (och kulrang)</span></div>
+    <div data-days style="display:flex;flex-direction:column;gap:6px">${WD.map(rowH).join('')}</div><div class="grid2">${btn('Yopish', '', 's', 'data-x')}${btn('Saqlash', 'check', 'p', 'data-ok')}</div>`, (s, close) => {
+    const paint = () => { s.querySelector('[data-days]').innerHTML = WD.map(rowH).join(''); bind(); };
+    const bind = () => s.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { const d = b.dataset.day; const box = b.parentElement;
+      b.outerHTML = `<div data-ed="${d}" style="display:flex;align-items:flex-end;gap:6px;padding:6px;border-radius:14px;background:rgba(255,255,255,.95)"><b style="width:26px;align-self:center">${WD.find(x => x[0] === d)[1]}</b>${field('', `type="time" data-s value="${esc(w[d]?.from || '')}"`)}${field('', `type="time" data-e value="${esc(w[d]?.to || '')}"`)}<button type="button" class="ib g" style="width:40px;height:50px;flex:none;color:${C.ok}" data-k aria-label="Tayyor">${svg('check', 16)}</button></div>`;
+      const ed = box.querySelector(`[data-ed="${d}"]`); ed.querySelector('[data-k]').onclick = () => { const f = ed.querySelector('[data-s]').value, to = ed.querySelector('[data-e]').value; if (f && to) w[d] = { from: f, to }; else delete w[d]; paint(); }; });
+    bind();
     s.querySelector('#tc').onchange = e => { close(); teacherSchedule(e.target.value); };
-    s.querySelector('[data-ok]').onclick = ev => { const w = {}; WD.forEach(([d]) => { const f = s.querySelector(`[data-s="${d}"]`).value, to = s.querySelector(`[data-e="${d}"]`).value; if (f && to) w[d] = { from: f, to }; });
-      saveBtn(ev, () => patchState('teachers', ts.map(x => x.id === t.id ? { ...x, workHours: w } : x)), 'Saqlandi', close); };
+    s.querySelector('[data-ok]').onclick = ev => { s.querySelectorAll('[data-ed]').forEach(ed => { const d = ed.dataset.ed, f = ed.querySelector('[data-s]').value, to = ed.querySelector('[data-e]').value; if (f && to) w[d] = { from: f, to }; else delete w[d]; });
+      const out = {}; WD.forEach(([d]) => { if (w[d]?.from && w[d]?.to) out[d] = { from: w[d].from, to: w[d].to }; });
+      saveBtn(ev, () => patchState('teachers', ts.map(x => x.id === t.id ? { ...x, workHours: out } : x)), 'Saqlandi', close); };
   });
 }
 // ── J-ClosedTime: jadval kunlarini ko'chirish (schedulePattern) ────────────
@@ -140,28 +148,41 @@ export function closedTime(tid) {
 }
 
 // ── J-TimetableMonth: oylik jadval ─────────────────────────────────────────
+const cap = t => String(t || '').charAt(0).toUpperCase() + String(t || '').slice(1);
+const PAL = ['#27519F', '#0E7490', '#7C3AED', '#F59E0B', '#15803D', '#DC2626', '#DB2777', '#4B5870'];
 route('/timetable/month', async ({ q }) => {
   const mk = q.m || monthKey(); const tid = q.t || ''; const [y, m] = mk.split('-').map(Number);
-  const gs = ((await groupsList()).groups || []).filter(g => g.status !== 'finished' && (!tid || g.teacherId === tid || g.secondTeacherId === tid));
+  const allG = ((await groupsList()).groups || []).filter(g => g.status !== 'finished' && !g.archived);
+  const gs = allG.filter(g => !tid || g.teacherId === tid || g.secondTeacherId === tid);
+  const cKey = g => g.courseId || g.salesLang || g.courseName || 'x';
+  const keys = [...new Set(allG.map(cKey))]; const col = g => PAL[keys.indexOf(cKey(g)) % PAL.length];
+  const cName = g => g.courseName || ({ english: 'Ingliz tili', russian: 'Rus tili', pmt: 'PMT' })[g.salesLang] || g.courseId || 'Kurs';
   const days = new Date(y, m, 0).getDate(); const first = (new Date(y, m - 1, 1).getDay() + 6) % 7;
-  const per = d => { const wd = new Date(y, m - 1, d).getDay() || 7; const ds = `${mk}-${String(d).padStart(2, '0')}`; return gs.filter(g => (g.weekdays || []).includes(wd) && (!g.startDate || g.startDate <= ds) && (!g.endDate || g.endDate >= ds)).length; };
-  const cells = Array(first).fill('<div></div>').concat(Array.from({ length: days }, (_, i) => { const n = per(i + 1); const today = `${mk}-${String(i + 1).padStart(2, '0')}` === iso();
-    return `<a href="#/timetable?d=${mk}-${String(i + 1).padStart(2, '0')}" style="aspect-ratio:1;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:${today ? C.brand : n ? 'rgba(255,255,255,.8)' : 'transparent'};color:${today ? '#fff' : n ? C.navy : C.muted}"><b style="font-size:14px">${i + 1}</b>${n ? `<span style="font-size:10px">${n} dars</span>` : ''}</a>`; })).join('');
+  const per = d => { const wd = new Date(y, m - 1, d).getDay() || 7; const ds = `${mk}-${String(d).padStart(2, '0')}`; const wds = g => (g.weekdays || []).length ? g.weekdays.map(Number) : g.days === 'toq' ? [1, 3, 5] : g.days === 'juft' ? [2, 4, 6] : g.days === 'daily' ? [1, 2, 3, 4, 5, 6] : []; return gs.filter(g => wds(g).includes(wd) && (!g.startDate || g.startDate <= ds) && (!g.endDate || g.endDate >= ds)).sort((a, b) => String(a.timeStart || '').localeCompare(String(b.timeStart || ''))); };
+  const cells = Array(first).fill('<div></div>').concat(Array.from({ length: days }, (_, i) => { const ds = `${mk}-${String(i + 1).padStart(2, '0')}`; const L = per(i + 1); const today = ds === iso();
+    return `<a href="#/timetable?d=${new Date(y, m - 1, i + 1).getDay() || 7}" title="${L.length} dars" style="min-height:58px;border-radius:10px;padding:4px;display:flex;flex-direction:column;gap:2px;background:${today ? T.brand : 'rgba(255,255,255,.75)'};${today ? `outline:2px solid ${C.brand};` : ''}color:${C.navy}"><span style="font-weight:800;font-size:11px">${i + 1}</span>${L.slice(0, 4).map(g => `<span style="height:6px;border-radius:3px;background:${col(g)}"></span>`).join('')}${L.length > 4 ? `<span style="font-size:9px;color:${C.muted};font-weight:700">+${L.length - 4}</span>` : ''}</a>`; })).join('');
+  const legend = [...new Map(gs.map(g => [cKey(g), g])).values()].map(g => `<span style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:${C.muted}"><i style="width:10px;height:10px;border-radius:3px;background:${col(g)}"></i>${esc(cName(g))}</span>`).join('');
   const prev = iso(new Date(y, m - 2, 1)).slice(0, 7), next = iso(new Date(y, m, 1)).slice(0, 7);
-  return { nobar: true, html: `${backhead('Oylik jadval')}<div style="display:flex;align-items:center;justify-content:space-between"><button type="button" class="ib g" data-m="${prev}" aria-label="Oldingi">${svg('back', 18)}</button><b>${esc(monthName(m - 1))} ${y}</b><button type="button" class="ib g" data-m="${next}" aria-label="Keyingi">${svg('right', 18)}</button></div>
-    ${select('Ustoz', [['', 'Barcha ustozlar'], ...[...new Set(gs.concat().map(g => g.teacherId).filter(Boolean))].map(id => [id, staffName(id) || id])], tid, 'id="tc"')}
-    ${card(`<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center;font-size:12px;font-weight:700;color:${C.muted}">${['Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya'].map(x => `<span>${x}</span>`).join('')}</div><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:5px">${cells}</div>`, '', 'gap:8px')}
-    ${['admin', 'rop'].includes(store.cab) ? `<div class="grid2">${btn('Ish jadvali', 'clock', 's sm', 'data-ws')}${btn("Kunlarni ko'chirish", 'cal', 's sm', 'data-ct')}</div>` : ''}`,
+  const tIds = [...new Set(allG.flatMap(g => [g.teacherId, g.secondTeacherId]).filter(Boolean))];
+  return { html: `${tophead('Oylik jadval', `${cap(monthName(m - 1))} ${y}`, iconbtn('filter', 'Filtr', '', false, 'data-flt'))}
+    ${pickRow('Ustoz', tid ? (staffName(tid) || tid) : 'Barcha ustozlar', 'data-tpk')}
+    ${card(`<div style="display:flex;align-items:center;justify-content:space-between"><button type="button" class="ib g" data-m="${prev}" aria-label="Oldingi oy">${svg('back', 18)}</button><b>${esc(cap(monthName(m - 1)))} ${y}</b><button type="button" class="ib g" data-m="${next}" aria-label="Keyingi oy">${svg('right', 18)}</button></div>
+      <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;font-size:12px;font-weight:700;color:${C.muted}">${['Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya'].map(x => `<span>${x}</span>`).join('')}</div><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px">${cells}</div>${legend ? `<div style="display:flex;flex-wrap:wrap;gap:10px">${legend}</div>` : ''}`, '', 'gap:8px')}`,
     mount(el) { const nav = p => go('/timetable/month?' + new URLSearchParams({ m: mk, t: tid, ...p }), true);
-      el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => nav({ m: b.dataset.m })); el.querySelector('#tc').onchange = e => nav({ t: e.target.value });
-      el.querySelector('[data-ws]') && (el.querySelector('[data-ws]').onclick = () => teacherSchedule(tid)); el.querySelector('[data-ct]') && (el.querySelector('[data-ct]').onclick = () => closedTime(tid)); } };
+      el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => nav({ m: b.dataset.m }));
+      el.querySelector('[data-tpk]').onclick = () => sheet(`<h3>Ustoz</h3>${[['', 'Barcha ustozlar'], ...tIds.map(id => [id, staffName(id) || id])].map(([k, l]) => `<button type="button" class="opt ${k === tid ? 'on' : ''}" data-tp="${esc(k)}">${esc(l)}</button>`).join('')}`, { onMount: (s2, c) => s2.querySelectorAll('[data-tp]').forEach(x => x.onclick = () => { c(); nav({ t: x.dataset.tp }); }) });
+      el.querySelector('[data-flt]').onclick = () => { const mgr = ['admin', 'rop'].includes(store.cab);
+        sheet(`<h3>Filtr</h3>${select('Oy', months(), mk, 'id="fm"')}${btn("Ko'rsatish", 'check', 'p', 'data-ok')}${mgr ? `<div class="grid2">${btn('Ish jadvali', 'clock', 's sm', 'data-ws')}${btn("Kunlarni ko'chirish", 'cal', 's sm', 'data-ct')}</div>` : ''}`, { onMount: (s2, c) => {
+          s2.querySelector('[data-ok]').onclick = () => { c(); nav({ m: s2.querySelector('#fm').value }); };
+          s2.querySelector('[data-ws]') && (s2.querySelector('[data-ws]').onclick = () => { c(); teacherSchedule(tid); });
+          s2.querySelector('[data-ct]') && (s2.querySelector('[data-ct]').onclick = () => { c(); closedTime(tid); }); } }); }; } };
 });
 
 // ── J-AsstSession / TimetableEdit: yordamchi mashg'uloti ───────────────────
 export function asstSession(b) {
   const st = { booked: ['Yozilgan', C.brand, T.brand], done: ["O'tdi", C.ok, T.ok], missed: ['Kelmadi', C.bad, T.bad], cancelled: ['Bekor', C.muted, T.grey] }[b.status] || [b.status || '—', C.muted, T.grey];
-  open(`<h3>Mashg'ulot</h3><div style="display:flex;align-items:center;gap:10px">${avatar(b.studentName || "O'quvchi", 44)}<div style="flex:1"><b>${esc(b.studentName || "O'quvchi")}</b><div style="font-size:12.5px;color:${C.muted}">${esc([b.groupName, b.teacherName].filter(Boolean).join(' · '))}</div></div>${pill(st[0], st[1], st[2])}</div>
-    ${card(kv('Vaqt', `${dateLabel(b.date)} ${b.time || b.start || ''}${b.end ? '–' + b.end : ''}`) + (b.weekCount != null ? kv('Haftada', `${b.weekCount}/3`) : '') + kv('Mavzu', b.topic || '—') + kv('Davomiyligi', `${b.duration || 30} daqiqa`) + kv('Yozilgan', b.source === 'app' ? 'Student App orqali' : b.source || '—'), '', 'gap:6px')}
+  open(`<h3>Mashg'ulot</h3><div style="display:flex;align-items:center;gap:10px">${avatar(b.studentName || "O'quvchi", 44)}<div style="flex:1"><b>${esc(b.studentName || "O'quvchi")}</b>${b.source === 'app' || b.createdBy === 'student' ? `<div style="margin-top:3px">${pill('Ilovadan yozildi', C.vio, T.vio)}</div>` : ''}<div style="font-size:12.5px;color:${C.muted}">${esc([b.groupName, b.teacherName].filter(Boolean).join(' · '))}</div></div>${pill(st[0], st[1], st[2])}</div>
+    ${card(kv('Vaqt', `${dateLabel(b.date)} ${b.time || b.start || ''}${b.end ? '–' + b.end : ''}`) + (b.weekCount != null ? kv('Haftada', `${b.weekCount}/3`) : '') + kv('Mavzu', b.topic || '—') + kv('Davomiyligi', `${b.duration || 30} daqiqa`) + kv('Yozilgan', b.source === 'app' || b.createdBy === 'student' ? 'Student App orqali' : b.createdBy ? 'Xodim orqali' : '—'), '', 'gap:6px')}
     ${area('Izoh (ustoz va ota-ona ko\'radi)', 'id="nt" rows="2"', b.note || '')}
     <div class="grid3">${btn('Kelmadi', '', 'd', 'data-st="missed"')}${btn('Bekor', '', 's', 'data-st="cancelled"')}${btn("O'tdi", 'check', 'p', 'data-st="done"')}</div>`, (s, close) => {
     s.querySelectorAll('[data-st]').forEach(x => x.onclick = ev => saveBtn(ev, () => api(`/api/assistant-sessions/bookings/${encodeURIComponent(b.id)}`, { method: 'PATCH', body: { status: x.dataset.st, note: s.querySelector('#nt').value.trim() } }), 'Saqlandi', close));
@@ -184,7 +205,17 @@ route('/asst/attendance', async ({ q }) => {
   return { nobar: true, html: `${backhead('Yordamchi ustoz davomati')}<div style="font-size:12.5px;color:${C.muted}">Ingliz tili — oylik davomat</div>
     <div class="seg"><button type="button" class="${pat === 'mwf' ? 'on' : ''}" data-p="mwf">Du, Chor, Jum</button><button type="button" class="${pat === 'tts' ? 'on' : ''}" data-p="tts">Sesh, Pay, Shan</button></div>
     ${card(sect('Tariflar') + kv('15 daq', '75 000 / oy') + kv('30 daq', '150 000 / oy') + kv('60 daq', '300 000 / oy'), '', 'gap:6px')}
-    ${Object.values(by).length ? card(Object.values(by).map(b => row(avatar(stu(b.sid)?.name || "O'quvchi", 38), stu(b.sid)?.name || b.sid, `${b.info?.duration || 30} daq${b.info?.assistantName ? ' · ' + b.info.assistantName : ''}`, `<b>${b.n}/${b.tot}</b>`)).join(''), 'tight') : empty("Bu oyda yordamchi davomati yo'q")}`,
-    mount(el) { el.querySelectorAll('[data-p]').forEach(b => b.onclick = () => go('/asst/attendance?p=' + b.dataset.p, true)); } };
+    ${Object.values(by).length ? card(Object.values(by).map(b => row(avatar(stu(b.sid)?.name || "O'quvchi", 38), stu(b.sid)?.name || b.sid, `${b.info?.duration || 30} daq${b.info?.assistantName ? ' · ' + b.info.assistantName : ''}`, `<b>${b.n}/${b.tot}</b>`)).join(''), 'tight') : empty("Bu oyda yordamchi davomati yo'q")}
+    ${['admin', 'rop'].includes(store.cab) ? btn("+ Ustoz qo'shish", '', 's', 'data-addt') : ''}`,
+    mount(el) { el.querySelectorAll('[data-p]').forEach(b => b.onclick = () => go('/asst/attendance?p=' + b.dataset.p, true)); el.querySelector('[data-addt]') && (el.querySelector('[data-addt]').onclick = () => addAsstTeacher(pat)); } };
 });
+// CRM'dagi "Yordamchi ustoz qo'shish" (teachers[] ga type: 'yordamchi') bilan bir xil
+function addAsstTeacher(pat = 'mwf') {
+  open(`<h3>Yordamchi ustoz qo'shish</h3>${field('Ism familiya', 'id="nm"')}${field('Telefon', 'id="ph" inputmode="tel"')}${select('Fan', [['english', 'Ingliz tili'], ['russian', 'Rus tili'], ['pmt', 'PMT']], 'english', 'id="sb"')}
+    ${select('Dars kunlari', [['mwf', 'Dushanba, Chorshanba, Juma'], ['tts', 'Seshanba, Payshanba, Shanba']], pat, 'id="pt"')}${select('Dars davomiyligi', [['15', '15 daqiqa (75,000/oy)'], ['30', '30 daqiqa (150,000/oy)'], ['60', '60 daqiqa (300,000/oy)']], '30', 'id="du"')}${foot()}`, (s, close) => {
+    s.querySelector('[data-ok]').onclick = ev => { const name = s.querySelector('#nm').value.trim(); if (!name) return toast('Ismni kiriting', true);
+      const t = { id: 't' + Date.now(), name, type: 'yordamchi', subject: s.querySelector('#sb').value, phone: s.querySelector('#ph').value.trim(), schedulePattern: s.querySelector('#pt').value, lessonDuration: parseInt(s.querySelector('#du').value, 10) };
+      saveBtn(ev, () => patchState('teachers', [...(store.state.teachers || []), t]), "Ustoz qo'shildi", close); };
+  });
+}
 export { fmt, chev };
