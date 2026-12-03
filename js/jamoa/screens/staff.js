@@ -1,6 +1,6 @@
 // HR va xodim: xodimlar, davomat, vakansiya, ruxsatlar, jarimalar, tuzilma, Face ID; profil
 import { route, store, api, esc, toast, sheet, go, fmt, money, dateLabel, phoneMask, iso, monthKey, monthName, loadMe, confirmSheet, CAB_NAMES } from '../core.js';
-import { statBox, statCard, maskPhone, langLine, tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, emptyBox, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, iconbtn, bar, IMG, logo } from '../ui.js';
+import { statBox, statCard, maskPhone, langLine, tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, emptyBox, ifield, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, iconbtn, bar, IMG, logo } from '../ui.js';
 import { logout } from '../main.js';
 
 const emps = () => (store.state.hrEmployees || []).filter(e => !e.archived && e.status !== 'archived');
@@ -367,7 +367,7 @@ route('/profile/avatars', async ({ q }) => {
   } };
 });
 
-route('/profile/password', async () => ({ nobar: true, html: `${backhead('Parol')}${card(`<div class="fld"><label>Joriy parol</label><input class="inp" type="password" id="cp" autocomplete="current-password"></div><div class="fld"><label>Yangi parol</label><input class="inp" type="password" id="np" autocomplete="new-password"></div><div class="fld"><label>Yangi parolni takrorlang</label><input class="inp" type="password" id="np2" autocomplete="new-password"></div>`, '', 'gap:12px')}${btn('Saqlash', 'check', 'p', 'data-ok')}`,
+route('/profile/password', async () => ({ nobar: true, html: `${backhead('Parol')}${ifield('Joriy parol', 'lock', 'type="password" id="cp" autocomplete="current-password"')}${ifield('Yangi parol', 'lock', 'type="password" id="np" autocomplete="new-password"')}${ifield('Yangi parolni takrorlang', 'lock', 'type="password" id="np2" autocomplete="new-password"')}${btn('Saqlash', 'check', 'p', 'data-ok')}`,
   mount(el) { el.querySelector('[data-ok]').onclick = async () => {
     const n = el.querySelector('#np').value; if (n.length < 6) return toast("Kamida 6 ta belgi", true); if (n !== el.querySelector('#np2').value) return toast('Parollar mos emas', true);
     try { await api('/api/auth/change-password', { method: 'POST', body: { currentPassword: el.querySelector('#cp').value, newPassword: n } }); toast("Parol o'zgartirildi"); history.back(); } catch (e) { toast(e.message, true); }

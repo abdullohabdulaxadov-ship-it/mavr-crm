@@ -1,6 +1,6 @@
 // Mavr Jamoa — ilova qobig'i: kirish, bot qulfi, pastki menyu, sahifalar
 import { $, esc, api, token, setSession, clearSession, store, loadMe, loadState, loadClientVersion, route, go, match, bus, toast, CAB_NAMES, CAB_TO_ROLE } from './core.js';
-import { svg, logo, IMG, btn, card, field } from './ui.js';
+import { svg, logo, IMG, btn, card, ifield } from './ui.js';
 import './screens/hrV2.js';
 import './screens/opsV2.js';
 import './screens/leadsV2.js';
@@ -47,13 +47,12 @@ function loginScreen() {
     <form class="card g rise" style="padding:20px;border-radius:28px;gap:12px" id="lf" autocomplete="on">
       <h1 class="h" style="margin:0;font-size:24px">Xush kelibsiz</h1>
       <p style="margin:0;font-size:14px;color:var(--muted);line-height:1.45">CRM'dagi login va parolingiz bilan kiring. Ilova rolingizni o'zi aniqlaydi.</p>
-      ${field('Login yoki telefon', 'name="email" autocomplete="username" required autocapitalize="none" inputmode="email"')}
-      <div class="fld"><label>Parol</label><input class="inp" type="password" name="password" autocomplete="current-password" required></div>
-      <label style="display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;color:var(--navy);cursor:pointer"><input type="checkbox" id="rm" checked style="width:20px;height:20px;accent-color:var(--brand)">Eslab qolish</label>
-      <div id="lerr" style="color:var(--bad);font-size:13px;font-weight:600;min-height:0"></div>
+      ${ifield('Login yoki telefon', 'phone', 'name="email" autocomplete="username" required autocapitalize="none" inputmode="email"')}
+      ${ifield('Parol', 'lock', 'type="password" name="password" autocomplete="current-password" required')}
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><label style="display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;color:var(--navy);cursor:pointer"><input type="checkbox" id="rm" checked style="width:20px;height:20px;accent-color:var(--brand)">Eslab qolish</label><button type="button" id="fg" style="font-size:13px;color:var(--brand);font-weight:700">Kirish ma'lumotlari yo'qmi?</button></div>
+      <div id="lerr" style="color:var(--bad);font-size:13px;font-weight:600"></div>
       <button class="btn p" type="submit">Kirish</button>
     </form>
-    <button type="button" id="fg" style="text-align:center;font-size:13px;color:var(--brand);font-weight:600">Kirish ma'lumotlari yo'qmi?</button>
     <div style="text-align:center;font-size:12.5px;color:var(--muted)">Kirish muammosi bo'lsa — administratorga murojaat qiling</div></div>`;
   $('#fg').onclick = forgot;
   $('#lf').onsubmit = async e => {
