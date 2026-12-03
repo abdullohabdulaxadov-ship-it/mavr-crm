@@ -8,6 +8,7 @@ import './screens/teach.js';
 import './screens/leadflow.js';
 import './screens/groupflow.js';
 import './screens/studentflow.js';
+import './screens/acadflow.js';
 import './screens/staff.js';
 import './screens/finance.js';
 import './screens/misc.js';

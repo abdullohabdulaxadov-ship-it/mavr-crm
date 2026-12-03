@@ -142,11 +142,11 @@ route('/archive', async () => {
 route('/academic', async () => {
   const g = await groupsList().catch(() => ({ groups: [] }));
   const act = (g.groups || []).filter(x => x.status === 'active');
-  const byT = {}; act.forEach(x => { const n = staffName(x.teacherId) || '—'; (byT[n] ||= { groups: 0, stu: 0 }); byT[n].groups++; byT[n].stu += x.counts?.active ?? 0; });
+  const byT = {}; act.forEach(x => { const n = staffName(x.teacherId) || '—'; (byT[n] ||= { groups: 0, stu: 0, id: x.teacherId }); byT[n].groups++; byT[n].stu += x.counts?.active ?? 0; });
   const html = `${backhead('Akademik')}
     ${grid([kpi(act.length, 'Faol guruh', C.vio, 'users', T.vio, '#/groups'), kpi(Object.keys(byT).length, "O'qituvchi", C.brand, 'grad')])}
-    ${card(sect("O'qituvchilar") + Object.entries(byT).sort((a, b) => b[1].stu - a[1].stu).map(([n, v]) => row(avatar(n, 38), n, `${v.groups} guruh · ${v.stu} o'quvchi`)).join(''), 'tight')}
-    ${card(sect("Bo'limlar") + row(tile('cal', '#0E7490', 'rgba(14,116,144,0.12)', 34), 'Dars jadvali', '', chev(), '#/timetable') + row(tile('users', C.vio, T.vio, 34), 'Guruhlar', '', chev(), '#/groups') + row(tile('book', C.brand, T.brand, 34), 'Darslik va materiallar', '', chev(), '#/appadmin'), 'tight')}`;
+    ${card(sect("O'qituvchilar") + Object.entries(byT).sort((a, b) => b[1].stu - a[1].stu).map(([n, v]) => row(avatar(n, 38), n, `${v.groups} guruh · ${v.stu} o'quvchi`, chev(), v.id ? `#/acad/teacher/${encodeURIComponent(v.id)}` : '')).join(''), 'tight')}
+    ${card(sect("Bo'limlar") + [['cal', 'Dars jadvali', '#/timetable', '#0E7490', 'rgba(14,116,144,0.12)'], ['users', 'Guruhlar', '#/groups', C.vio, T.vio], ['grid', "Yo'nalish guruhlari", '#/acad/groups', C.brand, T.brand], ['flag', 'PMT guruhlari', '#/acad/pmt', C.warn, T.warn], ['target', 'Sinov darsi', '#/acad/trial', C.ok, T.ok], ['trophy', "O'qituvchilar reytingi", '#/acad/rating', C.warn, T.warn], ['book', 'Darslik', '#/acad/textbook', C.brand, T.brand], ['note', 'Elektron doska', '#/acad/board', C.vio, T.vio]].map(([ic, t, h, c, b]) => row(tile(ic, c, b, 34), t, '', chev(), h)).join(''), 'tight')}`;
   return { nobar: true, html };
 });
 
