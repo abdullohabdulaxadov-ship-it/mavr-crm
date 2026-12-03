@@ -383,6 +383,27 @@ app.use((req, res, next) => {
     next();
 });
 
+// Telefondan kirilganda CRM sahifalari o'rniga Jamoa App (/jamoa) ochiladi.
+// Kompyuter versiyasi kerak bo'lsa: ?desktop=1 (cookie bilan eslab qolinadi), qaytarish: ?desktop=0.
+const TELEFON_UA = /iPhone|iPod|Android.*Mobile|Windows Phone|Opera Mini|IEMobile/i;
+const CRM_SAHIFALAR = /^\/(index(\.html)?|login(\.html)?)?$/i;
+app.use((req, res, next) => {
+    if (req.method !== 'GET' || !CRM_SAHIFALAR.test(req.path)) return next();
+    if (req.query.desktop === '1') {
+        res.cookie('crm_desktop', '1', { maxAge: 365 * 864e5, sameSite: 'lax' });
+        return next();
+    }
+    if (req.query.desktop === '0') res.clearCookie('crm_desktop');
+    const cookies = req.headers.cookie || '';
+    const desktopTanlangan = req.query.desktop !== '0' && /(?:^|;\s*)crm_desktop=1/.test(cookies);
+    if (!desktopTanlangan && TELEFON_UA.test(req.headers['user-agent'] || '')) {
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('Vary', 'User-Agent');
+        return res.redirect(302, '/jamoa');
+    }
+    next();
+});
+
 app.use(express.static(ROOT, {
     index: false,
     extensions: ['html'],
