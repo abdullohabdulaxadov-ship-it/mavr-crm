@@ -78,4 +78,15 @@ r.get('/cleaning', authRequired, h('GET cleaning', async () => {
 }));
 r.put('/cleaning/:room', ...w, h('PUT cleaning', async req => kom.markClean(pool, req.user, davomat.localNow().date, req.params.room, req.body?.done !== false, await actor(req))));
 r.get('/office', authRequired, h('GET office', async req => ({ ...(await officeSvc.office(pool, req.user, { davomat, botData })), lessons: await lessonsNow() })));
+// «Mening kunim»: keldim/ketish (Face ID), oy jarimasi, maosh (o'zi)
+r.get('/my-day', authRequired, h('GET my-day', async req => {
+    const aq = require('../services/attendanceQuery');
+    const now = davomat.localNow();
+    const { rows: [e] } = await pool.query(`SELECT id FROM hr_employees WHERE login <> '' AND LOWER(login) = LOWER($1) LIMIT 1`, [String(req.user.email || '')]);
+    const day = e ? await aq.employeeDay(e.id, now.date).catch(() => null) : null;
+    const pen = await hr.myPenalties(pool, req.user, now.date.slice(0, 7)).catch(() => null);
+    const sal = await salary.preview(pool, { ...req.user, role: 'employee', realRole: 'employee' }, now.date.slice(0, 7)).catch(() => null);
+    const mine = e ? sal?.rows?.find(x => x.id === e.id) : null;
+    return { in: day?.summary?.firstIn || '', out: day?.summary?.lastOut || '', penalty: pen?.employee ? pen.total : null, salary: mine?.net ?? mine?.gross ?? null, payDate: sal?.payDate || '' };
+}));
 module.exports = r;
