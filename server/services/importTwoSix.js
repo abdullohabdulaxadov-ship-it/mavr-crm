@@ -28,11 +28,26 @@ const dmy = s => { const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(String(s || '').
 // Ism solishtirish: kichik harf, apostrof/belgi olib tashlanadi, x→h, «yo»→«yu» farqlari yumshatiladi
 const norm = s => String(s || '').toLowerCase().replace(/[ʻʼ'‘’`]/g, '').replace(/x/g, 'h').replace(/yu/g, 'yo')
     .replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean);
+function lev(a, b) {
+    const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+    for (let j = 1; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+        d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    return d[a.length][b.length];
+}
+const close = (x, y) => x.length >= 3 && y.length >= 3 && lev(x, y) <= Math.max(1, Math.floor(Math.max(x.length, y.length) / 5));
+// Ikki xil so'z juftlashishi kerak (familiya va ism), har biri boshqa so'z bilan
 function sameName(a, b) {
     const A = norm(a), B = norm(b);
     if (A.length < 2 || B.length < 2) return false;
-    const k3 = new Set(A.map(w => w.slice(0, 3))), k5 = new Set(A.map(w => w.slice(0, 5)));
-    return B.filter(w => k3.has(w.slice(0, 3))).length >= 2 && B.some(w => w.length >= 4 && k5.has(w.slice(0, 5)));
+    for (let i = 0; i < A.length; i++) for (let j = 0; j < A.length; j++) {
+        if (i === j) continue;
+        for (let k = 0; k < B.length; k++) for (let l = 0; l < B.length; l++) {
+            if (k === l) continue;
+            if (close(A[i], B[k]) && close(A[j], B[l])) return true;
+        }
+    }
+    return false;
 }
 const groupNameFor = n => (Number(n) === 7 ? 'A-7' : `A${Number(n)}`);
 const today = () => sg.todayTashkent();
@@ -51,13 +66,13 @@ async function run({ rows, attendance, dryRun = true }, actorName = ACTOR) {
         const settings = await sg.getSettings(client);
 
         // Menejerlar va ustozlar
-        const { rows: managers } = await client.query('SELECT id, name FROM sales_managers');
+        const { rows: hr } = await client.query('SELECT id, name, role, department, status FROM hr_employees');
+        // Lidlardagi menejer — HR xodimi ID'si (ism bo'yicha, bitta mos kelsa)
         const managerId = name => {
             const k = norm(name)[0];
-            const hit = k && managers.filter(m => norm(m.name).some(w => w.slice(0, 5) === k.slice(0, 5)));
-            return hit && hit.length === 1 ? hit[0].id : '';
+            const hit = k ? hr.filter(e => e.status !== 'fired' && norm(e.name).some(w => w === k || (k.length >= 4 && w.startsWith(k)))) : [];
+            return hit.length === 1 ? hit[0].id : '';
         };
-        const { rows: hr } = await client.query('SELECT id, name, role, department FROM hr_employees');
         const findHr = k => hr.find(e => norm(e.name).some(w => w.startsWith(k)));
         const teachers = { kozimxon: findHr('kozim'), ilyosbek: findHr('ilyos'), fotima: findHr('fotima') };
         if (!teachers.fotima) {
@@ -170,7 +185,15 @@ async function run({ rows, attendance, dryRun = true }, actorName = ACTOR) {
             if (firstPrice !== PRICE) discounts.push({ id: id('d_'), price: firstPrice, from: start, until: start, reason: "2+6 — birinchi oy (chala oy)", by: actorName, at: new Date().toISOString() });
             let member = members.find(m => m.student_id === student.id && m.group_id === group.id);
             const other = members.filter(m => m.student_id === student.id && m.group_id !== group.id);
-            if (other.length) report.warnings.push(`${r.n}: boshqa guruhda ham bor (${other.length} ta) — tegilmadi`);
+            for (const o of other) {
+                const oName = [...groups.values()].find(g => g.id === o.group_id)?.name || '';
+                if (!/^A-?\d+$/.test(oName)) { report.warnings.push(`${r.n}: ${oName || 'boshqa'} guruhida ham bor — tegilmadi`); continue; }
+                await client.query(`UPDATE study_group_members SET status = 'archived', end_date = $2::date,
+                    data = data || $3::jsonb, updated_at = now() WHERE id = $1`, [o.id, T,
+                    JSON.stringify({ removalReason: 'jadval-boyicha-boshqa-guruh', removedBy: actorName })]);
+                o.status = 'archived';
+                report.archived.push(`${r.n}: ${oName} dan chiqarildi (jadvalda ${group.name})`);
+            }
             if (member) {
                 const kept = (member.data?.discounts || []).filter(d => !/2\+6/.test(d.reason || ''));
                 await client.query(`UPDATE study_group_members SET start_date = $2::date, data = data || $3::jsonb, updated_at = now() WHERE id = $1`,
