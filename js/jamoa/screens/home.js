@@ -247,8 +247,14 @@ route('/search', async ({ q }) => {
     const stu = await api('/api/students?pageSize=8&q=' + encodeURIComponent(t)).catch(() => ({ data: [] }));
     const gr = ((await groupsList().catch(() => ({}))).groups || []).filter(g => (g.name || '').toLowerCase().includes(tl)).slice(0, 5);
     const emp = (store.state.hrEmployees || []).filter(e => (e.name || '').toLowerCase().includes(tl)).slice(0, 5);
-    res = [leads.length && card(sect('Lidlar') + leads.map(l => row(avatar(l.name, 36, { bg: STU_G }), l.name, l.phone, stPill(l.status), `#/lead/${encodeURIComponent(l.id)}`)).join(''), 'tight'),
-      (stu.data || []).length && card(sect("O'quvchilar") + stu.data.map(s => row(avatar(s.name, 36, { bg: STU_G }), s.name, s.phone, chev(), `#/student/${encodeURIComponent(s.id)}`)).join(''), 'tight'),
+    const LN = { english: 'Ingliz tili', russian: 'Rus tili', pmt: 'PMT', german: 'Nemis tili', korean: 'Koreys tili', math: 'Matematika' };
+    const crs = ((store.state.settings || {}).courses || store.state.courses || []);
+    const courseOf = (st) => { const c = (st.courses || [])[0]; if (c) return typeof c === 'string' ? (crs.find(x => x.id === c)?.name || c) : (c.name || ''); const g = (st.groups || [])[0]; const cid = g?.courseId; return (cid && crs.find(x => x.id === cid)?.name) || LN[g?.salesLang || st.subject] || ''; };
+    const bal = b => { const a = b?.amount; if (a == null) return ''; return `<b style="font-size:14px;color:${a < 0 ? C.bad : a > 0 ? C.ok : C.muted}">${a > 0 ? '+' : a < 0 ? '−' : ''}${fmt(Math.abs(a))}</b>`; };
+    const books = (store.state.bookRoadmap || []).map((b, i) => ({ ...b, _i: i })).filter(b => String(b.studentName || b.name || '').toLowerCase().includes(tl) || (dig.length >= 3 && String(b.phone || '').replace(/\D/g, '').includes(dig))).slice(0, 5);
+    res = [(stu.data || []).length && card(sect("O'quvchilar") + stu.data.map(st => row(avatar(st.name, 36, { bg: STU_G }), st.name, [(st.groups || []).map(g => g.name).join(', '), courseOf(st)].filter(Boolean).join(' · ') || st.phone || '', bal(st.balance) || chev(), `#/student/${encodeURIComponent(st.id)}`)).join(''), 'tight'),
+      leads.length && card(sect('Lidlar') + leads.map(l => row(avatar(l.name, 36, { bg: STU_G }), l.name, [stLabel(l.status), LN[l.language] || l.language].filter(Boolean).join(' · '), chev(), `#/lead/${encodeURIComponent(l.id)}`)).join(''), 'tight'),
+      books.length && card(sect('Kitob yetkazish') + books.map(b => row(tile('book', C.warn, T.warn, 34), b.studentName || b.name || "O'quvchi", [b.stage || b.status, b.address].filter(Boolean).join(' · '), chev(), `#/books?lang=${encodeURIComponent(b.subject || b.language || 'english')}`)).join(''), 'tight'),
       gr.length && card(sect('Guruhlar') + gr.map(g => row(tile('users', C.vio, T.vio, 34), g.name, `${daysLabel(g)} · ${g.timeStart || ''}`, chev(), `#/group/${encodeURIComponent(g.id)}`)).join(''), 'tight'),
       emp.length && ['admin', 'hr', 'rop'].includes(store.cab) && card(sect('Xodimlar') + emp.map(e => row(avatar(e.name, 36), e.name, e.role, chev(), `#/hr/emp/${encodeURIComponent(e.id)}`)).join(''), 'tight')].filter(Boolean).join('') || empty('Hech narsa topilmadi');
   }
