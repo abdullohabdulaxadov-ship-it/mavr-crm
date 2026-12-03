@@ -136,11 +136,13 @@ export async function recHome() {
   const [d, att] = await Promise.all([api('/api/books'), api('/api/attendance/day').catch(() => null)]);
   const st = d.stats;
   const notMarked = att?.status?.unmarkedGroups ?? null;
-  const box = (l, v, s) => `<div class="card g" style="padding:12px 14px;gap:2px"><div style="font-size:10.5px;font-weight:800;letter-spacing:.04em;color:${C.navy}">${l}</div><div style="font-size:20px;font-weight:800">${v}</div><div style="font-size:11.5px;color:${C.brand}">${s}</div></div>`;
-  const html = `${tophead('Bugun', `${esc(store.user?.name || '')} · qabulxona`, bell)}
-    <div class="grid2">${box('KITOB PULI KUTILMOQDA', st.handed.n || '—', st.handed.sum ? fmt(st.handed.sum) : '—')}${box('DAVOMAT BELGILANMAGAN', notMarked ?? '—', 'guruh')}</div>
-    ${recQueue(d)}
-    ${card(h3('Koʻrish huquqi') + `<div style="font-size:13px;color:${C.muted};line-height:1.5">Lidlar (faqat koʻrish) · guruhlar · oʻquvchilar · jadval · davomat (Face ID boʻlmagan oʻquvchilar uchun nazorat) · kitob kassasi</div>`, '', 'gap:4px')}`;
+  const box = (l, v, s) => `<div class="g" style="border-radius:18px;padding:12px"><div style="font-size:11px;font-weight:700;color:#33415C;text-transform:uppercase">${l}</div><div class="h" style="font-size:20px;font-weight:700">${v}</div><div style="font-size:11.5px;color:${C.brand};font-weight:600">${s}</div></div>`;
+  const q = d.rows.filter(r => r.state === 'topshirildi');
+  const bS = 'flex:1;text-align:center;padding:12px;border-radius:12px;font-weight:700;font-size:12.5px';
+  const html = `<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start">${wirehead('Bugun', `${store.user?.name || ''} · qabulxona`, bell)}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${box('Kitob puli kutilmoqda', st.handed.n || '—', st.handed.sum ? fmt(st.handed.sum) : '—')}${box('Davomat belgilanmagan', notMarked ?? '—', 'guruh')}</div>
+    <section class="g" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">Kitob puli navbati</b>${q.map(r => `<div style="padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07)"><div style="display:flex;justify-content:space-between;gap:8px;font-size:13px"><b>${esc(r.managerName)} → ${esc(r.name)}</b><span>${fmt(r.amount)}</span></div><div style="font-size:11.5px;color:#4A5873">${esc(TS.BOOK_PARTS.find(p => p.id === r.part)?.label || r.part)}</div><div style="display:flex;gap:8px;margin-top:8px"><button type="button" data-acc="${esc(r.orderId)}" style="${bS};background:${C.brand};color:#fff">Qabul qildim</button><button type="button" data-rej="${esc(r.orderId)}" style="${bS};background:rgba(180,35,24,.08);color:#B42318">Mos emas</button></div></div>`).join('') || `<div style="font-size:13px;color:${C.muted};padding:10px 0">Navbat boʻsh</div>`}</section>
+    <section class="g" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">Koʻrish huquqi</b><div style="font-size:12.5px;color:#33415C">Lidlar (faqat koʻrish) · guruhlar · oʻquvchilar · jadval · davomat (Face ID boʻlmagan oʻquvchilar uchun nazorat) · kitob kassasi</div></section></div>`;
   return { html, mount: bindRec };
 }
 
