@@ -159,31 +159,38 @@ export function closedTime(tid) {
 
 // ── J-TimetableMonth: oylik jadval ─────────────────────────────────────────
 const cap = t => String(t || '').charAt(0).toUpperCase() + String(t || '').slice(1);
-const PAL = ['#27519F', '#0E7490', '#7C3AED', '#F59E0B', '#15803D', '#DC2626', '#DB2777', '#4B5870'];
+// O'zbekiston dam olish kunlari (qat'iy sanalar; diniy bayramlar har yili e'lon qilinadi — bu ro'yxatga kirmaydi)
+const HOLI = { '01-01': 'Yangi yil', '03-08': 'Xotin-qizlar kuni', '03-21': "Navro'z", '05-09': 'Xotira va qadrlash kuni', '09-01': 'Mustaqillik kuni', '10-01': "O'qituvchi va murabbiylar kuni", '12-08': 'Konstitutsiya kuni', '12-31': 'Yangi yil arafasi' };
 route('/timetable/month', async ({ q }) => {
   const mk = q.m || monthKey(); const tid = q.t || ''; const [y, m] = mk.split('-').map(Number);
   const allG = ((await groupsList()).groups || []).filter(g => g.status !== 'finished' && !g.archived);
   const gs = allG.filter(g => !tid || g.teacherId === tid || g.secondTeacherId === tid);
-  const cKey = g => g.courseId || g.salesLang || g.courseName || 'x';
-  const keys = [...new Set(allG.map(cKey))]; const col = g => PAL[keys.indexOf(cKey(g)) % PAL.length];
-  const cName = g => g.courseName || ({ english: 'Ingliz tili', russian: 'Rus tili', pmt: 'PMT' })[g.salesLang] || g.courseId || 'Kurs';
+  const wds = g => (g.weekdays || []).length ? g.weekdays.map(Number) : g.days === 'toq' ? [1, 3, 5] : g.days === 'juft' ? [2, 4, 6] : g.days === 'daily' ? [1, 2, 3, 4, 5, 6] : [];
+  const has = set => gs.some(g => wds(g).some(w => set.includes(w)));
+  const TOQ = [1, 3, 5], JUFT = [2, 4, 6]; const hasT = has(TOQ), hasJ = has(JUFT);
   const days = new Date(y, m, 0).getDate(); const first = (new Date(y, m - 1, 1).getDay() + 6) % 7;
-  const per = d => { const wd = new Date(y, m - 1, d).getDay() || 7; const ds = `${mk}-${String(d).padStart(2, '0')}`; const wds = g => (g.weekdays || []).length ? g.weekdays.map(Number) : g.days === 'toq' ? [1, 3, 5] : g.days === 'juft' ? [2, 4, 6] : g.days === 'daily' ? [1, 2, 3, 4, 5, 6] : []; return gs.filter(g => wds(g).includes(wd) && (!g.startDate || g.startDate <= ds) && (!g.endDate || g.endDate >= ds)).sort((a, b) => String(a.timeStart || '').localeCompare(String(b.timeStart || ''))); };
-  const cells = Array(first).fill('<div></div>').concat(Array.from({ length: days }, (_, i) => { const ds = `${mk}-${String(i + 1).padStart(2, '0')}`; const L = per(i + 1); const today = ds === iso();
-    return `<a href="#/timetable?d=${new Date(y, m - 1, i + 1).getDay() || 7}" title="${L.length} dars" style="min-height:58px;border-radius:10px;padding:4px;display:flex;flex-direction:column;gap:2px;background:${today ? T.brand : 'rgba(255,255,255,.75)'};${today ? `outline:2px solid ${C.brand};` : ''}color:${C.navy}"><span style="font-weight:800;font-size:11px">${i + 1}</span>${L.slice(0, 4).map(g => `<span style="height:6px;border-radius:3px;background:${col(g)}"></span>`).join('')}${L.length > 4 ? `<span style="font-size:9px;color:${C.muted};font-weight:700">+${L.length - 4}</span>` : ''}</a>`; })).join('');
-  const legend = [...new Map(gs.map(g => [cKey(g), g])).values()].map(g => `<span style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:${C.muted}"><i style="width:10px;height:10px;border-radius:3px;background:${col(g)}"></i>${esc(cName(g))}</span>`).join('');
-  const prev = iso(new Date(y, m - 2, 1)).slice(0, 7), next = iso(new Date(y, m, 1)).slice(0, 7);
+  const WDS = ['yakshanba', 'dushanba', 'seshanba', 'chorshanba', 'payshanba', 'juma', 'shanba'];
+  const hol = d => HOLI[`${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`];
+  let nT = 0, nJ = 0; const hols = [];
+  const cell = d => { const wd = new Date(y, m - 1, d).getDay() || 7; const ds = `${mk}-${String(d).padStart(2, '0')}`; const h = hol(d); const today = ds === iso();
+    if (h) hols.push([d, h]);
+    const bar = !h && wd !== 7 ? (TOQ.includes(wd) && hasT ? '#27519F' : JUFT.includes(wd) && hasJ ? '#0E9F6E' : '') : '';
+    if (bar === '#27519F') nT++; if (bar === '#0E9F6E') nJ++;
+    const bg = today ? 'background:#16233B;color:#FFFFFF;font-weight:800' : h ? 'background:rgba(180,35,24,.1);color:#B42318' : wd === 7 ? 'color:#B42318' : '';
+    return `<a href="#/timetable?d=${wd}" style="padding:7px 4px;border-radius:11px;text-align:center;font-size:13px;font-weight:600;color:${C.navy};${bg}">${d}${h ? '<i style="display:block;font-size:8px;color:#B42318;font-weight:700;margin-top:2px;font-style:italic">bayram</i>' : bar ? `<i style="display:block;height:4px;border-radius:2px;background:${bar};margin-top:4px"></i>` : ''}</a>`; };
+  const cells = Array(first).fill('<div></div>').concat(Array.from({ length: days }, (_, i) => cell(i + 1)));
   const tIds = [...new Set(allG.flatMap(g => [g.teacherId, g.secondTeacherId]).filter(Boolean))];
-  return { html: `${tophead('Oylik jadval', `${cap(monthName(m - 1))} ${y}`, iconbtn('filter', 'Filtr', '', false, 'data-flt'))}
-    ${pickRow('Ustoz', tid ? (staffName(tid) || tid) : 'Barcha ustozlar', 'data-tpk')}
-    ${card(`<div style="display:flex;align-items:center;justify-content:space-between"><button type="button" class="ib g" data-m="${prev}" aria-label="Oldingi oy">${svg('back', 18)}</button><b>${esc(cap(monthName(m - 1)))} ${y}</b><button type="button" class="ib g" data-m="${next}" aria-label="Keyingi oy">${svg('right', 18)}</button></div>
-      <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;font-size:12px;font-weight:700;color:${C.muted}">${['Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya'].map(x => `<span>${x}</span>`).join('')}</div><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px">${cells}</div>${legend ? `<div style="display:flex;flex-wrap:wrap;gap:10px">${legend}</div>` : ''}`, '', 'gap:8px')}`,
-    mount(el) { const nav = p => go('/timetable/month?' + new URLSearchParams({ m: mk, t: tid, ...p }), true);
-      el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => nav({ m: b.dataset.m }));
-      el.querySelector('[data-tpk]').onclick = () => sheet(`<h3>Ustoz</h3>${[['', 'Barcha ustozlar'], ...tIds.map(id => [id, staffName(id) || id])].map(([k, l]) => `<button type="button" class="opt ${k === tid ? 'on' : ''}" data-tp="${esc(k)}">${esc(l)}</button>`).join('')}`, { onMount: (s2, c) => s2.querySelectorAll('[data-tp]').forEach(x => x.onclick = () => { c(); nav({ t: x.dataset.tp }); }) });
+  const lg = (c, t) => `<span><i style="display:inline-block;width:14px;height:4px;border-radius:2px;background:${c};vertical-align:middle"></i> ${t}</span>`;
+  const sq = (c, t) => `<span><b style="display:inline-block;width:14px;height:14px;border-radius:4px;background:${c};vertical-align:middle"></b> ${t}</span>`;
+  const md = d => `${d}-${monthName(m - 1).toLowerCase()}`;
+  const html = `<div style="display:grid;gap:12px;align-content:start"><div style="display:flex;align-items:center;gap:12px"><button type="button" class="ib g" data-back aria-label="Orqaga">${svg('back', 20)}</button><button type="button" data-flt style="flex:1;min-width:0;text-align:left;color:${C.navy}"><div style="font-size:13px;color:${C.muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(tid ? staffName(tid) || 'Ustoz' : 'Ustoz')} · xona · slot: hammasi</div><div style="font-size:19px;font-weight:700">${esc(cap(monthName(m - 1)))} ${y}</div></button>${iconbtn('bell', 'Bildirishnomalar', '#/notif')}</div>
+    <section class="g" style="border-radius:20px;padding:12px"><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px">${['Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya'].map(x => `<div style="text-align:center;font-size:11px;font-weight:700;color:#4A5873">${x}</div>`).join('')}${cells.join('')}</div></section>
+    <section class="g" style="border-radius:20px;padding:14px"><div style="display:grid;gap:6px;font-size:12px;color:#33415C">${lg('#27519F', 'Toq kunlar guruhlari (Du · Ch · Ju)')}${lg('#0E9F6E', 'Juft kunlar guruhlari (Se · Pa · Sh)')}${sq('#16233B', `Bugun · <span style="color:#B42318">Ya</span> — dam olish`)}${sq('rgba(180,35,24,.25)', hols.length ? `Bayram: ${hols.map(([d, h], i) => i === 0 ? `${md(d)} (${esc(h)})` : md(d)).join(', ')}` : "Bayram: bu oyda yo'q")}</div></section>
+    <div style="padding:10px 12px;border-radius:14px;background:rgba(39,81,159,.08);color:#1D3E7D;font-size:12.5px;font-weight:600;line-height:1.45">1-${monthName(m - 1).toLowerCase()} — ${WDS[new Date(y, m - 1, 1).getDay()]}. Kalendardan: toq kunlar guruhi — ${nT} dars, juft kunlar guruhi — ${nJ} dars${hols.length ? ` (${hols.map(([d]) => md(d)).join(' va ')} dam olish)` : ''}.</div></div>`;
+  return { html, mount(el) { const nav = p => go('/timetable/month?' + new URLSearchParams({ m: mk, t: tid, ...p }), true);
       el.querySelector('[data-flt]').onclick = () => { const mgr = ['admin', 'rop'].includes(store.cab);
-        sheet(`<h3>Filtr</h3>${select('Oy', months(), mk, 'id="fm"')}${btn("Ko'rsatish", 'check', 'p', 'data-ok')}${mgr ? `<div class="grid2">${btn('Ish jadvali', 'clock', 's sm', 'data-ws')}${btn("Kunlarni ko'chirish", 'cal', 's sm', 'data-ct')}</div>` : ''}`, { onMount: (s2, c) => {
-          s2.querySelector('[data-ok]').onclick = () => { c(); nav({ m: s2.querySelector('#fm').value }); };
+        sheet(`<h3>Filtr</h3>${select('Oy', months(), mk, 'id="fm"')}${select('Ustoz', [['', 'Barcha ustozlar'], ...tIds.map(id => [id, staffName(id) || id])], tid, 'id="ft"')}${btn("Ko'rsatish", 'check', 'p', 'data-ok')}${mgr ? `<div class="grid2">${btn('Ish jadvali', 'clock', 's sm', 'data-ws')}${btn("Kunlarni ko'chirish", 'cal', 's sm', 'data-ct')}</div>` : ''}`, { onMount: (s2, c) => {
+          s2.querySelector('[data-ok]').onclick = () => { c(); nav({ m: s2.querySelector('#fm').value, t: s2.querySelector('#ft').value }); };
           s2.querySelector('[data-ws]') && (s2.querySelector('[data-ws]').onclick = () => { c(); teacherSchedule(tid); });
           s2.querySelector('[data-ct]') && (s2.querySelector('[data-ct]').onclick = () => { c(); closedTime(tid); }); } }); }; } };
 });
