@@ -18,7 +18,8 @@ const head = (l, title, note = '') => `<div style="display:flex;align-items:cent
 const opts = (name, items, val = '') => `<div style="display:flex;flex-direction:column;gap:8px">${items.map(([v, lbl]) => `<button type="button" class="opt ${v === val ? 'on' : ''}" data-${name}="${esc(v)}"><span style="width:18px;height:18px;border-radius:9px;border:2px solid currentColor;display:inline-grid;place-items:center;flex:none">${v === val ? '<i style="width:8px;height:8px;border-radius:4px;background:currentColor"></i>' : ''}</span><span style="flex:1">${esc(lbl)}</span></button>`).join('')}</div>`;
 const chipRow = (name, items, val = '') => `<div class="chips" style="flex-wrap:wrap;flex:none">${items.map(([v, lbl]) => `<button type="button" class="chip ${v === val ? 'on' : ''}" data-${name}="${esc(v)}">${esc(lbl)}</button>`).join('')}</div>`;
 const yn = (key, label, val = '') => `<div style="display:flex;flex-direction:column;gap:6px"><div style="font-size:13.5px;font-weight:600">${esc(label)}</div>${chipRow('yn-' + key, [['Ha', 'Ha'], ["Yo'q", "Yo'q"]], val)}</div>`;
-const foot = (ok = 'Saqlash') => `<div class="grid2">${btn('Bekor qilish', '', 's', 'data-x')}${btn(ok, 'check', 'p', 'data-ok')}</div>`;
+const foot = (ok = 'Saqlash', ic = 'check') => `<div style="display:grid;grid-template-columns:1fr 1.4fr;gap:8px">${btn('Bekor qilish', '', 'g', 'data-x style="background:rgba(255,255,255,.9);color:var(--navy)"')}${btn(ok, ic, 'p', 'data-ok style="white-space:nowrap"')}</div>`;
+const titleRow = (t, sub = '') => `<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><h3 style="margin:0">${esc(t)}</h3>${sub ? `<div style="font-size:13px;color:${C.muted}">${esc(sub)}</div>` : ''}</div><button type="button" class="ib g" data-x aria-label="Yopish" style="width:36px;height:36px">${svg('x', 16)}</button></div>`;
 // radio guruhlarini jonlantirish: holat obyektiga yozadi
 function wire(s, name, st, key = name, multi = false) {
   s.querySelectorAll(`[data-${name}]`).forEach(b => b.onclick = () => {
@@ -30,7 +31,7 @@ function wire(s, name, st, key = name, multi = false) {
 function open(html, onOk) {
   sheet(html, {
     onMount: (s, close) => {
-      s.querySelector('[data-x]') && (s.querySelector('[data-x]').onclick = close);
+      s.querySelectorAll('[data-x]').forEach(x => x.onclick = close);
       const ctx = { s, close, st: {} };
       onOk(ctx);
     }
@@ -379,9 +380,9 @@ export function reminderSheet(l) {
   const quick = [['1 soatdan keyin', () => new Date(Date.now() + 3600e3)], ['Bugun 18:00', () => at(18)], ['Ertaga 10:00', () => at(10, 0, 1)], ['Dushanba', mon]];
   const loc = d => { const z = new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString(); return [z.slice(0, 10), z.slice(11, 16)]; };
   const [d0, t0] = loc(at(10, 0, 1));
-  open(`${head(l, 'Eslatma qo\'yish')}<div style="font-size:13px;font-weight:700">Tez tanlash</div><div class="chips" style="flex-wrap:wrap">${quick.map(([q], i) => `<button type="button" class="chip" data-q="${i}">${q}</button>`).join('')}</div>
+  open(`${titleRow("Eslatma qo'yish", l.name || '')}<div style="font-size:13px;font-weight:700">Tez tanlash</div><div class="chips" style="flex-wrap:wrap">${quick.map(([q], i) => `<button type="button" class="chip" data-q="${i}">${q}</button>`).join('')}</div>
     <div class="grid2">${field('Kun', `id="rd" type="date" value="${d0}"`)}${field('Vaqt', `id="rt" type="time" value="${t0}"`)}</div>${area('Izoh', 'id="rn" rows="2" placeholder="Masalan: level test vaqtini tasdiqlash"')}
-    <div style="font-size:12.5px;color:${C.muted};line-height:1.45">Eslatma izohlar tarixida qizil rangda saqlanadi va vaqti kelganda botdan xabar keladi</div>${foot('Eslatmani saqlash')}`, ctx => {
+    <div style="font-size:12.5px;color:${C.muted};line-height:1.45">Eslatma izohlar tarixida qizil rangda saqlanadi va vaqti kelganda botdan xabar keladi</div>${foot('Saqlash', 'bell')}`, ctx => {
     const s = ctx.s;
     s.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { const [d, t] = loc(quick[b.dataset.q][1]()); s.querySelector('#rd').value = d; s.querySelector('#rt').value = t; s.querySelectorAll('[data-q]').forEach(x => x.classList.toggle('on', x === b)); });
     s.querySelector('[data-ok]').onclick = () => {

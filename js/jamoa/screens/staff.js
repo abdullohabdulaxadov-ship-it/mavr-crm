@@ -108,10 +108,10 @@ route('/hr/vacancy', async ({ q }) => {
   const st = q.st || stages[0]?.id;
   const cnt = id => all.filter(c => (c.stage || c.status) === id).length;
   const list = all.filter(c => (c.stage || c.status) === st);
-  const html = `${tophead('Vakansiya', `${all.length} ta nomzod`)}
+  const html = `${tophead('Vakansiya', `${all.length} ta nomzod`, iconbtn('filter', 'Filtr', '', false, 'data-vf'))}
     ${chips(stages.map(s => [s.id, `${s.label} · ${cnt(s.id)}`]), st, 'st')}
     ${list.length ? card(list.map(c => row(avatar(c.name, 40), c.name || 'Kandidat', [c.vacancy || c.position, phoneMask(c.phone), dateLabel(c.createdAt)].filter(Boolean).join(' · '), chev(), '', `data-c="${esc(c.id)}"`)).join(''), 'tight') : empty("Bu bosqichda kandidat yo'q", 'rocket')}`;
-  return { html, mount(el) {
+  return { html, mount(el) { el.querySelector('[data-vf]') && (el.querySelector('[data-vf]').onclick = () => sheet(`<h3>Bosqich</h3>${stages.map(x => `<button type="button" class="opt ${x.id === st ? 'on' : ''}" data-vs="${esc(x.id)}">${esc(x.label)} · ${cnt(x.id)}</button>`).join('')}`, { onMount: (s2, c) => s2.querySelectorAll('[data-vs]').forEach(x => x.onclick = () => { c(); go('/hr/vacancy?st=' + x.dataset.vs, true); }) }));
     el.querySelectorAll('[data-st]').forEach(b => b.onclick = () => go('/hr/vacancy?st=' + b.dataset.st, true));
     el.querySelectorAll('[data-c]').forEach(b => b.onclick = async () => (await import('./hrflow.js')).candidateSheet(all.find(x => String(x.id) === b.dataset.c), stages));
   } };

@@ -168,7 +168,7 @@ async function targetHome() {
   const L = allLeads(); const T2 = L.filter(l => l.leadType === 'target' || /target/i.test(l.source || ''));
   const mt = T2.filter(l => inMonth(l.createdAt)); const sold = mt.filter(l => l.status === 'tolov-yopildi');
   const html = `${tophead('Bosh sahifa', 'Targetolog', iconbtn('bell', 'Bildirishnomalar', '#/notif', notifCount() > 0))}
-    ${statCard('Target statistikasi', [statBox('Target lidlar', mt.length), statBox('Yopilgan sotuvlar', sold.length, C.ok), statBox('Konversiya', (mt.length ? Math.round(sold.length / mt.length * 100) : 0) + '%'), statBox('Sotuv summasi', fmt(sold.reduce((a, l) => a + closedAmount(l), 0)) + " so'm", C.ok)])}
+    ${card(statCard('Target statistikasi', [statBox('Target lidlar', mt.length), statBox('Yopilgan sotuvlar', sold.length, C.ok), statBox('Konversiya', (mt.length ? Math.round(sold.length / mt.length * 100) : 0) + '%'), statBox('Sotuv summasi', fmt(sold.reduce((a, l) => a + closedAmount(l), 0)) + " so'm", C.ok)]), '', 'gap:12px')}
     ${listCard([todoRow('target', '#DB2777', 'rgba(219,39,119,0.10)', 'Target monitoringi', '', null, '#/marketing'), todoRow('chat', C.brand, T.brand, 'Lidlar (faqat ko\'rish)', '', null, '#/leads'), todoRow('sms', C.vio, T.vio, 'SMS rassilka', '', null, '#/sms')])}`;
   return { html };
 }
@@ -196,12 +196,14 @@ const MENU = {
   target: [['Marketing', [['target', 'Target', '#/marketing', '#DB2777', 'rgba(219,39,119,0.10)'], ['chat', 'Lidlar', '#/leads'], ['sms', 'SMS rassilka', '#/sms'], ['file', 'Kontent reja', '#/soon/kontent', C.muted, 'rgba(75,88,112,0.12)'], ['eye', 'Raqobatchilar', '#/soon/raqobat', C.muted, 'rgba(75,88,112,0.12)'], ['chart', 'Statistika', '#/soon/mstat', C.muted, 'rgba(75,88,112,0.12)']]]],
   hr: [['HR', [['users', 'Xodimlar', '#/hr'], ['clock', 'Davomat', '#/hr/attendance', C.ok, T.ok], ['brief', 'Vakansiya', '#/hr/vacancy', C.warn, T.warn], ['cal', 'Ruxsatlar', '#/hr/leaves'], ['alert', 'Jarimalar', '#/hr/penalties', C.bad, T.bad], ['org', 'Org Struktura', '#/hr/org', C.vio, T.vio], ['fingerprint', 'Face ID', '#/hr/faces'], ['file', "Yo'riqnomalar", '#/guides', C.muted, 'rgba(75,88,112,0.12)'], ['file', 'Shartnomalar', '#/soon/shartnoma', C.muted, 'rgba(75,88,112,0.12)']]]],
 };
+const EXTRA_M = ['#/settings/bot', '#/schools', '#/books'];
 route('/menu', async () => {
   const groups = MENU[store.cab] || MENU.teacher;
   const html = `${tophead("Bo'limlar", "Rolingizga ochiq bo'limlar", iconbtn('search', 'Qidirish', '#/search'))}
-    ${groups.map(([t, items]) => `${sect(t)}<div class="mtiles">${items.map(([ic, l, h, c, b]) => mtile(ic, l, h, c, b)).join('')}</div>`).join('')}
+    ${groups.map(([t, items]) => { const main = items.filter(x => !EXTRA_M.includes(x[2])); return main.length ? `${sect(t)}<div class="mtiles">${main.map(([ic, l, h, c, b]) => mtile(ic, l, h, c, b)).join('')}</div>` : ''; }).join('')}
     ${sect('Shaxsiy')}
-    ${card(row(tile('clock', C.ok, T.ok, 36), 'Mening kunim', 'Davomat · jarima · ruxsat', chev(), '#/myday') + row(tile('wallet', C.brand, T.brand, 36), 'Mening maoshim', `${monthName()} hisob-kitobi`, chev(), '#/salary') + row(tile('users', C.vio, T.vio, 36), 'Muloqot', 'Hamkasblar bilan yozishish', chev(), '#/chat') + row(tile('note', C.navy, 'rgba(22,35,59,0.07)', 36), 'Profil', CAB_NAMES[store.cab] || '', chev(), '#/profile'), 'tight')}`;
+    ${card(row(tile('clock', C.ok, T.ok, 36), 'Mening kunim', 'Davomat · jarima · ruxsat', chev(), '#/myday') + row(tile('wallet', C.brand, T.brand, 36), 'Mening maoshim', `${monthName()} hisob-kitobi`, chev(), '#/salary') + row(tile('users', C.vio, T.vio, 36), 'Muloqot', 'Hamkasblar bilan yozishish', chev(), '#/chat') + row(tile('note', C.navy, 'rgba(22,35,59,0.07)', 36), 'Profil', CAB_NAMES[store.cab] || '', chev(), '#/profile'), 'tight')}
+    ${(() => { const ex = groups.flatMap(([, items]) => items).filter(x => EXTRA_M.includes(x[2])); return ex.length ? `${sect('Qo\'shimcha')}<div class="mtiles">${ex.map(([ic, l, h, c, b]) => mtile(ic, l, h, c, b)).join('')}</div>` : ''; })()}`;
   return { html };
 });
 

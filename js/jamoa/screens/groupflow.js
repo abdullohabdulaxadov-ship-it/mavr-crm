@@ -201,7 +201,7 @@ async function groupForm(g = {}) {
     ${field('Teglar (vergul bilan)', 'id="tg"', (g.tags || []).join(', '))}
     <div class="grid2">${field('Boshlanish sanasi', `id="sd" type="date" value="${esc(g.startDate || iso())}"`)}${field('Tugash sanasi', `id="ed" type="date" value="${esc(g.endDate || '')}"`)}</div>
     <div class="chips" style="flex:none">${[['1', '+1 oy'], ['6', '+6 oy'], ['12', '+1 yil']].map(([n, l]) => `<button type="button" class="chip" data-plus="${n}">${l}</button>`).join('')}</div>
-    ${g.id ? `<label class="opt"><input type="checkbox" id="ar" ${g.archived ? 'checked' : ''} style="width:18px;height:18px"><span>Guruh tugatilgan (arxiv)</span></label>` : ''}`;
+    ${g.id ? `<label class="opt" style="cursor:pointer">${tile('box', C.muted, T.grey, 34)}<span style="flex:1">Guruh tugatilgan (arxiv)</span><input type="checkbox" class="tgl" id="ar" ${g.archived ? 'checked' : ''}></label>` : ''}`;
 }
 function readForm(el) {
   const v = s => el.querySelector(s)?.value ?? '';
@@ -309,7 +309,7 @@ export async function groupFilterSheet() {
   const tags = [...new Set((d.groups || []).flatMap(g => g.tags || []))];
   sheet(`<h3>Filtrlar</h3>${select('Kurs', [['', 'Barcha kurslar'], ...(d.settings?.courses || []).map(c => [c.id, c.name])], f.course || '', 'id="cr"')}${select('Teg', [['', 'Barcha teglar'], ...tags.map(t => [t, t])], f.tag || '', 'id="tg"')}
     <div class="grid2">${field('Boshlanish (dan)', `id="fr" type="date" value="${esc(f.from || '')}"`)}${field('Tugash (gacha)', `id="to" type="date" value="${esc(f.to || '')}"`)}</div>
-    <label class="opt"><input type="checkbox" id="pn" ${f.pinTop !== false ? 'checked' : ''} style="width:18px;height:18px"><span>Mahkamlangan guruhlar tepada</span></label>
+    <label class="opt" style="cursor:pointer"><span style="flex:1">Mahkamlangan guruhlar tepada</span><input type="checkbox" class="tgl" id="pn" ${f.pinTop !== false ? 'checked' : ''}></label>
     ${can() ? `<div style="font-size:13px;font-weight:700">Asboblar</div>${card([['clock', 'Dars soatlari', 'hrs'], ['wallet', 'Guruhlar maoshi', '#/salary'], ['send', 'Xabar yuborish nazorati', 'dlv'], ['file', "Modme'dan import", 'imp'], ['grid', 'Kurslar va xonalar', 'set']].map(([ic, t, h]) => row(tile(ic, C.brand, T.brand, 34), t, '', chev(), h.startsWith('#') ? h : '', h.startsWith('#') ? '' : `data-${h}`)).join(''), 'tight')}` : ''}
     <div class="grid2">${btn('Filtrlarni tozalash', '', 's', 'data-clr')}${btn("Qo'llash", 'check', 'p', 'data-ok')}</div>`, {
     onMount: (s, close) => {
