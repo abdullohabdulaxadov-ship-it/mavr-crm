@@ -5,9 +5,16 @@ import { allLeads, mgrStats, stPill, closedAmount, inMonth, myManagerId, mgrName
 import { groupsList, daysLabel, endTime, todayWd, staffName } from './teach.js';
 
 const first = n => String(n || '').trim().split(/\s+/)[0] || '';
+const LANG_L = { english: 'ingliz tili', russian: 'rus tili', pmt: 'PMT' };
+const roleLine = () => { const c = store.cab, lg = LANG_L[store.user.subject || store.user.language || 'english'] || 'ingliz tili';
+  return { rop: "Sotuv bo'limi rahbari (ROP)", sales: `Sotuv menejeri · ${lg}`, asst: `Yordamchi ustoz · ${lg}`, rec: 'Qabulxona administratori', target: 'Targetolog', hr: 'HR menejer' }[c] || todayStr(); };
+const titleLine = () => store.cab === 'admin' ? `Xush kelibsiz, ${first(store.user.name) || 'Admin'}!` : store.cab === 'teacher' ? `${first(store.user.name)} ustoz` : (store.user.name || '');
 const head = () => `<div class="top">${avatar(store.user.name, 44, { src: store.user.avatar, href: '#/profile', label: 'Mening kabinetim' })}
-  <div class="t"><div class="sub">${esc(todayStr())}</div><div style="font-size:19px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(store.cab === 'admin' ? first(store.user.name) + ' aka' : first(store.user.name))}</div></div>
-  ${iconbtn('search', 'Qidirish', '#/search')}${iconbtn('bell', 'Bildirishnomalar', '#/notif', notifCount() > 0)}</div>`;
+  <div class="t"><div class="sub">${esc(roleLine())}</div><div style="font-size:19px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(titleLine())}</div></div>
+  ${store.cab === 'admin' ? iconbtn('search', 'Qidirish', '#/search') : ''}${iconbtn('bell', 'Bildirishnomalar', '#/notif', notifCount() > 0)}</div>`;
+const listCard = items => `<div class="card g" style="padding:6px 14px;gap:0">${items.join('')}</div>`;
+const todoRow = (ic, c, b, t, sub, n, h) => `<a href="${h}" style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07);color:${C.navy}">${tile(ic, c, b, 36)}<div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t)}</div><div style="font-size:12.5px;color:${C.muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(sub)}</div></div>${n != null ? `<span style="min-width:28px;height:28px;border-radius:14px;background:${b};color:${c};font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;padding:0 8px">${n}</span>` : chev()}</a>`;
+const hhmm = v => { const d = new Date(v); return isNaN(d) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const isToday = v => v && iso(new Date(v)) === iso();
 const notifCount = () => allLeads().filter(l => isToday(l.createdAt) && (store.cab !== 'sales' || l.managerId === myManagerId())).length;
 
@@ -36,14 +43,12 @@ async function adminHome() {
     cached('home:att', () => api('/api/attendance/day').catch(() => null)),
     cached('home:debt', () => api('/api/students?pageSize=1&balanceState=debt').catch(() => null)),
   ]);
-  const st = mgrStats().slice(0, 3); const max = Math.max(...st.map(m => m.sum), 1);
+  const st = mgrStats().slice(0, 3); const mSold = L.filter(l => l.status === 'tolov-yopildi' && inMonth(l.paymentClosedSurvey?.closedDate || l.closedDate || l.updatedAt));
   const html = `${head()}
-    <div class="hero gd rise"><div style="display:flex;justify-content:space-between;align-items:center"><span class="lbl">Bugungi sotuv</span><span style="font-size:12px;color:#86EFAC;font-weight:600">● Live</span></div>
-      <div class="big">${fmt(cashToday)} <span style="font-size:16px;font-weight:600;opacity:.78">so'm</span></div>
-      <div class="mini"><div><b>${closedToday.length}</b><span>to'lov yopildi</span></div><div><b>${L.filter(l => l.status === 'sinov-darsida').length}</b><span>sinov darsida</span></div><div><b>${today.length}</b><span>yangi lid</span></div></div></div>
-    ${grid([kpi(stu?.pagination?.totalItems ?? '—', "Faol o'quvchilar", C.brand, 'grad', T.brand, '#/students'), kpi((gr.groups || []).filter(g => g.status === 'active').length, 'Guruhlar', C.vio, 'users', T.vio, '#/groups'), kpi(att?.board ? `${att.board.atWork ?? att.board.arrived ?? 0}/${att.board.expected ?? att.board.total ?? 0}` : '—', 'Xodim ishda', C.ok, 'brief', T.ok, '#/hr/attendance'), kpi(debt?.pagination?.totalItems ?? '—', 'Qarzdorlar', C.bad, 'alert', T.bad, '#/students?b=debt')])}
-    ${card(sect(`Sotuv menejerlari · ${monthName()}`, 'Hammasi', '#/rating') + (st.length ? st.map((m, i) => `<div style="display:flex;align-items:center;gap:10px"><span style="width:18px;font-weight:800;color:${[C.brand, '#3568C4', '#5EC8F2'][i]}">${i + 1}</span><span style="flex:1;font-size:14px;font-weight:600">${esc(m.name)}</span><span style="font-size:13px;color:${C.muted}">${m.deals} sotuv</span></div>${bar(m.sum / max * 100, [C.brand, '#3568C4', '#5EC8F2'][i], 6)}`).join('') : `<div style="font-size:13px;color:${C.muted}">Bu oyda hali sotuv yo'q</div>`))}
-    ${card(sect('Bugun', '', '') + row(tile('chat', C.brand, T.brand, 36), 'Yangi lidlar', `${today.length} ta`, chev(), '#/leads') + row(tile('users', C.vio, T.vio, 36), 'Darslar', `${(gr.groups || []).filter(g => g.status === 'active' && (g.weekdays || []).includes(todayWd())).length} ta guruh`, chev(), '#/timetable') + row(tile('clock', C.ok, T.ok, 36), 'Xodimlar davomati', att?.board ? `${att.board.late || 0} kechikdi · ${att.board.absent || 0} kelmadi` : '', chev(), '#/hr/attendance'), 'tight')}`;
+    <a href="#/leads" class="rise" style="border-radius:24px;padding:16px 18px;background:linear-gradient(135deg,#0EA5E9,#0369A1);color:#fff;display:flex;flex-direction:column;gap:6px"><div style="font-size:18px;font-weight:800">Sotuv jarayonini kuzating</div><div style="font-size:13px;opacity:.9">Yangi lidlar, sinov darslari va yopilgan sotuvlar holati</div><div style="font-size:12px;font-weight:800;letter-spacing:.5px">SOTUV BO'LIMIGA O'TISH →</div></a>
+    ${grid([kpi(stu?.pagination?.totalItems ?? '—', "O'quvchilar soni", C.brand, 'grad', T.brand, '#/students'), kpi(mSold.length, 'Sotuvlar soni', C.vio, 'check', T.vio, '#/rating'), kpi(fmt(mSold.reduce((a, l) => a + closedAmount(l), 0)), 'Sotuv summasi', C.ok, 'coin', T.ok, '#/plan'), kpi((store.state.hrEmployees || []).length || '—', 'Xodimlar soni', C.warn, 'users', T.warn, '#/hr')])}
+    <div class="sect"><h2>Sotuv menejerlari reytingi</h2><span style="font-size:13px;color:${C.muted};font-weight:600">Yopilgan sotuvlar</span></div>
+    ${listCard(st.length ? st.map((m, i) => `<a href="#/rating" style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07);color:${C.navy}"><span style="width:26px;height:26px;border-radius:13px;background:${['#F59E0B', '#94A3B8', '#C2410C'][i]};color:#fff;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center">${i + 1}</span>${avatar(m.name, 36, { src: m.avatar })}<div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600">${esc(m.name)}</div><div style="font-size:12.5px;color:${C.muted}">${m.deals} ta · ${fmt(m.sum)}</div></div></a>`) : [`<div style="font-size:13px;color:${C.muted};padding:10px 0">Bu oyda sotuv yo'q</div>`])}`;
   const F2 = await import('./finalflow.js');
   return { html: html + F2.adminHome2() };
 }
@@ -55,31 +60,48 @@ async function ropHome() {
   const closedToday = L.filter(l => l.status === 'tolov-yopildi' && isToday(l.paymentClosedSurvey?.closedDate || l.closedDate));
   const stale = L.filter(l => l.status === 'yangi-lidlar' && l.createdAt && Date.now() - new Date(l.createdAt) > 2 * 3600e3);
   const st = mgrStats();
-  const funnel = COLS('english').slice(0, 11).map(([id, lbl]) => [lbl, L.filter(l => l.status === id).length]); const fm = Math.max(...funnel.map(f => f[1]), 1);
+  const att = await cached('home:att', () => api('/api/attendance/day').catch(() => null));
+  const recs = att?.records || att?.employees || att?.items || [];
+  const stOf = m => { const r = recs.find(x => x.employeeId === m.id || x.name === m.name || x.employeeName === m.name); const v = String(r?.status || r?.state || '').toLowerCase();
+    return /leave|ruxsat/.test(v) ? ['Ruxsat', C.vio, T.vio, 'Ruxsatda'] : /late|kech/.test(v) ? ['Kechikdi', C.warn, T.warn] : /absent|kelmadi/.test(v) ? ['Kelmadi', C.bad, T.bad] : ['Faol', C.ok, T.ok]; };
+  const ML = L.filter(l => inMonth(l.createdAt)); const order = id => Math.max(COLS('english').findIndex(c => c[0] === id), COLS('pmt').findIndex(c => c[0] === id));
+  const reach = id => ML.filter(l => !['muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar'].includes(l.status) && order(l.status) >= order(id)).length;
+  const funnel = [['Lidlar', ML.length], ['Level test', reach('test-topshirdi')], ['Sinov darsi', reach('sinov-darsida')], ["To'lov", ML.filter(l => l.status === 'tolov-yopildi').length]]; const fm = Math.max(funnel[0][1], 1);
   const html = `${head()}
     ${grid([kpi(today.length, 'Bugun lid', C.brand, 'chat', T.brand, '#/leads'), kpi(closedToday.length, 'Bugun sotuv', C.ok, 'check', T.ok), kpi(stale.length, 'Javobsiz 2 soat+', C.bad, 'alert', T.bad, '#/leads?st=yangi-lidlar')], 3)}
-    ${card(sect('Jamoa · bugun', 'Reyting', '#/rating') + (st.map(m => row(avatar(m.name, 36, { src: m.avatar }), m.name, `${L.filter(l => l.managerId === m.id && isToday(l.createdAt)).length} ta yangi lid · ${m.deals} sotuv (oy)`, pill(fmt(m.sum), C.ok, T.ok))).join('') || `<div style="font-size:13px;color:${C.muted}">Menejerlar yo'q</div>`), 'tight')}
-    ${card(sect(`Voronka · ${monthName()}`) + funnel.filter(f => f[1]).map(([l, n]) => `<div style="display:flex;align-items:center;gap:10px;font-size:13px"><span style="width:130px;color:${C.muted};font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(l)}</span><div style="flex:1">${bar(n / fm * 100, C.brand, 10)}</div><b style="width:30px;text-align:right">${n}</b></div>`).join(''))}`;
+    ${card(sect('Jamoa · bugun', 'Jonli', '#/rating') + (st.map(m => { const [l, c, b, sub] = stOf(m); const calls = (m.calls ?? L.filter(x => x.managerId === m.id && isToday(x.lastCallAt)).length);
+      return row(avatar(m.name, 36, { src: m.avatar }), m.name, sub || `${calls} qo'ng'iroq · ${L.filter(x => x.managerId === m.id && x.status === 'tolov-yopildi' && isToday(x.paymentClosedSurvey?.closedDate || x.closedDate)).length} sotuv`, pill(l, c, b)); }).join('') || `<div style="font-size:13px;color:${C.muted}">Menejerlar yo'q</div>`), 'tight')}
+    ${card(sect(`Voronka · ${monthName()}`) + funnel.map(([l, n]) => `<div style="display:flex;align-items:center;gap:10px;font-size:13px"><span style="width:110px;color:${C.muted}">${esc(l)}</span><div style="flex:1">${bar(n / fm * 100, C.brand, 9)}</div><b style="width:30px;text-align:right">${n}</b></div>`).join(''))}`;
   return { html };
 }
 
 // ── Sotuv menejeri ─────────────────────────────────────────────────────────
 async function salesHome() {
   const me = myManagerId(); const L = allLeads().filter(l => !me || l.managerId === me);
-  const s = mgrStats().find(m => m.id === me) || { deals: 0, sum: 0 };
+  const all = mgrStats(); const s = all.find(m => m.id === me) || { deals: 0, sum: 0 }; const rank = all.findIndex(m => m.id === me) + 1;
   const plans = store.state.individualSalesPlans?.[me] || {}; const mk = monthKey();
   const plan = plans[mk] || plans[Object.keys(plans).filter(k => /^\d{4}-\d{2}$/.test(k) && k <= mk).sort().pop()] || { totalAmount: 0, dealsCount: 0 };
-  const pct = plan.totalAmount ? Math.round(s.sum / plan.totalAmount * 100) : 0;
-  const todo = [
-    ['Yangi lidlar — qo\'ng\'iroq qiling', L.filter(l => l.status === 'yangi-lidlar').length, 'phone', '#/leads?st=yangi-lidlar'],
-    ["Bog'lanishga urinilmoqda", L.filter(l => l.status === 'boglanishga-urinilmoqda').length, 'clock', '#/leads?st=boglanishga-urinilmoqda'],
-    ['Sinov darsidagilar', L.filter(l => l.status === 'sinov-darsida').length, 'users', '#/leads?st=sinov-darsida'],
-    ["To'lov jarayonida", L.filter(l => l.status === 'tolov-jarayonida').length, 'coin', '#/leads?st=tolov-jarayonida'],
-  ];
+  const goal = Number(plan.dealsCount) || 0; const pct = goal ? Math.min(100, Math.round(s.deals / goal * 100)) : 0;
+  const left = Math.max(0, goal - s.deals);
+  const rem = L.filter(l => l.reminderAt && new Date(l.reminderAt) <= new Date(iso() + 'T23:59') && !['tolov-yopildi', 'muvaffaqiyatsiz-sotuv'].includes(l.status)).sort((a, b) => new Date(a.reminderAt) - new Date(b.reminderAt));
+  const nw = L.filter(l => l.status === 'yangi-lidlar').sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
+  const ago = v => { const m = Math.round((Date.now() - new Date(v)) / 6e4); return m < 60 ? `${m} daqiqa` : m < 1440 ? `${Math.round(m / 60)} soat` : `${Math.round(m / 1440)} kun`; };
+  const tr = L.filter(l => l.status === 'sinov-darsida' && [l.trialLessonAt, l.trialDate, l.trialAt].some(isToday));
+  const pay = L.filter(l => ['tolov-kutilyapti', 'tolov-jarayonida'].includes(l.status));
+  const short = n => { const p = String(n || '').split(/\s+/); return p[0] || ''; };
+  const items = [
+    rem.length && todoRow('bell', C.bad, T.bad, `${rem.length} ta eslatma muddati keldi`, rem.slice(0, 2).map(l => `${short(l.name)} ${hhmm(l.reminderAt)}`).join(' · ') + (rem.length > 2 ? ` · +${rem.length - 2}` : ''), rem.length, '#/leads?st=reminder'),
+    todoRow('chat', C.brand, T.brand, `${nw.length} ta yangi lid`, nw[0]?.createdAt ? `Eng eskisi ${ago(nw[0].createdAt)} oldin kelgan` : "Yangi lid yo'q", nw.length, '#/leads?st=yangi-lidlar'),
+    tr.length && todoRow('users', C.vio, T.vio, `${tr.length} ta sinov darsi`, tr.slice(0, 2).map(l => `${hhmm(l.trialLessonAt || l.trialAt) || ''} ${l.groupName || short(l.name)}`.trim()).join(' · '), null, '#/leads?st=sinov-darsida'),
+    pay.length && todoRow('coin', C.ok, T.ok, `${pay.length} ta to'lov kutilmoqda`, `${pay[0].name || ''} · bugun`, null, '#/leads?st=tolov-jarayonida'),
+  ].filter(Boolean);
   const html = `${head()}
-    <div class="hero gd rise"><span class="lbl">${esc(monthName())} rejasi</span><div class="big">${pct}%</div>${bar(pct, '#86EFAC')}<div class="mini"><div><b>${fmt(s.sum)}</b><span>fakt</span></div><div><b>${fmt(plan.totalAmount || 0)}</b><span>reja</span></div><div><b>${s.deals}/${plan.dealsCount || 0}</b><span>bitim</span></div></div></div>
-    ${card(sect('Bugun qilinadigan ishlar') + todo.map(([t, n, ic, h]) => row(tile(ic, C.brand, T.brand, 36), t, '', `<b style="font-size:16px">${n}</b>`, h)).join(''), 'tight')}
-    ${card(sect("So'nggi lidlar", 'Hammasi', '#/leads') + (L.slice().sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)).slice(0, 5).map(l => row(avatar(l.name, 38, { bg: STU_G }), l.name, dateLabel(l.createdAt), stPill(l.status), `#/lead/${encodeURIComponent(l.id)}`)).join('') || `<div style="font-size:13px;color:${C.muted}">Lid yo'q</div>`), 'tight')}`;
+    <div class="hero gd rise" style="gap:10px"><div style="display:flex;justify-content:space-between"><span class="lbl">${esc(monthName()[0].toUpperCase() + monthName().slice(1))} rejasi</span>${rank ? `<span style="font-size:13px;font-weight:700;color:#86EFAC">#${rank} jamoada</span>` : ''}</div>
+      <div style="display:flex;align-items:baseline;gap:8px"><span style="font-size:34px;font-weight:800">${s.deals}</span><span style="font-size:16px;color:rgba(255,255,255,.78)">/ ${goal} sotuv</span></div>
+      <div style="height:10px;border-radius:5px;background:rgba(255,255,255,.15);overflow:hidden"><div style="width:${pct}%;height:100%;border-radius:5px;background:linear-gradient(90deg,#5EC8F2,#86EFAC)"></div></div>
+      <div style="font-size:12.5px;color:rgba(255,255,255,.78)">${goal ? (left ? `Bonusgacha ${left} ta sotuv` : 'Reja bajarildi 🎉') + ' · ' : ''}${fmt(s.sum)} so'm tushum</div></div>
+    <div class="sect"><h2>Bugun qilinadigan ishlar</h2></div>
+    ${listCard(items)}`;
   return { html };
 }
 
@@ -89,12 +111,18 @@ async function teacherHome() {
   const act = (d.groups || []).filter(g => g.status === 'active');
   const today = act.filter(g => (g.weekdays || []).includes(todayWd())).sort((a, b) => (a.timeStart || '').localeCompare(b.timeStart || ''));
   const stuCount = act.reduce((a, g) => a + (g.counts?.active ?? 0), 0);
-  const now = new Date(); const nowM = now.getHours() * 60 + now.getMinutes();
-  const next = today.find(g => { const m = Number((g.timeStart || '0:0').slice(0, 2)) * 60 + Number((g.timeStart || '0:0').slice(3, 5)); return m + (g.duration || 90) > nowM; });
+  const rooms = d.settings?.rooms || [];
+  const att = await cached('home:tatt', () => api('/api/attendance/teacher-summary?month=' + monthKey()).catch(() => null));
+  const attPct = att?.percent ?? att?.summary?.percent;
+  const nowM = new Date().getHours() * 60 + new Date().getMinutes(); const toM = t => Number((t || '0:0').slice(0, 2)) * 60 + Number((t || '0:0').slice(3, 5));
+  const hw = (store.state.homeworkSubmissions || []).filter(h => h.status === 'pending' || h.status === 'submitted').length;
+  const lesson = g => { const st = toM(g.timeStart), past = nowM >= st; const [lbl, c, b] = past ? ['Davomat kerak', C.warn, T.warn] : ['Keyingi', C.brand, T.brand];
+    return `<a href="#/group/${encodeURIComponent(g.id)}?t=att" class="card g rise" style="flex-direction:row;align-items:center;gap:12px;padding:14px;color:${C.navy}"><div style="width:54px;text-align:center"><div style="font-weight:800;font-size:16px">${esc(g.timeStart || '')}</div><div style="font-size:11.5px;color:${C.muted}">${esc(endTime(g.timeStart, g.duration))}</div></div><div style="width:3px;align-self:stretch;border-radius:2px;background:${c}"></div><div style="flex:1;min-width:0"><div style="font-weight:700">${esc(g.name)}</div><div style="font-size:12.5px;color:${C.muted}">${esc([rooms.find(r => r.id === g.roomId)?.name, (g.counts?.active ?? '') + " o'quvchi"].filter(Boolean).join(' · '))}</div></div>${pill(lbl, c, b)}</a>`; };
   const html = `${head()}
-    ${next ? `<a class="hero gd rise" href="#/group/${encodeURIComponent(next.id)}?t=att" style="color:#fff"><span class="lbl">Keyingi dars · ${esc(next.timeStart)}</span><div style="font-size:24px;font-weight:800">${esc(next.name)}</div><div style="font-size:13px;opacity:.8">${esc(daysLabel(next))} · ${next.counts?.active ?? ''} o'quvchi</div><span class="btn sm" style="background:#fff;color:${C.navy};align-self:flex-start">${svg('check', 16)}Davomat qilish</span></a>` : `<div class="hero gd rise"><span class="lbl">Bugun</span><div style="font-size:22px;font-weight:800">${today.length ? 'Darslar yakunlandi 👏' : "Bugun dars yo'q"}</div></div>`}
-    ${grid([kpi(today.length, 'Bugungi dars', C.brand, 'cal'), kpi(stuCount, "O'quvchilarim", C.vio, 'grad', T.vio), kpi(act.length, 'Guruhlar', C.ok, 'users', T.ok)], 3)}
-    ${card(sect('Bugungi darslar', 'Jadval', '#/timetable') + (today.map(g => row(tile('cal', C.brand, T.brand, 36), g.name, `${g.timeStart}–${endTime(g.timeStart, g.duration)} · ${g.counts?.active ?? ''} o'quvchi`, chev(), `#/group/${encodeURIComponent(g.id)}?t=att`)).join('') || `<div style="font-size:13px;color:${C.muted}">Bugun dars yo'q</div>`), 'tight')}`;
+    ${grid([kpi(today.length, 'Bugungi dars', C.brand, 'cal', T.brand), kpi(stuCount, "O'quvchilarim", C.vio, 'grad', T.vio, '#/students'), kpi(attPct != null ? Math.round(attPct) + '%' : '—', 'Davomat (oy)', C.ok, 'check', T.ok, '#/attendance')], 3)}
+    <div class="sect"><h2>Bugungi darslar</h2><a href="#/timetable" style="font-size:13px;font-weight:600">Jadval</a></div>
+    ${today.length ? today.map(lesson).join('') : empty("Bugun dars yo'q", 'calendar')}
+    ${listCard([todoRow('file', C.warn, T.warn, "O'quvchini tekshirish", hw ? `${hw} ta uy vazifa tekshiruvni kutyapti` : "Tekshiruv kutayotgan vazifa yo'q", hw || null, '#/students')])}`;
   return { html };
 }
 
@@ -102,51 +130,57 @@ async function teacherHome() {
 async function asstHome() {
   const r = await api('/api/assistant-sessions/bookings').catch(() => ({}));
   const list = (r.bookings || r.items || []).filter(b => !['cancelled'].includes(b.status));
-  const today = list.filter(b => b.date === iso()).sort((a, b) => String(a.time).localeCompare(String(b.time)));
+  const today = list.filter(b => b.date === iso()).sort((a, b) => String(a.time || a.start).localeCompare(String(b.time || b.start)));
   const wk = list.filter(b => b.date >= iso() && (new Date(b.date) - new Date(iso())) / 864e5 < 7);
-  const next = today.find(b => !['done', 'completed'].includes(b.status));
+  const tm = b => String(b.time || b.start || '').slice(0, 5);
+  const nowM = new Date().getHours() * 60 + new Date().getMinutes(); const toM = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  const next = today.find(b => !['done', 'completed', 'missed'].includes(b.status) && toM(tm(b) || '00:00') >= nowM - 5);
+  const inMin = next ? toM(tm(next)) - nowM : 0;
+  const ST = b => ['done', 'completed'].includes(b.status) ? ["O'tdi", C.ok, T.ok] : b.status === 'missed' ? ['Kelmadi', C.bad, T.bad] : b === next ? ['Keyingi', C.brand, T.brand] : ['Kutilmoqda', C.warn, T.warn];
+  const hw = (store.state.homeworkSubmissions || []).filter(h => h.status === 'pending' || h.status === 'submitted').length;
   const html = `${head()}
-    <div class="hero gd rise"><span class="lbl">${next ? 'Keyingi mashg\'ulot · ' + esc(next.time || '') : 'Bugun'}</span><div style="font-size:22px;font-weight:800">${next ? esc(next.studentName || "O'quvchi") : "Mashg'ulot yo'q"}</div>${next?.topic ? `<div style="font-size:13px;opacity:.8">${esc(next.topic)}</div>` : ''}</div>
-    ${grid([kpi(today.length, 'Bugun', C.brand, 'cal'), kpi(wk.length, 'Shu hafta', C.vio, 'clock', T.vio), kpi(list.filter(b => ['done', 'completed'].includes(b.status)).length, "O'tkazildi", C.ok, 'check', T.ok)], 3)}
-    ${card(sect("Bugungi mashg'ulotlar", 'Hammasi', '#/bookings') + (today.map(b => row(avatar(b.studentName, 38, { bg: STU_G }), b.studentName || "O'quvchi", `${b.time || ''}${b.topic ? ' · ' + b.topic : ''}`, pill(['done', 'completed'].includes(b.status) ? "O'tdi" : 'Kutilmoqda', ['done', 'completed'].includes(b.status) ? C.ok : C.warn, ['done', 'completed'].includes(b.status) ? T.ok : T.warn))).join('') || `<div style="font-size:13px;color:${C.muted}">Bugun yozilgan o'quvchi yo'q</div>`), 'tight')}`;
+    <div class="hero gd rise" style="gap:6px"><span class="lbl">${next ? (inMin > 0 ? `${inMin} daqiqadan keyin` : 'Hozir') : 'Bugun'}</span><div style="font-size:22px;font-weight:800">${next ? `${esc(tm(next))} · ${esc(next.studentName || "O'quvchi")}` : "Mashg'ulot yo'q"}</div>${next ? `<div style="font-size:13px;opacity:.8">${next.duration || 30} daq${next.topic ? ' · ' + esc(next.topic) : ''}</div>` : ''}</div>
+    ${grid([kpi(today.length, 'Bugun', C.brand, 'cal', T.brand), kpi(wk.length, 'Shu hafta', C.vio, 'clock', T.vio), kpi(hw, 'Uy vazifa', C.warn, 'file', T.warn)], 3)}
+    <div class="sect"><h2>Bugungi mashg'ulotlar</h2><a href="#/bookings" style="font-size:13px;font-weight:600">Hammasi</a></div>
+    ${today.length ? listCard(today.map(b => { const [l, c, bg] = ST(b); return `<a href="#/bookings" style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07);color:${C.navy}"><b style="width:46px;font-size:14px">${esc(tm(b))}</b><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600">${esc(b.studentName || "O'quvchi")}</div><div style="font-size:12.5px;color:${C.muted}">${esc(b.topic || `${b.duration || 30} daq`)}</div></div>${pill(l, c, bg)}</a>`; })) : empty("Bugun yozilgan o'quvchi yo'q", 'calendar')}`;
   return { html };
 }
 
 // ── Qabulxona ───────────────────────────────────────────────────────────────
 async function recHome() {
   const L = allLeads();
-  const trialsToday = L.filter(l => l.status === 'sinov-darsida' && (l.trialDate === iso() || isToday(l.trial?.date) || isToday(l.trialAt)));
-  const d = await groupsList().catch(() => ({ groups: [] }));
-  const lessons = (d.groups || []).filter(g => g.status === 'active' && (g.weekdays || []).includes(todayWd())).sort((a, b) => (a.timeStart || '').localeCompare(b.timeStart || ''));
+  const at = l => l.trialLessonAt || l.trialAt || l.trial?.date || l.trialDate;
+  const tests = L.filter(l => ['level-testga-yozildi', 'testga-yozildi'].includes(l.status) && isToday(l.levelTestAt || l.testAt));
+  const trials = L.filter(l => l.status === 'sinov-darsida' && isToday(at(l)));
+  const pays = L.filter(l => ['tolov-kutilyapti', 'tolov-jarayonida'].includes(l.status) && isToday(l.paymentDueDate || l.paymentSurvey?.nextPaymentDate));
+  const rows = [...tests.map(l => [hhmm(l.levelTestAt || l.testAt), l, `Level test${l.managerName ? ' · ' + first(l.managerName) : ''}`, 'Keldi']), ...trials.map(l => [hhmm(at(l)), l, `Sinov darsi${l.groupName ? ' · ' + l.groupName : ''}`, 'Keldi']), ...pays.map(l => [hhmm(l.paymentDueDate) || '—', l, `To'lov · ${fmt(l.paymentSurvey?.debtAmount || l.price || 0)}`, 'Kassa'])].sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+  const total = rows.length;
   const html = `${head()}
-    <div class="hero gd rise"><span class="lbl">Bugun markazga keladi</span><div class="big">${lessons.reduce((a, g) => a + (g.counts?.active ?? 0), 0) + trialsToday.length} <span style="font-size:15px;opacity:.8">kishi</span></div><div class="mini"><div><b>${lessons.length}</b><span>dars</span></div><div><b>${trialsToday.length}</b><span>sinov darsi</span></div><div><b>${L.filter(l => isToday(l.createdAt)).length}</b><span>yangi lid</span></div></div></div>
-    <div class="grid2">${btn('Tashrif qayd etish', 'plus', 'p', 'onclick="location.hash=\'#/walkin\'"')}${btn("To'lov qabul qilish", 'wallet', 's', 'onclick="location.hash=\'#/cash\'"')}</div>
-    ${card(sect('Kelishi kutilmoqda') + (trialsToday.map(l => row(avatar(l.name, 38, { bg: STU_G }), l.name, 'Sinov darsi', pill('Sinov', C.brand, T.brand), `#/lead/${encodeURIComponent(l.id)}`)).join('') + lessons.map(g => row(tile('users', C.vio, T.vio, 36), g.name, `${g.timeStart}–${endTime(g.timeStart, g.duration)} · ${staffName(g.teacherId)}`, `<b>${g.counts?.active ?? ''}</b>`, `#/group/${encodeURIComponent(g.id)}`)).join('') || `<div style="font-size:13px;color:${C.muted}">Bugun hech kim kutilmayapti</div>`), 'tight')}`;
+    <div class="hero gd rise" style="gap:6px"><span class="lbl">Bugun markazga keladi</span><div class="big">${total} <span style="font-size:16px;opacity:.8">kishi</span></div><div style="font-size:12.5px;color:rgba(255,255,255,.78)">${tests.length} level test · ${trials.length} sinov darsi · ${pays.length} to'lov</div></div>
+    <div class="grid2">${btn('Yangi tashrif', 'plus', 'p', 'onclick="location.hash=\'#/walkin\'"')}${btn("To'lov qabul", 'wallet', 's', 'onclick="location.hash=\'#/cash\'"')}</div>
+    <div class="sect"><h2>Kelishi kutilmoqda</h2><a href="#/timetable" style="font-size:13px;font-weight:600">Jadval</a></div>
+    ${rows.length ? listCard(rows.map(([t, l, sub, act]) => `<a href="${act === 'Kassa' ? '#/cash' : '#/lead/' + encodeURIComponent(l.id)}" style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07);color:${C.navy}"><b style="width:46px;font-size:14px">${esc(t || '—')}</b><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600">${esc(l.name || '')}</div><div style="font-size:12.5px;color:${C.muted}">${esc(sub)}</div></div>${pill(act, act === 'Kassa' ? C.ok : C.brand, act === 'Kassa' ? T.ok : T.brand)}</a>`)) : empty('Bugun hech kim kutilmayapti', 'calendar')}`;
   return { html };
 }
 
 // ── Targetolog ──────────────────────────────────────────────────────────────
 async function targetHome() {
   const L = allLeads(); const T2 = L.filter(l => l.leadType === 'target' || /target/i.test(l.source || ''));
-  const mt = T2.filter(l => inMonth(l.createdAt)); const today = T2.filter(l => isToday(l.createdAt));
-  const sold = mt.filter(l => l.status === 'tolov-yopildi');
-  const spend = store.state.targetDailyAdSpend || {}; const mk = monthKey();
-  const spentMonth = Object.values(spend[mk] || {}).reduce((a, v) => a + (Number(v?.budget) || 0), 0);
-  const html = `${head()}
-    <div class="hero gd rise"><span class="lbl">Bugun · Instagram target</span><div class="mini"><div><b>${today.length}</b><span>lid</span></div><div><b>${mt.length ? '$' + (spentMonth / mt.length).toFixed(2) : '—'}</b><span>lid narxi (oy)</span></div><div><b>${sold.length}</b><span>sotuv (oy)</span></div></div></div>
-    ${grid([kpi(mt.length, `Lidlar · ${monthName()}`, C.brand, 'chat', T.brand, '#/leads'), kpi(mt.length ? (sold.length / mt.length * 100).toFixed(1) + '%' : '0%', 'Konversiya', C.ok, 'target', T.ok), kpi('$' + spentMonth.toFixed(0), 'Sarflangan (oy)', C.warn, 'coin', T.warn, '#/marketing'), kpi(fmt(sold.reduce((a, l) => a + closedAmount(l), 0)), 'Sotuv summasi', C.vio, 'chart', T.vio)])}
-    ${card(sect('Target statistikasi', 'Batafsil', '#/marketing') + row(tile('mega', '#DB2777', 'rgba(219,39,119,0.10)', 36), 'Kunlik reklama xarajati', 'Kiriting va kuzating', chev(), '#/marketing') + row(tile('sms', C.brand, T.brand, 36), 'SMS rassilka', '', chev(), '#/sms'), 'tight')}`;
+  const mt = T2.filter(l => inMonth(l.createdAt)); const sold = mt.filter(l => l.status === 'tolov-yopildi');
+  const html = `${tophead('Bosh sahifa', 'Targetolog', iconbtn('bell', 'Bildirishnomalar', '#/notif', notifCount() > 0))}
+    <div class="sect"><h2>Target statistikasi</h2></div>
+    ${grid([kpi(mt.length, 'Target lidlar', C.brand, 'chat', T.brand, '#/leads'), kpi(sold.length, 'Yopilgan sotuvlar', C.ok, 'check', T.ok), kpi(mt.length ? Math.round(sold.length / mt.length * 100) + '%' : '0%', 'Konversiya', C.vio, 'target', T.vio), kpi(fmt(sold.reduce((a, l) => a + closedAmount(l), 0)) + " so'm", 'Sotuv summasi', C.warn, 'coin', T.warn)])}
+    ${listCard([todoRow('target', '#DB2777', 'rgba(219,39,119,0.10)', 'Target monitoringi', 'Plan / Fakt va kunlik reklama', null, '#/marketing'), todoRow('chat', C.brand, T.brand, 'Lidlar (faqat ko\'rish)', 'Target orqali kelgan lidlar', null, '#/leads'), todoRow('sms', C.vio, T.vio, 'SMS rassilka', 'Eskiz.uz orqali', null, '#/sms')])}`;
   return { html };
 }
 
 // ── HR ──────────────────────────────────────────────────────────────────────
 async function hrHome() {
-  const [att, lv, cand] = await Promise.all([api('/api/attendance/day').catch(() => null), api('/api/leaves').catch(() => null), api('/api/hr/candidates').catch(() => null)]);
+  const [att, cand] = await Promise.all([api('/api/attendance/day').catch(() => null), api('/api/hr/candidates').catch(() => null)]);
   const b = att?.board || {};
-  const html = `${head()}
-    <div class="hero gd rise"><span class="lbl">Bugun · Face ID davomat</span><div class="big">${b.atWork ?? b.arrived ?? 0}/${b.expected ?? b.total ?? 0} <span style="font-size:15px;opacity:.8">ishda</span></div><div class="mini"><div><b>${b.onTime ?? 0}</b><span>vaqtida</span></div><div><b>${b.late ?? 0}</b><span>kechikdi</span></div><div><b>${b.absent ?? 0}</b><span>kelmadi</span></div></div></div>
-    ${grid([kpi((store.state.hrEmployees || []).length, 'Xodimlar', C.brand, 'users', T.brand, '#/hr'), kpi(lv?.summary?.pending ?? 0, "Ruxsat so'rovi", C.warn, 'cal', T.warn, '#/hr/leaves'), kpi((cand?.candidates || []).length, 'Kandidatlar', C.vio, 'brief', T.vio, '#/hr/vacancy'), kpi(att?.status?.facesPending ?? 0, 'Face ID kutmoqda', C.bad, 'fingerprint', T.bad, '#/hr/faces')])}
-    ${card(sect('Tezkor') + row(tile('alert', C.bad, T.bad, 36), 'Jarimalar', '', chev(), '#/hr/penalties') + row(tile('cal', C.brand, T.brand, 36), 'Ruxsatlar', '', chev(), '#/hr/leaves') + row(tile('org', C.vio, T.vio, 36), 'Org Struktura', '', chev(), '#/hr/org'), 'tight')}`;
+  const html = `${tophead('Bosh sahifa', 'HR menejer', iconbtn('bell', 'Bildirishnomalar', '#/notif', notifCount() > 0))}
+    ${grid([kpi(`${b.atWork ?? b.arrived ?? 0} / ${b.expected ?? b.total ?? (store.state.hrEmployees || []).length}`, 'Bugun ishda / jami', C.brand, 'users', T.brand, '#/hr/attendance'), kpi(b.late ?? 0, 'Kechikkanlar', C.bad, 'clock', T.bad, '#/hr/attendance'), kpi(att?.status?.facesPending ?? 0, 'Yuz tasdiq kutmoqda', C.warn, 'fingerprint', T.warn, '#/hr/faces'), kpi((cand?.candidates || []).length, 'Yangi nomzodlar', C.vio, 'brief', T.vio, '#/hr/vacancy')])}
+    ${listCard([['users', C.brand, T.brand, 'Xodimlar', '#/hr'], ['clock', C.ok, T.ok, 'Face ID davomat', '#/hr/attendance'], ['fingerprint', '#0E7490', 'rgba(14,116,144,0.12)', 'Yuz namunalari', '#/hr/faces'], ['brief', C.warn, T.warn, 'Vakansiya', '#/hr/vacancy'], ['alert', C.bad, T.bad, 'Jarimalar', '#/hr/penalties'], ['cal', C.vio, T.vio, 'Ruxsatlar', '#/hr/leaves']].map(([ic, c, bg, t, h]) => todoRow(ic, c, bg, t, '', null, h)))}`;
   return { html };
 }
 
