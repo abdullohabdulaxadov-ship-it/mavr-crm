@@ -50,17 +50,22 @@ function loginScreen() {
       <p style="margin:0;font-size:14px;color:var(--muted);line-height:1.45">CRM'dagi login va parolingiz bilan kiring. Ilova rolingizni o'zi aniqlaydi.</p>
       ${field('Login yoki telefon', 'name="email" autocomplete="username" required autocapitalize="none" inputmode="email"')}
       <div class="fld"><label>Parol</label><input class="inp" type="password" name="password" autocomplete="current-password" required></div>
+      <label style="display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;color:var(--navy);cursor:pointer"><input type="checkbox" id="rm" checked style="width:20px;height:20px;accent-color:var(--brand)">Eslab qolish</label>
       <div id="lerr" style="color:var(--bad);font-size:13px;font-weight:600;min-height:0"></div>
       <button class="btn p" type="submit">Kirish</button>
     </form>
-    <button type="button" id="fg" style="text-align:center;font-size:13px;color:var(--brand);font-weight:600">Parolni unutdim</button></div>`;
+    <button type="button" id="fg" style="text-align:center;font-size:13px;color:var(--brand);font-weight:600">Kirish ma'lumotlari yo'qmi?</button>
+    <div style="text-align:center;font-size:12.5px;color:var(--muted)">Kirish muammosi bo'lsa — administratorga murojaat qiling</div></div>`;
   $('#fg').onclick = forgot;
   $('#lf').onsubmit = async e => {
     e.preventDefault(); const f = new FormData(e.target); const b = e.target.querySelector('button'); b.disabled = true; $('#lerr').textContent = '';
     try {
       const r = await api('/api/auth/login', { method: 'POST', body: { email: String(f.get('email')).trim(), password: f.get('password') } });
       if (r.user?.role === 'student') { $('#lerr').textContent = "Bu xodimlar ilovasi. O'quvchilar Mavr ilovasidan kiradi."; b.disabled = false; return; }
-      setSession(r.token, r.user); go('/', true); boot();
+      setSession(r.token, r.user);
+      // «Eslab qolish» o'chiq bo'lsa — brauzer yopilganda sessiya tugaydi
+      if ($('#rm').checked) localStorage.removeItem('jm_no_remember'); else { localStorage.setItem('jm_no_remember', '1'); sessionStorage.setItem('jm_alive', '1'); }
+      go('/', true); boot();
     } catch (err) { $('#lerr').textContent = err.message; b.disabled = false; }
   };
 }
@@ -191,6 +196,7 @@ export const rerender = () => render();
 
 async function boot() {
   store.locked = false;
+  if (localStorage.getItem('jm_no_remember') && !sessionStorage.getItem('jm_alive')) { clearSession(); localStorage.removeItem('jm_no_remember'); }
   if (!token()) { if (!location.hash.startsWith('#/login')) go('/login', true); loginScreen(); return; }
   $('#app').innerHTML = '<div class="splash"><div class="spin"></div></div>';
   try {
