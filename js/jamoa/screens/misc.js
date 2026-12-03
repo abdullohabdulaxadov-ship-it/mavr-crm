@@ -62,18 +62,31 @@ route('/sms', async ({ q }) => {
   const qs = String(q.s || '').toLowerCase(); const all = smsList(a); const list = qs ? all.filter(r => r.name.toLowerCase().includes(qs) || String(r.phone).includes(qs)) : all;
   const key = r => `${r.type}:${r.id}`; const allOn = list.length && list.every(r => smsSel.has(key(r)));
   const SHOW = 300;
-  const html = `<a href="#/marketing" style="display:inline-flex;align-items:center;gap:4px;color:${C.brand};font-size:14px;font-weight:600;text-decoration:none">${svg('back', 16)}Marketing bo'limi</a>
-    ${tophead('SMS rassilka', '', `<div style="display:flex;gap:8px">${iconbtn('clock', 'Balans va tarix', '', false, 'data-hist')}${iconbtn('file', 'Shablonlar', '#/sms/templates')}</div>`)}
+  const html = `<div style="display:flex;align-items:center;gap:12px"><a href="#/marketing" class="ib g" aria-label="Orqaga">${svg('back', 20)}</a><div style="flex:1;min-width:0"><div style="font-size:13px;color:${C.muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Marketing bo'limi</div><div style="font-size:19px;font-weight:700">SMS rassilka</div></div>${iconbtn('clock', 'Balans va tarix', '', false, 'data-hist')}</div>
     ${seg([['lidlar', 'Sotuv lidlari'], ['oquvchilar', "O'quvchilar"], ['qarzdorlar', 'Qarzdorlar']], a, 'aud')}
-    ${search('Ism yoki telefon', q.s || '')}
-    ${card(`<label class="opt" style="cursor:pointer"><input type="checkbox" data-all ${allOn ? 'checked' : ''} style="width:18px;height:18px"><b style="flex:1">Hammasini tanlash (${list.length})</b></label>
-      ${list.slice(0, SHOW).map(r => `<label class="row" style="cursor:pointer"><input type="checkbox" data-rc="${esc(key(r))}" ${smsSel.has(key(r)) ? 'checked' : ''} style="width:18px;height:18px;flex:none"><div class="m"><div class="tt">${esc(r.name)}</div><div class="ss">${esc(r.sub || r.phone)}</div></div></label>`).join('') || `<div style="font-size:13px;color:${C.muted}">Hech kim topilmadi</div>`}
-      ${list.length > SHOW ? `<div style="font-size:12px;color:${C.muted};text-align:center">Yana ${list.length - SHOW} ta — qidiruv bilan toraytiring (Hammasini tanlash barchasini oladi)</div>` : ''}`, 'tight')}
-    ${card(`<div style="font-size:13px;font-weight:700">Xabar matni</div><textarea class="inp" id="tx" rows="4" maxlength="480" placeholder="Matn"></textarea><div style="display:flex;gap:6px;flex-wrap:wrap">${SMS_PH.map(([k, l]) => `<button type="button" class="chip" data-ph="${k}" title="${esc(l)}">${k}</button>`).join('')}</div><div data-cc style="font-size:12px;color:${C.muted}"></div>`, '', 'gap:10px')}
-    <div class="g" style="position:sticky;bottom:calc(var(--safe-b) + 84px);display:flex;align-items:center;gap:10px;padding:8px 8px 8px 16px;border-radius:24px"><b data-n style="flex:1;font-size:14px">${smsSel.size} ta qabul qiluvchi</b>${btn('Yuborish', 'send', 'p sm', 'data-send')}</div>`;
-  return { html, mount(el) {
+    ${search("Ism yoki telefon bo'yicha qidirish", q.s || '').replace('class="search g"', 'class="search g" style="height:44px"').replace('font-size', 'font-size')}
+    <div class="g" style="border-radius:22px;padding:8px 14px;display:flex;flex-direction:column"><label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13px;font-weight:700"><input type="checkbox" data-all ${allOn ? 'checked' : ''} style="width:18px;height:18px;margin:0">Hammasini tanlash (${list.length})</label>
+      ${list.slice(0, SHOW).map(r => `<label class="row" style="cursor:pointer"><input type="checkbox" data-rc="${esc(key(r))}" ${smsSel.has(key(r)) ? 'checked' : ''} style="width:20px;height:20px;margin:0;flex:none"><div class="m"><div class="tt">${esc(r.name)}</div><div class="ss">${esc(r.sub || r.phone)}</div></div></label>`).join('') || `<div style="font-size:13px;color:${C.muted};padding:10px 0">Hech kim topilmadi</div>`}
+      ${list.length > SHOW ? `<div style="font-size:12px;color:${C.muted};text-align:center;padding:8px 0">Yana ${list.length - SHOW} ta — qidiruv bilan toraytiring (Hammasini tanlash barchasini oladi)</div>` : ''}</div>
+    <div style="height:150px"></div>
+    <div class="g" data-bar style="position:fixed;left:50%;transform:translateX(-50%);width:calc(100% - 28px);max-width:492px;bottom:calc(var(--safe-b) + 14px);z-index:20;display:none;align-items:center;gap:10px;padding:8px 8px 8px 16px;border-radius:24px"><b data-n style="flex:1;font-size:14px">${smsSel.size} ta qabul qiluvchi</b>${btn('Xabar yozish', 'sms', 'p sm', 'data-open')}</div>
+    <div data-cbg style="position:fixed;inset:0;background:rgba(22,35,59,.38);z-index:40"></div>
+    <div role="dialog" aria-label="Xabar matni" data-comp style="position:fixed;left:50%;transform:translateX(-50%);width:100%;max-width:520px;bottom:0;min-height:324px;z-index:41;border-radius:30px 30px 0 0;background:rgba(248,250,254,.96);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);box-shadow:0 -10px 40px rgba(22,35,59,.18),inset 0 1px 0 rgba(255,255,255,.95);padding:10px 18px calc(var(--safe-b) + 22px);display:flex;flex-direction:column;gap:14px">
+      <div aria-hidden="true" style="width:40px;height:5px;border-radius:3px;background:rgba(22,35,59,.18);align-self:center"></div>
+      <div style="display:flex;align-items:flex-start;gap:10px"><h2 class="h" style="flex:1;margin:0;font-size:21px;font-weight:700">Xabar matni</h2><button type="button" data-cx aria-label="Yopish" style="width:36px;height:36px;border-radius:18px;background:rgba(22,35,59,.07);display:flex;align-items:center;justify-content:center">${svg('x', 18)}</button></div>
+      <label style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:${C.muted}">Matn<textarea id="tx" maxlength="480" aria-label="Matn" style="height:80px;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.85);border:1px solid rgba(22,35,59,.10);font-size:15px;color:${C.navy};resize:none;outline:none"></textarea></label>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${SMS_PH.map(([k, l]) => `<button type="button" data-ph="${k}" title="${esc(l)}" style="height:28px;padding:0 10px;border-radius:9px;background:rgba(39,81,159,.10);color:${C.brand};font-size:12.5px;font-weight:700">${k}</button>`).join('')}<a href="#/sms/templates" style="margin-left:auto;font-size:12.5px;font-weight:600">Shablonlar</a></div>
+      <div data-cc style="font-size:12px;color:${C.muted};margin-top:-8px"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span data-n2 style="font-size:13px;color:${C.muted}">${smsSel.size} ta qabul qiluvchi</span><button type="button" class="btn sm" data-send style="height:50px;border-radius:16px;font-size:15px;width:auto;padding:0 18px">${svg('send', 18)}Yuborish</button></div>
+    </div>`;
+  return { html, nobar: true, mount(el) {
     const nav = o => go('/sms?' + new URLSearchParams({ a, s: q.s || '', ...o }), true);
-    const upd = () => { el.querySelector('[data-n]').textContent = `${smsSel.size} ta qabul qiluvchi`; };
+    const sb = el.querySelector('[data-send]');
+    const upd = () => { const t = `${smsSel.size} ta qabul qiluvchi`; el.querySelector('[data-n]').textContent = t; el.querySelector('[data-n2]').textContent = t; const on = smsSel.size > 0;
+      sb.style.background = on ? C.brand : 'rgba(22,35,59,.08)'; sb.style.color = on ? '#fff' : '#8A96AD'; sb.style.boxShadow = on ? '0 8px 20px rgba(39,81,159,.30)' : 'none'; };
+    const comp = open => { el.querySelector('[data-comp]').style.display = open ? 'flex' : 'none'; el.querySelector('[data-cbg]').style.display = open ? 'block' : 'none'; el.querySelector('[data-bar]').style.display = open ? 'none' : 'flex'; };
+    el.querySelector('[data-cx]').onclick = () => comp(false); el.querySelector('[data-cbg]').onclick = () => comp(false); el.querySelector('[data-open]').onclick = () => comp(true);
+    comp(!q.s && !smsSel.size); upd();
     el.querySelectorAll('[data-aud]').forEach(b => b.onclick = () => nav({ a: b.dataset.aud, s: '' }));
     const si = el.querySelector('[data-search]'); if (si) si.onchange = () => nav({ s: si.value.trim() });
     el.querySelectorAll('[data-rc]').forEach(c => c.onchange = () => { c.checked ? smsSel.add(c.dataset.rc) : smsSel.delete(c.dataset.rc); upd(); });
