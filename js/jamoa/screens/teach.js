@@ -111,11 +111,12 @@ async function attendanceScreen(id, q, d) {
   const can = ['admin', 'rop', 'teacher', 'asst'].includes(store.cab);
   const done = mem.filter(m => marks[m.studentId]).length;
   const html = `${backhead('Davomat')}
-    <div class="top"><div class="t"><div class="sub">${esc(g.name)} · ${esc(g.timeStart || '')}</div><h1 class="h" style="font-size:22px">${esc(dateLabel(date))}</h1></div>${pill(`${done}/${mem.length}`, done === mem.length && mem.length ? C.ok : C.warn, done === mem.length && mem.length ? T.ok : T.warn)}</div>
+    <div class="top"><div class="t"><div class="sub">${esc([g.name, g.courseName || g.course?.name, g.timeStart].filter(Boolean).join(' · '))}</div><h1 class="h" style="font-size:22px">${esc(dateLabel(date))}</h1></div>${pill(`${done}/${mem.length}`, done === mem.length && mem.length ? C.ok : C.warn, done === mem.length && mem.length ? T.ok : T.warn)}</div>
     ${chips(past.slice(-8).reverse().map(x => [x, dateLabel(x)]), date, 'dt')}
     ${can && mem.length ? btn('Hammasi bor edi', 'check', 's', 'data-all') : ''}
     ${card(mem.map(m => `<div style="padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07);display:flex;flex-direction:column;gap:8px"><div style="display:flex;align-items:center;gap:10px">${avatar(m.name, 36, { bg: STU_G })}<div style="flex:1;font-weight:600;font-size:14.5px">${esc(m.name)}</div>${m.status === 'frozen' ? pill('Muzlatilgan', '#0E7490', 'rgba(14,116,144,.12)') : ''}</div>
-      <div class="att" data-s="${esc(m.studentId)}">${ATT.map(([v, l, c]) => `<button type="button" class="${c} ${marks[m.studentId] === v ? 'on' : ''}" data-v="${v}" ${!can || m.status === 'frozen' ? 'disabled' : ''}>${l}</button>`).join('')}</div></div>`).join('') || empty("Bu kunda o'quvchi yo'q"), '', 'padding:6px 14px;gap:0')}`;
+      <div class="att" data-s="${esc(m.studentId)}">${ATT.map(([v, l, c]) => `<button type="button" class="${c} ${marks[m.studentId] === v ? 'on' : ''}" data-v="${v}" ${!can || m.status === 'frozen' ? 'disabled' : ''}>${l}</button>`).join('')}</div></div>`).join('') || empty("Bu kunda o'quvchi yo'q"), '', 'padding:6px 14px;gap:0')}
+    ${can && mem.length ? `<div class="g" style="position:sticky;bottom:12px;border-radius:22px;padding:10px 10px 10px 16px;display:flex;align-items:center;gap:10px;z-index:3"><span data-sum style="flex:1;font-size:13.5px;font-weight:600">Keldi ${mem.filter(m => ['present', 'late'].includes(marks[m.studentId])).length}/${mem.length} · muzlatilgan ${mem.filter(m => m.status === 'frozen').length}</span>${btn('Saqlash', 'check', 'p sm', 'data-save')}</div>` : ''}`;
   return { nobar: true, html, mount(el) {
     el.querySelectorAll('[data-dt]').forEach(b => b.onclick = () => go(`/group/${encodeURIComponent(id)}?t=att&date=${b.dataset.dt}`, true));
     el.querySelectorAll('.att button').forEach(b => b.onclick = async () => {
@@ -124,6 +125,9 @@ async function attendanceScreen(id, q, d) {
       try { await api(`/api/groups/${encodeURIComponent(id)}/attendance`, { method: 'PUT', body: { studentId: sid, date, status } }); }
       catch (e) { toast(e.message, true); b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === marks[sid])); }
     });
+    const recount = () => { const sm = el.querySelector('[data-sum]'); if (!sm) return; const on = [...el.querySelectorAll('.att')].filter(x => x.querySelector('button.on[data-v="present"],button.on[data-v="late"]')).length; sm.textContent = `Keldi ${on}/${mem.length} · muzlatilgan ${mem.filter(m => m.status === 'frozen').length}`; };
+    el.querySelectorAll('.att button').forEach(b => b.addEventListener('click', () => setTimeout(recount, 0)));
+    el.querySelector('[data-save]') && (el.querySelector('[data-save]').onclick = () => { const left = [...el.querySelectorAll('.att')].filter(x => !x.querySelector('button.on') && !x.querySelector('button[disabled]')).length; if (left) return toast(`${left} ta o'quvchi belgilanmagan`, true); toast('Davomat saqlandi ✓'); history.back(); });
     el.querySelector('[data-all]') && (el.querySelector('[data-all]').onclick = async () => {
       try { await api(`/api/groups/${encodeURIComponent(id)}/attendance/all-present`, { method: 'POST', body: { date } }); toast('Hammasi belgilandi ✓'); dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) { toast(e.message, true); }
     });
