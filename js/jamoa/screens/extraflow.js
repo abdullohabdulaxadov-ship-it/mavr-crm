@@ -24,11 +24,11 @@ route('/sales/stats', async ({ q }) => {
   const max = Math.max(1, reached[0] || 0);
   return { nobar: true, html: `${backhead('Sotuv voronkasi')}<div style="font-size:12.5px;color:${C.muted}">Lidlarning bosqichdan bosqichga o'tish tahlili</div>
     <div class="chips">${LANGS.map(([k, l]) => `<button type="button" class="chip ${k === lang ? 'on' : ''}" data-lg="${k}">${l}</button>`).join('')}</div>
-    <div class="grid2">${select('Menejer', [['', 'Barcha menejerlar'], ...(store.state.salesManagers || []).map(m => [m.id, m.name])], mg, 'id="mg"')}${select('Sana bo\'yicha', [['crm', "CRM'ga tushgan kun"], ['assigned', 'Biriktirilgan kun']], basis, 'id="bs"')}</div>
+    <div class="grid2">${select('Menejer', [['', 'Barcha menejerlar'], ...(store.state.salesManagers || []).map(m => [m.id, m.name])], mg, 'id="mg"')}<div style="display:flex;flex-direction:column;justify-content:flex-end"><div class="seg">${[['assigned', 'Biriktirilgan kun'], ['crm', "CRM'ga tushgan kun"]].map(([k, l]) => `<button type="button" class="${k === basis ? 'on' : ''}" data-bs="${k}">${l}</button>`).join('')}</div></div></div>
     ${card(`<div style="font-size:12px;font-weight:700;letter-spacing:.04em;color:${C.muted}">${esc(LANGS.find(x => x[0] === lang)[1].toUpperCase())} — JAMI ${list.length} TA · KONVERSIYA ${conv}%</div>
-      ${cols.map(([id, l], i) => `<div style="display:flex;flex-direction:column;gap:4px"><div style="display:flex;justify-content:space-between;font-size:13.5px"><span>${esc(l)}</span><b>${list.filter(x => x.status === id).length}</b></div>${bar(reached[i] / max * 100, id === 'tolov-yopildi' ? C.ok : id === 'muvaffaqiyatsiz-sotuv' ? C.bad : C.brand, 10)}</div>`).join('')}`, '', 'gap:10px')}`,
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${cols.map(([id, l]) => `<div style="background:rgba(255,255,255,.75);border-radius:16px;padding:11px 12px"><div style="font-size:22px;font-weight:800;color:${id === 'tolov-yopildi' ? C.ok : id === 'muvaffaqiyatsiz-sotuv' ? C.bad : C.navy}">${list.filter(x => x.status === id).length}</div><div style="font-size:12px;color:${C.muted};font-weight:500">${esc(l)}</div></div>`).join('')}</div>`, '', 'gap:10px')}`,
     mount(el) { const nav = p => go('/sales/stats?' + new URLSearchParams({ lang, mg, b: basis, ...p }), true);
-      el.querySelectorAll('[data-lg]').forEach(b => b.onclick = () => nav({ lang: b.dataset.lg })); el.querySelector('#mg').onchange = e => nav({ mg: e.target.value }); el.querySelector('#bs').onchange = e => nav({ b: e.target.value }); } };
+      el.querySelectorAll('[data-lg]').forEach(b => b.onclick = () => nav({ lang: b.dataset.lg })); el.querySelector('#mg').onchange = e => nav({ mg: e.target.value }); el.querySelectorAll('[data-bs]').forEach(b => b.onclick = () => nav({ b: b.dataset.bs })); } };
 });
 
 // ── J-SalesPlanParams: individual reja ─────────────────────────────────────

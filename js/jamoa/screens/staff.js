@@ -1,6 +1,6 @@
 // HR va xodim: xodimlar, davomat, vakansiya, ruxsatlar, jarimalar, tuzilma, Face ID; profil
 import { route, store, api, esc, toast, sheet, go, fmt, money, dateLabel, phoneMask, iso, monthKey, monthName, loadMe, confirmSheet, CAB_NAMES } from '../core.js';
-import { maskPhone, langLine, tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, iconbtn, bar, IMG, logo } from '../ui.js';
+import { statBox, statCard, maskPhone, langLine, tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, iconbtn, bar, IMG, logo } from '../ui.js';
 import { logout } from '../main.js';
 
 const emps = () => (store.state.hrEmployees || []).filter(e => !e.archived && e.status !== 'archived');
@@ -87,7 +87,7 @@ route('/hr/attendance', async ({ q }) => {
   }
   const adm = ['admin', 'hr'].includes(store.cab);
   const html = `${tophead('Davomat', 'Face ID · yuz + Mavr binosi lokatsiyasi', adm ? iconbtn('grid', 'Sozlamalar', '#/hr/face-settings') : '')}
-    ${grid(tiles.map(([v, l, c]) => `<div style="background:rgba(255,255,255,.75);border-radius:16px;padding:11px 12px"><div style="font-size:19px;font-weight:800;color:${c}">${v}</div><div style="font-size:12px;color:${C.muted};font-weight:500">${l}</div></div>`))}
+    ${statCard('', tiles.map(([v, l, c]) => statBox(l, v, c)))}
     ${chips([['today', 'Bugun'], ['yday', 'Kecha'], ['week', 'Hafta'], ['month', 'Oy'], ['range', 'Oraliq']], per, 'ap')}
     ${card(sect(single ? (per === 'yday' ? 'Kechagi belgilar' : per === 'today' ? 'Bugungi belgilar' : dateLabel(from) + ' belgilari') : `${from.split('-').reverse().join('.')} — ${to.split('-').reverse().join('.')}`, 'Excel', '', 'data-xls') + (rowsHtml.join('') || `<div style="font-size:13px;color:${C.muted}">Bu davrda belgi yo'q</div>`), 'tight')}
     ${adm ? `<div class="grid2">${btn("Qo'lda belgi", 'fingerprint', 's', 'data-man')}${btn('Xodimlar havolasi', 'send', 'p', 'data-link')}</div>` : ''}`;
@@ -108,8 +108,8 @@ route('/hr/vacancy', async ({ q }) => {
   const st = q.st || stages[0]?.id;
   const cnt = id => all.filter(c => (c.stage || c.status) === id).length;
   const list = all.filter(c => (c.stage || c.status) === st);
-  const html = `${tophead('Vakansiya', `Kandidatlar · ${all.length}`)}
-    ${chips(stages.map(s => [s.id, s.label, cnt(s.id)]), st, 'st')}
+  const html = `${tophead('Vakansiya', `${all.length} ta nomzod`)}
+    ${chips(stages.map(s => [s.id, `${s.label} · ${cnt(s.id)}`]), st, 'st')}
     ${list.length ? card(list.map(c => row(avatar(c.name, 40), c.name || 'Kandidat', [c.vacancy || c.position, phoneMask(c.phone), dateLabel(c.createdAt)].filter(Boolean).join(' · '), chev(), '', `data-c="${esc(c.id)}"`)).join(''), 'tight') : empty("Bu bosqichda kandidat yo'q", 'rocket')}`;
   return { html, mount(el) {
     el.querySelectorAll('[data-st]').forEach(b => b.onclick = () => go('/hr/vacancy?st=' + b.dataset.st, true));

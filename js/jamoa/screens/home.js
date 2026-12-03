@@ -1,6 +1,6 @@
 // Bosh sahifalar (har kabinet), Ko'proq (menyu), bildirishnomalar, qidiruv
 import { route, store, api, esc, go, fmt, money, dateLabel, todayStr, iso, monthKey, monthName, debounce, CAB_NAMES, cached } from '../core.js';
-import { card, sect, row, pill, kpi, grid, avatar, tile, svg, C, T, btn, bar, kv, chev, iconbtn, mtile, empty, IMG, tophead, backhead, search, STU_G } from '../ui.js';
+import { statBox, statCard, card, sect, row, pill, kpi, grid, avatar, tile, svg, C, T, btn, bar, kv, chev, iconbtn, mtile, empty, IMG, tophead, backhead, search, STU_G } from '../ui.js';
 import { allLeads, mgrStats, stPill, closedAmount, inMonth, myManagerId, mgrName, COLS, stLabel } from './sales.js';
 import { groupsList, daysLabel, endTime, todayWd, staffName } from './teach.js';
 
@@ -168,9 +168,8 @@ async function targetHome() {
   const L = allLeads(); const T2 = L.filter(l => l.leadType === 'target' || /target/i.test(l.source || ''));
   const mt = T2.filter(l => inMonth(l.createdAt)); const sold = mt.filter(l => l.status === 'tolov-yopildi');
   const html = `${tophead('Bosh sahifa', 'Targetolog', iconbtn('bell', 'Bildirishnomalar', '#/notif', notifCount() > 0))}
-    <div class="sect"><h2>Target statistikasi</h2></div>
-    ${grid([kpi(mt.length, 'Target lidlar', C.brand, 'chat', T.brand, '#/leads'), kpi(sold.length, 'Yopilgan sotuvlar', C.ok, 'check', T.ok), kpi(mt.length ? Math.round(sold.length / mt.length * 100) + '%' : '0%', 'Konversiya', C.vio, 'target', T.vio), kpi(fmt(sold.reduce((a, l) => a + closedAmount(l), 0)) + " so'm", 'Sotuv summasi', C.warn, 'coin', T.warn)])}
-    ${listCard([todoRow('target', '#DB2777', 'rgba(219,39,119,0.10)', 'Target monitoringi', 'Plan / Fakt va kunlik reklama', null, '#/marketing'), todoRow('chat', C.brand, T.brand, 'Lidlar (faqat ko\'rish)', 'Target orqali kelgan lidlar', null, '#/leads'), todoRow('sms', C.vio, T.vio, 'SMS rassilka', 'Eskiz.uz orqali', null, '#/sms')])}`;
+    ${statCard('Target statistikasi', [statBox('Target lidlar', mt.length), statBox('Yopilgan sotuvlar', sold.length, C.ok), statBox('Konversiya', (mt.length ? Math.round(sold.length / mt.length * 100) : 0) + '%'), statBox('Sotuv summasi', fmt(sold.reduce((a, l) => a + closedAmount(l), 0)) + " so'm", C.ok)])}
+    ${listCard([todoRow('target', '#DB2777', 'rgba(219,39,119,0.10)', 'Target monitoringi', '', null, '#/marketing'), todoRow('chat', C.brand, T.brand, 'Lidlar (faqat ko\'rish)', '', null, '#/leads'), todoRow('sms', C.vio, T.vio, 'SMS rassilka', '', null, '#/sms')])}`;
   return { html };
 }
 
@@ -179,7 +178,7 @@ async function hrHome() {
   const [att, cand] = await Promise.all([api('/api/attendance/day').catch(() => null), api('/api/hr/candidates').catch(() => null)]);
   const b = att?.board || {};
   const html = `${tophead('Bosh sahifa', 'HR menejer', iconbtn('bell', 'Bildirishnomalar', '#/notif', notifCount() > 0))}
-    ${grid([kpi(`${b.atWork ?? b.arrived ?? 0} / ${b.expected ?? b.total ?? (store.state.hrEmployees || []).length}`, 'Bugun ishda / jami', C.brand, 'users', T.brand, '#/hr/attendance'), kpi(b.late ?? 0, 'Kechikkanlar', C.bad, 'clock', T.bad, '#/hr/attendance'), kpi(att?.status?.facesPending ?? 0, 'Yuz tasdiq kutmoqda', C.warn, 'fingerprint', T.warn, '#/hr/faces'), kpi((cand?.candidates || []).length, 'Yangi nomzodlar', C.vio, 'brief', T.vio, '#/hr/vacancy')])}
+    ${statCard('', [statBox('Bugun ishda / jami', `${b.atWork ?? b.arrived ?? 0} / ${b.expected ?? b.total ?? (store.state.hrEmployees || []).length}`), statBox('Kechikkanlar', b.late ?? 0, C.warn), statBox('Yuz tasdiq kutmoqda', att?.status?.facesPending ?? 0, C.bad), statBox('Yangi nomzodlar', (cand?.candidates || []).length, C.brand)])}
     ${listCard([['users', C.brand, T.brand, 'Xodimlar', '#/hr'], ['clock', C.ok, T.ok, 'Face ID davomat', '#/hr/attendance'], ['fingerprint', '#0E7490', 'rgba(14,116,144,0.12)', 'Yuz namunalari', '#/hr/faces'], ['brief', C.warn, T.warn, 'Vakansiya', '#/hr/vacancy'], ['alert', C.bad, T.bad, 'Jarimalar', '#/hr/penalties'], ['cal', C.vio, T.vio, 'Ruxsatlar', '#/hr/leaves']].map(([ic, c, bg, t, h]) => todoRow(ic, c, bg, t, '', null, h)))}`;
   return { html };
 }
