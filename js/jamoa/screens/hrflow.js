@@ -1,7 +1,7 @@
 // HR amallari: J-HREmployeeMenu, HREmployeeEdit, HRImpersonate, HRFaceSettings, HRFacePhoto, HRFaceLink,
 // HRManualMark, HRLeaveDecision, HRCandidate — CRM API (state.hrEmployees, /api/auth, /api/face-attendance, /api/leaves, /api/hr)
 import { route, store, api, esc, toast, sheet, go, dateLabel, phoneMask, iso, setSession } from '../core.js';
-import { backhead, card, row, pill, avatar, tile, svg, C, T, btn, field, area, select, kv, chev } from '../ui.js';
+import { backhead, card, row, pill, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, ifield } from '../ui.js';
 
 const ROLES = [['sotuv-menejeri', 'Sotuv menejeri'], ['rop', 'ROP'], ['oqituvchi', "O'qituvchi"], ['ingliz-oqituvchi', "Ingliz tili o'qituvchisi"], ['rus-oqituvchi', "Rus tili o'qituvchisi"], ['head-of-teachers', 'Head of teachers'], ['yordamchi', 'Yordamchi ustoz'], ['administrator', 'Qabulxona administratori'], ['marketolog', 'Marketolog'], ['targetolog', 'Targetolog'], ['hr', 'HR menejer'], ['boshqaruvchi', 'Boshqaruvchi']];
 const DEPTS = ['Sotuv', 'Akademik', 'Marketing', 'Qabulxona', 'HR', 'Boshqaruv', 'Moliya'];
@@ -108,21 +108,24 @@ route('/hr/emp/:id/edit', async ({ id }) => {
 // ── J-HRFaceSettings: bino, radius, IP, bosh burish ────────────────────────
 route('/hr/face-settings', async () => {
   const d = await api('/api/face-attendance/settings'); const st = d.settings || {}; const o = st.office || st;
-  return { nobar: true, html: `${backhead('Davomat sozlamalari', `<button type="button" class="ib g" data-link aria-label="Xodimlar uchun havola">${svg('send', 20)}</button>`)}
+  const tog = on => `<span aria-hidden="true" data-tgv style="width:50px;height:30px;border-radius:15px;background:${on ? C.ok : 'rgba(22,35,59,.2)'};position:relative;flex-shrink:0"><span style="position:absolute;${on ? 'right' : 'left'}:3px;top:3px;width:24px;height:24px;border-radius:12px;background:#fff"></span></span>`;
+  const turn = st.checkTurnDirection !== false;
+  return { nobar: true, html: `${backhead('Davomat sozlamalari')}
     <div class="seg" role="tablist"><button type="button" role="tab" class="on" aria-selected="true">Bino</button><button type="button" role="tab" data-tabx aria-selected="false">Xodimlar</button></div>
-    ${card(`<div class="sect"><h2>Mavr binosi (lokatsiya)</h2></div>${field('Nomi', 'id="nm"', o.name || 'Mavr binosi')}
-      <div class="grid2">${field('Kenglik (lat)', 'id="la" inputmode="decimal"', o.lat ?? '')}${field('Uzunlik (lng)', 'id="ln" inputmode="decimal"', o.lng ?? '')}</div>${field('Radius (metr)', 'id="rd" type="number"', o.radius ?? 150)}
-      <div class="grid2">${btn('Hozirgi joyimni bino deb olish', 'flag', 's sm', 'data-geo')}<a class="btn s sm" data-map target="_blank" rel="noopener" href="https://maps.google.com/?q=${esc(o.lat || '')},${esc(o.lng || '')}">${svg('globe', 16)}Xaritada ko'rish</a></div>
-      ${area('Ofis IP manzillari (ixtiyoriy)', 'id="ip" rows="2" placeholder="Har qatorda bittadan"', (st.officeIps || []).join('\n'))}<div style="font-size:12px;color:${C.muted}">Sizning IP: ${esc(d.yourIp || '—')}</div>
-      <label class="opt"><input type="checkbox" id="tr" ${st.checkTurnDirection !== false ? 'checked' : ''} style="width:18px;height:18px"><span>Bosh aynan ko'rsatilgan tomonga burilsin</span></label>`, '', 'gap:10px')}
+    ${card(`<h2 style="margin:0;font-size:16px;font-weight:700">Mavr binosi (lokatsiya)</h2>${ifield('Nomi', '', 'id="nm"', o.name || 'Mavr binosi')}
+      <div style="display:flex;gap:10px"><div style="flex:1 1 0;min-width:0">${ifield('Kenglik (lat)', '', 'id="la" inputmode="decimal"', o.lat ?? '')}</div><div style="flex:1 1 0;min-width:0">${ifield('Uzunlik (lng)', '', 'id="ln" inputmode="decimal"', o.lng ?? '')}</div></div>${ifield('Radius (metr)', '', 'id="rd" type="number"', o.radius ?? 150)}
+      ${btn('Hozirgi joyimni bino deb olish', 'flag', 'p', 'data-geo')}<div style="display:flex;justify-content:space-between;gap:8px"><a data-map target="_blank" rel="noopener" href="https://maps.google.com/?q=${esc(o.lat || '')},${esc(o.lng || '')}" style="font-size:13px;font-weight:700">Xaritada ko'rish</a><button type="button" data-link style="font-size:13px;font-weight:700;color:${C.brand}">Xodimlar uchun havola</button></div>`, '', 'gap:12px;border-radius:24px;padding:14px')}
+    ${card(`${ifield('Ofis IP manzillari (ixtiyoriy)', '', `id="ip" placeholder="kompyuterdan belgilash uchun · Sizning IP: ${esc(d.yourIp || '—')}"`, (st.officeIps || []).join(' '))}
+      <button type="button" data-tr aria-pressed="${turn}" role="switch" aria-checked="${turn}" style="display:flex;align-items:center;gap:12px;padding:10px 0;color:${C.navy};text-align:left;width:100%">${tile('eye', C.brand, T.brand, 34)}<span style="flex:1;min-width:0;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Bosh aynan ko'rsatilgan tomonga burilsin</span>${tog(turn)}</button><input type="checkbox" id="tr" ${turn ? 'checked' : ''} hidden>`, '', 'gap:12px;border-radius:24px;padding:14px')}
     ${btn('Saqlash', 'check', 'p', 'data-ok')}`,
     mount(el) {
       el.querySelector('[data-tabx]').onclick = () => go('/hr/faces', true);
+      el.querySelector('[data-tr]').onclick = e => { const cb = el.querySelector('#tr'); cb.checked = !cb.checked; const b = e.currentTarget; b.setAttribute('aria-checked', cb.checked); b.querySelector('[data-tgv]').outerHTML = tog(cb.checked); };
       el.querySelector('[data-geo]').onclick = () => { if (!navigator.geolocation) return toast("Joylashuv aniqlanmadi", true);
         navigator.geolocation.getCurrentPosition(p => { el.querySelector('#la').value = p.coords.latitude.toFixed(6); el.querySelector('#ln').value = p.coords.longitude.toFixed(6); toast(`Aniqlik: ±${Math.round(p.coords.accuracy)} m`); }, err => toast(err.message, true), { enableHighAccuracy: true, timeout: 15000 }); };
       el.querySelector('[data-ok]').onclick = async ev => { const b = ev.currentTarget; b.disabled = true;
         const office = { name: el.querySelector('#nm').value.trim(), lat: Number(el.querySelector('#la').value), lng: Number(el.querySelector('#ln').value), radius: Number(el.querySelector('#rd').value) || 150 };
-        try { await api('/api/face-attendance/settings', { method: 'PUT', body: { settings: { ...st, office, officeIps: el.querySelector('#ip').value.split(/\s+/).filter(Boolean), checkTurnDirection: el.querySelector('#tr').checked } } }); toast('Saqlandi'); refresh(); } catch (err) { toast(err.message, true); b.disabled = false; } };
+        try { await api('/api/face-attendance/settings', { method: 'PUT', body: { settings: { ...st, office, officeIps: el.querySelector('#ip').value.split(/[\s,]+/).filter(Boolean), checkTurnDirection: el.querySelector('#tr').checked } } }); toast('Saqlandi'); refresh(); } catch (err) { toast(err.message, true); b.disabled = false; } };
       el.querySelector('[data-link]').onclick = () => faceLink();
     } };
 });
