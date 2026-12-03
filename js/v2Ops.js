@@ -136,6 +136,42 @@
         });
     }
 
+
+    // ── D-R1…R6: rol kabinetlari — kanvas markupi (4 KPI · Mening kunim · Vazifalarim · Eslatma) ──
+    const ROLE_CAB = {
+        sales_manager: { role: 'Sotuv menejeri', kpis: [['Bugungi qoʻngʻiroqlar', 'reja —'], ['Yangi lidlar', 'menga biriktirilgan', 'funnel.png', 2], ['Oy sotuvi', 'reja —', 'funnel.png', 3], ['Bonusim', 'oy oxirida', 'coins.png', 4]],
+            tasks: [['— — qayta qoʻngʻiroq', '10:30'], ['— — sinov darsiga yozish', '12:00'], ['— — toʻlov eslatmasi', '16:00']], note: 'Jamoam: — · reytingda #—' },
+        teacher: { role: "O'qituvchi", kpis: [['Bugungi darslar', '—', 'calendar.png', 0], ["O'quvchilarim", '— guruh', 'cap.png', 1], ['Davomat (oy)', 'guruhlarim', 'calendar.png', 2], ['Maoshim (oy)', 'stavka × kelgan darslar', 'coins.png', 3]],
+            tasks: [['— · L— · 14:00', 'davomat'], ['— · L— · 16:00', 'davomat'], ['Uy vazifasini tekshirish', '— ta']], note: 'Darslik: guruh joriy darsini belgilang' },
+        yordamchi: { role: 'Yordamchi ustoz', kpis: [["Bugungi mashg'ulot", 'oʻquvchi yozilgan'], ["Bo'sh vaqt", 'hafta'], ["O'tdi", 'oy'], ['Kelmadi', 'oy', 'face.png', 2]],
+            tasks: [['16:00 · —', 'Oʻtdi / Kelmadi'], ['17:00 · —', 'kutilmoqda']], note: 'Oʻquvchilar Student App orqali yoziladi' },
+        administrator: { role: 'Qabulxona administratori', kpis: [['Kassadagi naqd', 'smena ochiq', 'wallet.png', 3], ['Bugungi tushum', '— toʻlov', 'coins.png', 4], ['Tashriflar', 'bugun'], ['Kitob berildi', '40 000 soʻm']],
+            tasks: [['Smenani yopish', '18:00'], ['Inkassatsiya', 'rahbariyatga'], ['— — kitob', 'berish']], note: 'Sotuv jarayoni (lidlar, 2+6 holatlari), guruhlar, oʻquvchilar roʻyxati va dars jadvali koʻrinadi · davomatni belgilaydi' },
+        targetolog: { role: 'Targetolog', kpis: [['Bugungi lidlar', 'reklamadan', 'funnel.png', 2], ['Lid narxi', 'oʻrtacha', 'funnel.png', 3], ['Budjet (oy)', 'sarflandi —', 'chart.png', 4], ['Sifatli lid', 'menejer bahosi', 'funnel.png', 0]],
+            tasks: [['Kampaniya —', 'tekshirish'], ['Kreativ yangilash', 'ChatGPT']], note: 'Lid manbalari boʻyicha hisobot' },
+        hr: { role: 'HR menejer', kpis: [['Ishda', 'hozir', 'face.png', 1], ['Kechikdi', 'bugun', 'face.png', 2], ['Ruxsatda', 'bugun'], ['Vakansiyalar', 'ochiq']],
+            tasks: [['Ruxsat soʻrovi · —', 'koʻrib chiqish'], ['Suhbat · —', '15:00']], note: 'Jarimalar: oyning 1-kechikishi 30 000, keyingi har biri 50 000' },
+    };
+    async function roleHome(el, user, r) {
+        const c = ROLE_CAB[r];
+        const name = String(user?.name || '—'); const first = name.split(' ')[0];
+        const h = new Date().getHours(); const g = h < 5 ? 'Xayrli tun' : h < 12 ? 'Xayrli tong' : h < 18 ? 'Xayrli kun' : 'Xayrli kech';
+        shell().setTitle(`${g}, ${first}`, `${c.role} kabineti · faqat oʻz boʻlimlari koʻrinadi`);
+        const day = await api('/api/v2/my-day').catch(() => null);
+        const ini = name.split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase();
+        const av = user?.avatar || user?.photoUrl;
+        const sal = day?.salary == null ? '—' : `${fmt(day.salary)} soʻm`;
+        const vals = c.kpis.map(k => /Maoshim/.test(k[0]) ? sal : '—');
+        const kp = (k, v) => `<div class="g rise" style="position: relative; border-radius: 22px; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow: hidden">${k[2] ? `<img src="${IMG}${k[2]}" alt="" class="fl" style="position: absolute; right: 12px; top: 10px; width: 54px; height: 54px; animation-delay: -${k[3]}s">` : ''}<span style="font-size: 12px; font-weight: 600; color: #4A5873; text-transform: uppercase; letter-spacing: .04em; padding-right: 56px">${esc(k[0])}</span><span class="h" style="font-size: 28px; font-weight: 700; color: #16233B">${esc(v)}</span><span style="font-size: 12.5px; color: #27519F; font-weight: 600">${esc(k[1])}</span></div>`;
+        const cell = (l, v) => `<div style="flex: 1; padding: 12px; border-radius: 16px; background: rgba(39,81,159,0.06)"><span style="font-size: 12px; color: #4A5873">${l}</span><div class="h" style="font-size: 18px; font-weight: 700">${esc(v)}</div></div>`;
+        const sect = (t, body) => `<section class="g" style="border-radius: 24px; padding: 20px 22px; "><div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px"><h2 class="h" style="margin: 0; font-size: 18px">${t}</h2></div>${body}</section>`;
+        el.innerHTML = `<div style="display:flex;flex-direction:column;gap:14px">
+<div class="g" style="border-radius: 18px; padding: 10px 14px; display: flex; gap: 10px; align-items: center; width: fit-content">${av ? `<img src="${esc(av)}" alt="" style="width: 36px; height: 36px; border-radius: 18px; object-fit: cover; flex-shrink: 0; box-shadow: 0 0 0 2px #FFFFFF">` : `<span style="width: 36px; height: 36px; border-radius: 18px; background: linear-gradient(135deg,#3568C4,#5EC8F2); color: #FFFFFF; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0">${esc(ini)}</span>`}<div><span style="font-size: 11px; font-weight: 700; color: #27519F; text-transform: uppercase">${esc(c.role)}</span><div style="font-weight: 700; font-size: 14px">${esc(name)}</div></div><span style="margin-left: 10px"><span style="font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; background: rgba(21,128,61,0.10); color: #15803D; white-space: nowrap">Bot ${user?.telegramChatId || user?.botLinked ? '✓' : '—'} · kanallar ✓</span></span></div>
+<div style="display: grid; grid-template-columns: repeat(4,1fr); gap: 14px">${c.kpis.map((k, i) => kp(k, vals[i])).join('')}</div>
+${sect('Mening kunim', `<div style="display: flex; gap: 10px">${cell('Keldim', day?.in || '—')}${cell('Tushlik', '—')}${cell('Ketish', day?.out || '—')}${cell('Jarima', day?.penalty == null ? '—' : `${fmt(day.penalty)} soʻm`)}${cell('Maoshim (oy)', sal)}</div>`)}
+<div style="display: grid; grid-template-columns: 1.3fr 1fr; gap: 14px">${sect('Vazifalarim', c.tasks.map(([a, b]) => `<div style="display: flex; justify-content: space-between; padding: 10px 0; border-top: 1px solid rgba(22,35,59,0.07); font-size: 13.5px"><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join(''))}${sect('Eslatma', `<p style="margin: 0; font-size: 14px; color: #33415C">${esc(c.note)}</p>`)}</div></div>`;
+    }
+
     // Bosh sahifa: Boshqaruvchi va Tozalovchi o'z kabinetini ko'radi (app.js → renderDashboard)
 
     // ── Admin bosh sahifa tanasi (D-B1) — kanvas markupi, real ma'lumot bilan ──
@@ -178,12 +214,12 @@ ${sect('Bugun darslar', lessons.map(l => `<div style="display: flex; gap: 12px; 
         const sec = document.getElementById('tab-dashboard');
         if (!sec) return false;
         const r = realRole();
-        const kind = r === 'boshqaruvchi' ? 'manager' : (r === 'tozalovchi' || r === 'employee') ? 'cleaner' : ['admin', 'boshliq'].includes(r) ? 'admin' : '';
+        const kind = r === 'boshqaruvchi' ? 'manager' : (r === 'tozalovchi' || r === 'employee') ? 'cleaner' : ['admin', 'boshliq'].includes(r) ? 'admin' : ROLE_CAB[r] ? 'role' : '';
         let root = document.getElementById('v2HomeRoot');
-        document.body.classList.toggle('v2-home-admin', kind === 'admin'); // D-B1: o'ng panel yo'q
+        document.body.classList.toggle('v2-home-admin', kind === 'admin' || kind === 'role'); // D-B1: o'ng panel yo'q
         if (!kind) { if (root) { root.remove(); [...sec.children].forEach(c => { c.style.display = ''; }); } return false; }
         if (!root) { [...sec.children].forEach(c => { c.style.display = 'none'; }); sec.insertAdjacentHTML('afterbegin', '<div id="v2HomeRoot"></div>'); root = document.getElementById('v2HomeRoot'); }
-        (kind === 'manager' ? managerHome(root, user) : kind === 'admin' ? adminHome(root) : cleanerHome(root)).catch(e => { root.innerHTML = `<div class="g v2-placeholder"><b>—</b>${esc(e.message)}</div>`; });
+        (kind === 'manager' ? managerHome(root, user) : kind === 'role' ? roleHome(root, user, r) : kind === 'admin' ? adminHome(root) : cleanerHome(root)).catch(e => { root.innerHTML = `<div class="g v2-placeholder"><b>—</b>${esc(e.message)}</div>`; });
         return true;
     }
 
