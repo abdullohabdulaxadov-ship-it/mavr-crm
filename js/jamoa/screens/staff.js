@@ -1,6 +1,6 @@
 // HR va xodim: xodimlar, davomat, vakansiya, ruxsatlar, jarimalar, tuzilma, Face ID; profil
 import { route, store, api, esc, toast, sheet, go, fmt, money, dateLabel, phoneMask, iso, monthKey, monthName, loadMe, confirmSheet, CAB_NAMES } from '../core.js';
-import { statBox, statCard, maskPhone, langLine, tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, emptyBox, ifield, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, iconbtn, bar, IMG, logo } from '../ui.js';
+import { statBox, statCard, maskPhone, langLine, tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, emptyBox, ifield, wrow, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, iconbtn, bar, IMG, logo } from '../ui.js';
 import { logout } from '../main.js';
 
 const emps = () => (store.state.hrEmployees || []).filter(e => !e.archived && e.status !== 'archived');
@@ -182,24 +182,23 @@ route('/hr/faces', async () => {
   const d = await api('/api/face-attendance/faces');
   const faces = d.faces || [];
   const n = st => faces.filter(f => (f.state || 'none') === st).length;
-  const meta = id => { const e = (store.state.hrEmployees || []).find(x => x.id === id) || {}; const sc = e.schedule || {}; return [e.department || roleL(e.role), sc.start ? `grafik ${sc.start}–${sc.end || ''}` : ''].filter(Boolean).join(' · '); };
   const ST = { approved: ['Tasdiqlangan', C.ok, T.ok], pending: ['Kutmoqda', C.warn, T.warn], rejected: ['Rad etilgan', C.bad, T.bad], none: ["Namuna yo'q", C.muted, T.grey] };
-  const sb = (t, a, c = C.navy) => `<button type="button" class="btn s sm" ${a} style="flex:1;color:${c}">${esc(t)}</button>`;
-  const item = f => { const st = f.state || 'none'; const [l, c, t] = ST[st] || ST.none;
-    const acts = st === 'pending' ? sb('Rasm', `data-ph="${esc(f.id)}"`) + sb('Tasdiqlash', `data-ok="${esc(f.id)}"`, C.ok) + sb('Rad etish', `data-no="${esc(f.id)}"`, C.bad)
-      : st === 'approved' || st === 'rejected' ? sb('Rasm', `data-ph="${esc(f.id)}"`) + sb('Qayta olish', `data-rs="${esc(f.id)}"`, C.brand) : '';
-    return `<div style="display:flex;flex-direction:column;gap:8px;padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07)"><div style="display:flex;align-items:center;gap:12px">${avatar(f.name, 40)}<div style="flex:1;min-width:0"><div style="font-weight:600">${esc(f.name || '—')}</div><div style="font-size:12.5px;color:${C.muted}">${esc(meta(f.id))}</div></div>${pill(l, c, t)}</div>${acts ? `<div style="display:flex;gap:8px">${acts}</div>` : ''}</div>`; };
-  const html = `${backhead('Davomat sozlamalari', iconbtn('send', 'Xodimlar uchun havola', '', false, 'data-link'))}
-    ${seg([['b', 'Bino'], ['x', 'Xodimlar']], 'x', 'tab')}
-    <div class="grid3">${statBox('Tasdiqlangan', n('approved'), C.ok)}${statBox('Kutmoqda', n('pending'), C.warn)}${statBox("Namuna yo'q", n('none'), C.muted)}</div>
-    ${faces.length ? card(faces.map(item).join(''), 'tight') : empty("Faol xodim yo'q")}`;
-  return { nobar: true, html, mount(el) {
-    el.querySelector('[data-tab="b"]').onclick = () => go('/hr/face-settings', true);
+  const schedOf = id => { const e = (store.state.hrEmployees || []).find(x => x.id === id) || {}; const sc = e.schedule || {}; return [e.department || roleL(e.role), sc.start ? `${sc.start}–${sc.end || ''}` : ''].filter(Boolean).join(' · '); };
+  const kc = (l, v, sub = '') => `<div class="g" style="border-radius:18px;padding:12px"><div style="font-size:11px;font-weight:700;color:#33415C;text-transform:uppercase">${esc(l)}</div><div class="h" style="font-size:20px;font-weight:700">${v}</div><div style="font-size:11.5px;color:${C.brand};font-weight:600">${esc(sub)}</div></div>`;
+  const order = { pending: 0, approved: 1, rejected: 2, none: 3 };
+  const list = [...faces].sort((x, y) => (order[x.state || 'none'] ?? 9) - (order[y.state || 'none'] ?? 9));
+  const html = `<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start"><div style="display:flex;align-items:center;gap:12px"><button type="button" class="ib g" data-back aria-label="Orqaga">${svg('back', 20)}</button><a href="#/hr/face-settings" style="flex:1;min-width:0;color:${C.navy}"><div style="font-size:13px;color:${C.muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Davomat sozlamalari · tasdiq faqat admin</div><div style="font-size:19px;font-weight:700">Yuz namunalari</div></a>${iconbtn('bell', 'Bildirishnomalar', '#/notif')}</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${kc('Tasdiqlangan', n('approved'))}${kc('Kutmoqda', n('pending'), 'admin tasdiqlaydi')}</div>
+    ${faces.length ? `<section class="g" style="border-radius:20px;padding:14px">${list.map(f => wrow(esc(f.name || '—'), esc(schedOf(f.id) || '—'), esc((ST[f.state || 'none'] || ST.none)[0]), `data-f="${esc(f.id)}" role="button" tabindex="0" style="cursor:pointer"`)).join('')}</section>` : empty("Faol xodim yo'q")}
+    <div style="font-size:12.5px;color:#33415C;line-height:1.45">Face ID avtomatik. Qo'lda tasdiq/belgi faqat admin — sabab va tarix bilan. HR faqat ko'radi. <button type="button" data-link style="color:${C.brand};font-weight:700">Xodimlar uchun havola ›</button></div></div>`;
+  return { html, mount(el) {
     const rv = async (id, decision, msg) => { try { await api(`/api/face-attendance/faces/${encodeURIComponent(id)}/review`, { method: 'POST', body: { decision } }); toast(msg); dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) { toast(e.message, true); } };
-    el.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => rv(b.dataset.ok, 'approve', 'Tasdiqlandi'));
-    el.querySelectorAll('[data-no]').forEach(b => b.onclick = () => rv(b.dataset.no, 'reject', 'Rad etildi'));
-    el.querySelectorAll('[data-rs]').forEach(b => b.onclick = async () => { if (await confirmSheet('Namunani qayta olish', "Joriy yuz namunasi o'chiriladi — xodim ilovada yuzini qaytadan ro'yxatdan o'tkazadi.", "O'chirish", true)) rv(b.dataset.rs, 'reset', "Namuna o'chirildi"); });
-    el.querySelectorAll('[data-ph]').forEach(b => b.onclick = async () => (await import('./hrflow.js')).facePhoto(faces.find(x => String(x.id) === b.dataset.ph)));
+    el.querySelectorAll('[data-f]').forEach(r => r.onclick = () => { const f = faces.find(x => String(x.id) === r.dataset.f); if (!f) return; const st = f.state || 'none';
+      const acts = st === 'pending' ? [['Rasm', 'ph', C.navy], ['Tasdiqlash', 'ok', C.ok], ['Rad etish', 'no', C.bad]] : st === 'approved' || st === 'rejected' ? [['Rasm', 'ph', C.navy], ['Qayta olish', 'rs', C.brand]] : [];
+      sheet(`<h3>${esc(f.name || '—')}</h3><div style="font-size:13px;color:${C.muted}">${esc(schedOf(f.id) || '—')} · ${esc((ST[st] || ST.none)[0])}</div>${acts.length ? `<div style="display:flex;gap:8px">${acts.map(([t, k, c]) => `<button type="button" class="btn s sm" data-a="${k}" style="flex:1;color:${c}">${t}</button>`).join('')}</div>` : `<div style="font-size:13px;color:${C.muted}">Xodim ilovada yuzini ro'yxatdan o'tkazgach shu yerda ko'rinadi</div>`}`, { onMount: (s2, close) => s2.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => { close(); const k = b.dataset.a;
+        if (k === 'ok') rv(f.id, 'approve', 'Tasdiqlandi'); else if (k === 'no') rv(f.id, 'reject', 'Rad etildi');
+        else if (k === 'rs') { if (await confirmSheet('Namunani qayta olish', "Joriy yuz namunasi o'chiriladi — xodim ilovada yuzini qaytadan ro'yxatdan o'tkazadi.", "O'chirish", true)) rv(f.id, 'reset', "Namuna o'chirildi"); }
+        else (await import('./hrflow.js')).facePhoto(f); }) }); });
     el.querySelector('[data-link]').onclick = async () => (await import('./hrflow.js')).faceLink();
   } };
 });
