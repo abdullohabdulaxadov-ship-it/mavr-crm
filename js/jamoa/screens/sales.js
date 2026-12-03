@@ -299,9 +299,14 @@ route('/plan', async ({ q }) => {
 });
 
 // ── Skriptlar ───────────────────────────────────────────────────────────────
-route('/scripts', async () => {
-  const sc = store.state.scripts || [];
-  return { mount(el) { el.querySelector('[data-sa]') && (el.querySelector('[data-sa]').onclick = async () => (await import('./extraflow.js')).scriptEdit()); }, html: `${backhead('Skriptlar', ['admin', 'rop'].includes(store.cab) ? iconbtn('plus', "Skript qo'shish", '', false, 'data-sa') : '')}${sc.length ? card(sc.map((s, i) => row(tile('file', C.brand, T.brand, 36), s.title || s.name || `Skript ${i + 1}`, (s.category || s.lang || '') + '', chev(), `#/scripts/${i}`)).join(''), 'tight') : empty("Skriptlar hali qo'shilmagan", 'rocket')}` };
+route('/scripts', async ({ q }) => {
+  const lang = q.lang || 'english'; const all = store.state.scripts || [];
+  const sc = all.map((x, i) => ({ ...x, _i: i })).filter(x => subjOf(x) === lang || (!x.subject && !x.language && lang === 'english'));
+  const adm = ['admin', 'rop'].includes(store.cab);
+  return { mount(el) { courseNav(el, '/scripts'); el.querySelectorAll('[data-sa]').forEach(b => b.onclick = async () => (await import('./extraflow.js')).scriptEdit()); },
+    html: `${tophead('Skriptlar', "Kurs ma'lumotlari ensiklopediyasi", adm ? iconbtn('plus', "Artikl qo'shish", '', false, 'data-sa') : '')}${courseChips(lang)}
+    ${sc.length ? card(sc.map(x => row(tile('file', C.brand, T.brand, 36), x.title || x.name || `Skript ${x._i + 1}`, x.category || '', chev(), `#/scripts/${x._i}`)).join(''), 'tight')
+      : `<div class="card g" style="align-items:center;text-align:center;gap:10px;padding:28px 18px">${tile('file', C.brand, T.brand, 56)}<div style="font-size:17px;font-weight:700">Hozircha skript yo'q</div><div style="font-size:13px;color:${C.muted}">Birinchi artiklni qo'shish uchun «Artikl qo'shish» tugmasini bosing</div>${adm ? btn("Artikl qo'shish", 'plus', 'p', 'data-sa') : ''}</div>`}` };
 });
 route('/scripts/:i', async ({ i }) => {
   const s = (store.state.scripts || [])[Number(i)]; if (!s) return '/scripts';
@@ -309,16 +314,29 @@ route('/scripts/:i', async ({ i }) => {
   return { nobar: true, mount(el) { el.querySelector('[data-se]') && (el.querySelector('[data-se]').onclick = async () => (await import('./extraflow.js')).scriptEdit(Number(i))); }, html: `${backhead(s.title || s.name || 'Skript', ['admin', 'rop'].includes(store.cab) ? iconbtn('note', 'Tahrirlash', '', false, 'data-se') : '')}${card(`<div style="font-size:15px;line-height:1.6;white-space:pre-wrap">${esc(String(text).replace(/<[^>]+>/g, ''))}</div>`)}` };
 });
 
+export const COURSES = [['english', 'Ingliz tili'], ['russian', 'Rus tili'], ['pmt', 'PMT'], ['german', 'Nemis tili'], ['korean', 'Koreys tili'], ['math', 'Matematika'], ['native', 'Ona tili'], ['homework', 'Vazifaga yordam'], ['programming', 'Dasturlash']];
+export const courseChips = (active, key = 'lc') => chips(COURSES, active, key);
+const courseNav = (el, path) => el.querySelectorAll('[data-lc]').forEach(b => b.onclick = () => go(`${path}?lang=${b.dataset.lc}`, true));
+const subjOf = r => String(r.subject || r.language || r.course || r.courseType || 'english').toLowerCase();
+
 // ── Qarzdorlar ──────────────────────────────────────────────────────────────
-route('/debtors', async () => {
+route('/debtors', async ({ q }) => {
+  const lang = q.lang || 'english';
   const data = await api('/api/groups/balances').catch(() => null);
   const rows = (data?.balances || data?.items || data || []);
-  const list = (Array.isArray(rows) ? rows : []).filter(r => Number(r.balance ?? r.amount ?? 0) < 0).sort((a, b) => (a.balance ?? a.amount) - (b.balance ?? b.amount));
-  const tot = list.reduce((a, r) => a + Math.abs(Number(r.balance ?? r.amount ?? 0)), 0);
-  return { mount(el) { el.querySelector('[data-dadd]') && (el.querySelector('[data-dadd]').onclick = async () => (await import('./finflow.js')).debtAdd());
+  const list = (Array.isArray(rows) ? rows : []).filter(r => Number(r.balance ?? r.amount ?? 0) < 0 && (subjOf(r) === lang || (lang === 'english' && !r.subject && !r.language && !r.course))).sort((a, b) => (a.balance ?? a.amount) - (b.balance ?? b.amount));
+  const amt = r => Math.abs(Number(r.balance ?? r.amount ?? 0)); const tot = list.reduce((a, r) => a + amt(r), 0);
+  const due = r => r.dueDate || r.paymentDueDate || r.nextPaymentDate || '';
+  const mk = monthKey(); const today = iso();
+  const thisM = list.filter(r => String(due(r)).startsWith(mk)).reduce((a, r) => a + amt(r), 0);
+  const over = list.filter(r => due(r) && due(r) < today).length;
+  const tileK = (l, v, c) => `<div style="background:rgba(255,255,255,.75);border-radius:16px;padding:11px 12px"><div style="font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:${C.muted}">${l}</div><div style="font-size:19px;font-weight:800;margin-top:3px;color:${c || C.navy}">${v}</div></div>`;
+  return { mount(el) { courseNav(el, '/debtors'); el.querySelector('[data-dadd]') && (el.querySelector('[data-dadd]').onclick = async () => (await import('./finflow.js')).debtAdd());
+      el.querySelector('[data-dflt]') && (el.querySelector('[data-dflt]').onclick = () => sheet(`<h3>Saralash</h3><button type="button" class="opt" data-o="a">Qarz bo'yicha (ko'pdan)</button><button type="button" class="opt" data-o="d">Muddat bo'yicha</button>`, { onMount: (s2, close) => s2.querySelectorAll('[data-o]').forEach(x => x.onclick = () => { close(); go(`/debtors?lang=${lang}&o=${x.dataset.o}`, true); }) }));
       el.querySelectorAll('[data-dr]').forEach(b => b.onclick = async () => (await import('./finflow.js')).debtorEdit(list[Number(b.dataset.dr)])); },
-    html: `${backhead('Qarzdorlar', ['admin', 'rop'].includes(store.cab) ? iconbtn('plus', 'Qarzdorlikka kiritish', '', false, 'data-dadd') : '')}<div class="hero gd"><span class="lbl">Umumiy qarz</span><div class="big">${fmt(tot)} <span style="font-size:15px;opacity:.8">so'm</span></div><div style="font-size:13px;opacity:.8">${list.length} ta o'quvchi</div></div>
-    ${list.length ? card(list.map((r, i) => row(avatar(r.studentName || r.name, 40, { bg: 'linear-gradient(135deg,#5EC8F2,#3568C4)' }), r.studentName || r.name || "O'quvchi", r.groupName || r.group || '', pill(fmt(r.balance ?? r.amount), C.bad, T.bad), '', `data-dr="${i}"`)).join(''), 'tight') : empty("Qarzdor yo'q 🎉", 'trophy')}` };
+    html: `${tophead('Qarzdorlar', "Sotuv bo'limi", `${iconbtn('filter', 'Filtr', '', false, 'data-dflt')}${['admin', 'rop'].includes(store.cab) ? iconbtn('plus', 'Qarzdorlikka kiritish', '', false, 'data-dadd') : ''}`)}${courseChips(lang)}
+    ${card(`<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${tileK('Jami qarzdorlar', list.length + ' ta')}${tileK('Jami qarz', fmt(tot), C.bad)}${tileK('Bu oy kutilgan', fmt(thisM), C.warn)}${tileK("Muddati o'tgan", over + ' ta', C.bad)}</div>`)}
+    ${list.length ? card((q.o === 'd' ? list.slice().sort((a, b) => String(due(a)).localeCompare(String(due(b)))) : list).map(r => row(avatar(r.studentName || r.name, 40, { bg: 'linear-gradient(135deg,#5EC8F2,#3568C4)' }), r.studentName || r.name || "O'quvchi", [r.managerName, r.teacherName, r.tariff || r.plan, r.groupName || r.group].filter(Boolean).join(' · ') || fmt(amt(r)), pill(r.groupCode || r.groupName || fmt(r.balance ?? r.amount), C.bad, T.bad), '', `data-dr="${list.indexOf(r)}"`)).join(''), 'tight') : empty("Qarzdor yo'q 🎉", 'trophy')}` };
 });
 
 // ── Maktablar ───────────────────────────────────────────────────────────────
@@ -333,8 +351,20 @@ route('/schools', async ({ q }) => {
 });
 
 // ── Kitoblar yetkazib berish ────────────────────────────────────────────────
-route('/books', async () => {
-  const br = store.state.bookRoadmap || [];
-  return { mount(el) { el.querySelectorAll('[data-bk]').forEach(b => b.onclick = async () => (await import('./extraflow.js')).bookCard(Number(b.dataset.bk))); }, html: `${backhead('Kitoblar')}${br.length ? card(br.slice(0, 80).map(b => row(tile('book', C.brand, T.brand, 36), b.studentName || b.name || "O'quvchi", [b.address, b.managerName].filter(Boolean).join(' · '), pill(b.status || b.stage || 'Yangi'), '', ['admin', 'rop', 'sales'].includes(store.cab) ? `data-bk="${br.indexOf(b)}"` : '')).join(''), 'tight') : empty("Yetkazib beriladigan kitob yo'q", 'plane')}` };
+route('/books', async ({ q }) => {
+  const lang = q.lang || 'english';
+  const ST = [['new', "Yangi o'quvchi"], ['address', 'Manzil olindi'], ['packed', 'Pochtaga tayyorlandi'], ['sent', 'Pochtaga topshirildi']];
+  const norm = v => { v = String(v || '').toLowerCase(); return /topshir|sent|deliver/.test(v) ? 'sent' : /tayyor|pack/.test(v) ? 'packed' : /manzil|address/.test(v) ? 'address' : 'new'; };
+  const all = (store.state.bookRoadmap || []).map((b, i) => ({ ...b, _i: i, _st: norm(b.stage || b.status) })).filter(b => subjOf(b) === lang || (lang === 'english' && !b.subject && !b.language));
+  const stg = q.st || 'new'; const cnt = k => all.filter(b => b._st === k).length; const list = all.filter(b => b._st === stg);
+  const can = ['admin', 'rop', 'sales'].includes(store.cab);
+  const ph = v => { const d = String(v || '').replace(/\D/g, ''); return d.length >= 12 ? `+${d.slice(0, 3)} ${d.slice(3, 5)} ••• ${d.slice(-4, -2)} ${d.slice(-2)}` : phoneMask(v); };
+  const card2 = b => `<button type="button" ${can ? `data-bk="${b._i}"` : ''} class="card g" style="padding:12px 14px;gap:8px;text-align:left;color:${C.navy};border:0">
+    <div style="display:flex;align-items:flex-start;gap:10px"><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:700">${esc(b.studentName || b.name || "O'quvchi")}</div><div style="font-size:12px;color:${C.muted}">${esc([String(b.date || b.createdAt || '').slice(0, 10), b.serialCode ? '#' + b.serialCode : ''].filter(Boolean).join(' · '))}</div></div>${chev()}</div>
+    ${b.phone ? `<div style="display:flex;align-items:center;gap:6px;font-size:13px">${svg('phone', 14)}${esc(ph(b.phone))}</div>` : ''}
+    <div style="display:flex"><span style="height:24px;padding:0 10px;border-radius:12px;background:rgba(39,81,159,.1);color:${C.brand};font-size:12px;font-weight:600;display:flex;align-items:center">Manzil: ${esc(b.address || '—')}</span></div>
+    <div style="display:flex;align-items:center;gap:12px;font-size:12.5px;color:${C.muted}"><span style="display:flex;align-items:center;gap:4px">${svg('chat', 15)}${(b.comments || []).length}</span><span style="display:flex;align-items:center;gap:4px">${svg('book', 15)}${b.booksCount ?? b.qty ?? 0}</span><span style="margin-left:auto">${esc(b.source || 'Organik')}</span></div></button>`;
+  return { mount(el) { courseNav(el, '/books'); el.querySelectorAll('[data-bst]').forEach(b => b.onclick = () => go(`/books?lang=${lang}&st=${b.dataset.bst}`, true)); el.querySelectorAll('[data-bk]').forEach(b => b.onclick = async () => (await import('./extraflow.js')).bookCard(Number(b.dataset.bk))); },
+    html: `${tophead('Kitob yetkazish', "Sotuv bo'limi")}${courseChips(lang)}${chips(ST.map(([k, l]) => [k, `${l} · ${cnt(k)}`]), stg, 'bst')}${list.length ? list.map(card2).join('') : empty("Bu bosqichda o'quvchi yo'q", 'plane')}` };
 });
 export { inMonth };
