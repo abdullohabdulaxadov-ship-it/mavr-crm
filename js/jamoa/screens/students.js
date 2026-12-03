@@ -2,15 +2,17 @@
 import { route, store, api, esc, toast, sheet, go, fmt, money, dateLabel, phoneMask, debounce, iso, cached, dropCache, monthKey } from '../core.js';
 import { tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, iconbtn, skel, STU_G } from '../ui.js';
 
-const LIFE = [['active', 'Faol'], ['trial', 'Sinov darsida'], ['frozen', 'Muzlatilgan'], ['unassigned', 'Guruhsiz'], ['left', 'Tark etgan'], ['graduated', 'Bitirgan']];
+const LIFE = [['active', "Faol o'quvchilar"], ['trial', 'Sinov darsidagilar'], ['frozen', 'Muzlatilganlar'], ['left', 'Tark etganlar'], ['graduated', 'Tamomlaganlar'], ['unassigned', 'Guruhsizlar']];
 const lifeLabel = v => (LIFE.find(x => x[0] === v) || [, v || '—'])[1];
 const lifePill = v => ({ active: pill('Faol', C.ok, T.ok), trial: pill('Sinov', C.brand, T.brand), frozen: pill('Muzlatilgan', '#0E7490', 'rgba(14,116,144,.12)'), left: pill('Tark etgan', C.bad, T.bad), graduated: pill('Bitirgan', C.vio, T.vio) }[v] || pill(lifeLabel(v), C.muted, T.grey));
 export const balPill = b => {
   const a = b?.amount; if (a === null || a === undefined) return pill('0', C.muted, T.grey);
-  return a < 0 ? pill(`${fmt(a)} · Qarz`, C.bad, T.bad) : a > 0 ? pill(`+${fmt(a)} · Avans`, C.ok, T.ok) : pill('0', C.muted, T.grey);
+  return a < 0 ? pill(`${fmt(a)} · Qarzdor`, C.bad, T.bad) : a > 0 ? pill(`+${fmt(a)} · Avans`, C.ok, T.ok) : pill('0', C.muted, T.grey);
 };
 export const stuAvatar = (s, size = 42) => avatar(s.name, size, { src: s.avatarUrl || s.avatar || '', bg: STU_G });
 
+let _opts = null;
+const cachedOpts = async () => _opts ||= await api('/api/students/options').catch(() => ({}));
 route('/students', async ({ q }) => {
   const life = q.l || 'active';
   const params = new URLSearchParams({ pageSize: '50', page: q.p || '1' });
@@ -18,11 +20,12 @@ route('/students', async ({ q }) => {
   if (q.b) params.set('balanceState', q.b);
   for (const [k, n] of [['c', 'courseId'], ['g', 'groupId'], ['t', 'teacherId'], ['m', 'managerId']]) if (q[k]) params.set(n, q[k]);
   const sel = q.sel === '1'; const fOn = ['c', 'g', 't', 'm', 'b'].some(k => q[k]);
-  const data = await api('/api/students?' + params).catch(e => ({ data: [], error: e.message, pagination: {} }));
+  const [data, opts] = await Promise.all([api('/api/students?' + params).catch(e => ({ data: [], error: e.message, pagination: {} })), cachedOpts()]);
   const list = data.data || []; const pg = data.pagination || {};
   const html = `
     ${tophead("O'quvchilar", "Sinovdan faol ta'limgacha yagona ro'yxat", `${iconbtn('check', sel ? 'Tanlashni yopish' : 'Tanlash', '', sel, 'data-sel')}${iconbtn('filter', 'Filtrlar', '', fOn, 'data-debt')}${['admin', 'rop', 'rec'].includes(store.cab) ? iconbtn('plus', "Yangi o'quvchi", '#/students/new') : ''}`)}
-    ${chips([['all', 'Hammasi'], ...LIFE], q.s ? '' : life, 'l')}
+    ${chips(LIFE, q.s ? '' : life, 'l')}
+    ${chips([['', 'Barcha kurslar'], ...(opts.courses || []).slice(0, 8).map(c => [c.id, c.name])], q.c || '', 'cc')}
     ${search("Ism, telefon yoki ID", q.s || '')}
     ${sel ? `<div style="display:flex;align-items:center;gap:10px"><b data-cnt style="flex:1">0 ta tanlandi</b>${btn('Amallar', 'right', 'p sm', 'data-bulk')}</div>` : ''}
     ${data.error ? empty(data.error) : list.length ? card(list.map(s => sel ? `<label class="row" style="cursor:pointer"><input type="checkbox" data-pick="${esc(s.id)}" style="width:20px;height:20px">${stuAvatar(s)}<div class="m"><div class="tt">${esc(s.name)}</div><div class="ss">${esc([(s.groups || []).map(g => g.name).join(', '), phoneMask(s.phone)].filter(Boolean).join(' · '))}</div></div>${balPill(s.balance)}</label>` : row(stuAvatar(s), s.name, [s.groups?.[0]?.name || s.groups?.[0]?.groupName, s.managerName].filter(Boolean).join(' · ') || phoneMask(s.phone), balPill(s.balance), `#/student/${encodeURIComponent(s.id)}`)).join(''), 'tight') : empty("O'quvchi topilmadi", 'rocket')}
@@ -30,6 +33,7 @@ route('/students', async ({ q }) => {
   return { html, mount(el) {
     const nav = p => go('/students?' + new URLSearchParams(Object.fromEntries(Object.entries({ l: life, s: q.s || '', b: q.b || '', c: q.c || '', g: q.g || '', t: q.t || '', m: q.m || '', sel: q.sel || '', ...p }).filter(([, v]) => v))).toString(), true);
     el.querySelectorAll('[data-l]').forEach(b => b.onclick = () => nav({ l: b.dataset.l, s: '', p: '' }));
+    el.querySelectorAll('[data-cc]').forEach(b => b.onclick = () => nav({ c: b.dataset.cc, p: '' }));
     el.querySelector('[data-search]').oninput = debounce(e => nav({ s: e.target.value, p: '' }), 400);
     el.querySelector('[data-debt]').onclick = async () => (await import('./studentflow.js')).studentFilterSheet(q, nav);
     el.querySelector('[data-sel]').onclick = () => nav({ sel: sel ? '' : '1' });

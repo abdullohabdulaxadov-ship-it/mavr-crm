@@ -1,5 +1,5 @@
 // Akademik: guruhlar, guruh kartasi, davomat, baholar, imtihonlar, materiallar, dars jadvali, yordamchi ustoz
-import { route, store, api, esc, toast, sheet, go, fmt, dateLabel, phoneMask, iso, cached, dropCache, monthKey, monthName, todayStr } from '../core.js';
+import { route, store, api, esc, toast, sheet, go, debounce, fmt, dateLabel, phoneMask, iso, cached, dropCache, monthKey, monthName, todayStr } from '../core.js';
 import { tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, iconbtn, bar, STU_G, IMG } from '../ui.js';
 import { balPill } from './students.js';
 
@@ -13,25 +13,34 @@ export async function groupsList(force = false) { if (force) dropCache('groups')
 const ATT = [['present', 'Bor edi', 'p'], ['late', 'Kechikdi', 'l'], ['excused', 'Sababli', 'e'], ['absent', "Yo'q", 'a']];
 
 // ── Guruhlar ────────────────────────────────────────────────────────────────
+const dayKind = g => { const w = (g.weekdays || []).slice().sort().join(','); return w === '1,3,5' ? 'odd' : w === '2,4,6' ? 'even' : (g.weekdays || []).length >= 6 ? 'daily' : 'custom'; };
+const DAYK = { odd: 'Toq kunlar', even: 'Juft kunlar', daily: 'Har kuni', custom: 'Maxsus grafik' };
 route('/groups', async ({ q }) => {
   const d = await groupsList();
-  const st = q.st || 'active';
+  const st = q.st || 'active'; const dk = q.d || 'all'; const term = (q.s || '').toLowerCase();
   const all = d.groups || [];
   const F = await import('./groupflow.js');
-  const list = F.applyGroupFilter(all.filter(g => st === 'all' || g.status === st).sort((a, b) => (a.timeStart || '').localeCompare(b.timeStart || '')));
-  const fOn = Object.entries(F.groupFilter()).some(([k, v]) => k !== 'pinTop' && v);
+  const list = F.applyGroupFilter(all.filter(g => (st === 'all' || g.status === st) && (dk === 'all' || dayKind(g) === dk) && (!term || `${g.name} ${staffName(g.teacherId) || ''}`.toLowerCase().includes(term))).sort((a, b) => (a.timeStart || '').localeCompare(b.timeStart || '')));
+  const fOn = Object.entries(F.groupFilter()).some(([k, v]) => k !== 'pinTop' && v) || st !== 'active';
   const canAdd = ['admin', 'rop'].includes(store.cab);
   const html = `${tophead('Guruhlar', `${all.filter(g => g.status === 'active').length} ta faol guruh`, `${iconbtn('filter', 'Filtrlar', '', fOn, 'data-flt')}${canAdd ? iconbtn('plus', 'Yangi guruh', '#/groups/new') : ''}`)}
-    ${chips([['active', 'Faol', all.filter(g => g.status === 'active').length], ['upcoming', 'Ochilishi kutilmoqda', all.filter(g => g.status === 'upcoming').length], ['finished', 'Tugatilgan', all.filter(g => g.status === 'finished').length], ['all', 'Hammasi', all.length]], st, 'st')}
+    ${search('Guruh yoki ustoz', q.s || '')}
+    ${chips([['all', 'Barcha kunlar'], ['odd', 'Toq kunlar'], ['even', 'Juft kunlar'], ['daily', 'Har kuni'], ['custom', 'Maxsus grafik']], dk, 'dk')}
     ${list.length ? list.map(gcard).join('') : empty("Guruh yo'q", 'calendar')}`;
-  return { html, mount(el) { el.querySelectorAll('[data-st]').forEach(b => b.onclick = () => go('/groups?st=' + b.dataset.st, true)); el.querySelector('[data-flt]').onclick = () => F.groupFilterSheet(); } };
+  return { html, mount(el) { const nav = p => go('/groups?' + new URLSearchParams({ st, d: dk, s: q.s || '', ...p }), true);
+    el.querySelectorAll('[data-dk]').forEach(b => b.onclick = () => nav({ d: b.dataset.dk }));
+    el.querySelector('[data-search]').oninput = debounce(e => nav({ s: e.target.value }), 350);
+    el.querySelector('[data-flt]').onclick = () => sheet(`<h3>Guruh holati</h3>${[['active', 'Faol'], ['upcoming', 'Ochilishi kutilmoqda'], ['finished', 'Tugatilgan'], ['all', 'Hammasi']].map(([k, l]) => `<button type="button" class="opt ${k === st ? 'on' : ''}" data-gs="${k}">${l} · ${k === 'all' ? all.length : all.filter(g => g.status === k).length}</button>`).join('')}${btn("Qo'shimcha filtrlar", 'filter', 's', 'data-more')}`, { onMount: (s2, close) => { s2.querySelectorAll('[data-gs]').forEach(x => x.onclick = () => { close(); nav({ st: x.dataset.gs }); }); s2.querySelector('[data-more]').onclick = () => { close(); F.groupFilterSheet(); }; } }); } };
 });
 function gcard(g) {
-  const n = g.counts?.active ?? g.counts?.active ?? 0;
-  const cap = g.capacity || (store.extra.groups?.v?.settings?.rooms || []).find(r => r.id === g.roomId)?.capacity || 0;
+  const n = g.counts?.active ?? 0;
+  const rooms = store.extra.groups?.v?.settings?.rooms || []; const room = rooms.find(r => r.id === g.roomId);
+  const cap = g.capacity || room?.capacity || 0;
+  const dd = v => v ? `${String(v).slice(8, 10)}.${String(v).slice(5, 7)}` : '—';
   return `<a class="card g" href="#/group/${encodeURIComponent(g.id)}" style="gap:8px;color:var(--navy)">
-    <div style="display:flex;align-items:center;gap:10px">${tile('users', C.vio, T.vio, 40)}<div style="flex:1;min-width:0"><div style="font-weight:700;font-size:15.5px">${esc(g.name)}</div><div style="font-size:12.5px;color:${C.muted}">${esc(daysLabel(g))} · ${esc(g.timeStart || '—')} · ${esc(staffName(g.teacherId) || g.teacherName || "O'qituvchi")}</div></div>${chev()}</div>
-    ${cap ? `<div style="display:flex;align-items:center;gap:10px;font-size:12.5px;color:${C.muted}"><div style="flex:1">${bar(n / cap * 100, n >= cap ? C.bad : C.brand, 6)}</div><span>${n}/${cap}</span></div>` : `<div style="font-size:12.5px;color:${C.muted}">${n} o'quvchi</div>`}</a>`;
+    <div style="display:flex;align-items:center;gap:10px">${tile('users', C.vio, T.vio, 40)}<div style="flex:1;min-width:0"><div style="font-weight:700;font-size:15.5px">${esc(g.name)}</div><div style="font-size:12.5px;color:${C.muted}">${esc([staffName(g.teacherId) || g.teacherName, `${DAYK[dayKind(g)]} ${g.timeStart || ''}`.trim(), room?.name].filter(Boolean).join(' · '))}</div></div>${chev()}</div>
+    ${cap ? bar(n / cap * 100, n >= cap ? C.bad : C.brand, 6) : ''}
+    <div style="display:flex;justify-content:space-between;font-size:12.5px;color:${C.muted}"><span><b style="color:${C.navy}">${n}${cap ? '/' + cap : ''}</b> talaba</span><span>${dd(g.startDate)} — ${dd(g.endDate)}</span></div></a>`;
 }
 
 // ── Guruh kartasi ───────────────────────────────────────────────────────────
@@ -59,14 +68,23 @@ route('/group/:id', async ({ id, q }) => {
     const mt = await api(`/api/groups/${encodeURIComponent(id)}/materials`).catch(() => ({}));
     const list = mt.materials || [];
     body = card(sect('Materiallar', mark ? "Qo'shish" : '', '', 'data-matadd') + (list.map(m => row(tile('book', C.brand, T.brand, 34), m.title || m.name || 'Material', dateLabel(m.createdAt), chev(), m.url || '')).join('') || `<div style="font-size:13px;color:${C.muted}">Material yo'q</div>`), 'tight');
+  } else if (tab === 'disc') {
+    const dm = mem.filter(m => m.discount || m.price?.discount || m.discountPrice);
+    body = card(sect('Chegirmali narx') + (dm.map(m => { const dc = m.discount || m.price?.discount || {}; return row(avatar(m.name, 36, { bg: STU_G }), m.name, [dc.reason, dc.until ? 'gacha ' + dateLabel(dc.until) : ''].filter(Boolean).join(' · '), `<b style="color:${C.ok}">${fmt(dc.price ?? m.discountPrice ?? m.price?.effective ?? 0)}</b>`, '', `data-mem="${esc(m.id)}"`); }).join('') || `<div style="font-size:13px;color:${C.muted}">Chegirmali o'quvchi yo'q. O'quvchini bosib "Chegirmali narx" tanlang.</div>`), 'tight');
+  } else if (tab === 'notes') {
+    const nt = await api(`/api/groups/${encodeURIComponent(id)}/notes`).catch(() => ({}));
+    const list = (nt.notes || nt.items || []).slice().sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+    body = card(sect('Izohlar') + (list.map(n => `<div style="padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07)"><div style="display:flex;justify-content:space-between;font-size:12px;color:${C.muted}"><b style="color:${C.navy}">${esc(n.authorName || n.author || mem.find(m => m.studentId === n.studentId)?.name || '—')}</b><span>${dateLabel(n.createdAt)}</span></div><div style="font-size:14px;margin-top:3px">${esc(n.text || '')}</div></div>`).join('') || `<div style="font-size:13px;color:${C.muted}">Izoh yo'q</div>`), 'tight');
   } else if (tab === 'hist') {
     body = card(sect('Tarix') + ((d.events || []).slice(0, 60).map(e => row(tile('clock', C.muted, T.grey, 32), e.text || e.kind, [dateLabel(e.createdAt), e.actor].filter(Boolean).join(' · '))).join('') || `<div style="font-size:13px;color:${C.muted}">Bo'sh</div>`), 'tight');
   }
   const pinned = (g.pinnedBy || []).includes(store.user?.id);
-  const html = `${backhead(g.name, `${iconbtn('flag', pinned ? 'Mahkamlangan' : 'Mahkamlash', '', pinned, 'data-pin')}${manage ? iconbtn('sms', 'Xabar yuborish', '', false, 'data-sms') + iconbtn('note', 'Tahrirlash', `#/group/${encodeURIComponent(id)}/edit`) + iconbtn('plus', "Talaba qo'shish", '', false, 'data-add') : ''}`)}
-    ${card(`<div style="display:flex;gap:8px;flex-wrap:wrap">${pill(g.status === 'active' ? 'Faol' : g.status === 'upcoming' ? 'Kutilmoqda' : 'Tugatilgan', g.status === 'active' ? C.ok : C.warn, g.status === 'active' ? T.ok : T.warn)}${pill(`${mem.length} o'quvchi`, C.vio, T.vio)}</div>
-      ${kv("O'qituvchi", staffName(g.teacherId) || '—')}${g.secondTeacherId ? kv('Yordamchi', staffName(g.secondTeacherId)) : ''}${kv('Kunlar', daysLabel(g))}${kv('Vaqt', g.timeStart ? `${g.timeStart}–${endTime(g.timeStart, g.duration)}` : '—')}${kv('Davr', `${g.startDate || '—'} → ${g.endDate || '—'}`)}`, '', 'gap:8px')}
-    ${chips([['stu', "O'quvchilar"], ['att', 'Davomat'], ['grades', 'Baholar'], ['exams', 'Imtihonlar'], ['mat', 'Materiallar'], ['hist', 'Tarix']], tab, 't')}
+  const html = `${backhead(g.name, `${iconbtn('flag', pinned ? 'Mahkamlangan' : 'Mahkamlash', '', pinned, 'data-pin')}${manage ? iconbtn('note', 'Tahrirlash', `#/group/${encodeURIComponent(id)}/edit`) : ''}`)}
+    ${(() => { const room = (store.extra.groups?.v?.settings?.rooms || []).find(r => r.id === g.roomId); const dd = v => v ? String(v).slice(0, 10).split('-').reverse().join('.') : '—';
+      return card(`<div style="display:flex;gap:8px;flex-wrap:wrap">${pill(g.status === 'active' ? 'Faol' : g.status === 'upcoming' ? 'Kutilmoqda' : 'Tugatilgan', g.status === 'active' ? C.ok : C.warn, g.status === 'active' ? T.ok : T.warn)}${pill(`${mem.length}${room?.capacity ? '/' + room.capacity : ''} o'quvchi`, C.vio, T.vio)}</div>
+      ${kv('Kurs', g.courseName || g.course?.name || g.level || '—')}${kv("O'qituvchi", staffName(g.teacherId) || '—')}${g.secondTeacherId ? kv('Yordamchi', staffName(g.secondTeacherId)) : ''}${kv('Narx', g.price != null ? fmt(g.price?.amount ?? g.price) + " so'm" : '—')}${kv('Vaqt', `${daysLabel(g)}${g.timeStart ? ' · ' + g.timeStart : ''}`)}${kv('Xona', room ? `${room.name}${room.capacity ? " · sig'im " + room.capacity : ''}` : '—')}${kv("Mashg'ulotlar", `${dd(g.startDate)} — ${dd(g.endDate)}`)}${(g.tags || []).length ? kv('Teglar', g.tags.join(', ')) : ''}`, '', 'gap:8px'); })()}
+    ${manage ? `<div class="grid2">${btn('Xabar', 'sms', 's', 'data-sms')}${btn("Qo'shish", 'plus', 'p', 'data-add')}</div>` : ''}
+    ${chips([['stu', "O'quvchilar"], ['att', 'Davomat'], ['grades', 'Baholash'], ['mat', 'Materiallar'], ['disc', 'Chegirmali narx'], ['exams', 'Imtihonlar'], ['hist', 'Tarix'], ['notes', 'Izohlar']], tab, 't')}
     ${body}`;
   return { nobar: true, html, async mount(el) {
     el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => go(`/group/${encodeURIComponent(id)}?t=${b.dataset.t}`, true));
