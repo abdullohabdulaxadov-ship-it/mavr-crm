@@ -469,7 +469,8 @@ function weekdaysFor(days, custom) {
 }
 
 // Formadan kelgan guruh. strict — yangi guruh / tahrirlashda majburiy maydonlar tekshiriladi
-function normalizeGroupInput(input, settings, { strict = true } = {}) {
+// requireLink — Telegram havola majburiymi (yangi guruh: ha; mavjud guruhni tahrirlash: yo'q, faqat ogohlantirish)
+function normalizeGroupInput(input, settings, { strict = true, requireLink = true } = {}) {
     const src = input && typeof input === 'object' ? input : {};
     const name = text(src.name, 40);
     const courseId = text(src.courseId, 40);
@@ -484,7 +485,7 @@ function normalizeGroupInput(input, settings, { strict = true } = {}) {
     const telegramLink = text(src.telegramLink, 200);
     if (telegramLink && !TELEGRAM_LINK_RE.test(telegramLink)) throw badRequest("Telegram havola https://t.me/... ko'rinishida bo'lishi kerak");
     if (strict) {
-        if (!telegramLink) throw badRequest('Guruhning Telegram havolasini kiriting (majburiy)');
+        if (!telegramLink && requireLink) throw badRequest('Guruhning Telegram havolasini kiriting (majburiy)');
         if (!name) throw badRequest('Guruh nomini kiriting');
         if (!course) throw badRequest('Kursni tanlang');
         if (!teacherId) throw badRequest("O'qituvchini tanlang");
@@ -584,7 +585,7 @@ const GROUP_FIELD_LABELS = {
 async function saveGroup({ id = null, input, actor, force = false }) {
     return tx(async client => {
         const settings = await getSettings(client);
-        const clean = normalizeGroupInput(input, settings, { strict: true });
+        const clean = normalizeGroupInput(input, settings, { strict: true, requireLink: !id });
         const course = settings.courses.find(c => c.id === clean.courseId);
         const slot = salesSlotFromName(clean.name, course?.lang || '');
         const prevRow = id ? await lockGroup(client, id) : null;
@@ -651,7 +652,8 @@ async function saveGroup({ id = null, input, actor, force = false }) {
         } else {
             await logEvent(client, { groupId, kind: 'group-created', text: `Guruh ochildi: ${group.name}`, actor });
         }
-        return { group, salesChanges };
+        const warnings = clean.telegramLink ? [] : ["Guruhning Telegram havolasi yo'q — qo'shib qo'ying"];
+        return { group, salesChanges, warnings };
     });
 }
 
@@ -2445,19 +2447,40 @@ async function migrateRoomsV2(client = pool) {
     }
     return changed;
 }
+// Guruh nomini kalitga keltirish: «A1», «A-1», «a 1», «A–1» → «A1» (boshqa nomlar o'zgarishsiz, bo'shliqsiz katta harf)
+function telegramNameKey(name) {
+    const v = String(name || '').trim();
+    const m = /^([A-Za-z]+)\s*[-–—_\s]?\s*(\d{1,3})$/.exec(v);
+    return m ? `${m[1].toUpperCase()}${Number(m[2])}` : v.toUpperCase().replace(/\s+/g, ' ');
+}
+// Mavjud guruhlarga Telegram havola — FAQAT havolasi bo'sh guruhlarga (idempotent: qayta ishga tushirilsa hech narsa o'zgarmaydi)
 async function setTelegramLinks(map, client = pool) {
-    let n = 0;
-    for (const [name, link] of Object.entries(map || {})) {
-        if (!TELEGRAM_LINK_RE.test(String(link))) continue;
-        const r = await client.query(`UPDATE study_groups SET data = data || jsonb_build_object('telegramLink', $2::text)
-            WHERE deleted_at IS NULL AND data->>'name' = $1 AND COALESCE(data->>'telegramLink','') = ''`, [name, link]);
-        n += r.rowCount;
+    return (await setTelegramLinksReport(map, client)).updated.length;
+}
+async function setTelegramLinksReport(map, client = pool, opts = {}) {
+    const dryRun = Boolean(opts.dryRun);
+    const want = new Map();
+    for (const [name, link] of Object.entries(map || {})) if (TELEGRAM_LINK_RE.test(String(link))) want.set(telegramNameKey(name), String(link));
+    const { rows } = await client.query(`SELECT id, data->>'name' AS name, COALESCE(data->>'telegramLink','') AS link FROM study_groups WHERE deleted_at IS NULL`);
+    const out = { updated: [], skipped: [], missing: [] };
+    for (const [key, link] of want) {
+        const hits = rows.filter(g => telegramNameKey(g.name) === key);
+        if (!hits.length) { out.missing.push(key); continue; }
+        for (const g of hits) {
+            if (g.link) { out.skipped.push({ name: g.name, link: g.link }); continue; }
+            if (!dryRun) {
+                const r = await client.query(`UPDATE study_groups SET data = data || jsonb_build_object('telegramLink', $2::text), updated_at = now()
+                    WHERE id = $1 AND COALESCE(data->>'telegramLink','') = ''`, [g.id, link]);
+                if (!r.rowCount) { out.skipped.push({ name: g.name, link: '(parallel)' }); continue; }
+            }
+            out.updated.push({ name: g.name, link });
+        }
     }
-    return n;
+    return out;
 }
 
 module.exports = {
-    V2_ROOM_NUMBERS, ROOM_CAPACITY, LESSON_SLOTS, TELEGRAM_LINK_RE, migrateRoomsV2, setTelegramLinks,
+    V2_ROOM_NUMBERS, ROOM_CAPACITY, LESSON_SLOTS, TELEGRAM_LINK_RE, migrateRoomsV2, setTelegramLinks, setTelegramLinksReport, telegramNameKey,
     groupsForUser, hrIdsForUser, groupLessonFacts,
     GRADE_MIN, GRADE_MAX, MATERIAL_KINDS, EXAM_MAX_SCORE,
     getGrades, setGrade, listExams, createExam, saveExamResults, deleteExam, listMaterials, addMaterial, deleteMaterial,

@@ -35,6 +35,9 @@ async function migrate(pool) {
             CHECK (source = 'faceid' OR length(btrim(reason)) > 0)
         );
         CREATE UNIQUE INDEX IF NOT EXISTS twosix_faceid_live ON twosix_faceid (student_id, date) WHERE revoked_at IS NULL;
+        -- 7-bosqich: lc.2plus6.uz platformasidan belgilash ('platform'), ommaviy/servis importi ('import')
+        ALTER TABLE twosix_faceid DROP CONSTRAINT IF EXISTS twosix_faceid_source_check;
+        ALTER TABLE twosix_faceid ADD CONSTRAINT twosix_faceid_source_check CHECK (source IN ('faceid','manual','platform','import'));
         CREATE TABLE IF NOT EXISTS twosix_events (
             id BIGSERIAL PRIMARY KEY, lead_id TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL DEFAULT '',
             actor TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -461,7 +464,110 @@ async function faceStats(pool, user, month = sg.todayTashkent().slice(0, 7)) {
     return { month, total: view(tot), teams: Object.values(agg).map(view), formula: { price: TS.PRICE, legacyPrice: TS.LEGACY_PRICE, threshold: TS.RISK_THRESHOLD } };
 }
 
+
+// ── 2+6 platforma (lc.2plus6.uz) — API yo'q: (a) qo'lda belgilash, (b) ommaviy import, (c) servis importi ──
+const PLATFORM_ROLES = new Set(['admin', 'qabulxona', 'sotuv']);
+const nameKey = v => String(v || '').toLowerCase().replace(/[ʻʼ'‘’`]/g, '').replace(/[^a-zа-яё0-9 ]/gi, ' ').split(/\s+/).filter(Boolean).sort().join(' ');
+function parseDay(v) {
+    const t = String(v || '').trim();
+    let m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t); if (m) return sg.isDate(t) ? t : null;
+    m = /^(\d{1,2})[./](\d{1,2})[./](\d{4})$/.exec(t);
+    if (m) { const d = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; return sg.isDate(d) ? d : null; }
+    return null;
+}
+// Foydalanuvchi ko'radigan to'lov qilgan 2+6 o'quvchilari (sotuv — faqat o'ziniki, leadBoard qamrovi bo'yicha)
+async function platformStudents(pool, user) {
+    const { rows } = await pool.query(`SELECT * FROM leads WHERE ${PARTICIPANT_SQL}`);
+    let leads = rows.map(leadFromRow).filter(l => TS.isParticipant(l) && TS.stageOf(l) === 'tolov');
+    if (user) { const { scope } = await viewScope(pool, user); leads = leads.filter(l => leadBoard.leadInScope(scope, l)); }
+    const ctx = await loadContext(pool, leads.map(l => l.activeStudentId).concat(await linkedStudents(pool, leads.map(l => l.id))));
+    return leads.map(l => ({ studentId: studentIdOf(l, ctx), name: l.name, managerId: l.managerId })).filter(x => x.studentId);
+}
+async function insertMarks(pool, marks, source, actor) {
+    let added = 0, existed = 0;
+    for (const m of marks) {
+        const r = await pool.query(`INSERT INTO twosix_faceid (student_id, date, source, reason, actor) VALUES ($1,$2::date,$3,'2+6 platforma',$4)
+            ON CONFLICT (student_id, date) WHERE revoked_at IS NULL DO NOTHING`, [m.studentId, m.date, source, actor]);
+        if (r.rowCount) added++; else existed++;
+    }
+    return { added, existed };
+}
+// (a) Platformada ko'rib, o'quvchi kartasi / oy jadvalida dars kunlarini belgilash
+async function platformMark(pool, user, body = {}) {
+    if (!PLATFORM_ROLES.has(roleKey(user))) throw httpError(403, "Platformadan belgilash: admin, qabulxona yoki sotuv menejeri");
+    const sid = String(body.studentId || '');
+    const dates = [...new Set((Array.isArray(body.dates) ? body.dates : [body.date]).map(parseDay))];
+    if (!dates.length || dates.some(d => !d)) throw httpError(400, "Sana noto'g'ri");
+    if (dates.some(d => d > sg.todayTashkent())) throw httpError(400, 'Kelajak sanani belgilab bo\'lmaydi');
+    const mine = await platformStudents(pool, user);
+    if (!mine.some(x => x.studentId === sid)) throw httpError(403, "Bu o'quvchi sizga biriktirilmagan");
+    return { ok: true, ...(await insertMarks(pool, dates.map(date => ({ studentId: sid, date })), 'platform', actorName(user))) };
+}
+// (b) Ommaviy import: «ism, sana» qatorlari (CSV/TSV/matn) — ism bo'yicha moslash, mos kelmaganlar qaytariladi
+function parseRows(text) {
+    const out = []; let first = true;
+    for (const raw of String(text || '').split(/\r?\n/)) {
+        const line = raw.trim(); if (!line) continue;
+        const parts = line.split(/[\t;,]/).map(x => x.trim()).filter(Boolean);
+        const di = parts.findIndex(p => parseDay(p));
+        if (di < 0) { if (!(first && /^(ism|name|f\.?i\.?sh|o'quvchi)\b/i.test(line))) out.push({ line, error: 'sana topilmadi' }); first = false; continue; }
+        first = false;
+        out.push({ line, name: parts.filter((_, i) => i !== di).join(' '), date: parseDay(parts[di]) });
+    }
+    return out;
+}
+function matchRows(rows, students) {
+    const byName = new Map();
+    for (const s of students) { const k = nameKey(s.name); byName.set(k, byName.has(k) ? null : s); }
+    const ok = [], unmatched = [];
+    for (const r of rows) {
+        if (r.error) { unmatched.push({ line: r.line, reason: r.error }); continue; }
+        if (r.studentId) { const s = students.find(x => x.studentId === r.studentId); s ? ok.push({ studentId: s.studentId, name: s.name, date: r.date }) : unmatched.push({ line: r.line || r.studentId, reason: "o'quvchi topilmadi" }); continue; }
+        const s = byName.get(nameKey(r.name));
+        if (s === null) unmatched.push({ line: r.line, reason: 'bir xil ismli bir nechta oʻquvchi' });
+        else if (!s) unmatched.push({ line: r.line, reason: 'ism mos kelmadi' });
+        else if (r.date > sg.todayTashkent()) unmatched.push({ line: r.line, reason: 'kelajak sana' });
+        else ok.push({ studentId: s.studentId, name: s.name, date: r.date });
+    }
+    return { ok, unmatched };
+}
+async function platformImport(pool, user, body = {}) {
+    if (!PLATFORM_ROLES.has(roleKey(user))) throw httpError(403, "Import: admin, qabulxona yoki sotuv menejeri");
+    const rows = parseRows(body.text);
+    if (!rows.length) throw httpError(400, "Jadval bo'sh");
+    if (rows.length > 5000) throw httpError(400, 'Juda katta jadval (5000 qatordan ko\'p)');
+    const { ok, unmatched } = matchRows(rows, await platformStudents(pool, user));
+    const res = body.dryRun ? { added: 0, existed: 0 } : await insertMarks(pool, ok, 'import', actorName(user));
+    return { ok: true, dryRun: Boolean(body.dryRun), matched: ok.length, ...res, unmatched };
+}
+// (c) Avtomat (brauzer/AI, har 2 soatda): servis kaliti bilan, idempotent. rows: [{ studentId? | name, date }]
+async function serviceImport(pool, body = {}) {
+    const list = Array.isArray(body.rows) ? body.rows.slice(0, 5000) : [];
+    if (!list.length) throw httpError(400, "rows bo'sh");
+    const rows = list.map(r => { const date = parseDay(r?.date); return date ? { line: `${r.name || r.studentId} ${r.date}`, name: String(r.name || ''), studentId: r.studentId ? String(r.studentId) : '', date } : { line: JSON.stringify(r).slice(0, 120), error: "sana noto'g'ri" }; });
+    const { ok, unmatched } = matchRows(rows, await platformStudents(pool, null));
+    return { ok: true, matched: ok.length, ...(await insertMarks(pool, ok, 'import', String(body.actor || 'Avto import').slice(0, 60))), unmatched };
+}
+// J2-FaceId26: foydalanuvchining 2+6 o'quvchilari — joriy oy Face ID / darslar va subsidiya
+async function faceStudents(pool, user, month = sg.todayTashkent().slice(0, 7)) {
+    const list = await platformStudents(pool, user);
+    const ctx = await loadContext(pool, list.map(x => x.studentId));
+    return { month, canMark: PLATFORM_ROLES.has(roleKey(user)), items: list.map(x => {
+        const sub = subsidy(x.studentId, ctx); const m = sub?.months.find(z => z.month === month);
+        return { ...x, faceLessons: m?.faceLessons ?? null, monthLessons: m?.monthLessons ?? null, subsidy: m && m.faceLessons != null && m.monthLessons && sub?.price ? Math.round(sub.price * m.faceLessons / m.monthLessons) : null, rate: sub?.rate ?? null, risk: Boolean(sub?.risk) };
+    }) };
+}
+
+// Belgilar tarixi (kim, qachon, manba) — o'quvchi kartasi uchun
+async function faceMarks(pool, user, studentId, month) {
+    if (!PLATFORM_ROLES.has(roleKey(user)) && roleKey(user) !== 'rop') throw httpError(403, "Ruxsat yo'q");
+    const { rows } = await pool.query(`SELECT id, date::text AS date, source, reason, actor, created_at, revoked_at, revoked_by, revoke_reason
+        FROM twosix_faceid WHERE student_id = $1 AND ($2 = '' OR to_char(date,'YYYY-MM') = $2) ORDER BY date DESC, id DESC`, [String(studentId), /^\d{4}-\d{2}$/.test(month || '') ? month : '']);
+    return { items: rows.map(r => ({ id: String(r.id), date: r.date, source: r.source, sourceLabel: { faceid: 'Face ID', manual: 'Admin (qoʻlda)', platform: '2+6 platforma', import: '2+6 platforma (import)' }[r.source], reason: r.reason, actor: r.actor, at: r.created_at, revokedAt: r.revoked_at, revokedBy: r.revoked_by, revokeReason: r.revoke_reason })) };
+}
+
 module.exports = {
+    platformMark, platformImport, faceStudents, serviceImport, faceMarks, parseRows, matchRows, parseDay, nameKey,
     migrate, list, detail, setStage, setCategory, addComment, markTest,
     certs, certPhoto, addCert, deleteCert, recordFaceId, manualFaceId, revokeFaceId, setPrice, faceStats,
     subsidy, PROGRAM_MONTHS, MONTH_LABELS,

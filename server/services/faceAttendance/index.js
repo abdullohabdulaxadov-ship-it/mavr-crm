@@ -15,7 +15,7 @@ const png = require('./png');
 const bus = new EventEmitter();
 bus.setMaxListeners(200);
 
-const MANAGE_ROLES = new Set(['admin', 'boshliq', 'hr', 'hr-menejer']);
+const MANAGE_ROLES = new Set(['admin', 'boshliq', 'boshqaruvchi', 'hr', 'hr-menejer']);
 const SETTINGS_KEY = 'faceAttendanceSettings';
 const FRAME_W = 360, FRAME_H = 480;     // brauzer har doim shu o'lchamda (3x4) yuboradi
 const MAX_PNG_BYTES = 1.5 * 1024 * 1024;
@@ -370,6 +370,8 @@ async function checkLocked(pool, analyzer, emp, kind, body, meta) {
 // Rahbariyat qo'lda belgi qo'yadi (telefon buzilgan, internet yo'q va h.k.) — sababi bilan, jurnalda ko'rinadi.
 async function manualMark(pool, user, body) {
     requireManage(user);
+    // 7-bosqich: Face ID belgisini qo'lda qo'yish — faqat admin (Boshqaruvchi = admin)
+    if (require('../../../js/roleMenu').roleKeyOf(user) !== 'admin') throw error(403, 'Face ID belgisini qo‘lda faqat admin qo‘yadi');
     const employeeId = String(body?.employeeId || '');
     const date = String(body?.date || '');
     const clock = String(body?.time || '');

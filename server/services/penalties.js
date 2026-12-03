@@ -232,10 +232,23 @@ async function cancelPenalty(id, reason, actor) {
     });
 }
 
+// 7-bosqich: tasdiqlangan ruxsat (jumladan «Uydan ishlash») bo'lgan kun kechikish hisoblanmaydi
+async function isExcusedDay(employeeId, date) {
+    try {
+        const { rows } = await pool.query(`SELECT 1 FROM leave_requests WHERE employee_id = $1 AND status = 'approved'
+            AND $2::date BETWEEN date_from AND date_to LIMIT 1`, [String(employeeId), date]);
+        return rows.length > 0;
+    } catch (error) {
+        if (error.code === '42P01') return false; // ruxsatlar jadvali hali yo'q
+        throw error;
+    }
+}
+
 // Avtomatik kechikish jarimasi — kuniga bir marta (takror chaqirilsa yangi yozuv qo'shilmaydi)
 async function recordLatePenalty({ employeeId, date, minutes, amount, rule, note = '' }) {
     await ensurePenaltyTable();
     if (!employeeId || !isDate(date) || !Number.isFinite(Number(minutes))) return null;
+    if (await isExcusedDay(employeeId, date)) return null;
     return writePenalty(employeeId, async (client, tables) => {
         const { rows: [previous] } = await client.query(`SELECT * FROM staff_penalties
             WHERE employee_id=$1 AND date=$2::date AND kind='late'
@@ -352,6 +365,6 @@ async function markManualNotificationSent(id) {
 module.exports = {
     PENALTY_KINDS, PENALTY_STATUSES, PENALTY_REASONS, PENALTY_MAX,
     ensurePenaltyTable, lateAmount, lateAmountForEmployee, listPenalties, addManualPenalty, cancelPenalty,
-    recordLatePenalty, recalcLatePenalties, startPenaltyScheduler, employeeMonth, dayTotals,
+    recordLatePenalty, recalcLatePenalties, isExcusedDay, startPenaltyScheduler, employeeMonth, dayTotals,
     pendingManualNotifications, markManualNotificationSent, todayTashkent, monthBounds,
 };

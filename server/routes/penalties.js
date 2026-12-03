@@ -84,7 +84,11 @@ router.post('/', clientVersionRequired, handle('POST /api/penalties', async req 
 }));
 
 router.post('/:id/cancel', clientVersionRequired, handle('POST /api/penalties/:id/cancel', async req => {
+    // 7-bosqich: avto (kechikish) jarimani faqat HR/admin bekor qiladi; sabab majburiy, tarixga yoziladi
+    const hrV2 = require('../services/hrV2');
+    await hrV2.guardCancel(pool, req.user, req.params.id);
     const penalty = await penalties.cancelPenalty(req.params.id, req.body?.reason, req.actorName);
+    await hrV2.logEvent(pool, penalty.id, 'cancelled', req.actorName, penalty.cancelReason).catch(() => {});
     notifyEmployee(penalty.employeeId,
         `✅ <b>Jarima bekor qilindi</b>\n\nSana: <b>${penalty.date}</b>\nSumma: <b>${money(penalty.amount)}</b>`
         + `\nSabab: ${safe(penalty.cancelReason)}`

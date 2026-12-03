@@ -14,6 +14,7 @@ const DEFAULT_BOT_SETTINGS = {
     groupMotivationAt: '08:30',
     lessonReminderMinutes: 15,
     attendanceReminderMinutes: 10,
+    preWorkReminderMinutes: 10,
     mainGroupChatId: '',
     salesGroupChatId: '',
     // Kechikish jarimasi: chegaradan keyingi har daqiqa uchun `perMinute`, ustiga `fixed`,
@@ -24,6 +25,8 @@ const DEFAULT_BOT_SETTINGS = {
         firstAmount: 30000, nextAmount: 50000, perMinute: 0, fixed: 0, maxPerDay: 0 },
     notify: {
         workdayStart: true, workdayEnd: true, latePenalty: true, manualPenalty: true,
+        // 7-bosqich: ish boshlanishidan 10 daqiqa oldin (masalan 08:50) har xodimga eslatma — `enabled` ga bo'ysunadi
+        preWorkReminder: true,
         leadReminders: true, lessonReminder: true, attendanceNotMarked: true,
         paymentCreated: true, salesWin: true, groupMotivation: false, dailyReport: true,
         studentPayment: true, studentAbsence: true, leaveRequests: true,
@@ -71,6 +74,7 @@ function normalizeBotSettings(raw) {
         groupMotivationAt: clampTime(s.groupMotivationAt, d.groupMotivationAt),
         lessonReminderMinutes: clampInt(s.lessonReminderMinutes, d.lessonReminderMinutes, 0, 120),
         attendanceReminderMinutes: clampInt(s.attendanceReminderMinutes, d.attendanceReminderMinutes, 0, 240),
+        preWorkReminderMinutes: clampInt(s.preWorkReminderMinutes, d.preWorkReminderMinutes, 1, 120),
         mainGroupChatId: chatIdValue(s.mainGroupChatId),
         salesGroupChatId: chatIdValue(s.salesGroupChatId),
         penalties: {

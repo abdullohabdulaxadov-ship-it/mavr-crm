@@ -33,6 +33,20 @@ two.get('/certs/:id/photo', authRequired, async (req, res) => {
     } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 });
 two.get('/faceid/stats', authRequired, h('GET twosix/faceid', req => twoSix.faceStats(pool, req.user, /^\d{4}-\d{2}$/.test(req.query.month || '') ? req.query.month : undefined)));
+two.get('/faceid/students', authRequired, h('GET twosix/faceid/students', req => twoSix.faceStudents(pool, req.user)));
+two.post('/faceid/platform', ...w, h('POST twosix/faceid/platform', req => twoSix.platformMark(pool, req.user, req.body)));
+two.post('/faceid/platform-import', ...w, h('POST twosix/faceid/platform-import', req => twoSix.platformImport(pool, req.user, req.body)));
+two.get('/faceid/marks/:studentId', authRequired, h('GET twosix/faceid/marks', req => twoSix.faceMarks(pool, req.user, req.params.studentId, String(req.query.month || ''))));
+// Avtomat import (brauzer/AI): X-Service-Key = TWOSIX_IMPORT_KEY; kalit sozlanmagan bo'lsa endpoint o'chiq
+two.post('/faceid/import', (req, res, next) => {
+    const key = process.env.TWOSIX_IMPORT_KEY || '';
+    const got = String(req.headers['x-service-key'] || '');
+    const crypto = require('crypto');
+    if (!key || key.length < 16) return res.status(503).json({ error: 'Servis kaliti sozlanmagan' });
+    const a = crypto.createHash('sha256').update(got).digest(), b = crypto.createHash('sha256').update(key).digest();
+    if (!crypto.timingSafeEqual(a, b)) return res.status(401).json({ error: 'Kalit noto\'g\'ri' });
+    next();
+}, h('POST twosix/faceid/import', req => twoSix.serviceImport(pool, req.body)));
 two.post('/faceid/manual', ...w, h('POST twosix/faceid', req => twoSix.manualFaceId(pool, req.user, req.body)));
 two.post('/faceid/:id/revoke', ...w, h('POST twosix/faceid/revoke', req => twoSix.revokeFaceId(pool, req.user, req.params.id, req.body?.reason)));
 two.post('/price', ...w, h('POST twosix/price', req => twoSix.setPrice(pool, req.user, String(req.body?.studentId || ''), Boolean(req.body?.legacy))));

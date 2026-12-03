@@ -215,6 +215,28 @@ async function jobLeadReminders(ctx) {
     return count;
 }
 
+// 7-bosqich: ish boshlanishidan N daqiqa oldin (standart 10) — har xodimning o'z jadvali bo'yicha (09:00 → 08:50).
+// Dam olish kuni, tasdiqlangan ruxsat (jumladan uydan ishlash) va allaqachon kelganlarga yuborilmaydi.
+const preWorkText = (minutes, start) => `⏰ <b>${minutes} daqiqadan keyin ish boshlanadi</b> (${start}).\n\nFace ID orqali «Keldim» belgisini qo'yishni unutmang.`;
+async function jobPreWork(ctx) {
+    if (!ctx.settings.notify.preWorkReminder || !(await davomat.isActive())) return 0;
+    let board;
+    try { board = await data.attendanceToday(); } catch { return 0; }
+    const before = ctx.settings.preWorkReminderMinutes || 10;
+    let count = 0;
+    for (const row of board.rows) {
+        const s = row.summary;
+        const start = hhmmToMinutes(row.employee.schedule?.start);
+        if (start === null || s.isDayOff || s.onLeave || s.firstIn) continue;
+        if (!(ctx.now.minutes >= start - before && ctx.now.minutes < start)) continue;
+        if (await penalties.isExcusedDay(row.employee.id, ctx.now.date)) continue;
+        const user = await ident.recipientByEmployeeId(row.employee.id);
+        if (!user) continue;
+        if (await sendOnce('pre-work', `${ctx.now.date}:${row.employee.id}`, user, preWorkText(before, row.employee.schedule.start))) count += 1;
+    }
+    return count;
+}
+
 // Kechikish: Face ID belgisiga qarab xodimning o'ziga (jarima summasi sozlamada bo'lsa qo'shiladi)
 async function jobLateArrivals(ctx) {
     if (!ctx.settings.notify.latePenalty || !(await davomat.isActive())) return 0;
@@ -224,7 +246,8 @@ async function jobLateArrivals(ctx) {
     let count = 0;
     for (const row of board.rows) {
         const s = row.summary;
-        if (!s.lateMinutes || !s.firstIn) continue;
+        if (!s.lateMinutes || !s.firstIn || s.onLeave) continue;
+        if (await penalties.isExcusedDay(row.employee.id, ctx.now.date)) continue; // uydan ishlash / ruxsat
         const user = await ident.recipientByEmployeeId(row.employee.id);
         if (!user) continue;
         const penalty = await penalties.recordLatePenalty({ employeeId: row.employee.id,
@@ -238,7 +261,9 @@ async function jobLateArrivals(ctx) {
             `Kelgan vaqt: <b>${s.firstIn}</b> · ish boshlanishi: ${row.employee.schedule.start}`,
         ];
         if (amount > 0) {
-            lines.push('', `Jarima: <b>${data.money(amount)}</b>`);
+            const nth = await penalties.employeeMonth(row.employee.id, ctx.now.date.slice(0, 7))
+                .then(m => m.penalties.filter(p => p.kind === 'late' && p.status === 'active').length).catch(() => 0);
+            lines.push('', nth ? `Bu oydagi ${nth}-kechikish — <b>${data.money(amount)}</b> jarima yozildi.` : `Jarima: <b>${data.money(amount)}</b>`);
             if (penalty?.salaryEffectiveDate && penalty.salaryEffectiveDate !== ctx.now.date)
                 lines.push(`Oylikka qo‘llanadigan sana: <b>${penalty.salaryEffectiveDate}</b>`);
         }
@@ -409,6 +434,7 @@ const JOBS = [
     ['workday-end', jobWorkdayEnd],
     ['lessons', jobLessons],
     ['lead-reminders', jobLeadReminders],
+    ['pre-work', jobPreWork],
     ['late', jobLateArrivals],
     ['manual-penalties', jobManualPenalties],
     ['payments', jobPayments],
@@ -479,6 +505,7 @@ function getSchedulerStatus() {
 }
 
 module.exports = {
+    preWorkText,
     MOTIVATION,
     hhmmToMinutes,
     isDue,

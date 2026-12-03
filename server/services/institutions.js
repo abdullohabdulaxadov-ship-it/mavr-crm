@@ -38,4 +38,36 @@ async function add(pool, user, body = {}) {
     } catch (e) { if (e.code === '23505') throw httpError(409, 'Bu muassasa allaqachon bor'); throw e; }
     return { ok: true, id };
 }
-module.exports = { migrate, list, add };
+// D-S9b: muassasa profili — lidlar (2+6 jadvalidan ham), bosqichlar bo'yicha sanoq, aloqa
+async function detail(pool, user, id) {
+    if (!canView(user)) throw httpError(403, "Muassasalarga ruxsat yo'q");
+    const { rows: [i] } = await pool.query('SELECT * FROM institutions WHERE id = $1 AND deleted_at IS NULL', [String(id)]);
+    if (!i) throw httpError(404, 'Muassasa topilmadi');
+    const TS = require('../../js/twoSix');
+    const { rows } = await pool.query(`SELECT id, name, manager_id, status, source, extra_data FROM leads WHERE deleted_at IS NULL AND
+        (LOWER(extra_data->'pmtInfo'->>'school') = LOWER($1) OR LOWER(extra_data->>'school') = LOWER($1) OR LOWER(source) = LOWER($1))`, [i.name]);
+    const { rows: hr } = await pool.query('SELECT id, name FROM hr_employees');
+    const { rows: g } = await pool.query(`SELECT m.student_id, gr.data->>'name' AS gname FROM study_group_members m JOIN study_groups gr ON gr.id = m.group_id WHERE m.status = 'active'`);
+    const { rows: st } = await pool.query(`SELECT id, extra_data->'leadRef'->>'id' AS lead FROM students WHERE extra_data->'leadRef'->>'id' = ANY($1)`, [rows.map(r => r.id)]);
+    const leads = rows.map(r => {
+        const ex = r.extra_data || {};
+        const lead = { ...ex, id: r.id, name: r.name, status: r.status, managerId: r.manager_id };
+        const stage = TS.isParticipant(lead) ? TS.stageOf(lead) : '';
+        const sid = ex.activeStudentId || st.find(x => x.lead === r.id)?.id;
+        return { id: r.id, name: r.name, stage, stageLabel: stage ? TS.STAGE_LABEL[stage] : '—', manager: (hr.find(h => h.id === r.manager_id)?.name || '—').split(' ')[0],
+            group: g.find(x => x.student_id === sid)?.gname || '—' };
+    });
+    const n = st2 => leads.filter(l => l.stage === st2).length;
+    const t = INST.byId(i.type);
+    return { id: i.id, type: i.type, typeLabel: t?.label || i.type, name: i.name, region: i.region, contact: i.contact, phone: i.phone, note: i.note,
+        grades: t ? `${t.min}–${t.max}-${t.unit}` : '—', gradeList: INST.grades(i.type),
+        counts: { leads: leads.length, tolov: n('tolov'), tasdiqlandi: n('tasdiqlandi'), bekor: n('bekor') }, leads };
+}
+async function update(pool, user, id, body = {}) {
+    if (!canEdit(user)) throw httpError(403, "Tahrirlashga ruxsat yo'q");
+    const r = await pool.query(`UPDATE institutions SET contact = $2, phone = $3, note = $4, region = $5 WHERE id = $1 AND deleted_at IS NULL`,
+        [String(id), String(body.contact || '').slice(0, 120), String(body.phone || '').slice(0, 25), String(body.note || '').slice(0, 500), String(body.region || '').slice(0, 80)]);
+    if (!r.rowCount) throw httpError(404, 'Muassasa topilmadi');
+    return { ok: true };
+}
+module.exports = { migrate, list, add, detail, update };

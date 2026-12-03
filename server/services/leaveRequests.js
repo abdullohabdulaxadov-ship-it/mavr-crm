@@ -34,6 +34,7 @@ const LEAVE_KINDS = [
     { key: 'tatil', label: "Ta'til", emoji: '🏖' },
     { key: 'kasallik', label: 'Kasallik', emoji: '🤒' },
     { key: 'shaxsiy', label: 'Shaxsiy sabab', emoji: '🙏' },
+    { key: 'uydan', label: 'Uydan ishlash', emoji: '🏠' },
     { key: 'boshqa', label: 'Boshqa', emoji: '📄' },
 ];
 const LEAVE_KIND_KEYS = LEAVE_KINDS.map(k => k.key);
