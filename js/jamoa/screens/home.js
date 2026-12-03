@@ -90,16 +90,16 @@ async function salesHome() {
   const pay = L.filter(l => ['tolov-kutilyapti', 'tolov-jarayonida'].includes(l.status));
   const short = n => { const p = String(n || '').split(/\s+/); return p[0] || ''; };
   const items = [
-    rem.length && todoRow('bell', C.bad, T.bad, `${rem.length} ta eslatma muddati keldi`, rem.slice(0, 2).map(l => `${short(l.name)} ${hhmm(l.reminderAt)}`).join(' · ') + (rem.length > 2 ? ` · +${rem.length - 2}` : ''), rem.length, '#/leads?st=reminder'),
+    todoRow('bell', C.bad, T.bad, `${rem.length} ta eslatma muddati keldi`, !rem.length ? "Bugun eslatma yo'q" : rem.slice(0, 2).map(l => `${short(l.name)} ${hhmm(l.reminderAt)}`).join(' · ') + (rem.length > 2 ? ` · +${rem.length - 2}` : ''), rem.length, '#/leads?st=reminder'),
     todoRow('chat', C.brand, T.brand, `${nw.length} ta yangi lid`, nw[0]?.createdAt ? `Eng eskisi ${ago(nw[0].createdAt)} oldin kelgan` : "Yangi lid yo'q", nw.length, '#/leads?st=yangi-lidlar'),
-    tr.length && todoRow('users', C.vio, T.vio, `${tr.length} ta sinov darsi`, tr.slice(0, 2).map(l => `${hhmm(l.trialLessonAt || l.trialAt) || ''} ${l.groupName || short(l.name)}`.trim()).join(' · '), null, '#/leads?st=sinov-darsida'),
-    pay.length && todoRow('coin', C.ok, T.ok, `${pay.length} ta to'lov kutilmoqda`, `${pay[0].name || ''} · bugun`, null, '#/leads?st=tolov-jarayonida'),
+    todoRow('users', C.vio, T.vio, `${tr.length} ta sinov darsi`, !tr.length ? "Bugun sinov darsi yo'q" : tr.slice(0, 2).map(l => `${hhmm(l.trialLessonAt || l.trialAt) || ''} ${l.groupName || short(l.name)}`.trim()).join(' · '), null, '#/leads?st=sinov-darsida'),
+    todoRow('coin', C.ok, T.ok, `${pay.length} ta to'lov kutilmoqda`, pay.length ? `${pay[0].name || ''} · bugun` : "Kutilayotgan to'lov yo'q", null, '#/leads?st=tolov-jarayonida'),
   ].filter(Boolean);
   const html = `${head()}
-    <div class="hero gd rise" style="gap:10px"><div style="display:flex;justify-content:space-between"><span class="lbl">${esc(monthName()[0].toUpperCase() + monthName().slice(1))} rejasi</span>${rank ? `<span style="font-size:13px;font-weight:700;color:#86EFAC">#${rank} jamoada</span>` : ''}</div>
+    <div class="hero gd rise" style="gap:10px"><div style="display:flex;justify-content:space-between"><span class="lbl">${esc(monthName()[0].toUpperCase() + monthName().slice(1))} rejasi</span>${`<span style="font-size:13px;font-weight:700;color:#86EFAC">#${rank || all.length + 1} jamoada</span>`}</div>
       <div style="display:flex;align-items:baseline;gap:8px"><span style="font-size:34px;font-weight:800">${s.deals}</span><span style="font-size:16px;color:rgba(255,255,255,.78)">/ ${goal} sotuv</span></div>
       <div style="height:10px;border-radius:5px;background:rgba(255,255,255,.15);overflow:hidden"><div style="width:${pct}%;height:100%;border-radius:5px;background:linear-gradient(90deg,#5EC8F2,#86EFAC)"></div></div>
-      <div style="font-size:12.5px;color:rgba(255,255,255,.78)">${goal ? (left ? `Bonusgacha ${left} ta sotuv` : 'Reja bajarildi 🎉') + ' · ' : ''}${fmt(s.sum)} so'm tushum</div></div>
+      <div style="font-size:12.5px;color:rgba(255,255,255,.78)">${goal ? (left ? `Bonusgacha ${left} ta sotuv` : 'Reja bajarildi 🎉') : 'Reja belgilanmagan'} · ${fmt(s.sum)} so'm tushum</div></div>
     <div class="sect"><h2>Bugun qilinadigan ishlar</h2></div>
     ${listCard(items)}`;
   return { html };

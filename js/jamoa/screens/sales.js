@@ -46,7 +46,7 @@ export function mgrStats(mk = monthKey(), from = '') {
 // ── Lidlar ro'yxati ─────────────────────────────────────────────────────────
 route('/leads', async ({ q }) => {
   const lang = q.lang || localStorage.getItem('jm_lang') || 'english';
-  const stage = q.st || 'all';
+  const stage = q.st || 'yangi-lidlar';
   const term = (q.s || '').toLowerCase();
   const list = (store.state.leads?.[lang] || []).slice().sort((a, b) => new Date(leadDate(b) || 0) - new Date(leadDate(a) || 0));
   const counts = {}; list.forEach(l => counts[l.status] = (counts[l.status] || 0) + 1);
@@ -57,12 +57,13 @@ route('/leads', async ({ q }) => {
   shown = F.applyFilter(shown);
   if (term) shown = list.filter(l => (l.name || '').toLowerCase().includes(term) || String(l.phone || '').replace(/\D/g, '').includes(term.replace(/\D/g, '') || '§'));
   const canAdd = ['admin', 'rop', 'sales'].includes(store.cab);
-  const sub = store.cab === 'sales' ? 'Mening lidlarim' : `${list.length} ta lid · ${LANGS.find(x => x[0] === lang)?.[1]}`;
+  const LC = [['english', 'Ingliz tili'], ['russian', 'Rus tili'], ['pmt', 'PMT'], ['german', 'Nemis tili'], ['korean', 'Koreys tili'], ['math', 'Matematika'], ['native', 'Ona tili'], ['homework', 'Vazifaga yordam'], ['programming', 'Dasturlash']];
   const html = `
-    ${tophead('Lidlar', sub, `${iconbtn('globe', "Yo'nalish", '', false, 'data-lang')}${iconbtn('filter', 'Filtr', '', fOn, 'data-flt')}${['admin', 'rop'].includes(store.cab) ? iconbtn('file', 'Import', '', false, 'data-imp') : ''}${canAdd ? iconbtn('plus', "Yangi lid", '#/leads/new?lang=' + lang) : ''}`)}
+    ${tophead('Lidlar', "Sotuv bo'limi", `${iconbtn('filter', 'Filtr', '', fOn, 'data-flt')}${['admin', 'rop'].includes(store.cab) ? iconbtn('file', 'Import', '', false, 'data-imp') : ''}${canAdd ? iconbtn('plus', "Lid qo'shish", '#/leads/new?lang=' + lang) : ''}`)}
+    ${chips(LC, lang, 'lc')}
+    ${chips([...cols.map(([id, l]) => [id, `${l} · ${counts[id] || 0}`]), ['all', `Jarayonda · ${list.filter(l => !['muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar', 'tolov-yopildi'].includes(l.status)).length}`]], stage, 'st')}
     ${search('Ism yoki telefon', q.s || '')}
-    ${chips([['all', 'Jarayonda', list.filter(l => !['muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar', 'tolov-yopildi'].includes(l.status)).length], ...cols.map(([id, l]) => [id, l, counts[id] || 0])], stage, 'st')}
-    ${shown.length ? card(shown.slice(0, 150).map(leadRow).join(''), 'tight') : empty(term ? 'Hech narsa topilmadi' : "Bu bosqichda lid yo'q", 'rocket')}
+    ${shown.length ? shown.slice(0, 150).map(leadCard).join('') : empty(term ? 'Hech narsa topilmadi' : "Bu bosqichda lid yo'q", 'rocket')}
     ${shown.length > 150 ? `<div class="empty">Yana ${shown.length - 150} ta — qidiruvdan foydalaning</div>` : ''}`;
   return {
     html, mount(el) {
@@ -71,7 +72,9 @@ route('/leads', async ({ q }) => {
       el.querySelector('[data-search]').oninput = debounce(e => nav({ s: e.target.value }), 350);
       el.querySelector('[data-flt]').onclick = () => F.filterSheet();
       el.querySelector('[data-imp]') && (el.querySelector('[data-imp]').onclick = () => F.importSheet(lang));
-      el.querySelector('[data-lang]').onclick = () => {
+      el.querySelectorAll('[data-lc]').forEach(b => b.onclick = () => { localStorage.setItem('jm_lang', b.dataset.lc); go('/leads?lang=' + b.dataset.lc, true); });
+      el.querySelectorAll('[data-sel]').forEach(b => b.onclick = ev => { ev.preventDefault(); ev.stopPropagation(); b.classList.toggle('on'); b.style.background = b.classList.contains('on') ? C.brand : ''; });
+      if (el.querySelector('[data-lang]')) el.querySelector('[data-lang]').onclick = () => {
         const counts2 = Object.fromEntries(LANGS.map(([k]) => [k, (store.state.leads?.[k] || []).length]));
         sheet(`<h3>Yo'nalish</h3>${LANGS.filter(([k]) => counts2[k] || ['english', 'russian', 'pmt'].includes(k)).map(([k, l]) => `<button class="opt ${k === lang ? 'on' : ''}" data-l="${k}"><span style="flex:1">${esc(l)}</span><span>${counts2[k]}</span></button>`).join('')}`,
           { onMount: (s, close) => s.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { localStorage.setItem('jm_lang', b.dataset.l); close(); go('/leads?lang=' + b.dataset.l, true); }) });
@@ -80,6 +83,18 @@ route('/leads', async ({ q }) => {
   };
 });
 
+function leadCard(l) {
+  const ph = String(l.phone || '').replace(/\D/g, ''); const pm = ph.length >= 12 ? `+${ph.slice(0, 3)} ${ph.slice(3, 5)} ••• ${ph.slice(-4, -2)} ${ph.slice(-2)}` : phoneMask(l.phone);
+  const rem = (l.reminders || []).length || (l.reminderAt ? 1 : 0); const m = mgrName(l.managerId);
+  const tag = [l.school, l.grade ? `${l.grade}${/sinf/.test(l.grade) ? '' : '-sinf'}` : ''].filter(Boolean).join(' · ');
+  const ic = (n, v) => `<span style="display:flex;align-items:center;gap:4px">${svg(n, 15)}${v}</span>`;
+  return `<a href="#/lead/${encodeURIComponent(l.id)}" class="card g" style="padding:12px 14px;gap:8px;color:${C.navy}">
+    <div style="display:flex;align-items:flex-start;gap:10px"><span data-sel style="width:18px;height:18px;border-radius:5px;border:2px solid rgba(22,35,59,.25);flex:none;margin-top:2px"></span><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:700">${esc(l.name || 'Ismsiz')}</div><div style="font-size:12px;color:${C.muted}">${esc(String(leadDate(l) || '').slice(0, 10))}</div></div>
+      <span style="position:relative;color:${C.muted};display:flex">${svg('bell', 18)}${rem ? `<span style="position:absolute;top:-5px;right:-6px;min-width:16px;height:16px;border-radius:8px;background:${C.bad};color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center">${rem}</span>` : ''}</span><span style="color:${C.muted};display:flex">${chev()}</span></div>
+    <div style="display:flex;align-items:center;gap:6px;font-size:13px">${svg('phone', 14)}${esc(pm)}</div>
+    ${tag ? `<div style="display:flex"><span style="height:24px;padding:0 10px;border-radius:12px;background:rgba(39,81,159,.1);color:${C.brand};font-size:12px;font-weight:600;display:flex;align-items:center">${esc(tag)}</span></div>` : ''}
+    <div style="display:flex;align-items:center;gap:12px;font-size:12.5px;color:${C.muted}">${m ? avatar(m, 26) : ''}${ic('chat', (l.comments || []).length)}${ic('mic', l.recordingsCount ?? l.callCount ?? 0)}<span style="margin-left:auto">${esc(l.source || 'Organik')}</span></div></a>`;
+}
 function leadRow(l) {
   const m = mgrName(l.managerId);
   return row(avatar(l.name, 42, { bg: 'linear-gradient(135deg,#5EC8F2,#3568C4)' }), l.name || 'Ismsiz',
