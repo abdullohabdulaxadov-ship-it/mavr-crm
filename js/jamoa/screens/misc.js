@@ -1,7 +1,7 @@
 // Marketing, SMS, analitika, mobil ilova, Telegram bot sozlamasi, yo'riqnomalar, arxiv,
 // akademik, muloqot, qabulxona (tashrif, yordamchi ustoz), "tez orada" sahifalari
 import { route, store, api, esc, toast, sheet, go, fmt, money, dateLabel, phoneMask, iso, monthKey, monthName, debounce, cached, confirmSheet, loadState } from '../core.js';
-import { tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, iconbtn, bar, soon, STU_G, IMG, statBox } from '../ui.js';
+import { tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, iconbtn, bar, soon, STU_G, IMG, statBox, wirehead, wrow, wsec } from '../ui.js';
 import { allLeads, closedAmount, inMonth, mgrStats, LANGS, saveLead, COLS, stLabel, managers } from './sales.js';
 import { groupsList, staffName, todayWd, endTime, daysLabel } from './teach.js';
 import { emps, roleL } from './staff.js';
@@ -329,11 +329,17 @@ const GUIDE_AUD = { sales_manager: 'Sotuv menejerlari', teacher_main: 'Asosiy us
 route('/guides', async () => {
   const g = store.state.guides || [];
   const hr = ['admin', 'hr'].includes(store.cab);
-  return { html: `${tophead("Yo'riqnomalar", "Lavozimlar bo'yicha qoidalar va jarimalar")}
-    ${hr ? chips([['emp', 'Xodimlar'], ['con', 'Shartnomalar'], ['org', 'Org Struktura'], ['guide', "Yo'riqnomalar"], ['vac', 'Vakansiya'], ['att', 'Davomat'], ['pen', 'Jarimalar'], ['leaves', 'Ruxsatlar'], ['acad', 'Academy']], 'guide', 'sec') : ''}
-    ${g.length ? card(g.map((x, i) => row(`<span style="width:36px;height:36px;border-radius:12px;display:grid;place-items:center;font-size:18px;background:${esc(x.color || C.brand)}">${esc(x.sticker || '📋')}</span>`, x.title || `Yo'riqnoma ${i + 1}`, x.subtitle || (x.targetRoles || []).map(t => GUIDE_AUD[t] || t).join(', '), chev(), `#/guides/${i}`)).join(''), 'tight')
-      : `<div class="soon"><img src="${IMG('rocket')}" alt="" style="width:110px;height:110px;object-fit:contain"><div style="font-size:18px;font-weight:700;color:${C.navy}">Hozircha yo'riqnoma yo'q</div><div style="font-size:14px;line-height:1.5">Yo'riqnomalar CRM → HR bo'limi → Yo'riqnomalar orqali qo'shiladi</div></div>`}`,
-    mount(el) { el.querySelectorAll('[data-sec]').forEach(b => b.onclick = () => go({ emp: '/hr', con: '/soon/shartnoma?from=hr', org: '/hr/org', guide: '/guides', vac: '/hr/vacancy', att: '/hr/attendance', pen: '/hr/penalties', leaves: '/hr/leaves', acad: '/soon/academy?from=hr' }[b.dataset.sec])); } };
+  const pr = await api('/api/v2/penalty-rules').catch(() => ({ rules: [] }));
+  const short = r => String(r.title || '').replace(/\s+—\s+/, ' · ').replace(/oyda 2-chi va keyingilar/, 'keyingilari');
+  const rsub = r => [r.kind === 'late' ? (/keyin|har/.test(r.when || '') && !/\+5/.test(r.when || '') ? 'har biri' : 'ish boshidan +5 daq') : (r.when || ''), (r.rolesLabel || '').replace('Hamma xodimlar', 'hamma rol'), r.mode === 'auto' ? 'avto' : "qo'lda"].filter(Boolean).join(' · ');
+  const rules = (pr.rules || []).map(r => wrow(esc(short(r)), esc(rsub(r)), r.amount ? fmt(r.amount) : '—')).join('') + wrow('Boshqa sabab', "qo'lda · sabab + dalil", '—');
+  const byRole = {}; g.forEach((x, i) => { const rs = (x.targetRoles || []).length ? x.targetRoles : ['all']; rs.forEach(r => (byRole[r] ||= []).push(i)); });
+  const roles = Object.entries(byRole).map(([r, ix]) => wrow(esc(r === 'all' ? 'Hamma lavozimlar' : GUIDE_AUD[r] || r), '', `${ix.length} ta <span style="color:#9AA6BD">›</span>`, `data-gr="${ix[0]}" role="button" tabindex="0"`)).join('') || wrow('—', '', '0 ta');
+  return { html: `<div style="display:grid;gap:12px;align-content:start">${wirehead("Yo'riqnomalar", "Lavozimlar bo'yicha qoidalar va jarimalar", iconbtn('bell', 'Bildirishnomalar', '#/notif'))}
+    ${wsec('Jarima qoidalari', rules)}${wsec("Lavozim yo'riqnomalari", roles)}
+    ${hr ? `<button type="button" data-add style="display:block;text-align:center;padding:12px;border-radius:14px;background:${C.brand};color:#fff;font-weight:700;font-size:13.5px">Yo'riqnoma qo'shish</button>` : ''}</div>`,
+    mount(el) { el.querySelectorAll('[data-gr]').forEach(b => b.onclick = () => go('/guides/' + b.dataset.gr));
+      const a = el.querySelector('[data-add]'); if (a) a.onclick = () => toast("Yo'riqnoma CRM → HR bo'limi → Yo'riqnomalar orqali qo'shiladi"); } };
 });
 route('/guides/:i', async ({ i }) => {
   const x = (store.state.guides || [])[Number(i)]; if (!x) return '/guides';
