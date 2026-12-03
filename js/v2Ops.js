@@ -1,0 +1,276 @@
+// Mavr CRM V2 — 8-bosqich (desktop): Moliya → Kommunal (D-F7), Boshqaruvchi kabineti (D-R7), Tozalovchi kabineti (D-R8),
+// Onlayn ofis (D-K9, D-K9b, X2), jonli tostlar va oy oxiri qulfi. Ma'lumot yo'q joyda «—».
+(function () {
+    'use strict';
+    const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const api = (p, o) => window.apiFetch(p, o);
+    const shell = () => window.MavrShell;
+    const fmt = n => n == null ? '—' : String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+    const fmt2 = n => n == null ? '—' : Number(n).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+    const fmtU = n => n == null ? '[n]' : (Number.isInteger(Number(n)) ? fmt(n) : fmt2(n));
+    const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+    const mName = ym => MONTHS[Number(String(ym).slice(5, 7)) - 1] || '';
+    const hm = iso => { if (!iso) return ''; const d = new Date(iso); return d.toLocaleTimeString('en-GB', { timeZone: 'Asia/Tashkent', hour: '2-digit', minute: '2-digit' }); };
+    const realRole = () => String(window.getRealRole?.() || window.getCurrentUser?.()?.role || '').toLowerCase();
+    const IMG = 'images/v2/';
+    const S = { month: '' };
+
+    const kpi = (l, v, s, sCls = '', img = '') => `<div class="g v2-kpi rise">${img ? `<img src="${IMG}${img}" alt="" class="v2-kpi-img">` : ''}<span class="l" style="padding-right:56px">${l}</span><span class="v">${v}</span><span class="s ${sCls}">${s}</span></div>`;
+    const pill = (ok, okT, badT) => `<span class="v2o-pill ${ok ? 'ok' : 'bad'}">${ok ? okT : badT}</span>`;
+    const check = on => `<span class="v2o-check ${on ? 'on' : ''}">${on ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>' : ''}</span>`;
+
+    // Moliya tablari (D-F*): Umumiy, Kassa, Tushumlar, Xarajatlar, Maoshlar, 2+6 subsidiya, Kommunal, Hisobot
+    const FIN_TABS = [
+        ['Umumiy', { tab: 'finance', ctx: { financeSection: 'kpi' } }], ['Kassa', { tab: 'finance', ctx: { financeSection: 'tolovlar' } }],
+        ['Tushumlar', { tab: 'finance', ctx: { financeSection: 'cashflow' } }], ['Xarajatlar', { tab: 'finance', ctx: { financeSection: 'xarajatlar' } }],
+        ['Maoshlar', { tab: 'v2page', ctx: { v2page: 'salary' } }], ['2+6 subsidiya', { tab: 'twosix', ctx: { twosixView: 'subsidy' } }],
+        ['Kommunal', { tab: 'v2page', ctx: { v2page: 'kommunal' } }], ['Hisobot', { tab: 'finance', ctx: { financeSection: 'moliyaviy-reja' } }],
+    ];
+    const finTabs = on => `<div class="g v2-tabs">${FIN_TABS.map(([l], i) => `<a href="#" data-fin="${i}" class="${l === on ? 'on' : ''}">${l}</a>`).join('')}</div>`;
+    const bindFin = el => el.querySelectorAll('[data-fin]').forEach(a => a.onclick = e => { e.preventDefault(); const t = FIN_TABS[a.dataset.fin][1]; window.switchTab(t.tab, { ...t.ctx }); });
+
+    async function upload(file) {
+        const fd = new FormData(); fd.append('file', file);
+        const r = await fetch('/api/upload', { method: 'POST', headers: { Authorization: 'Bearer ' + (window.getToken?.() || '') }, body: fd });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || 'Rasm yuklanmadi');
+        return j.url;
+    }
+
+    // ── D-F7: Moliya · kommunal ─────────────────────────────────────────────
+    async function kommunal(el) {
+        el.innerHTML = '<div class="v2-empty">Yuklanmoqda…</div>';
+        const d = await api('/api/v2/kommunal' + (S.month ? '?month=' + S.month : ''));
+        S.month = d.month;
+        shell().setTitle('Moliya · kommunal', `Hisoblagichlar (2 ta svet + suv) · doimiy oylik xarajatlar · kirituvchi: ${d.managerName || '—'}`);
+        const [mo, mn, mw] = d.meters;
+        const meterCard = m => `<div class="g v2o-meter" data-meter="${m.id}">
+            <div class="hd"><b>${m.emoji} ${esc(m.label)}</b>${pill(!!m.photoUrl, 'rasm ✓', 'rasm kerak')}</div>
+            <div class="two"><div><span>Oy boshi</span><div class="h">${fmt2(m.start)}</div></div><div><span>Oy oxiri</span>${d.canEdit ? `<input class="h" inputmode="decimal" data-val value="${m.end == null ? '' : fmt2(m.end).replace(/\s/g, '')}" placeholder="[n]" aria-label="${esc(m.label)} — oy oxiri">` : `<div class="h">${m.end == null ? '[n]' : fmt2(m.end)}</div>`}</div></div>
+            <div class="sarf"><span>Sarf</span><b>${m.usage == null ? '[n]' : fmtU(m.usage)} ${m.unit}</b></div>
+            <label class="v2o-photo ${m.photoUrl ? 'has' : ''}" ${m.photoUrl ? `style="background-image:url('${esc(m.photoUrl)}')"` : ''}>${d.canEdit ? '<input type="file" accept="image/*" capture="environment" data-file hidden>' : ''}<span>📷 Hisoblagich rasmi</span></label>
+            ${m.by ? `<small class="v2o-by">${esc(m.by)} · ${hm(m.at)}</small>` : ''}</div>`;
+        const lockCard = `<section class="v2o-lock"><span class="k">${esc((d.managerName || 'Boshqaruvchi').toUpperCase())} KABINETI · ${esc(d.deadline.toUpperCase())}</span><b class="h">🔒 Hisoblagichlarni rasmga oling</b><span class="t">Oy yopilishi uchun 3 ta hisoblagich (svet eski taraf, svet yangi taraf, suv) rasmini yuklang — shundan keyin kabinet ochiladi.</span>
+            <div class="three"><span>💡 Eski${mo.photoUrl ? ' ✓' : ''}</span><span>💡 Yangi${mn.photoUrl ? ' ✓' : ''}</span><span>🚰 Suv${mw.photoUrl ? ' ✓' : ''}</span></div></section>`;
+        const bot = `<div class="v2o-bot"><div><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#2AABEE"/><path d="M5.5 11.8l11-4.3c.5-.2 1 .1.8.9l-1.9 8.8c-.1.6-.5.8-1 .5l-2.8-2.1-1.4 1.3c-.2.2-.3.3-.6.3l.2-2.9 5.3-4.8c.2-.2 0-.3-.3-.1l-6.6 4.1-2.8-.9c-.6-.2-.6-.6.1-.8z" fill="#FFFFFF"/></svg><b>@mavriy_bot · ${d.deadline.split('-')[0] - 2 > 0 ? (Number(d.deadline.split('-')[0]) - 2) + '-' + mName(d.month) : '—'}</b></div><div class="msg">📸 Oy oxiri yaqin! Ehtiyot shart hisoblagichlarni bugun ham rasmga olib qoʻying. ${esc(d.deadline.replace(' 12:00', ''))} esdan chiqsa — shu rasmlar ishlatiladi (sugʻurta).</div></div>`;
+        el.innerHTML = `<div class="v2-page">${finTabs('Kommunal')}
+            <div class="v2-kpis">${kpi('Doimiy xarajat (oy)', '≈ ' + fmt(d.fixedTotal), 'ijara, paynet, kanstovar', '', 'coins.png')}${kpi('Svet', d.svet == null ? '[soʻm]' : fmt(d.svet), `${mo.usage == null || mn.usage == null ? '[n]' : fmtU(mo.usage + mn.usage)} kVt·s × ${fmt(d.tariffs.svet)}`)}${kpi('Suv', d.suv == null ? '[soʻm]' : fmt(d.suv), `${mw.usage == null ? '[n]' : fmtU(mw.usage)} m³ × ${fmt(d.tariffs.suv)}`)}${kpi('Oy yopilishi', esc(d.deadline), 'rasmlar majburiy', 'warn')}</div>
+            <div class="v2o-grid4">${d.meters.map(meterCard).join('')}
+                <section class="g v2o-sec"><h2 class="h">Hisob</h2><div class="v2o-lines">
+                    <div><span>Eski taraf sarfi</span><b>${fmtU(mo.usage)} kVt·s</b></div><div><span>Yangi taraf sarfi</span><b>${fmtU(mn.usage)} kVt·s</b></div>
+                    <div><span>Jami × ${fmt(d.tariffs.svet)} soʻm</span><b><span style="color:#27519F">${d.svet == null ? '[soʻm]' : fmt(d.svet)}</span></b></div>
+                    <div><span>Suv: sarf × ${fmt(d.tariffs.suv)} soʻm</span><b>${d.suv == null ? '[soʻm]' : fmt(d.suv)}</b></div>
+                    <div class="tot"><span>Kommunal (${mName(d.month)})</span><span>${d.kommunal == null ? '[soʻm]' : fmt(d.kommunal)}</span></div></div></section></div>
+            <div class="v2o-grid3"><section class="g v2o-sec"><div class="hrow"><h2 class="h">Doimiy oylik xarajatlar</h2><span>Xarajatlar boʻlimiga avtomatik tushadi</span></div>
+                ${d.fixed.slice(0, 1).map(f => fixedRow(f, d.canEdit)).join('')}
+                <div class="v2o-fx"><span class="e">💡</span><span class="n">Kommunal (svet + suv)</span><b>${d.kommunal == null ? '[hisoblanadi]' : fmt(d.kommunal)}</b><span class="note">hisoblagichdan</span></div>
+                ${d.fixed.slice(1).map(f => fixedRow(f, d.canEdit)).join('')}
+                <div class="v2o-fx"><span class="e">👥</span><span class="n">Maoshlar</span><b>[fond]</b><span class="note"><a href="#" data-fin="4">Moliya → Maoshlar</a></span></div></section>
+                ${lockCard}${bot}</div>
+            <div class="v2-row"><input type="month" class="g v2-input" id="v2KomMonth" value="${d.month}" style="min-width:0;width:180px" aria-label="Oy"></div></div>`;
+        bindFin(el);
+        el.querySelector('#v2KomMonth').onchange = e => { S.month = e.target.value; kommunal(el); };
+        el.querySelectorAll('[data-meter]').forEach(card => {
+            const id = card.dataset.meter, m = d.meters.find(x => x.id === id);
+            const save = async photoUrl => {
+                const value = card.querySelector('[data-val]')?.value.trim();
+                if (!value) { window.showMiniToast?.('Avval «Oy oxiri» koʻrsatkichini yozing'); return; }
+                if (!photoUrl) { window.showMiniToast?.('Hisoblagich rasmi majburiy'); return; }
+                try { await api('/api/v2/kommunal/reading', { method: 'PUT', body: JSON.stringify({ month: d.month, meter: id, value, photoUrl }) }); window.showMiniToast?.('Saqlandi'); checkLock(); kommunal(el); }
+                catch (e) { window.showMiniToast?.(e.message, 3500); }
+            };
+            card.querySelector('[data-file]')?.addEventListener('change', async e => { const f = e.target.files[0]; if (!f) return; try { await save(await upload(f)); } catch (er) { window.showMiniToast?.(er.message, 3500); } });
+            card.querySelector('[data-val]')?.addEventListener('change', () => { if (m.photoUrl) save(m.photoUrl); });
+        });
+        el.querySelectorAll('[data-fixed]').forEach(inp => inp.onchange = async () => {
+            try { await api('/api/v2/kommunal/settings', { method: 'PUT', body: JSON.stringify({ fixed: [{ id: inp.dataset.fixed, amount: Number(inp.value.replace(/\D/g, '')) }] }) }); kommunal(el); }
+            catch (e) { window.showMiniToast?.(e.message); }
+        });
+    }
+    const fixedRow = (f, edit) => `<div class="v2o-fx"><span class="e">${f.emoji}</span><span class="n">${esc(f.label)}</span>${edit && f.id === 'kanstovar' ? `<b>≈ <input data-fixed="${f.id}" value="${fmt(f.amount)}" aria-label="Kanstovar summasi"></b>` : `<b>${f.approx ? '≈ ' : ''}${fmt(f.amount)}</b>`}<span class="note">${esc(f.note)}</span></div>`;
+
+    // ── «Mening kunim» ──────────────────────────────────────────────────────
+    const myDay = d => `<section class="g v2o-sec"><h2 class="h">Mening kunim</h2><div class="v2o-day">
+        <div><span>Keldim</span><b class="h">${esc(d?.in || '—')}</b></div><div><span>Ketish</span><b class="h">${esc(d?.out || '—')}</b></div>
+        <div><span>Jarima</span><b class="h">${d?.penalty == null ? '—' : fmt(d.penalty) + ' soʻm'}</b></div><div><span>Maoshim (oy)</span><b class="h">${fmt(d?.salary)}</b></div></div></section>`;
+
+    // ── D-R7: Boshqaruvchi kabineti ─────────────────────────────────────────
+    async function managerHome(el, user) {
+        const first = String(user?.name || '').split(' ')[0];
+        const h = new Date().getHours(); const g = h < 5 ? 'Xayrli tun' : h < 12 ? 'Xayrli tong' : h < 18 ? 'Xayrli kun' : 'Xayrli kech';
+        shell().setTitle(`${g}, ${first}`, 'Boshqaruvchi · 6-xona · kassa, kommunal, oyni yopish');
+        el.innerHTML = '<div class="v2-empty">Yuklanmoqda…</div>';
+        const [k, day, cl] = await Promise.all([api('/api/v2/kommunal'), api('/api/v2/my-day').catch(() => null), api('/api/v2/cleaning').catch(() => null)]);
+        const [mo, mn, mw] = k.meters;
+        const item = (on, t, r) => `<div class="v2o-li">${check(on)}<span class="n">${t}</span><span class="r">${r}</span></div>`;
+        const photos = k.photos;
+        el.innerHTML = `<div class="v2-page">
+            <div class="v2-kpis">${kpi('Kassadagi naqd', '—', 'smena ochiq', '', 'wallet.png')}${kpi('Bugungi xarajat', '—', 'kassadan', '', 'coins.png')}${kpi(`Kommunal (${mName(k.month)})`, k.kommunal == null ? '—' : fmt(k.kommunal), 'hisoblagichdan')}${kpi('Maoshim', fmt(day?.salary), day?.payDate ? payDay(day.payDate) : '—', '', 'calendar.png')}</div>
+            ${myDay(day)}
+            <div class="v2o-grid2"><section class="g v2o-sec"><div class="hrow"><h2 class="h">Oyni yopish · ${mName(k.month)}</h2><span>${esc(k.deadline.replace(' 12:00', ''))}</span></div>
+                ${item(!!mo.photoUrl, 'Svet · eski taraf rasmi', mo.photoUrl ? `${hm(mo.at)} ✓` : 'kutilmoqda')}${item(!!mn.photoUrl, 'Svet · yangi taraf rasmi', mn.photoUrl ? `${hm(mn.at)} ✓` : 'kutilmoqda')}${item(!!mw.photoUrl, 'Suv hisoblagichi rasmi', mw.photoUrl ? `${hm(mw.at)} ✓` : 'kutilmoqda')}
+                ${item(false, 'Kassa smenasi yopildi', 'har kuni')}${item(true, 'Doimiy xarajatlar tasdiqlandi', 'ijara, Paynet, kanstovar')}${item(false, 'Maosh fondi qotirildi', '1-' + MONTHS[(Number(k.month.slice(5)) % 12)])}
+                <div><button type="button" class="v2o-btn ${photos === 3 ? 'on' : ''}" id="v2Close">${photos === 3 ? 'Kommunalni ochish' : `Oyni yopish (${3 - photos} ta rasm kerak)`}</button></div></section>
+                <section class="g v2o-sec v2o-tint"><h2 class="h">Bugungi vazifalar</h2><div class="v2o-lines">
+                    <div><span>Hisoblagich rasmlari (ehtiyot)</span><b>${Number(k.deadline.split('-')[0]) - 2}-${mName(k.month)}</b></div>
+                    <div><span>Inkassatsiya · qabulxonadan</span><b>18:00</b></div><div><span>Kanstovar xaridi</span><b>— soʻm</b></div>
+                    ${cl ? cl.items.filter(i => i.done).map(i => `<div><span>🧹 ${esc(i.label)}</span><b>${hm(i.at)} ✓</b></div>`).join('') : ''}</div></section></div></div>`;
+        el.querySelector('#v2Close').onclick = () => window.switchTab('v2page', { v2page: 'kommunal' });
+    }
+    const payDay = d => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d || '')); return m ? `${Number(m[3])}-${MONTHS[Number(m[2]) - 1]}da` : '—'; };
+
+    // ── D-R8: Tozalovchi kabineti ───────────────────────────────────────────
+    async function cleanerHome(el) {
+        const h = new Date().getHours(); const g = h < 5 ? 'Xayrli tun' : h < 12 ? 'Xayrli tong' : h < 18 ? 'Xayrli kun' : 'Xayrli kech';
+        shell().setTitle(g, 'Tozalovchi · xonalar roʻyxati · telefonda (Jamoa App)');
+        el.innerHTML = '<div class="v2-empty">Yuklanmoqda…</div>';
+        const [day, cl] = await Promise.all([api('/api/v2/my-day').catch(() => null), api('/api/v2/cleaning')]);
+        el.innerHTML = `<div class="v2-page">${myDay(day)}
+            <div class="v2o-grid2 c"><section class="g v2o-sec"><div class="hrow"><h2 class="h">Bugungi tozalash</h2><span>belgilansa rahbariyat koʻradi</span></div>
+                ${cl.items.map(i => `<button type="button" class="v2o-li" data-room="${i.id}" data-done="${i.done ? 1 : 0}" aria-pressed="${i.done}">${check(i.done)}<span class="n">${esc(i.label)}</span><span class="r">${i.done ? `${hm(i.at)} ✓` : i.busy.length ? `<span style="color:#B42318">dars: ${i.busy.join(', ')}-xona</span>` : esc(i.note)}</span></button>`).join('')}</section>
+                <section class="g v2o-sec v2o-tint"><h2 class="h">Qoidalar</h2><p class="v2o-p">Dars boʻlayotgan xonaga kirilmaydi — boʻsh vaqtlar dars jadvalidan avtomatik. Ish boshi va oxiri Face ID bilan. Maosh oy oxirida, 1-sanada beriladi.</p>
+                ${cl.lessons.length ? `<div class="v2o-lines">${cl.lessons.map(l => `<div><span>${esc(l.room)}-xona · ${esc(l.name)}</span><b>darsda</b></div>`).join('')}</div>` : ''}</section></div></div>`;
+        el.querySelectorAll('[data-room]').forEach(b => b.onclick = async () => {
+            try { await api('/api/v2/cleaning/' + b.dataset.room, { method: 'PUT', body: JSON.stringify({ done: b.dataset.done !== '1' }) }); cleanerHome(el); }
+            catch (e) { window.showMiniToast?.(e.message); }
+        });
+    }
+
+    // Bosh sahifa: Boshqaruvchi va Tozalovchi o'z kabinetini ko'radi (app.js → renderDashboard)
+    function renderHome(user) {
+        const sec = document.getElementById('tab-dashboard');
+        if (!sec) return false;
+        const r = realRole();
+        const kind = r === 'boshqaruvchi' ? 'manager' : (r === 'tozalovchi' || r === 'employee') ? 'cleaner' : '';
+        let root = document.getElementById('v2HomeRoot');
+        if (!kind) { if (root) { root.remove(); [...sec.children].forEach(c => { c.style.display = ''; }); } return false; }
+        if (!root) { [...sec.children].forEach(c => { c.style.display = 'none'; }); sec.insertAdjacentHTML('afterbegin', '<div id="v2HomeRoot"></div>'); root = document.getElementById('v2HomeRoot'); }
+        (kind === 'manager' ? managerHome(root, user) : cleanerHome(root)).catch(e => { root.innerHTML = `<div class="g v2-placeholder"><b>—</b>${esc(e.message)}</div>`; });
+        return true;
+    }
+
+    // ── Oy oxiri qulfi (faqat boshqaruvchi) ─────────────────────────────────
+    let lockState = { locked: false };
+    async function checkLock() {
+        if (realRole() !== 'boshqaruvchi') return;
+        try { lockState = await api('/api/v2/kommunal/lock'); } catch { return; }
+        document.body.classList.toggle('v2-locked', !!lockState.locked);
+        let ov = document.getElementById('v2LockOv');
+        if (!lockState.locked) { ov?.remove(); return; }
+        if (!ov) {
+            document.body.insertAdjacentHTML('beforeend', `<div id="v2LockOv" role="alertdialog" aria-modal="true" aria-labelledby="v2LockT"><section class="v2o-lock"><span class="k">KABINET QULFLANGAN · ${esc(mName(lockState.month).toUpperCase())}</span><b class="h" id="v2LockT">🔒 Hisoblagichlarni rasmga oling</b><span class="t">Oy yopilishi uchun 3 ta hisoblagich (svet eski taraf, svet yangi taraf, suv) rasmini yuklang — shundan keyin kabinet ochiladi.</span><button type="button" class="v2o-btn on" id="v2LockGo">📷 Kommunalga oʻtish</button></section></div>`);
+            ov = document.getElementById('v2LockOv');
+            ov.querySelector('#v2LockGo').onclick = () => { S.month = lockState.month; window.switchTab('v2page', { v2page: 'kommunal' }); };
+        }
+        syncLock();
+    }
+    const syncLock = () => { const ov = document.getElementById('v2LockOv'); if (ov) ov.hidden = document.querySelector('#tab-v2page.active') && window.__v2page === 'kommunal'; };
+    const isLocked = () => !!lockState.locked;
+
+    // ── Onlayn ofis ─────────────────────────────────────────────────────────
+    const reduce = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const OF = { filter: 'all', timer: null, data: null, sel: null, sound: localStorage.getItem('v2OfSnd') === '1' };
+    const FILTERS = [['all', 'Hammasi'], ['sotuv', 'Sotuv'], ['talim', 'Taʻlim'], ['ofis', 'Ofis']];
+    const WD = ['Yakshanba', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba'];
+    const initials = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase();
+    const personHtml = (p, i) => `<button type="button" class="pp" data-pid="${i}" style="animation-delay:-${(i % 5) * 0.7}s" aria-label="${esc(p.name)} — ${p.status === 'ofis' ? 'ofisda' : 'uyda'}"><span class="im"><img src="${IMG}sp${p.sprite}.png" alt="" loading="lazy"><i class="${p.status}"></i></span><span class="nm">${esc(p.name.split(' ')[0])}</span><span class="bub">${esc(p.bubble)}</span></button>`;
+    const BUB = { sotuv: '📞 sotuvda', rop: '📊 reyting', admin: '👀 onlayn ofis', boshqaruvchi: '💰 kassa', ustoz: '☕ darsi yoʻq', yordamchi: '🧪 test', qabulxona: '💰 kitob puli', hr: '🗂 HR', target: '📈 target', tozalovchi: '🧹 tozalash' };
+
+    function officeHtml(d) {
+        const people = d.people.filter(p => OF.filter === 'all' || p.dept === OF.filter).map(p => ({ ...p, bubble: p.status === 'uy' ? '🏠 uydan' : (p.late ? `⏰ kechikdi ${p.since}` : BUB[p.roleKey] || '') }));
+        const byRoom = new Map(); people.forEach((p, i) => { p._i = i; if (!byRoom.has(p.room)) byRoom.set(p.room, []); byRoom.get(p.room).push(p); });
+        OF.list = people;
+        const lessons = new Map((d.lessons || []).map(l => [l.room, l]));
+        const rooms = d.rooms.map(r => {
+            const ps = byRoom.get(r.id) || [], les = lessons.get(r.id);
+            const cap = r.cap ? ` · ${ps.length}/${r.cap}` : '';
+            const busy = ps.length || les;
+            return `<div class="rm" style="left:${r.x}%;top:${r.y}%;width:${r.w}%;height:${r.h}%"><div class="rh"><b>${esc(r.label)}${cap}</b>${busy ? '<i class="dot"></i>' : ''}</div>
+                <div class="rb">${les ? `<span class="les">${esc(les.name)}${les.students ? ` · ${les.students}` : ''}</span>` : ''}${ps.slice(0, 3).map(p => personHtml(p, p._i)).join('')}${ps.length > 3 ? `<span class="more">+${ps.length - 3}</span>` : ''}${!ps.length && !les && r.kind === 'dars' ? '<span class="free">boʻsh</span>' : ''}</div></div>`;
+        }).join('');
+        const empty = !d.people.length ? '<div class="v2o-emptyof"><b>Hozir ofisda hech kim yoʻq</b><span>Face ID belgisi yoki faol sessiya paydo boʻlganda odamchalar shu yerda koʻrinadi.</span></div>' : '';
+        const feed = d.events.length ? d.events.map(e => `<div class="fe"><span class="av">${esc(initials(e.name))}</span><span class="tx"><b>${esc(e.name)}</b> ${esc(e.text)}</span><span class="tm">${esc(e.time)}</span></div>`).join('') : '<div class="fe-empty">—</div>';
+        const top = d.people.filter(p => p.status === 'ofis').slice(0, 5);
+        return `<div class="v2o-of-plan">
+            <div class="map"><img src="${IMG}office3.jpg" alt="Mavr ofisi qavat rejasi" class="plan">${rooms}${empty}</div>
+            <aside class="feed"><div class="fh"><h2 class="h">Jonli lenta</h2><span class="live"><i></i>LIVE</span></div><div class="fl">${feed}</div>
+                <h3 class="h">Bugun ofisda</h3><div class="bars">${top.map(p => `<div class="bar"><span class="av">${esc(initials(p.name))}</span><span class="tr"><i style="width:${Math.min(100, Math.max(8, ((d.minutes - toMin(p.since || '09:00')) / 540) * 100))}%"></i></span><span class="v">${esc(p.since || '—')}</span></div>`).join('') || '<div class="fe-empty">—</div>'}</div>
+                <div class="cnt"><div><b class="h">${d.counts.ofis}</b><span>ofisda</span></div><div><b class="h">${d.counts.uy}</b><span>onlayn</span></div><div><b class="h">${(d.lessons || []).length} guruh</b><span>darsda</span></div></div></aside></div>`;
+    }
+    const toMin = t => Number(String(t).slice(0, 2)) * 60 + Number(String(t).slice(3, 5)) || 0;
+
+    function renderOffice() {
+        const ov = document.getElementById('v2Office'); if (!ov || !OF.data) return;
+        const d = OF.data, now = new Date();
+        ov.querySelector('.v2o-of-live').textContent = `LIVE · ${WD[now.getDay()]} ${d.time}`;
+        ov.querySelector('.v2o-of-body').innerHTML = officeHtml(d);
+        ov.querySelectorAll('[data-pid]').forEach(b => b.onclick = e => { e.stopPropagation(); showPerson(OF.list[b.dataset.pid], b); });
+    }
+    function showPerson(p, anchor) {
+        const ov = document.getElementById('v2Office'); ov.querySelector('.v2o-pop')?.remove();
+        if (!p) return;
+        const map = ov.querySelector('.map').getBoundingClientRect(), a = anchor.getBoundingClientRect();
+        const st = p.status === 'ofis' ? (p.late ? `⏰ kechikdi · ${p.since}` : `🟢 ofisda · ${p.since || '—'} dan`) : '🏠 uydan (CRM sessiyasi faol)';
+        ov.querySelector('.map').insertAdjacentHTML('beforeend', `<div class="v2o-pop" role="dialog" aria-label="${esc(p.name)}" style="left:${Math.min(a.left - map.left, map.width - 300)}px;top:${a.bottom - map.top + 6}px">${p.avatar ? `<img src="${esc(p.avatar)}" alt="">` : `<img src="${IMG}sp${p.sprite}.png" alt="">`}<div><b>${esc(p.name)}</b><span>${esc(p.role)} · ${esc(p.room)}-xona</span><em>${esc(st)}</em></div></div>`);
+    }
+    async function loadOffice() {
+        if (document.hidden) return;
+        try { OF.data = await api('/api/v2/office'); renderOffice(); } catch (e) { const b = document.querySelector('#v2Office .v2o-of-body'); if (b && !OF.data) b.innerHTML = `<div class="v2-empty">${esc(e.message)}</div>`; }
+    }
+    function openOffice() {
+        if (document.getElementById('v2Office')) return;
+        document.body.insertAdjacentHTML('beforeend', `<div id="v2Office" class="${reduce() ? 'calm' : ''}" role="dialog" aria-modal="true" aria-label="Onlayn ofis">
+            <header><span class="v2-logo"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10l4-4 4 4 4-4 4 4M4 17l4-4 4 4 4-4 4 4"/></svg></span><span class="br">Mavriyat</span><h1 class="h">Onlayn ofis</h1><span class="v2o-of-live">LIVE</span><span style="flex:1"></span>
+            <div class="g v2-tabs">${FILTERS.map(([v, l]) => `<button type="button" data-of="${v}" class="${OF.filter === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+            <button type="button" class="g v2o-hb" disabled title="Musiqa fayli yoʻq">🎵 Fon musiqasi</button>
+            <button type="button" class="g v2o-hb" id="v2OfSnd" aria-pressed="${OF.sound}">🔔 Ovozlar${OF.sound ? '' : ' · oʻchiq'}</button>
+            <button type="button" class="v2o-hb dark" id="v2OfClose">✕ CRMʻga qaytish</button></header><div class="v2o-of-body"><div class="v2-empty">Yuklanmoqda…</div></div></div>`);
+        const ov = document.getElementById('v2Office');
+        ov.querySelectorAll('[data-of]').forEach(b => b.onclick = () => { OF.filter = b.dataset.of; ov.querySelectorAll('[data-of]').forEach(x => x.classList.toggle('on', x === b)); renderOffice(); });
+        ov.querySelector('#v2OfSnd').onclick = e => { OF.sound = !OF.sound; localStorage.setItem('v2OfSnd', OF.sound ? '1' : ''); e.currentTarget.textContent = '🔔 Ovozlar' + (OF.sound ? '' : ' · oʻchiq'); e.currentTarget.setAttribute('aria-pressed', OF.sound); };
+        ov.querySelector('#v2OfClose').onclick = closeOffice;
+        ov.addEventListener('click', e => { if (!e.target.closest('.pp, .v2o-pop')) ov.querySelector('.v2o-pop')?.remove(); });
+        document.addEventListener('keydown', escClose);
+        loadOffice();
+        OF.timer = setInterval(loadOffice, 30000);
+    }
+    const escClose = e => { if (e.key === 'Escape') closeOffice(); };
+    function closeOffice() { clearInterval(OF.timer); document.getElementById('v2Office')?.remove(); document.removeEventListener('keydown', escClose); }
+
+    // ── Jonli tostlar (tepa panel) — faqat tegishli odamga (server filtrlaydi) ──
+    const seen = new Set(JSON.parse(sessionStorage.getItem('v2OfSeen') || '[]'));
+    let primed = seen.size > 0;
+    async function pollToasts() {
+        if (document.hidden || document.getElementById('v2Office')) return;
+        let d; try { d = await api('/api/v2/office'); } catch { return; }
+        const fresh = d.events.filter(e => !seen.has(e.id));
+        fresh.forEach(e => seen.add(e.id));
+        sessionStorage.setItem('v2OfSeen', JSON.stringify([...seen].slice(-300)));
+        if (!primed) { primed = true; return; }
+        fresh.slice(0, 3).forEach((e, i) => setTimeout(() => toast(e), i * 900));
+    }
+    function toast(e) {
+        let box = document.getElementById('v2Toasts');
+        if (!box) { document.body.insertAdjacentHTML('beforeend', '<div id="v2Toasts" aria-live="polite"></div>'); box = document.getElementById('v2Toasts'); }
+        const ic = e.kind === 'sotuv' ? '🎉' : e.kind === 'kechikdi' ? '⏰' : '👋';
+        box.insertAdjacentHTML('afterbegin', `<button type="button" class="g v2o-toast ${e.kind}"><span class="ic">${ic}</span><span><b>${esc(e.name)}</b> ${esc(e.text)}</span><span class="tm">${esc(e.time)}</span></button>`);
+        if (OF.sound) chime();
+        const t = box.firstElementChild; t.onclick = () => { t.remove(); openOffice(); };
+        setTimeout(() => t.remove(), 6000);
+    }
+
+    function chime() {
+        try { const a = new (window.AudioContext || window.webkitAudioContext)(); const o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.setValueAtTime(0.06, a.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + 0.35); o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + 0.36); } catch { /* ovoz yo'q */ }
+    }
+    function init() {
+        const head = document.querySelector('.top-header');
+        if (head && !document.getElementById('v2OfficeBtn')) {
+            (head.querySelector('.header-actions') || head).insertAdjacentHTML('afterbegin', '<button type="button" class="g v2o-ofbtn" id="v2OfficeBtn" aria-label="Onlayn ofis"><i></i>Onlayn ofis</button>');
+            document.getElementById('v2OfficeBtn').onclick = openOffice;
+        }
+        checkLock(); setInterval(checkLock, 5 * 60000);
+        pollToasts(); setInterval(pollToasts, 30000);
+    }
+
+    window.V2Ops = { kommunal, managerHome, cleanerHome, renderHome, openOffice, closeOffice, checkLock, syncLock, isLocked, init, _officeHtml: officeHtml };
+})();

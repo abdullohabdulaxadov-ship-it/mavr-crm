@@ -70,7 +70,10 @@
 
     async function render(ctx = {}) {
         const el = document.getElementById('v2PageRoot');
+        window.__v2page = ctx.v2page;
+        window.V2Ops?.syncLock();
         try {
+            if (ctx.v2page === 'kommunal') { el.innerHTML = ''; return await window.V2Ops.kommunal(el); }
             const hr = window.V2HR;
             if (hr && hr[ctx.v2page]) return await hr[ctx.v2page](el, ctx.v2id);
             await ({ salary, rooms, institutions }[ctx.v2page] || salary)(el);

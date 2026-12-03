@@ -6724,6 +6724,8 @@ document.getElementById('modalOverlay').addEventListener('click', e => {
 
 // --- Dashboard ---
 function renderDashboard() {
+    // 8-bosqich: Boshqaruvchi (D-R7) va Tozalovchi (D-R8) — o'z kabineti
+    if (window.V2Ops?.renderHome(getCurrentUser())) return;
     // 7-vazifa: har bir xodim uchun avtomatik yaratilgan demo o'quvchi
     // hisoblari (isStaffDemo) statistikaga umuman qo'shilmasligi kerak —
     // ular haqiqiy o'quvchi emas, faqat xodimning o'ziga ilovani ko'rsatish

@@ -89,7 +89,7 @@
         cash:        { label: 'Kassa', ic: 'wallet', desktop: { tab: 'finance', ctx: { financeSection: 'tolovlar' } }, jamoa: '/cash' },
         bookMoney:   { label: 'Kitob puli', ic: 'coin', desktop: { tab: 'books2', ctx: { booksView: 'cash' } }, jamoa: '/bookmoney' },
         finance:     { label: 'Moliya', ic: 'coin', desktop: { tab: 'finance' }, jamoa: '/finance' },
-        kommunal:    { label: 'Kommunal', ic: 'home', desktop: { tab: 'placeholder', ctx: { placeholder: 'kommunal' } }, jamoa: '/soon/kommunal' },
+        kommunal:    { label: 'Kommunal', ic: 'home', desktop: { tab: 'v2page', ctx: { v2page: 'kommunal' } }, jamoa: '/kommunal' },
         hr:          { label: 'HR', ic: 'brief', desktop: { tab: 'hr' }, jamoa: '/hr' },
         staff:       { label: 'Xodimlar', ic: 'users', desktop: { tab: 'hr', ctx: { hrSection: 'xodimlar' } }, jamoa: '/hr' },
         hrAttendance:{ label: 'Xodimlar davomati', ic: 'clock', desktop: { tab: 'hr', ctx: { hrSection: 'davomat' } }, jamoa: '/hr/attendance' },

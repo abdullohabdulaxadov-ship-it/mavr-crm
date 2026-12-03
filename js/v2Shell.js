@@ -131,17 +131,21 @@
             const sc = ok ? keys.length + 1 : (keys.length ? -1 : 0);
             if (sc > score) { score = sc; best = id; }
         });
+        if (!best && tab === 'v2page' && ['kommunal', 'salary'].includes(ctx.v2page) && document.querySelector('[data-v2-item="finance"]')) best = 'finance';
         document.querySelectorAll('[data-v2-item]').forEach(el => {
             const on = el.dataset.v2Item === best;
             el.classList.toggle('active', on);
             if (on) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
         });
         document.querySelector('[data-v2-settings]')?.classList.toggle('active', tab === 'settings');
+        window.V2Ops?.syncLock();
         if (tab === 'dashboard') setTitle(greeting(), `${dateLine()} · ${ROLE_VIEW[roleKey] || ''}`);
         else if (!['leads2', 'twosix', 'books2', 'v2page'].includes(tab)) setTitle(best ? MENU.ITEMS[best].label : (tab === 'settings' ? 'Sozlamalar' : tab === 'profile' ? 'Mening kabinetim' : ''), '');
     }
 
     function guard(tab, ctx = {}) {
+        // 8-bosqich: oy oxiri qulfi — boshqaruvchi faqat Kommunal sahifasiga kira oladi
+        if (window.V2Ops?.isLocked() && !(tab === 'v2page' && ctx.v2page === 'kommunal')) return { tab: 'v2page', ctx: { v2page: 'kommunal' } };
         if (!MAIN_TABS.has(tab) || allowedTabs.has(tab)) {
             if (tab === 'sales') {
                 const sec = ctx.salesSection || 'leads';
@@ -175,6 +179,7 @@
         document.body.classList.add('v2');
         document.body.dataset.role = roleKey;
         renderSidebar(); renderHeader(); syncSalesNav();
+        window.V2Ops?.init();
         ready = true;
     }
 
