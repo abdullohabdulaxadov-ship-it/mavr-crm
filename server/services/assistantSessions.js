@@ -223,12 +223,13 @@ function bookingRow(r) {
         id: r.id, assistantId: r.assistant_id, assistantName: r.assistant_name || '',
         studentId: r.student_id, studentName: r.student_name || '', studentPhone: r.student_phone || '',
         date: r.date, start: r.start_time, end: r.end_time, status: r.status, note: r.note || '', topic: r.topic || '',
+        createdBy: r.created_by || '',
     };
 }
 
 const BOOKING_SELECT = `
     SELECT b.id, b.assistant_id, b.student_id, to_char(b.date,'YYYY-MM-DD') AS date, b.start_time, b.end_time,
-           b.status, b.note, b.topic, e.name AS assistant_name, s.name AS student_name, s.phone AS student_phone
+           b.status, b.note, b.topic, b.created_by, e.name AS assistant_name, s.name AS student_name, s.phone AS student_phone
       FROM assistant_bookings b
       LEFT JOIN hr_employees e ON e.id = b.assistant_id
       LEFT JOIN students s ON s.id = b.student_id`;
