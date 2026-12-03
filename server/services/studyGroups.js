@@ -1437,7 +1437,7 @@ async function missedByStudent(client, groupId, today = todayTashkent()) {
 // lekin faqat hisob boshlanish sanasidan (billing.startDate) keyingi davrlar. Balans = to'lov + kredit − hisob;
 // manfiy bo'lsa o'quvchi qarzdor (qizil nuqta). Hisoblar o'qishda «yetib olinadi» (takrorlanmaydi: unique index).
 const PAYMENT_METHODS = ['cash', 'card', 'payme', 'click', 'bank'];
-const PAYMENT_METHOD_LABELS = { cash: 'Naqd', card: 'Karta', payme: 'Payme', click: 'Click', bank: "Bank o'tkazmasi" };
+const PAYMENT_METHOD_LABELS = { cash: 'Naqd', card: 'Karta', payme: 'Payme', click: 'Click', bank: "Bank o'tkazmasi", yonda: 'Yonda (2+6)' };
 const BILLING_PERIOD_DAYS = 30;
 const PAYMENT_MIN = 1000;
 const PAYMENT_MAX = 100000000;

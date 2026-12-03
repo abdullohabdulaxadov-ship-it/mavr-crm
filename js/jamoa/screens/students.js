@@ -109,7 +109,7 @@ async function applyPaidPrefs(id) {
   if (p.createAppLogin) setTimeout(async () => (await import('./finalflow.js')).appLogin(id), 400);
 }
 // ── To'lovlar tabi: oylik balans (monthly-balances) + ledger, usul/kassir cheklardan ──
-const PM = { cash: 'Naqd', card: 'Karta', bank: "O'tkazma", payme: 'Payme', click: 'Click', uzum: 'Uzum', humo: 'Humo' };
+const PM = { cash: 'Naqd', card: 'Karta', bank: "O'tkazma", payme: 'Payme', click: 'Click', uzum: 'Uzum', humo: 'Humo', yonda: 'Yonda (2+6)' };
 const KIND = { payment: "To'lov", charge: 'Oylik hisob', debit: "Qo'shimcha hisob", refund: 'Qaytarish', adjust: "Boshlang'ich balans", credit: 'Kredit' };
 const dm = v => String(v || '').slice(8, 10) + '.' + String(v || '').slice(5, 7);
 async function payTab(id, q) {

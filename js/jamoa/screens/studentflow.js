@@ -159,7 +159,7 @@ function archiveSheet(id, d) {
 }
 
 // ── J-StuReceipts: cheklar va PDF ──────────────────────────────────────────
-const METH = { cash: 'Naqd', card: 'Plastik karta', bank: 'Bank', payme: 'Payme', click: 'Click', uzum: 'Uzum', humo: 'Humo' };
+const METH = { cash: 'Naqd', card: 'Plastik karta', bank: 'Bank', payme: 'Payme', click: 'Click', uzum: 'Uzum', humo: 'Humo', yonda: 'Yonda (2+6)' };
 route('/student/:id/receipts', async ({ id }) => {
   const r = await api(`${S(id)}/receipts`).catch(e => ({ error: e.message, items: [] }));
   const items = r.items || [];

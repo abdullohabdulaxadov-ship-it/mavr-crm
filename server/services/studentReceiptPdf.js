@@ -5,7 +5,7 @@ const PDFDocument = require('pdfkit');
 
 const mm = value => value * 72 / 25.4;
 const METHODS = Object.freeze({ cash: 'Naqd pul', card: 'Plastik karta', bank: 'Bank hisobi',
-    payme: 'Payme', click: 'Click', uzum: 'Uzum', humo: 'Humo' });
+    payme: 'Payme', click: 'Click', uzum: 'Uzum', humo: 'Humo', yonda: 'Yonda (2+6)' });
 const money = value => value.toLocaleString('en-US').replace(/,/g, ' ') + ' so‘m';
 const systemFont = () => process.platform === 'win32' ? 'C:/Windows/Fonts/arial.ttf'
     : '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf';

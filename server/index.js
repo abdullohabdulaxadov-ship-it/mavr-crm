@@ -247,6 +247,7 @@ app.use('/api/schools/finance', createSchoolFinanceRouter({
 }));
 app.use('/api/schools', schoolsRoutes);
 app.use('/api/groups', groupsRoutes);
+app.use('/api/import', require('./routes/importTwoSix'));
 app.use('/api/students', createStudentRouter({
     authRequired: require('./middleware/auth').authRequired,
     roster: require('./services/studentRoster').createService({

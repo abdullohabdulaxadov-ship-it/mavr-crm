@@ -6,7 +6,7 @@
     'use strict';
     const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const money = value => Number.isSafeInteger(value) ? value.toLocaleString('en-US').replace(/,/g, ' ') + ' so‘m' : 'Noma’lum';
-    const methods = { cash: 'Naqd pul', card: 'Plastik karta', bank: 'Bank hisobi', payme: 'Payme', click: 'Click', uzum: 'Uzum', humo: 'Humo' };
+    const methods = { cash: 'Naqd pul', card: 'Plastik karta', bank: 'Bank hisobi', payme: 'Payme', click: 'Click', uzum: 'Uzum', humo: 'Humo', yonda: 'Yonda (2+6)' };
     const delivery = {
         pending: 'Ota-onaga yuborish navbatda; hali Telegramga topshirilmagan.',
         held: 'Ota-onaga yuborish to‘xtatilgan; admin tekshiruvi kerak.',
