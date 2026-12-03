@@ -127,3 +127,7 @@ input.tgl:checked{background:#22C55E}input.tgl:checked::after{left:21px}
 .f2>.fld:has(#tg),.f2>.fld:has([id="tags"]){grid-column:1/-1}
 .sh{display:flex;align-items:center;gap:12px}.sh .t{flex:1;min-width:0}.sh .e{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sh h1{margin:0;font-family:Inter,system-ui,sans-serif;font-size:19px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #lerr:empty{display:none}
+/* J2 ekranlari: keng fon dog'lari (desktop o'lchami) */
+body.bgw .bg i:nth-child(1){width:620px;height:620px;left:-160px;top:-220px;filter:blur(140px);opacity:.30}
+body.bgw .bg i:nth-child(2){width:520px;height:520px;right:-120px;top:180px;filter:blur(140px);opacity:.30}
+body.bgw .bg i:nth-child(3){width:520px;height:520px;left:520px;bottom:-260px;filter:blur(150px);opacity:.24}

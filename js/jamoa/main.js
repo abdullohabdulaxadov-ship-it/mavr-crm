@@ -25,6 +25,13 @@ import './screens/misc.js';
 // Har kabinet pastki menyusi — yagona konfiguratsiyadan (js/roleMenu.js → JAMOA_TABS)
 export const TABS = Object.fromEntries(Object.entries(CAB_TO_ROLE).map(([cab, key]) => [cab, window.MAVR_ROLE_MENU.JAMOA_TABS[key]]));
 
+// Kanvasning 2-avlod (J2) ekranlari keng fon dog'larida chizilgan — shu yo'llarda fon ham shunday
+const WIDE_BG = /^\/(kommunal|leads|bookmoney|hr\/staff|my-penalties|twosix|acad\/trial|office)(\/|$)/;
+function wideBg(path) {
+  if (path === '/') return ['hr', 'cleaner', 'manager'].includes(store.cab);
+  if (path === '/attendance') return store.cab === 'teacher';
+  return WIDE_BG.test(path);
+}
 function tabbar(path) {
   // Boshqaruvchi: huquqlari admin, lekin pastki panel kanvasdagidek (Bugun·Kassa·Kommunal·Kabinet·Ko'proq)
   const isBosh = String(store.user?.role || '').toLowerCase() === 'boshqaruvchi';
@@ -181,6 +188,7 @@ async function render() {
     if (seq !== renderSeq) return;
     if (typeof res === 'string') { go(res, true); return; }
     const nobar = res.nobar ?? m.r.opts.nobar;
+    document.body.classList.toggle('bgw', wideBg(path.split('?')[0]));
     app.innerHTML = `<div class="scr ${nobar ? 'nobar' : ''}">${res.html}</div>${nobar ? '' : tabbar(path.split('?')[0])}${res.fab || ''}`;
     window.scrollTo(0, 0);
     app.querySelectorAll('[data-back]').forEach(b => b.onclick = () => { if (history.length > 1) history.back(); else go('/', true); });
