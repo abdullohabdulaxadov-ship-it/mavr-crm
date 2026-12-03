@@ -334,14 +334,14 @@ async function uploadAvatar(dataUrl) { await api('/api/auth/avatar', { method: '
 function resizeImage(file, size) {
   return new Promise((res, rej) => { const img = new Image(); img.onload = () => { const c = document.createElement('canvas'); c.width = c.height = size; const s = Math.min(img.width, img.height); c.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, size, size); res(c.toDataURL('image/webp', .88)); }; img.onerror = () => rej(new Error("Rasm o'qilmadi")); img.src = URL.createObjectURL(file); });
 }
-async function urlToDataUrl(url) { const b = await fetch(url).then(r => r.blob()); return new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); }); }
 
 // Jamoa avatarlari (CRM bilan bir xil 30 ta rasm: images/team)
 route('/profile/avatars', async ({ q }) => {
   const sex = q.g === 'f' ? 'f' : 'm';
   const ids = Array.from({ length: 15 }, (_, i) => `${sex}${String(i + 1).padStart(2, '0')}`);
   const cur = store.user.avatar || '';
-  const sel = q.p || '';
+  const curId = (String(cur).match(/\/images\/team\/([mf]\d\d)\.webp/) || [])[1] || '';
+  const sel = q.p || (curId && curId[0] === sex ? curId : '');
   const html = `${backhead('Jamoa avatarlari')}
     <div style="display:flex;align-items:center;gap:14px"><div style="width:84px;height:84px;border-radius:42px;overflow:hidden;box-shadow:0 0 0 3px #fff,0 6px 18px rgba(39,81,159,.30);background:#E8EEF8">${sel ? `<img src="/images/team/${sel}.webp" alt="" style="width:100%;height:100%;object-fit:cover">` : cur ? `<img src="${esc(cur)}" alt="" style="width:100%;height:100%;object-fit:cover">` : ''}</div><div style="flex:1"><div style="font-size:16px;font-weight:700">Tanlangan avatar</div><div style="font-size:12.5px;color:${C.muted};margin-top:2px">CRM, Jamoa App va chatlarda shu rasm ko'rinadi</div></div></div>
     ${seg([['m', 'Erkaklar · 15'], ['f', 'Ayollar · 15']], sex, 'g')}
@@ -351,7 +351,7 @@ route('/profile/avatars', async ({ q }) => {
   return { nobar: true, html, mount(el) {
     el.querySelectorAll('[data-g]').forEach(b => b.onclick = () => go(`/profile/avatars?g=${b.dataset.g}${sel ? '&p=' + sel : ''}`, true));
     el.querySelectorAll('[data-p]').forEach(b => b.onclick = () => go(`/profile/avatars?g=${sex}&p=${b.dataset.p}`, true));
-    el.querySelector('[data-ok]').onclick = async e => { e.target.disabled = true; try { await uploadAvatar(await urlToDataUrl(`/images/team/${sel}.webp`)); toast('Avatar saqlandi ✓'); go('/profile', true); } catch (err) { toast(err.message, true); e.target.disabled = false; } };
+    el.querySelector('[data-ok]').onclick = async e => { e.target.disabled = true; try { await uploadAvatar(`/images/team/${sel}.webp`); toast('Avatar saqlandi ✓'); go('/profile', true); } catch (err) { toast(err.message, true); e.target.disabled = false; } };
   } };
 });
 
