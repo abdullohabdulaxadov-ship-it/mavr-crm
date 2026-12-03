@@ -221,6 +221,72 @@ ${sect('Mening kunim', `<div style="display: flex; gap: 10px">${cell('Keldim', d
         root.querySelectorAll('[data-sec]').forEach(a => a.onclick = e => { e.preventDefault(); if (a.dataset.sec !== 'leaderboard') setSection(a.dataset.sec); });
     }
 
+
+    // ── Umumiy: bo'lim ichida V2 ildizi (eski bolalar yashiriladi, chiqishda tiklanadi) ──
+    function takeRoot(secId) {
+        const sec = document.getElementById(secId); if (!sec) return null;
+        const rid = 'v2Root-' + secId; let root = document.getElementById(rid);
+        if (!root) { [...sec.children].forEach(c => { if (c.style.display !== 'none') { c.dataset.v2hid = '1'; c.style.display = 'none'; } }); sec.insertAdjacentHTML('afterbegin', `<div id="${rid}" style="display:flex;flex-direction:column;gap:14px"></div>`); root = document.getElementById(rid); }
+        return root;
+    }
+    function leaveRoot(secId) {
+        const sec = document.getElementById(secId); const root = document.getElementById('v2Root-' + secId);
+        if (!sec || !root) return;
+        root.remove(); [...sec.children].forEach(c => { if (c.dataset.v2hid === '1') c.style.display = ''; delete c.dataset.v2hid; });
+    }
+
+    // ── D-T1: Ustoz davomati — joriy/oxirgi dars, o'quvchi kartochkalari ──
+    const TA = { gid: null };
+    async function teacherAttendance() {
+        const el = takeRoot('tab-teachers-section'); if (!el) return;
+        el.innerHTML = '<div class="v2-empty">Yuklanmoqda…</div>';
+        const pad = n => String(n).padStart(2, '0');
+        const d0 = new Date(); const today = `${d0.getFullYear()}-${pad(d0.getMonth() + 1)}-${pad(d0.getDate())}`;
+        let groups;
+        try { const r = await api('/api/groups'); groups = (r.groups || r || []).filter(g => !g.archived && g.status !== 'archived'); } catch (e) { el.innerHTML = `<div class="g v2-placeholder"><b>—</b>${esc(e.message)}</div>`; return; }
+        if (!groups.length) { shell().setTitle('Davomat', 'Ustoz kabineti — bir bosishda belgilash'); el.innerHTML = '<div class="g v2-placeholder"><b>—</b>Sizga biriktirilgan guruh yoʻq</div>'; return; }
+        // har guruhning bugungi yoki oxirgi dars sanasi; eng yaqinini tanlaymiz
+        const months = [today.slice(0, 7), (() => { const d = new Date(d0); d.setDate(0); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; })()];
+        const info = await Promise.all(groups.map(async g => {
+            let best = null, att = null;
+            for (const m of months) {
+                const a = await api(`/api/groups/${encodeURIComponent(g.id)}/attendance?month=${m}`).catch(() => null);
+                const ls = (a?.lessons || []).filter(x => x <= today); if (ls.length) { best = ls[ls.length - 1]; att = a; break; }
+            }
+            const n = (await api(`/api/groups/${encodeURIComponent(g.id)}`).catch(() => ({ members: [] }))).members?.filter(m => m.status === 'active').length || 0;
+            return { g, date: best, att, n };
+        }));
+        const pick = info.find(x => x.g.id === TA.gid && x.date) || info.filter(x => x.date).sort((a, b) => (b.n >= 2) - (a.n >= 2) || b.date.localeCompare(a.date) || String(a.g.timeStart).localeCompare(String(b.g.timeStart)))[0];
+        if (!pick) { el.innerHTML = '<div class="g v2-placeholder"><b>—</b>Dars sanasi topilmadi</div>'; return; }
+        TA.gid = pick.g.id;
+        const det = await api(`/api/groups/${encodeURIComponent(pick.g.id)}`).catch(() => ({ members: [] }));
+        const members = (det.members || []).filter(m => m.status === 'active');
+        const marks = new Map((pick.att?.marks || []).filter(m => m.date === pick.date).map(m => [m.studentId, m.status]));
+        const g = pick.g; const end = toMinT(g.timeStart) + (Number(g.duration) || 90);
+        const WD2 = ['Ya', 'Du', 'Se', 'Chor', 'Pay', 'Ju', 'Sha'];
+        const lessonNo = (pick.att?.lessons || []).indexOf(pick.date) + 1;
+        shell().setTitle(`Davomat · ${g.name}`, 'Ustoz kabineti — bir bosishda belgilash');
+        const ST = [['present', 'Keldi', '#15803D', 'rgba(21,128,61,0.12)', '#15803D'], ['late', 'Kechikdi', '#9A3412', 'rgba(194,65,12,0.12)', '#9A3412'], ['excused', 'Sababli', '#1D3E7D', 'rgba(39,81,159,0.12)', '#1D3E7D'], ['absent', "Yo'q", '#B42318', 'rgba(180,35,24,0.12)', '#B42318']];
+        const card = m => { const s = marks.get(m.studentId); const o = ST.find(x => x[0] === s);
+            return `<article class="g" style="border-radius: 22px; padding: 16px; display: grid; gap: 12px; ${o ? `outline: 2px solid ${o[2]}` : ''}"><div style="display: flex; gap: 12px; align-items: center"><span style="width: 48px; height: 48px; border-radius: 24px; background: linear-gradient(135deg,#3568C4,#5EC8F2); color: #FFFFFF; font-size: 15px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: 0 0 0 2px #FFFFFF">${esc(initials(m.name))}</span><div style="flex: 1; min-width: 0"><b style="font-size: 14px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">${esc(m.name)}</b><span style="font-size: 12px; color: #4A5873">Ilovada · — · seriya —</span></div></div>
+<div style="display: grid; grid-template-columns: repeat(4,1fr); gap: 6px">${ST.map(x => `<button type="button" data-sid="${esc(m.studentId)}" data-st="${x[0]}" aria-pressed="${s === x[0]}" style="height: 40px; border-radius: 12px; border: 0; font-size: 12px; font-weight: 700; ${s === x[0] ? `background: ${x[2]}; color: #FFFFFF` : `background: ${x[3]}; color: ${x[4]}`}">${x[1]}</button>`).join('')}</div></article>`; };
+        const sw = info.filter(x => x.date && x.n >= 2).length > 1 ? `<select id="taGroup" class="g" style="height:36px;border-radius:12px;padding:0 10px;align-self:flex-start">${info.filter(x => x.date).map(x => `<option value="${esc(x.g.id)}" ${x.g.id === g.id ? 'selected' : ''}>${esc(x.g.name)} · ${esc(x.date)}</option>`).join('')}</select>` : '';
+        el.innerHTML = `<div style="display: flex; gap: 16px; align-items: center"><section class="gd" style="flex: 1; border-radius: 24px; padding: 18px 22px; color: #FFFFFF; display: flex; gap: 24px; align-items: center"><div><span style="font-size: 12px; color: #D5E1F7; font-weight: 700; text-transform: uppercase">${pick.date === today ? 'Hozirgi dars' : `Oxirgi dars · ${esc(pick.date)}`}</span><div class="h" style="font-size: 24px; font-weight: 700">${esc(g.name)} · ${esc(g.timeStart || '—')}–${hmT(end)}</div><span style="font-size: 13px; color: #E6EDF9">${(g.weekdays || []).map(w => WD2[w % 7]).join('-')} · ${esc(g.roomId || '—')}-xona · ${lessonNo || '—'}-dars</span></div><div style="margin-left: auto; text-align: right"><div class="h" style="font-size: 34px; font-weight: 700">${marks.size}/${members.length}</div><span style="font-size: 12.5px; color: #D5E1F7">belgilandi</span></div></section>
+<div style="display: grid; gap: 8px"><button type="button" id="taAll" style="height: 44px; padding: 0 18px; border-radius: 14px; border: 0; background: #27519F; color: #FFFFFF; font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 8px; box-shadow: 0 8px 18px rgba(39,81,159,0.28)"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Hammasi keldi</button><button type="button" id="taSave" class="g" style="height: 44px; padding: 0 16px; border-radius: 14px; font-weight: 600; font-size: 14px; color: #16233B; display: flex; align-items: center; gap: 8px"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/></svg>Saqlash va ilovada ${lessonNo || '—'}-darsni ochish</button></div></div>
+${sw}<div style="display: grid; grid-template-columns: repeat(4,1fr); gap: 14px">${members.map(card).join('') || '<div class="g v2-placeholder"><b>—</b>Guruhda oʻquvchi yoʻq</div>'}</div>
+<p style="margin: 0; font-size: 13px; color: #4A5873">Saqlangach: kelganlarga ilovada dars ochiladi, kelmaganlarning ota-onasiga bot xabar yuboradi, 2+6 o'quvchilarining subsidiya hisobi yangilanadi.</p>`;
+        const gp = `/api/groups/${encodeURIComponent(g.id)}/attendance`;
+        el.querySelectorAll('[data-st]').forEach(b => b.onclick = async () => {
+            const cur = marks.get(b.dataset.sid);
+            try { await api(gp, { method: 'PUT', body: JSON.stringify({ studentId: b.dataset.sid, date: pick.date, status: cur === b.dataset.st ? '' : b.dataset.st }) }); teacherAttendance(); } catch (e) { window.showMiniToast?.(e.message, 3500); }
+        });
+        el.querySelector('#taAll').onclick = async () => { try { await api(gp + '/all-present', { method: 'POST', body: JSON.stringify({ date: pick.date }) }); teacherAttendance(); } catch (e) { window.showMiniToast?.(e.message, 3500); } };
+        el.querySelector('#taSave').onclick = () => window.showMiniToast?.('Davomat saqlandi', 2500);
+        el.querySelector('#taGroup')?.addEventListener('change', e => { TA.gid = e.target.value; teacherAttendance(); });
+    }
+    const toMinT = t => Number(String(t || '0:0').split(':')[0]) * 60 + Number(String(t || '0:0').split(':')[1] || 0);
+    const hmT = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+
     // Bosh sahifa: Boshqaruvchi va Tozalovchi o'z kabinetini ko'radi (app.js → renderDashboard)
 
     // ── Admin bosh sahifa tanasi (D-B1) — kanvas markupi, real ma'lumot bilan ──
@@ -367,6 +433,7 @@ ${sect('Bugun darslar', lessons.map(l => `<div style="display: flex; gap: 12px; 
     async function pollToasts() {
         if (document.hidden || document.getElementById('v2Office')) return;
         let d; try { d = await api('/api/v2/office'); } catch { return; }
+        const cnt = document.getElementById('v2OfCnt'); if (cnt) cnt.textContent = d.counts?.ofis ? ` · ${d.counts.ofis}` : '';
         const fresh = d.events.filter(e => !seen.has(e.id));
         fresh.forEach(e => seen.add(e.id));
         sessionStorage.setItem('v2OfSeen', JSON.stringify([...seen].slice(-300)));
@@ -389,12 +456,12 @@ ${sect('Bugun darslar', lessons.map(l => `<div style="display: flex; gap: 12px; 
     function init() {
         const head = document.querySelector('.top-header');
         if (head && !document.getElementById('v2OfficeBtn')) {
-            (head.querySelector('.header-actions') || head).insertAdjacentHTML('afterbegin', '<button type="button" class="g v2o-ofbtn" id="v2OfficeBtn" aria-label="Onlayn ofis"><i></i>Onlayn ofis</button>');
+            (head.querySelector('.header-actions') || head).insertAdjacentHTML('afterbegin', '<button type="button" class="v2o-ofbtn" id="v2OfficeBtn" aria-label="Onlayn ofis"><i></i>Onlayn ofis<span id="v2OfCnt"></span></button>');
             document.getElementById('v2OfficeBtn').onclick = openOffice;
         }
         checkLock(); setInterval(checkLock, 5 * 60000);
         pollToasts(); setInterval(pollToasts, 30000);
     }
 
-    window.V2Ops = { rating, salesLeave, kommunal, managerHome, cleanerHome, renderHome, openOffice, closeOffice, checkLock, syncLock, isLocked, init, _officeHtml: officeHtml };
+    window.V2Ops = { teacherAttendance, takeRoot, leaveRoot, rating, salesLeave, kommunal, managerHome, cleanerHome, renderHome, openOffice, closeOffice, checkLock, syncLock, isLocked, init, _officeHtml: officeHtml };
 })();
