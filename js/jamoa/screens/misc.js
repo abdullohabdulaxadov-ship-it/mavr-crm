@@ -271,7 +271,7 @@ route('/analytics', async ({ q }) => {
 
 // ── Sozlamalar hubi (CRM: Sozlamalar → Arxiv / Bildirishnomalar / Telegram bot) ──
 const SET_TABS = [['archive', 'Arxiv'], ['notif', 'Bildirishnomalar'], ['bot', 'Telegram bot']];
-const setChips = a => chips(SET_TABS, a, 'st');
+const setChips = a => `<div class="seg" role="tablist">${SET_TABS.map(([v, l]) => `<button type="button" role="tab" class="${v === a ? 'on' : ''}" data-st="${v}">${esc(l)}</button>`).join('')}</div>`;
 const setNav = el => el.querySelectorAll('[data-st]').forEach(b => b.onclick = () => go({ archive: '/archive', notif: '/profile/notifs', bot: '/settings/bot' }[b.dataset.st]));
 const BOT_AUD = { reception: 'qabulxona', student: "o'quvchi", staff: 'hamma xodim', admin: 'rahbariyat', rop: 'ROP', hr: 'HR', marketing: 'marketolog', sales: 'sotuv', teacher: 'ustoz', assistant: 'yordamchi' };
 async function settingsBot() {
@@ -281,14 +281,14 @@ async function settingsBot() {
   const admins = Number(st.counts?.byRole?.admin || 0);
   const stateTxt = !st.configured ? 'Token sozlanmagan' : st.webhook?.url ? `Webhook ulangan · ${admins} admin ulangan` : "Webhook o'rnatilmagan";
   const chs = rc?.chats || []; const chk = chs.filter(c => c.chatId).length;
-  const tg = (key, title, sub, on) => `<label class="opt" style="cursor:pointer"><span style="flex:1">${esc(title)}${sub ? `<br><small style="font-weight:500;color:${C.muted}">${esc(sub)}</small>` : ''}</span><input type="checkbox" class="tgl" data-bs="${key}" ${on ? 'checked' : ''}></label>`;
-  const html = `${tophead('Telegram bot', 'Sozlamalar')}${setChips('bot')}
+  const tg = (key, ic, title, on, txt = '') => `<label style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07);cursor:pointer">${tile(ic, C.navy, 'rgba(22,35,59,.06)', 34)}<span style="flex:1;font-size:15px;font-weight:600">${esc(title)}</span>${txt ? `<b style="color:${C.ok};font-size:13px">${esc(txt)}</b><input type="checkbox" data-bs="${key}" ${on ? 'checked' : ''} hidden>` : `<input type="checkbox" class="tgl" data-bs="${key}" ${on ? 'checked' : ''}>`}</label>`;
+  const head2 = `<div style="display:flex;align-items:center;gap:12px"><button type="button" class="ib g" data-back aria-label="Orqaga">${svg('back', 20)}</button><div style="flex:1;min-width:0"><div style="font-size:13px;color:${C.muted}">Telegram bot</div><div style="font-size:19px;font-weight:700">Sozlamalar</div></div>${iconbtn('bell', 'Bildirishnomalar', '#/notif')}</div>`;
+  const html = `${head2}${setChips('bot')}
     ${card(`<div style="display:flex;align-items:center;gap:12px">${tile('send', '#0088CC', 'rgba(0,136,204,0.12)', 44)}<div style="flex:1;min-width:0"><div style="font-size:16px;font-weight:800">@${esc(st.bot?.username || 'mavriy_bot')}</div><div style="font-size:12.5px;color:${C.muted}">${esc(stateTxt)}</div></div>${pill(ok ? 'Ishlayapti' : st.configured ? 'Webhook yo\'q' : "O'chiq", ok ? C.ok : C.warn, ok ? T.ok : T.warn)}</div>`)}
-    ${card(row(tile('users', C.brand, T.brand, 36), 'Botga majburiy ulanish', rep ? `${rep.linked} / ${rep.total} xodim to'liq ulangan · qulf ${rep.enabled ? 'yoqilgan' : "o'chiq"}` : '—', chev(), '#/settings/bot/links')
-      + row(tile('send', '#0088CC', 'rgba(0,136,204,0.12)', 36), 'Majburiy kanal va guruhlar', rc ? `${chs.length} ta · ${chk === chs.length ? 'hammasi tekshirilmoqda' : `${chk} tasi tekshirilmoqda`}` : '—', chev(), '#/settings/chats'), 'tight')}
-    ${card(tg('enabled', 'Avtomatik xabarlar', 'Eslatma, hisobot va guruh xabarlari', s.enabled) + tg('penalties.lateEnabled', 'Kechikish jarimasi', 'Face ID kechikishi uchun avtomatik', s.penalties?.lateEnabled)
-      + tg('notify.dailyReport', `Kunlik hisobot (${s.dailyReportAt || '—'})`, '', s.notify?.dailyReport) + tg('notify.groupMotivation', `Guruh motivatsiyasi (${s.groupMotivationAt || '—'})`, '', s.notify?.groupMotivation), 'tight', 'gap:4px')}
-    <div style="font-size:12px;color:${C.muted};padding:0 4px">Vaqtlar, jarima tariflari va boshqa xabar turlari CRM → Sozlamalar → Telegram bot bo'limida.</div>`;
+    ${card(row(tile('lock', C.bad, T.bad, 36), 'Botga majburiy ulanish', rep ? `${rep.linked} / ${rep.total} xodim to'liq ulangan · qulf ${rep.enabled ? 'yoqilgan' : "o'chiq"}` : '—', chev(), '#/settings/bot/links')
+      + row(tile('users', C.brand, T.brand, 36), 'Majburiy kanal va guruhlar', rc ? `${chs.length} ta · ${chk === chs.length ? 'hammasi tekshirilmoqda' : `${chk} tasi tekshirilmoqda`}` : '—', chev(), '#/settings/chats'), 'tight')}
+    <section class="g j2s2" style="border-radius:24px;padding:4px 14px">${tg('enabled', 'bell', 'Avtomatik xabarlar', s.enabled) + tg('penalties.lateEnabled', 'clock', 'Kechikish jarimasi · doim avto', s.penalties?.lateEnabled, s.penalties?.lateEnabled ? 'Avto' : "O'chiq")
+      + tg('notify.dailyReport', 'chart', `Kunlik hisobot (${s.dailyReportAt || '—'})`, s.notify?.dailyReport) + tg('notify.groupMotivation', 'users', `Guruh motivatsiyasi (${s.groupMotivationAt || '—'})`, s.notify?.groupMotivation)}</section><style>.j2s2>:last-child{border-bottom:none!important}</style>`;
   return { html, mount(el) { setNav(el);
     el.querySelectorAll('[data-bs]').forEach(inp => inp.onchange = async () => {
       const next = JSON.parse(JSON.stringify(s)); const path = inp.dataset.bs.split('.'); let t = next;
