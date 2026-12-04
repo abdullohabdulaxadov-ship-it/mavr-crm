@@ -65,9 +65,12 @@ route('/group/:id/m/:mid', async ({ id, mid }) => {
     ${can() || store.cab === 'rec' ? btn("To'lov qo'shish", 'plus', 'p', 'data-pay') : ''}`,
     mount(el) {
       el.querySelector('[data-pay]') && (el.querySelector('[data-pay]').onclick = () => open(`${ghead(g, "To'lov qo'shish", esc(mname))}${field("Summa (so'm)", 'id="am" type="number" inputmode="numeric"', bal < 0 ? Math.abs(bal) : '')}
-        ${select("To'lov turi", PAY_METHODS, 'cash', 'id="mt"')}${field('Sana', `id="dt" type="date" value="${iso()}"`)}${field('Izoh (ixtiyoriy)', 'id="nt"')}${foot()}`, (s, close) => {
+        ${select("To'lov turi", PAY_METHODS, 'cash', 'id="mt"')}${field('Sana', `id="dt" type="date" value="${iso()}"`)}${field('Izoh (ixtiyoriy)', 'id="nt"')}<div data-ts hidden>${field('2+6 loyihasida qaysi sanadan faollashdi? *', `id="tsd" type="date" max="${iso()}"`)}</div>${foot()}`, (s, close) => {
         s.querySelector('[data-ok]').onclick = e => { const amount = Number(s.querySelector('#am').value); if (!(amount > 0)) return toast('Summani kiriting', true);
-          run(e, () => api(`${M(id, mid)}/payments`, { method: 'POST', body: { amount, method: s.querySelector('#mt').value, date: s.querySelector('#dt').value, note: s.querySelector('#nt').value.trim() } }), "To'lov saqlandi", close); };
+          const tsd = s.querySelector('#tsd').value; const tsBox = s.querySelector('[data-ts]');
+          if (!tsBox.hidden && !tsd) return toast('2+6 faollashish sanasini kiriting', true);
+          run(e, () => api(`${M(id, mid)}/payments`, { method: 'POST', body: { amount, method: s.querySelector('#mt').value, date: s.querySelector('#dt').value, note: s.querySelector('#nt').value.trim(), ...(tsd ? { twoSixActivatedAt: tsd } : {}) } })
+            .catch(err => { if (/2\+6/.test(err.message)) tsBox.hidden = false; throw err; }), "To'lov saqlandi", close); };
       }));
     } };
 });

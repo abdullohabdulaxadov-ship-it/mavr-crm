@@ -124,6 +124,7 @@ const money = n => n == null ? '' : fmt(n);
 export async function salaryList(q, base = '/salaries', { noHead = false } = {}) {
   const k = q.k || 'all';
   const d = await api('/api/v2/salary?month=' + cur()).catch(e => ({ error: e.message }));
+  const ts26 = d.scope === 'all' ? await api('/api/twosix/activation/missing').catch(() => null) : null;
   if (d.error) return { html: `${STYLE}${head('Maoshlar', 'Maoshlar')}${sec(row(esc(d.error), '', ''))}`, mount: mount() };
   const rows = d.rows.filter(r => k === 'all' || r.kind === k || (k === 'rahbariyat' && ['rahbar', 'boshqaruvchi'].includes(r.kind)));
   const T = d.totals || {};
@@ -136,6 +137,7 @@ export async function salaryList(q, base = '/salaries', { noHead = false } = {})
     ${d.unlinked ? sec(row(esc(d.unlinked), '', '')) : ''}
     ${d.scope === 'all' ? chipsBar(KIND_CHIP, k, 'k') : ''}
     ${sec(rows.map(line).join('') || row('—', 'Bu boʻlimda xodim yoʻq', ''))}
+    ${ts26?.count ? `<a href="#/twosix-dates" class="g" style="display:flex;align-items:center;gap:10px;border-radius:16px;padding:12px 14px;background:rgba(180,83,9,.08);color:#9A3412;font-weight:600;font-size:13px"><span style="flex:1">${ts26.count} ta 2+6 oʻquvchida faollashish sanasi yoʻq</span><b style="color:#27519F">Kiritish ›</b></a>` : ''}
     ${(d.notes || []).map(n => `<div style="font-size:12px;color:#9A3412">${esc(n)}</div>`).join('')}
     <div style="font-size:12px;color:#4A5873;line-height:1.45">Hammasi oy oxirida hisoblanadi, ${esc(payDay(d.payDate))} beriladi. Kechikish jarimasi ${d.lateEnabled ? 'yoqilgan — ayriladi' : 'hozir oʻchiq'}.</div>`;
   return { html, mount: mount(el => {

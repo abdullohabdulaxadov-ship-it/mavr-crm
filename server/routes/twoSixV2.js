@@ -25,6 +25,10 @@ two.post('/lead/:id/stage', ...w, h('POST twosix/stage', req => twoSix.setStage(
 two.post('/lead/:id/category', ...w, h('POST twosix/category', req => twoSix.setCategory(pool, db, req.user, req.params.id, req.body?.category)));
 two.post('/lead/:id/comment', ...w, h('POST twosix/comment', req => twoSix.addComment(pool, db, req.user, req.params.id, req.body?.text)));
 two.post('/lead/:id/test', ...w, h('POST twosix/test', req => twoSix.markTest(pool, db, req.user, req.params.id, req.body)));
+// 2+6 faollashish sanasi (yagona manba: students.extra_data.twoSixActivatedAt)
+const TSA = require('../services/twoSixActivation');
+two.get('/activation/missing', authRequired, h('GET twosix/activation/missing', req => TSA.missing(pool, req.user)));
+two.put('/activation/:studentId', ...w, h('PUT twosix/activation', req => TSA.adminSet(pool, req.user, req.params.studentId, req.body)));
 two.get('/certs', authRequired, h('GET twosix/certs', req => twoSix.certs(pool, req.user)));
 two.post('/certs', ...w, h('POST twosix/certs', req => twoSix.addCert(pool, req.user, req.body)));
 two.delete('/certs/:id', ...w, h('DELETE twosix/certs', req => twoSix.deleteCert(pool, req.user, req.params.id)));

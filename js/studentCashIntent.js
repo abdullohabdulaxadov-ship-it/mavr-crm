@@ -10,18 +10,19 @@
     const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value);
     function payload(body, operation) {
         const debit = operation === 'debit';
-        if (!object(body) || Object.keys(body).some(k => !(debit ? ['groupId', 'memberId', 'amount', 'date', 'reason'] : ['groupId', 'memberId', 'amount', 'method', 'date', 'note']).includes(k))
+        if (!object(body) || Object.keys(body).some(k => !(debit ? ['groupId', 'memberId', 'amount', 'date', 'reason'] : ['groupId', 'memberId', 'amount', 'method', 'date', 'note', 'twoSixActivatedAt']).includes(k))
             || !id(body.groupId) || !id(body.memberId) || !Number.isSafeInteger(body.amount) || body.amount < (debit ? 1 : 1000) || body.amount > 100000000
             || !debit && !['cash', 'card', 'bank', 'payme', 'click', 'uzum', 'humo'].includes(body.method)
             || typeof body.date !== 'string' || !/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(body.date)
             || !Number.isFinite(new Date(body.date + 'T00:00:00Z').getTime()) || new Date(body.date + 'T00:00:00Z').toISOString().slice(0, 10) !== body.date
             || debit && (typeof body.reason !== 'string' || !body.reason.trim() || body.reason.length > 500 || /[\x00-\x1f\x7f]/.test(body.reason))
+            || !debit && body.twoSixActivatedAt !== undefined && (typeof body.twoSixActivatedAt !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(body.twoSixActivatedAt))
             || !debit && body.note !== undefined && (typeof body.note !== 'string' || body.note.length > 300 || /[\x00-\x1f\x7f]/.test(body.note))) {
             throw fail('To‘lov ma’lumotlarini tekshiring.', 'PAYMENT_INPUT_INVALID');
         }
         if (debit) return { groupId: body.groupId, memberId: body.memberId, amount: body.amount, date: body.date, reason: body.reason.trim() };
         return { groupId: body.groupId, memberId: body.memberId, amount: body.amount, method: body.method,
-            date: body.date, note: (body.note || '').trim() };
+            date: body.date, note: (body.note || '').trim(), ...(body.twoSixActivatedAt ? { twoSixActivatedAt: body.twoSixActivatedAt } : {}) };
     }
     function createStore({ storage, actorId, studentId, operation = 'payment', newKey = () => globalThis.crypto.randomUUID() }) {
         if (!id(actorId) || !id(studentId) || !['payment', 'debit'].includes(operation)) throw fail('Kassa akkaunti aniqlanmadi.');

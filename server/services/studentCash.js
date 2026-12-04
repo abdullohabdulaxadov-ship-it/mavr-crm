@@ -1,6 +1,7 @@
 'use strict';
 const { createHash, randomUUID } = require('node:crypto');
 const receiptSnapshot = require('./receiptSnapshot');
+const TSA = require('./twoSixActivation');
 const error = (message, status = 400, code) => Object.assign(new Error(message), { status, ...(code ? { code } : {}) });
 const object = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const validId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(value);
@@ -29,7 +30,7 @@ function validDate(value) {
     return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 function parsePayment(body, key, today) {
-    if (!object(body) || Object.keys(body).some(k => !['groupId', 'memberId', 'amount', 'method', 'date', 'note'].includes(k))
+    if (!object(body) || Object.keys(body).some(k => !['groupId', 'memberId', 'amount', 'method', 'date', 'note', 'twoSixActivatedAt'].includes(k))
         || !validId(body.groupId) || !validId(body.memberId)) throw error('To‘lov guruhi yoki ma’lumotlari noto‘g‘ri');
     if (typeof key !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(key)) throw error('To‘lov so‘rovining UUID kaliti talab qilinadi');
     const raw = body.amount;
@@ -39,8 +40,11 @@ function parsePayment(body, key, today) {
     if (!METHODS.includes(body.method)) throw error('To‘lov usulini tanlang');
     if (!validDate(body.date) || !validDate(today) || body.date > today) throw error('To‘lov sanasi noto‘g‘ri yoki kelajakda');
     if (body.note !== undefined && (typeof body.note !== 'string' || body.note.length > 300 || /[\x00-\x1f\x7f]/.test(body.note))) throw error('To‘lov izohi noto‘g‘ri');
+    // 2+6 faollashish sanasi (platforma sanasi): orqa sana mumkin, kelajak emas
+    if (body.twoSixActivatedAt !== undefined && (!validDate(body.twoSixActivatedAt) || body.twoSixActivatedAt > today || body.twoSixActivatedAt < '2024-01-01'))
+        throw error('2+6 faollashish sanasi noto‘g‘ri yoki kelajakda', 400, 'TWOSIX_ACTIVATION_FUTURE');
     return { groupId: body.groupId, memberId: body.memberId, amount, method: body.method, date: body.date,
-        note: (body.note || '').trim(), intentKey: key.toLowerCase() };
+        note: (body.note || '').trim(), intentKey: key.toLowerCase(), ...(body.twoSixActivatedAt ? { twoSixActivatedAt: body.twoSixActivatedAt } : {}) };
 }
 function parseDebit(body, key, today) {
     if (!object(body) || Object.keys(body).some(k => !['groupId','memberId','amount','date','reason'].includes(k))
@@ -180,7 +184,7 @@ function createService({ pool, enabled = false, now = () => new Date(), upsertLe
             await assertSalesPaymentScope(client, student, user);
             const { rows: [actor] } = await client.query('SELECT id FROM users WHERE id=$1', [user.id]);
             if (!actor) throw error('CRM akkaunti topilmadi', 401);
-            const { rows: members } = await client.query(`SELECT m.id,m.group_id,m.status,g.data AS group_data FROM study_group_members m
+            const { rows: members } = await client.query(`SELECT m.id,m.group_id,m.status,m.data AS member_data,g.data AS group_data FROM study_group_members m
                 JOIN study_groups g ON g.id=m.group_id WHERE m.student_id=$1 AND g.deleted_at IS NULL ORDER BY m.group_id,m.id LIMIT 501`, [studentId]);
             if (members.length > 500) throw error('Guruhlar ro‘yxati qo‘lda tekshirilishi kerak', 409, 'MEMBERSHIP_REVIEW');
             const { rows: ledger } = await client.query(`SELECT member_id,group_id,kind,amount::text,voided_at FROM study_ledger
@@ -196,7 +200,10 @@ function createService({ pool, enabled = false, now = () => new Date(), upsertLe
                     maxPaymentAmount: canPay ? limit : null, reason: canPay ? null : statusKnown ? 'ARCHIVED_DEBT_REVIEW' : 'MEMBERSHIP_UNKNOWN' };
             });
             const labels = ['Naqd pul', 'Plastik kartasi', 'Bank hisobi', 'Payme', 'Click', 'Uzum', 'Humo'];
-            const result = { student: { id: student.id, name: student.name }, actorId: actor.id, today, memberships,
+            const program26 = TSA.is26(student.extra_data, members.map(m => m.member_data));
+            const twoSix = program26 ? { program: true, activatedAt: TSA.activatedAt(student.extra_data) || null,
+                required: !TSA.activatedAt(student.extra_data), question: '2+6 loyihasida qaysi sanadan faollashdi?' } : null;
+            const result = { student: { id: student.id, name: student.name }, actorId: actor.id, today, memberships, twoSix,
                 methods: METHODS.map((id, i) => ({ id, label: labels[i] })), minPaymentAmount: 1000 };
             await client.query('COMMIT'); return result;
         } catch (err) { await client.query('ROLLBACK').catch(() => {}); throw err; }
@@ -220,8 +227,12 @@ function createService({ pool, enabled = false, now = () => new Date(), upsertLe
             await assertSalesPaymentScope(client, student, user, true);
             const { rows: [group] } = await client.query('SELECT id,data FROM study_groups WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [input.groupId]);
             if (!group) throw error('Guruh topilmadi', 404);
-            const { rows: [member] } = await client.query('SELECT id,student_id,group_id,status FROM study_group_members WHERE id=$1 FOR UPDATE', [input.memberId]);
+            const { rows: [member] } = await client.query('SELECT id,student_id,group_id,status,data FROM study_group_members WHERE id=$1 FOR UPDATE', [input.memberId]);
             if (!member || member.student_id !== studentId || member.group_id !== group.id) throw error('Talaba guruhga mos kelmaydi', 403);
+            // 2+6: to'lov kiritilayotganda faollashish sanasi majburiy (bir marta; keyin admin tahrirlaydi)
+            if (operation === 'payment' && TSA.is26(student.extra_data, [member.data])
+                && !TSA.activatedAt(student.extra_data) && !input.twoSixActivatedAt)
+                throw error('2+6 loyihasida qaysi sanadan faollashdi? Sanani kiriting', 409, 'TWOSIX_ACTIVATION_REQUIRED');
             if (!['active', 'frozen', 'archived'].includes(member.status)) throw error('Guruhdagi holat tekshirilishi kerak', 409, 'MEMBERSHIP_UNKNOWN');
             const { rows: [actor] } = await client.query('SELECT id,name FROM users WHERE id=$1', [user.id]);
             if (!actor) throw error('CRM akkaunti topilmadi', 401);
@@ -244,6 +255,8 @@ function createService({ pool, enabled = false, now = () => new Date(), upsertLe
                 VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id::text`,
             [studentId,group.id,member.id,operation,input.amount,input.date,input.method,input.note,actor.name||'']);
             await client.query('INSERT INTO study_cash_operations(ledger_id,kind,actor_id) VALUES($1,$2,$3)', [entry.id,operation,user.id]);
+            if (operation === 'payment' && input.twoSixActivatedAt && TSA.is26(student.extra_data, [member.data]) && !TSA.activatedAt(student.extra_data))
+                await TSA.save(client, studentId, input.twoSixActivatedAt, { id: user.id, name: actor.name }, 'kassa');
             let receiptId=null;
             if (operation==='payment') {
             const { rows: [settings] } = await client.query("SELECT data FROM json_data WHERE key='studySettings'");

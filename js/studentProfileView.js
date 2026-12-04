@@ -69,7 +69,9 @@
             ? `<img class="sp-avatar" src="${esc(data.student.avatarUrl)}" alt="Talaba surati" onerror="this.outerHTML=this.dataset.fb" data-fb="${esc(fb)}">` : fb;
         return `<section class="sp-card sp-passport"><div class="sp-person">${avatar}<div><h1 tabindex="-1" data-sp-heading>${esc(data.student.name)}</h1><p class="sp-muted">ID: ${esc(data.student.id)}</p></div></div>
             <div class="sp-balance-line">${badge(data.balance)}</div><p class="sp-muted">Faqat sizga ko‘rinadigan guruhlar bo‘yicha. Har bir guruhning hisoblash asosi quyida ko‘rsatilgan.</p>
-            <dl class="sp-fields sp-fields--grid">${row('Telefon', phone(data.student.phone))}${row('Talaba qo‘shilgan sana', date(data.student.createdAt))}</dl>
+            <dl class="sp-fields sp-fields--grid">${row('Telefon', phone(data.student.phone))}${row('Talaba qo‘shilgan sana', date(data.student.createdAt))}
+            ${data.twoSix ? row('2+6 faollashgan sana', data.twoSix.activatedAt ? date(data.twoSix.activatedAt) + (data.twoSix.by ? ` · ${data.twoSix.by}` : '') : 'Kiritilmagan — oʻqituvchiga hisoblanmaydi') : ''}</dl>
+            ${data.twoSix?.canEdit ? `<form class="sp-twosix" data-sp-ts style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin:6px 0"><label>2+6 loyihasida qaysi sanadan faollashdi?<input type="date" name="ts" value="${esc(data.twoSix.activatedAt || '')}" max="${esc(data.today)}" required></label><button type="submit" class="sp-primary">${data.twoSix.activatedAt ? 'Sanani oʻzgartirish' : 'Sanani saqlash'}</button><span role="status" data-sp-ts-msg class="sp-muted"></span></form>` : ''}
             <div class="sp-actions">${data.permissions?.canManage ? '<button type="button" class="sp-primary" data-sp-edit>Talabani tahrirlash</button>' : ''}
             ${data.permissions?.canManage ? '<button type="button" class="sp-primary" data-sp-add>Guruhga qo‘shish</button>' : ''}
             ${data.permissions?.canTakePayment === true ? '<button type="button" class="sp-primary" data-sp-payment>To‘lov qo‘shish</button>' : ''}

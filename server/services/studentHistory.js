@@ -11,7 +11,7 @@ const MANAGER_KINDS = Object.freeze([...ACADEMIC_KINDS,
     'student-archive', 'profile-note-state', 'payment', 'payment-voided',
     'refund', 'discount', 'adjust', 'profile-edit', 'student-payment',
     'student-debit', 'student-refund-request', 'student-refund-approve',
-    'student-refund-reject',
+    'student-refund-reject', 'twosix-activation',
 ]);
 const LEDGER_KINDS = new Set(['charge', 'payment', 'credit', 'adjust', 'debit', 'refund']);
 

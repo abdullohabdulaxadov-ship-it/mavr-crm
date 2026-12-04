@@ -45,6 +45,20 @@ test('ROP qoidalari va kechikish jarimasi, to\'lov sanasi', () => {
     assert.equal(R.payDate('2026-12'), '2027-01-01');
 });
 
+test("2+6: faqat faollashish sanasidan keyingi darslar o'qituvchiga hisoblanadi", () => {
+    const lessons = ['2026-12-01', '2026-12-03', '2026-12-05', '2026-12-08', '2026-12-10'];
+    const came = new Set(lessons); // 5 darsga ham kelgan
+    // Faollashish 3-darsdan oldin (2026-12-04) → 3 ta dars hisoblanadi
+    const counted = R.twoSixLessons(lessons, '2026-12-04').filter(d => came.has(d));
+    assert.equal(counted.length, 3);
+    assert.equal(R.teacherPay(150000, [{ monthLessons: 5, attended: counted.length }]).total, 90000);
+    // Faollashish kuni ham hisobga kiradi
+    assert.equal(R.twoSixLessons(lessons, '2026-12-05').length, 3);
+    // Sana yo'q — 0
+    assert.equal(R.twoSixLessons(lessons, '').length, 0);
+    assert.equal(R.TWOSIX_NO_DATE, '2+6 faollashish sanasi kiritilmagan');
+});
+
 test('muassasa turlari va sinf/kurs oralig\'i', () => {
     assert.deepEqual(INST.TYPES.map(t => t.label), ['Maktab', 'Litsey', 'Kollej', 'Texnikum', 'Universitet']);
     assert.equal(INST.grades('maktab').length, 11); assert.equal(INST.grades('texnikum').length, 3); assert.equal(INST.grades('universitet').length, 4);

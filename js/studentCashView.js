@@ -26,6 +26,8 @@
             <label>Miqdor (so‘m)<input name="amount" type="text" inputmode="numeric" autocomplete="off" required aria-describedby="sc-amount-help"></label>
             <p class="sp-muted" id="sc-amount-help">${debit ? '1–100 000 000 so‘m. Sabab majburiy; arxivlangan a’zolikka qarz qo‘shilmaydi.' : '1 000–100 000 000 so‘m. Arxivlangan a’zolik uchun faqat aniq qolgan qarz.'}</p>
             <label>Sana<input name="date" type="date" value="${esc(data.today)}" max="${esc(data.today)}" required></label>
+            ${!debit && data.twoSix?.required ? `<label class="sc-twosix">${esc(data.twoSix.question || '2+6 loyihasida qaysi sanadan faollashdi?')} <b style="color:#c0392b">*</b><input name="twoSixActivatedAt" type="date" max="${esc(data.today)}" required></label>
+            <p class="sp-muted">2+6 platforma sanasi (orqa sana mumkin, kelajak emas). Oʻqituvchi maoshi shu sanadan keyingi darslardan hisoblanadi.</p>` : !debit && data.twoSix?.activatedAt ? `<p class="sp-muted">2+6 faollashgan: <b>${esc(data.twoSix.activatedAt)}</b></p>` : ''}
             ${debit ? '<label>Qarzdorlik sababi<textarea name="reason" maxlength="500" rows="3" required></textarea></label>' : '<label>Izoh<textarea name="note" maxlength="300" rows="3"></textarea></label>'}</fieldset>
             <p role="alert" data-sc-error tabindex="-1" hidden></p><p role="status" data-sc-status></p>
             <button type="submit" class="sp-primary" data-sc-submit>${debit ? 'Qarzdorlikni saqlash' : 'To‘lovni saqlash'}</button></form>`;

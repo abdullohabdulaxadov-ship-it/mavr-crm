@@ -69,16 +69,19 @@ async function computeRaw(pool, month) {
     const pen = new Map(penR.rows.map(r => [r.employee_id, Number(r.sum)]));
     const inMonth = d => d >= start && d <= end;
     const is26 = (m, st) => st?.extra_data?.program === '2+6' || m.data?.program === '2+6';
-    // O'quvchi qachondan hisoblanadi: 2+6 — platforma sanasi, boshqalar — faollashgan (guruhga qo'shilgan) sana
-    const fromOf = m => String((is26(m, students.get(m.student_id)) && (m.data?.platformDate || m.data?.platformStart)) || m.start_date || '').slice(0, 10);
-    const members = membersR.rows.filter(m => m.start_date && fromOf(m) <= end && (!m.end_date || m.end_date >= start));
+    // O'quvchi qachondan hisoblanadi: 2+6 — faollashish sanasi (students.extra_data.twoSixActivatedAt, yagona manba),
+    // boshqalar — faollashgan (guruhga qo'shilgan) sana. 2+6 da sana yo'q bo'lsa — noAct (o'qituvchiga 0).
+    const actOf = m => { const v = String(students.get(m.student_id)?.extra_data?.twoSixActivatedAt || ''); return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ''; };
+    const noAct = m => is26(m, students.get(m.student_id)) && !actOf(m);
+    const fromOf = m => { const s0 = String(m.start_date || '').slice(0, 10); const a = is26(m, students.get(m.student_id)) ? actOf(m) : ''; return a && a > s0 ? a : s0; };
+    const members = membersR.rows.filter(m => m.start_date && String(m.start_date).slice(0, 10) <= end && (!m.end_date || m.end_date >= start));
     const presentBy = new Map();
     attR.rows.forEach(a => { if (a.status === 'present') { const k = a.group_id + '|' + a.student_id; (presentBy.get(k) || presentBy.set(k, new Set()).get(k)).add(a.date); } });
     const ledBy = new Map();
     ledR.rows.forEach(e => { (ledBy.get(e.student_id) || ledBy.set(e.student_id, []).get(e.student_id)).push(e); });
     const faceBy = new Map();
     faceR.rows.forEach(f => faceBy.set(f.student_id, (faceBy.get(f.student_id) || new Set()).add(f.date)));
-    const lessonsFor = (m, g) => { const from = fromOf(m); return sg.lessonDates(g, month).filter(d => d >= from && (!m.end_date || d <= m.end_date)); };
+    const lessonsFor = (m, g, from = fromOf(m)) => { return sg.lessonDates(g, month).filter(d => d >= from && (!m.end_date || d <= m.end_date)); };
     const attendedIn = (m, lessons) => { const set = presentBy.get(m.group_id + '|' + m.student_id); return set ? lessons.filter(d => set.has(d)).length : 0; };
     const paidTotal = sid => (ledBy.get(sid) || []).filter(e => e.kind === 'payment').reduce((a, e) => a + Number(e.amount), 0);
     const empById = new Map(empRows.map(e => [e.id, e]));
@@ -116,7 +119,7 @@ async function computeRaw(pool, month) {
                 }
             }
             const idx = monthIndex(fromOf(m), month);
-            if (is26(m, st) && idx >= 2 && idx <= 8 && g) {
+            if (is26(m, st) && !noAct(m) && idx >= 2 && idx <= 8 && g) {
                 const lessons = lessonsFor(m, g);
                 const face = faceBy.get(sid);
                 const fl = face ? lessons.filter(d => face.has(d)).length : 0;
@@ -160,20 +163,27 @@ async function computeRaw(pool, month) {
             for (const m of members) {
                 const g = groups.get(m.group_id);
                 if (!g || !myGroups.includes(g)) continue;
-                const lessons = lessonsFor(m, g);
-                const attended = attendedIn(m, lessons);
+                // Maxraj — guruhdagi (qo'shilgandan beri) oydagi darslar; 2+6 da surat — faqat faollashish sanasidan keyin kelganlari
+                const lessons = lessonsFor(m, g, String(m.start_date).slice(0, 10));
+                const na = noAct(m);
+                const counted = is26(m, students.get(m.student_id)) ? R.twoSixLessons(lessons, actOf(m)) : lessons;
+                const attended = na ? 0 : attendedIn(m, counted);
                 const left = m.status !== 'active' && m.end_date && m.end_date <= end && paidTotal(m.student_id) === 0;
                 const remaining = lessons.filter(d => d > today).length;
-                list.push({ studentId: m.student_id, name: sName(m.student_id), group: g.name, monthLessons: lessons.length, attended, remaining, left, program: is26(m, students.get(m.student_id)) ? '2+6' : '' });
+                list.push({ studentId: m.student_id, name: sName(m.student_id), group: g.name, monthLessons: lessons.length, attended, remaining: na ? 0 : remaining, left, program: is26(m, students.get(m.student_id)) ? '2+6' : '',
+                    ...(is26(m, students.get(m.student_id)) ? { twoSixActivatedAt: actOf(m) || null, noActivation: na } : {}) });
             }
             row.rule = rate ? `${fmt(rate)} × oʻquvchi × kelgan / oydagi darslar` : 'stavka belgilanmagan';
             if (!myGroups.length) row.missing.unshift('Guruh biriktirilmagan');
             else if (!list.length) row.missing.unshift('Guruhlarida bu oy faol oʻquvchi yoʻq');
+            const na26 = list.filter(s => s.noActivation).length;
+            if (na26) row.missing.push(`${na26} ta 2+6 oʻquvchida faollashish sanasi kiritilmagan — ular uchun 0`);
             if (!list.some(s => s.monthLessons) && list.length) row.missing.push('Guruh jadvali (dars kunlari) belgilanmagan');
             if (list.length && !list.some(s => s.attended) && start <= today) row.missing.push('Bu oy davomat hali belgilanmagan');
             if (rate) {
                 const t = R.teacherPay(rate, list.map(s => s.left ? { ...s, attended: 0 } : s));
-                row.students = t.rows.map(s => ({ ...s, note: s.left ? "toʻlovsiz chiqib ketgan — 0" : `${s.attended}/${s.monthLessons} dars` }));
+                row.students = t.rows.map(s => ({ ...s, note: s.noActivation ? `${R.TWOSIX_NO_DATE} — 0` : s.left ? "toʻlovsiz chiqib ketgan — 0"
+                    : `${s.attended}/${s.monthLessons} dars${s.twoSixActivatedAt ? ` · 2+6 ${s.twoSixActivatedAt} dan` : ''}` }));
                 row.gross = t.total;
                 row.forecast = R.teacherPay(rate, list.map(s => s.left ? { ...s, attended: 0 } : { ...s, attended: s.attended + s.remaining })).total;
                 row.items.push({ label: `Stavka ${fmt(rate)} × ${list.length} oʻquvchi × davomat`, amount: t.total });
@@ -203,7 +213,9 @@ async function computeRaw(pool, month) {
             if (!team.ids.length) row.missing.unshift('Jamoa biriktirilmagan (Lidlar → Jamoalar)');
             (team.missingNames || []).forEach(n => row.missing.push(`Jamoadagi «${n}» HR roʻyxatida topilmadi`));
             const ids = new Set(team.ids);
-            const list = members.filter(m => ids.has(students.get(m.student_id)?.manager_id)).map(m => {
+            const ropNoAct = members.filter(m => ids.has(students.get(m.student_id)?.manager_id) && noAct(m)).length;
+            if (ropNoAct) row.missing.push(`${ropNoAct} ta 2+6 oʻquvchida faollashish sanasi kiritilmagan — hisobga kirmadi`);
+            const list = members.filter(m => ids.has(students.get(m.student_id)?.manager_id) && !noAct(m) && fromOf(m) <= end).map(m => {
                 const g = groups.get(m.group_id); const lessons = g ? lessonsFor(m, g) : [];
                 return { studentId: m.student_id, name: sName(m.student_id), group: g?.name || '', manager: empById.get(students.get(m.student_id)?.manager_id)?.name || '', programMonth: monthIndex(fromOf(m), month),
                     monthLessons: lessons.length, attended: attendedIn(m, lessons), remaining: lessons.filter(d => d > today).length };
@@ -231,6 +243,8 @@ async function computeRaw(pool, month) {
     const ORDER = ['rahbar', 'boshqaruvchi', 'rop', 'sotuv', 'ustoz', 'yordamchi', 'qabulxona', 'tozalovchi', ''];
     rows.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || String(a.name).localeCompare(String(b.name)));
     const notes = [];
+    const paidNoAct = [...students.values()].filter(st => st.extra_data?.program === '2+6' && !/^\d{4}-\d{2}-\d{2}$/.test(String(st.extra_data?.twoSixActivatedAt || '')) && paidTotal(st.id) > 0).length;
+    if (paidNoAct) notes.push(`${paidNoAct} ta 2+6 oʻquvchida faollashish sanasi yoʻq (toʻlov qilgan) — «Sanalarni kiritish» orqali kiriting`);
     if (noManager) notes.push(`${noManager} ta oʻquvchining bu oy toʻlovi bor, lekin menejeri aniqlanmadi — hech kimning aylanmasiga kirmadi`);
     return { month, payDate: R.payDate(month), computedAt: new Date().toISOString(), lateEnabled: lateOn, top, notes, rows };
 }

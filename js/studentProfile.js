@@ -95,6 +95,17 @@
             if (refund && refunds) refund.onclick = () => refunds.open(studentId, refund);
             const receiptButton = root.querySelector('[data-sp-receipts]');
             if (receiptButton && receipts) receiptButton.onclick = () => receipts.open(studentId, receiptButton);
+            const tsForm = root.querySelector('[data-sp-ts]');
+            if (tsForm) tsForm.onsubmit = async event => {
+                event.preventDefault();
+                const msg = tsForm.querySelector('[data-sp-ts-msg]'); const v = tsForm.querySelector('[name="ts"]').value;
+                if (!v || v > data.today) { msg.textContent = 'Sana notoʻgʻri yoki kelajakda'; return; }
+                try {
+                    await globalThis.apiFetch(`/api/twosix/activation/${encodeURIComponent(studentId)}`, { method: 'PUT', body: JSON.stringify({ date: v }) });
+                    msg.textContent = 'Saqlandi ✓';
+                    globalThis.StudentProfiles?.loadProfile?.(studentId, data.month);
+                } catch (err) { msg.textContent = err.message || 'Saqlanmadi'; }
+            };
             const noteButton = root.querySelector('[data-sp-notes]');
             if (noteButton && notes) noteButton.onclick = () => notes.open(studentId, data.groups,
                 data.permissions?.canManage === true, noteButton);

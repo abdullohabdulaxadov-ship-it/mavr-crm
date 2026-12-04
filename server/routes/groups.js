@@ -113,7 +113,7 @@ router.post('/:id/members', manage, clientVersionRequired,
 // 3-bosqich: to'lovlar va chegirmalar (umumiy «/:action» marshrutidan oldin turishi shart)
 router.get('/:id/members/:mid/ledger', view, handle('GET /api/groups/:id/members/:mid/ledger', req => sg.getMemberLedger(req.params.id, req.params.mid, req.user)));
 router.post('/:id/members/:mid/payments', manage, clientVersionRequired,
-    handle('POST /api/groups/:id/members/:mid/payments', async req => ({ ok: true, ...(await sg.recordPayment(req.params.id, req.params.mid, req.body || {}, actorName(req))) })));
+    handle('POST /api/groups/:id/members/:mid/payments', async req => ({ ok: true, ...(await sg.recordPayment(req.params.id, req.params.mid, req.body || {}, actorName(req), { id: req.user?.id, name: actorName(req) })) })));
 router.post('/:id/members/:mid/discounts', manage, clientVersionRequired,
     handle('POST /api/groups/:id/members/:mid/discounts', async req => ({ ok: true, ...(await sg.setDiscount(req.params.id, req.params.mid, req.body || {}, actorName(req))) })));
 router.delete('/:id/members/:mid/discounts/:did', manage, clientVersionRequired,

@@ -45,6 +45,7 @@
         function fields(body) {
             for (const key of ['memberId', 'amount', 'date', isDebit() ? 'reason' : 'note']) find(`[name="${key}"]`).value = String(body[key]);
             if (!isDebit()) { const radio = find(`[name="method"][value="${body.method}"]`); if (radio) radio.checked = true; }
+            const ts = find('[name="twoSixActivatedAt"]'); if (ts && body.twoSixActivatedAt) ts.value = body.twoSixActivatedAt;
         }
         function busy(value) {
             find('[data-sc-fields]').disabled = value || !!pending;
@@ -91,6 +92,15 @@
                 const reload = find('[data-sc-reload]'); if (reload) reload.onclick = () => open(id, opener, mode);
             }
         }
+        // 2+6: "qaysi sanadan faollashdi?" — majburiy, kelajak emas
+        function twoSixField() {
+            const el = find('[name="twoSixActivatedAt"]');
+            if (!el) return {};
+            const v = el.value;
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw Error('2+6 loyihasida qaysi sanadan faollashdi? Sanani kiriting.');
+            if (v > options.today) throw Error('2+6 faollashish sanasi kelajakda boʻlishi mumkin emas.');
+            return { twoSixActivatedAt: v };
+        }
         async function submit() {
             if (!options || saving || blocked || !store || !dialog.open) return;
             const seq = sequence, id = studentId;
@@ -100,7 +110,7 @@
                     const raw = find('[name="amount"]').value.replace(/[ \u00a0\u202f]/g, '');
                     if (!(isDebit() ? member?.canDebit === true : member?.canPay) || !/^[1-9]\d*$/.test(raw) || !Number.isSafeInteger(Number(raw)) || Number(raw) > (isDebit() ? 100000000 : member.maxPaymentAmount)) throw Error('A’zolik va summani tekshiring.');
                     pending = store.begin({ groupId: member.groupId, memberId: member.memberId, amount: Number(raw),
-                        date: find('[name="date"]').value, ...(isDebit() ? { reason: find('[name="reason"]').value } : { method: find('[name="method"]:checked')?.value, note: find('[name="note"]').value }) });
+                        date: find('[name="date"]').value, ...(isDebit() ? { reason: find('[name="reason"]').value } : { method: find('[name="method"]:checked')?.value, note: find('[name="note"]').value, ...twoSixField() }) });
                 }
             } catch (err) { const alert = find('[data-sc-error]'); alert.hidden = false; alert.textContent = err.message; alert.focus(); return; }
             saving = true; busy(true); find('[data-sc-error]').hidden = true; find('[data-sc-status]').textContent = 'To‘lov tekshirilmoqda…';

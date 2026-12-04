@@ -97,6 +97,14 @@
         return { total, rows };
     }
 
+    // 2+6 (rahbar 2026-12-04): o'quvchi to'lovsiz ham darsga kiradi; o'qituvchiga faqat faollashish sanasidan
+    // (shu kun ham) keyingi darslar hisoblanadi. Sana yo'q — 0 (sabab: «2+6 faollashish sanasi kiritilmagan»).
+    const TWOSIX_NO_DATE = '2+6 faollashish sanasi kiritilmagan';
+    function twoSixLessons(lessons, activatedAt) {
+        if (!activatedAt) return [];
+        return (lessons || []).filter(d => String(d).slice(0, 10) >= String(activatedAt).slice(0, 10));
+    }
+
     // Sotuv menejeri oyi.
     // newStudents: [{ firstMonthPaidInFull: bool, firstMonthRemainderPaidThisMonth?: bool }]
     // retention: [{ programMonth: 2..8, faceLessons, monthLessons }]
@@ -174,5 +182,5 @@
         return d.toISOString().slice(0, 10);
     }
 
-    return { normName, nameMatches, personKind, isExcluded, teacherRateFor, PEOPLE, EXCLUDED, FIXED, TEACHER_RATES, SALES, ROP_PRESETS, ropPresetFor, ropRuleFor, LATE, teacherPay, salesPay, topSeller, ropPay, lateMinutes, latePenalties, payDate };
+    return { normName, nameMatches, personKind, isExcluded, teacherRateFor, PEOPLE, EXCLUDED, FIXED, TEACHER_RATES, SALES, ROP_PRESETS, ropPresetFor, ropRuleFor, LATE, teacherPay, twoSixLessons, TWOSIX_NO_DATE, salesPay, topSeller, ropPay, lateMinutes, latePenalties, payDate };
 });

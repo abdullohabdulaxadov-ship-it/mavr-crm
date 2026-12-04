@@ -84,12 +84,14 @@ async function profileView({ id, q }) {
     ${backhead('Talaba', ['admin', 'rop', 'rec'].includes(store.cab) ? iconbtn('grid', 'Amallar', '', false, 'data-act') : '')}
     ${card(`<div style="display:flex;align-items:center;gap:12px">${stuAvatar({ name: s.name, avatarUrl: s.avatarUrl }, 58)}<div style="flex:1;min-width:0"><div style="font-size:19px;font-weight:700">${esc(s.name)}</div><div style="font-size:13px;color:${C.muted}">${esc([s.serialCode || s.code ? 'ID ' + (s.serialCode || s.code) : '', maskPhone(s.phone)].filter(Boolean).join(' · '))}</div></div></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">${balPill(d.balance)}${(d.groups || []).length ? pill((d.groups.length) + ' ta guruh', C.vio, T.vio) : ''}</div>
+      ${d.twoSix ? `<div style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:${d.twoSix.activatedAt ? 'rgba(22,35,59,.05)' : 'rgba(229,72,77,.08)'}"><div style="flex:1;min-width:0"><div style="font-size:12px;color:${C.muted}">2+6 faollashgan sana</div><div style="font-weight:700;font-size:14.5px;color:${d.twoSix.activatedAt ? C.navy : C.bad}">${d.twoSix.activatedAt ? esc(dateLabel(d.twoSix.activatedAt)) : 'Kiritilmagan — oʻqituvchiga hisoblanmaydi'}</div>${d.twoSix.by ? `<div style="font-size:11.5px;color:${C.muted}">${esc(d.twoSix.by)}${d.twoSix.at ? ' · ' + esc(dateLabel(String(d.twoSix.at).slice(0, 10))) : ''}</div>` : ''}</div>${d.twoSix.canEdit ? `<button type="button" class="btn s sm" data-tsedit>${d.twoSix.activatedAt ? 'Oʻzgartirish' : 'Kiritish'}</button>` : ''}</div>` : ''}
       <div class="grid3"><a class="btn s sm" style="width:100%" href="tel:${esc(tel)}">${svg('phone', 16)}Qo'ng'iroq</a><a class="btn s sm" style="width:100%" href="https://t.me/${esc(tel.replace('+', ''))}" target="_blank" rel="noopener">${svg('send', 16)}Telegram</a><a class="btn s sm" style="width:100%" href="sms:${esc(tel)}">${svg('sms', 16)}SMS</a></div>`, '', 'gap:12px')}
     ${perm.canTakePayment ? btn("To'lov qabul qilish", 'wallet', 'p', 'data-pay') : ''}
     ${chips([['main', 'Guruhlar'], ['notes', 'Izohlar'], ['att', 'Davomat'], ['pay', "To'lovlar"], ['lead', 'Lid tarixi'], ['calls', "Qo'ng'iroqlar"], ['sms', 'SMS'], ['hist', 'Tarix']], tab, 't')}
     ${body}`;
   return { nobar: true, html, mount(el) {
     el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => go(`/student/${encodeURIComponent(id)}?t=${b.dataset.t}`, true));
+    el.querySelector('[data-tsedit]') && (el.querySelector('[data-tsedit]').onclick = () => twoSixDateSheet(id, d.twoSix?.activatedAt || '', d.today));
     el.querySelectorAll('[data-mon]').forEach(b => b.onclick = () => go(`/student/${encodeURIComponent(id)}?t=att&mon=${b.dataset.mon}`, true));
     el.querySelectorAll('[data-mb]').forEach(b => b.onclick = () => go(`/student/${encodeURIComponent(id)}?t=pay&mb=${encodeURIComponent(b.dataset.mb)}${q.bf ? '&bf=' + encodeURIComponent(q.bf) : ''}`, true));
     el.querySelectorAll('[data-more]').forEach(b => b.onclick = () => go(`/student/${encodeURIComponent(id)}?t=${tab}&bf=${encodeURIComponent(b.dataset.more)}${tab === 'pay' && q.mb ? '&mb=' + encodeURIComponent(q.mb) : ''}`, true));
@@ -142,6 +144,31 @@ async function payTab(id, q) {
 }
 
 // Dizayndagi 4 usul → CRM usul qiymatlari (studentCash METHODS). Click/Payme — ichida tanlov.
+// 2+6 (rahbar 2026-12-04): to'lovda "qaysi sanadan faollashdi?" — majburiy (orqa sana mumkin, kelajak emas)
+const tsField = o => o.twoSix?.required ? `<div class="fld" data-ts><label>${esc(o.twoSix.question || '2+6 loyihasida qaysi sanadan faollashdi?')} <span style="color:var(--bad)">*</span></label><input id="tsd" type="date" max="${esc(o.today)}" style="height:50px;border-radius:16px;border:1px solid rgba(22,35,59,.10);background:rgba(255,255,255,.8);padding:0 14px;font-size:15px;color:#16233B;width:100%;box-sizing:border-box"><div style="font-size:12px;color:${C.muted};margin-top:4px">2+6 platforma sanasi · oʻqituvchi maoshi shu sanadan hisoblanadi</div></div>` : '';
+const tsValue = (o, sh) => { if (!o.twoSix?.required) return {}; const v = sh.querySelector('#tsd')?.value || ''; if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error('2+6 loyihasida qaysi sanadan faollashdi? Sanani kiriting'); if (v > o.today) throw new Error('2+6 sanasi kelajakda boʻlishi mumkin emas'); return { twoSixActivatedAt: v }; };
+// Admin: 2+6 faollashish sanasini kiritish / tahrirlash (o'quvchi kartasi va «sanasi yo'q» ro'yxati)
+export function twoSixDateSheet(id, cur, today, name = '', done) {
+  const max = today || new Date().toISOString().slice(0, 10);
+  sheet(`<div style="font-size:12px;color:${C.muted}">${esc(name || 'Talaba')}</div><h3 style="margin:0">2+6 loyihasida qaysi sanadan faollashdi?</h3>
+    <input id="tsd" type="date" value="${esc(cur || '')}" max="${esc(max)}" style="height:50px;border-radius:16px;border:1px solid rgba(22,35,59,.10);background:rgba(255,255,255,.8);padding:0 14px;font-size:15px;width:100%;box-sizing:border-box">
+    <div style="font-size:12.5px;color:${C.muted}">Platforma sanasi. Orqa sana mumkin, kelajak emas. Oʻqituvchi maoshi shu sanadan keyingi darslardan hisoblanadi.</div>
+    <div id="pe" style="color:var(--bad);font-size:13px;font-weight:600"></div>${btn('Saqlash', 'check', 'p', 'data-ok')}`, {
+    onMount: (sh, close) => { sh.querySelector('[data-ok]').onclick = async () => {
+      const v = sh.querySelector('#tsd').value; if (!v) return sh.querySelector('#pe').textContent = 'Sanani tanlang'; if (v > max) return sh.querySelector('#pe').textContent = 'Kelajak sana boʻlmaydi';
+      try { await api(`/api/twosix/activation/${encodeURIComponent(id)}`, { method: 'PUT', body: { date: v } }); close(); toast('2+6 sanasi saqlandi ✓'); if (done) done(); else dispatchEvent(new HashChangeEvent('hashchange')); }
+      catch (err) { sh.querySelector('#pe').textContent = err.message; }
+    }; } });
+}
+// Admin: to'lov qilgan, lekin 2+6 faollashish sanasi yo'q o'quvchilar — tezkor kiritish
+route('/twosix-dates', async () => {
+  const ms = await api('/api/twosix/activation/missing').catch(e => ({ error: e.message }));
+  if (ms.error) return { nobar: true, html: `${backhead('2+6 sanalari')}${card(`<div style="color:${C.bad}">${esc(ms.error)}</div>`)}` };
+  const html = `${backhead('2+6 faollashish sanalari')}
+    ${card(`<div style="font-size:13px;color:${C.muted};line-height:1.45">2+6 loyihasida qaysi sanadan faollashdi? Platforma sanasi (orqa sana mumkin, kelajak emas). Sana kiritilmaguncha oʻqituvchiga bu oʻquvchi hisoblanmaydi.</div>`)}
+    ${ms.items.length ? card(ms.items.map(x => `<div style="display:flex;align-items:center;gap:10px;min-height:56px;padding:6px 0;border-bottom:1px solid rgba(22,35,59,.07)">${stuAvatar({ name: x.name }, 38)}<div style="flex:1;min-width:0"><div style="font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(x.name)}</div><div style="font-size:12px;color:${C.muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc([x.groups, x.firstPaid ? '1-toʻlov ' + dateLabel(x.firstPaid) : ''].filter(Boolean).join(' · '))}</div></div><button type="button" class="btn s sm" data-tsq="${esc(x.id)}" data-nm="${esc(x.name)}">Kiritish</button></div>`).join(''), 'tight') : empty('Hammasida sana bor ✓', 'check')}`;
+  return { nobar: true, html, mount(el) { el.querySelectorAll('[data-tsq]').forEach(b => b.onclick = () => twoSixDateSheet(b.dataset.tsq, '', ms.today, b.dataset.nm)); } };
+});
 const PAY_M = [['cash', 'Naqd'], ['card', 'Karta'], ['clickpayme', 'Click / Payme'], ['bank', "O'tkazma"]];
 async function payFlow(id) {
   let o, prof, rcs;
@@ -160,6 +187,7 @@ async function payFlow(id) {
     <div class="fld"><label>Summa</label><div style="display:flex;align-items:baseline;gap:8px;border-radius:16px;background:rgba(255,255,255,.75);padding:10px 14px"><input id="am" inputmode="numeric" placeholder="0" style="flex:1;min-width:0;border:0;background:transparent;font-size:30px;font-weight:800;letter-spacing:-.6px;outline:none;color:var(--navy)"><span style="font-weight:700;color:${C.muted}">so'm</span></div></div>
     <div class="fld"><label>To'lov usuli</label><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${PAY_M.filter(([k]) => k === 'clickpayme' ? ['click', 'payme', 'uzum', 'humo'].some(x => allowed.has(x)) : allowed.has(k)).map(([k, l], i) => `<button type="button" class="chip ${i === 0 ? 'on' : ''}" data-mt="${k}" style="justify-content:center">${esc(l)}</button>`).join('')}</div>
       <div data-cp style="display:none;gap:8px;margin-top:8px">${['click', 'payme', 'uzum', 'humo'].filter(k => allowed.has(k)).map((k, i) => `<button type="button" class="chip ${i === 0 ? 'on' : ''}" data-cpm="${k}">${PM[k]}</button>`).join('')}</div></div>
+    ${tsField(o)}
     ${field('Izoh (ixtiyoriy)', 'id="nt"')}
     ${card(`<div style="display:flex;align-items:center;gap:10px">${tile('send', C.brand, T.brand, 34)}<div style="flex:1;min-width:0"><b style="font-size:14px">Chek</b><div style="font-size:12.5px;color:${C.muted}">Telegram + SMS orqali ota-onaga · umumiy sozlama</div></div>${rcRow}</div>`, 'tight')}
     <div id="pe" style="color:var(--bad);font-size:13px;font-weight:600"></div>
@@ -177,9 +205,10 @@ async function payFlow(id) {
         if (!amount || amount < (o.minPaymentAmount || 1000)) return sh.querySelector('#pe').textContent = `Summani kiriting (kamida ${fmt(o.minPaymentAmount || 1000)})`;
         if (m.maxPaymentAmount && amount > m.maxPaymentAmount) return sh.querySelector('#pe').textContent = `Ko'pi bilan ${fmt(m.maxPaymentAmount)} so'm`;
         const realMethod = method === 'clickpayme' ? cp : method; if (!realMethod) return sh.querySelector('#pe').textContent = "To'lov usulini tanlang";
+        let ts; try { ts = tsValue(o, sh); } catch (er) { return sh.querySelector('#pe').textContent = er.message; }
         e.target.disabled = true;
         try {
-          const body = { groupId: m.groupId, memberId: m.memberId, amount, method: realMethod, date: o.today };
+          const body = { groupId: m.groupId, memberId: m.memberId, amount, method: realMethod, date: o.today, ...ts };
           const note = sh.querySelector('#nt').value.trim(); if (note) body.note = note;
           await api(`/api/students/${encodeURIComponent(id)}/payments`, { method: 'POST', body, headers: { 'X-Cash-Actor-Id': o.actorId || store.user.id, 'Idempotency-Key': key } });
           close(); toast(`${money(amount)} qabul qilindi ✓`); dropCache('cash');
@@ -211,6 +240,7 @@ route('/pay/:id', async ({ id, q }) => {
     <label style="text-align:center;padding:6px 0;display:block"><div style="font-size:13px;color:${C.muted};font-weight:600">Summa</div><div style="display:inline-flex;align-items:baseline;gap:6px;font-size:40px;font-weight:800;letter-spacing:-1px"><input id="am" inputmode="numeric" placeholder="0" value="${due ? fmt(due) : ''}" aria-label="Summa" style="width:${Math.max(2, (due ? fmt(due) : '0').length) * 0.62}em;max-width:260px;border:0;background:transparent;outline:none;font:inherit;letter-spacing:inherit;color:${C.navy};text-align:right"><span style="font-size:18px;color:${C.muted}">so'm</span></div></label>
     <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">${ms.map(([k, l], i) => mb(k, l, i === 0)).join('')}</div>
     <div data-cp style="display:none;gap:8px">${['click', 'payme', 'uzum', 'humo'].filter(k => allowed.has(k)).map((k, i) => `<button type="button" class="chip ${i === 0 ? 'on' : ''}" data-cpm="${k}">${PM[k]}</button>`).join('')}</div>
+    ${tsField(o)}
     <label style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:${C.muted}">Izoh<span style="display:flex;align-items:center;gap:10px;height:50px;box-sizing:content-box;padding:0 14px;border-radius:16px;background:rgba(255,255,255,.8);border:1px solid rgba(22,35,59,.10)"><span style="color:${C.muted};display:flex">${svg('note', 18)}</span><input id="nt" value="${esc(cap(monthName()))} oyi uchun" aria-label="Izoh" style="flex:1;min-width:0;width:100%;border:0;outline:0;background:transparent;font-size:15px;color:#16233B;font-weight:500"></span></label>
     <div class="g" style="border-radius:20px;padding:14px"><div style="display:flex;justify-content:space-between;gap:8px;font-size:14px"><span style="color:${C.muted}">Chek</span><span style="font-weight:600">${rcs?.error ? '—' : st.enabled === false ? "O'chirilgan" : 'Telegram + SMS orqali ota-onaga'}</span></div></div>
     <div id="pe" style="color:var(--bad);font-size:13px;font-weight:600"></div><div style="flex:1"></div>
@@ -228,9 +258,10 @@ route('/pay/:id', async ({ id, q }) => {
       if (!amount || amount < (o.minPaymentAmount || 1000)) return pe.textContent = `Summani kiriting (kamida ${fmt(o.minPaymentAmount || 1000)})`;
       if (m.maxPaymentAmount && amount > m.maxPaymentAmount) return pe.textContent = `Ko'pi bilan ${fmt(m.maxPaymentAmount)} so'm`;
       const realMethod = method === 'clickpayme' ? cp : method; if (!realMethod) return pe.textContent = "To'lov usulini tanlang";
+      let ts; try { ts = tsValue(o, sh); } catch (er) { return pe.textContent = er.message; }
       e.currentTarget.disabled = true; const bt = e.currentTarget;
       try {
-        const body = { groupId: m.groupId, memberId: m.memberId, amount, method: realMethod, date: o.today };
+        const body = { groupId: m.groupId, memberId: m.memberId, amount, method: realMethod, date: o.today, ...ts };
         const note = sh.querySelector('#nt').value.trim(); if (note) body.note = note;
         await api(`/api/students/${encodeURIComponent(id)}/payments`, { method: 'POST', body, headers: { 'X-Cash-Actor-Id': o.actorId || store.user.id, 'Idempotency-Key': key } });
         toast(`${money(amount)} qabul qilindi ✓`); dropCache('cash'); await applyPaidPrefs(id); history.back();

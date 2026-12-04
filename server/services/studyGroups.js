@@ -1733,7 +1733,7 @@ async function getMemberLedger(groupId, memberId, user) {
     });
 }
 
-async function recordPayment(groupId, memberId, { amount, method, date, note }, actor) {
+async function recordPayment(groupId, memberId, { amount, method, date, note, twoSixActivatedAt }, actor, actorUser = null) {
     const sum = Math.round(Number(amount));
     if (!Number.isFinite(sum) || sum < PAYMENT_MIN || sum > PAYMENT_MAX) throw badRequest(`To'lov summasi ${fmtSum(PAYMENT_MIN)} dan ${fmtSum(PAYMENT_MAX)} so'mgacha bo'lishi kerak`);
     if (!PAYMENT_METHODS.includes(method)) throw badRequest("To'lov turini tanlang");
@@ -1744,6 +1744,13 @@ async function recordPayment(groupId, memberId, { amount, method, date, note }, 
         const {rows:[cashMarker]}=await client.query("SELECT data FROM json_data WHERE key='task9Cash' FOR SHARE");
         if(cashMarker?.data?.enabled===true)throw badRequest('To‘lovni yangi kassa oynasidan kiriting',409);
         const m = await lockMember(client, groupId, memberId);
+        // 2+6: to'lovda faollashish sanasi majburiy (yagona manba students.extra_data.twoSixActivatedAt)
+        const TSA = require('./twoSixActivation');
+        if (TSA.is26(m.student_extra, [m.data]) && !TSA.activatedAt(m.student_extra)) {
+            if (!twoSixActivatedAt) throw Object.assign(badRequest('2+6 loyihasida qaysi sanadan faollashdi? Sanani kiriting', 409), { code: 'TWOSIX_ACTIVATION_REQUIRED' });
+            TSA.checkDate(twoSixActivatedAt, today);
+            await TSA.save(client, m.student_id, twoSixActivatedAt, actorUser || { name: actor }, 'kassa');
+        }
         const { rows: [row] } = await client.query(
             `INSERT INTO study_ledger (student_id, group_id, member_id, kind, amount, date, method, note, created_by)
              VALUES ($1, $2, $3, 'payment', $4, $5, $6, $7, $8) RETURNING *`,

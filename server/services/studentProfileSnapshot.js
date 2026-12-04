@@ -98,6 +98,13 @@ function createReader({ pool, groups, scopedBalance, timestamp, validateQuick, l
                 time: t.time_start, attendance: t.attendance || null }));
             const result = { student: { id: student.id, name: student.name, phone: student.phone || '', createdAt: timestamp(student.extra_data?.createdAt),
                 avatarUrl: safeAvatar(student.extra_data?.avatarUrl) }, month, today, groups: visible, trials,
+                // 2+6 faollashish sanasi (yagona manba: extra_data.twoSixActivatedAt); admin tahrirlaydi
+                twoSix: require('./twoSixActivation').is26(student.extra_data, rows.map(m => m.data)) ? (() => {
+                    const lg = Array.isArray(student.extra_data?.twoSixActivationLog) ? student.extra_data.twoSixActivationLog : [];
+                    const last = lg[lg.length - 1];
+                    return { activatedAt: require('./twoSixActivation').activatedAt(student.extra_data) || null, canEdit: user.role === 'admin',
+                        by: last ? String(last.byName || '') : null, at: last ? String(last.at || '') : null, via: last ? String(last.via || '') : null };
+                })() : null,
                 balance: visible.length === 0 && trials.length
                     ? { amount: null, state: 'not-applicable', basis: 'trial', scope: 'visible-groups' }
                     : { amount: Number.isSafeInteger(amount) ? amount : null, scope: 'visible-groups' },
