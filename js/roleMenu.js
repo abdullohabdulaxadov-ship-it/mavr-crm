@@ -76,7 +76,6 @@
         team:        { label: 'Jamoa', ic: 'users', desktop: { tab: 'leads2', ctx: { leadsView: 'teams' } }, jamoa: '/team' },
         debtors:     { label: 'Qarzdorlar', ic: 'alert', desktop: { tab: 'sales', ctx: { salesSection: 'debtors' } }, jamoa: '/debtors' },
         scripts:     { label: 'Skriptlar', ic: 'file', desktop: { tab: 'sales', ctx: { salesSection: 'scripts' } }, jamoa: '/scripts' },
-        bonuses:     { label: 'Bonuslar', ic: 'trophy', desktop: null, jamoa: '/bonuses' },
         twosix:      { label: '2+6', ic: 'grad', desktop: { tab: 'twosix' }, jamoa: '/twosix' },
         marketing:   { label: 'Marketing', ic: 'mega', desktop: { tab: 'marketing' }, jamoa: '/marketing' },
         sms:         { label: 'SMS rassilka', ic: 'sms', desktop: null, jamoa: '/sms' },
@@ -258,7 +257,7 @@
             const items = ids.map(id => ITEMS[id]).filter(it => it && it.jamoa && !inBar.has(it.jamoa));
             if (items.length) groups.push([title || 'Asosiy', items]);
         });
-        if (roleKey === 'admin') groups.push(['Boshqaruv', [ITEMS.settings, ITEMS.bonuses, ITEMS.sms]]);
+        if (roleKey === 'admin') groups.push(['Boshqaruv', [ITEMS.settings, ITEMS.sms]]);
         // 7-bosqich: HR/admin — jarima qoidalari, maoshlar, xonalar; qolganlar — Maoshim va Jarimalarim
         const extra = ['admin', 'hr'].includes(roleKey) ? ['penaltyRules', 'salaries', 'rooms'] : ['mySalary', 'myPenalties'];
         const have = new Set(groups.flatMap(g => g[1].map(it => it.jamoa)).concat([...inBar]));

@@ -241,7 +241,7 @@ route('/lead/:id/edit', async ({ id }) => {
 
 // ── Reyting ─────────────────────────────────────────────────────────────────
 route('/rating', async ({ q }) => {
-  const mk = monthKey(); const per = q.p || 'm'; const view = q.v || 'res';
+  const mk = monthKey(); const per = q.p || 'm'; const view = 'res'; // Bonus («Merralar») ko'rinishi olib tashlandi
   const d0 = new Date(); const from = per === 'd' ? iso(d0) : per === 'w' ? iso(new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() - ((d0.getDay() + 6) % 7))) : '';
   const st = mgrStats(mk, from).sort((a, b) => b.deals - a.deals || b.sum - a.sum || b.leads - a.leads);
   const top = st.slice(0, 3); const colors = ['#F59E0B', '#94A3B8', '#EA580C'];
@@ -252,26 +252,22 @@ route('/rating', async ({ q }) => {
   const goal = id => { const y = plans[id] || {}; const p = y[mk] || y[Object.keys(y).filter(k => /^\d{4}-\d{2}$/.test(k) && k <= mk).sort().pop()] || {}; const g = Number(p.dealsCount) || 0; return per === 'm' ? g : per === 'w' ? Math.ceil(g / 4) : Math.ceil(g / 26); };
   const short = n => { const p = String(n || '').split(/\s+/); return p.length > 1 ? `${p[0]} ${p[1][0]}.` : p[0]; };
   const me = myManagerId();
-  const hist = store.state.bonusHistory || [];
-  const table = view === 'res'
-    ? `<div class="tbl"><div class="tr th" style="grid-template-columns:1fr 50px 50px 56px"><span>Menejer</span><span>Bitim</span><span>Reja</span><span style="text-align:right">Yetish</span></div>${st.map(m => { const g = goal(m.id); return `<div class="tr" style="grid-template-columns:1fr 50px 50px 56px;${m.id === me ? 'background:rgba(39,81,159,.08);border-radius:10px' : ''}"><span style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(short(m.name))}</span><span>${m.deals}</span><span>${g || '—'}</span><span style="text-align:right;font-weight:700">${g ? Math.round(m.deals / g * 100) : 0}%</span></div>`; }).join('') || empty("Menejerlar yo'q")}</div>`
-    : `<div class="tbl"><div class="tr th" style="grid-template-columns:1fr 60px 90px"><span>Menejer</span><span>Merra</span><span style="text-align:right">Bonus</span></div>${st.map(m => { const h = hist.filter(x => x.managerId === m.id); return `<div class="tr" style="grid-template-columns:1fr 60px 90px"><span style="font-weight:600">${esc(short(m.name))}</span><span>${h.length}</span><span style="text-align:right;font-weight:700">${fmt(h.reduce((a, x) => a + (Number(x.amount) || 0), 0))}</span></div>`; }).join('')}</div>`;
+  const table = `<div class="tbl"><div class="tr th" style="grid-template-columns:1fr 50px 50px 56px"><span>Menejer</span><span>Bitim</span><span>Reja</span><span style="text-align:right">Yetish</span></div>${st.map(m => { const g = goal(m.id); return `<div class="tr" style="grid-template-columns:1fr 50px 50px 56px;${m.id === me ? 'background:rgba(39,81,159,.08);border-radius:10px' : ''}"><span style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(short(m.name))}</span><span>${m.deals}</span><span>${g || '—'}</span><span style="text-align:right;font-weight:700">${g ? Math.round(m.deals / g * 100) : 0}%</span></div>`; }).join('') || empty("Menejerlar yo'q")}</div>`;
   const tr = await api('/api/leads/teams').catch(() => ({ teams: {} }));
   const teams = Object.entries(tr.teams || {});
   const anyDeal = st.some(m => m.deals > 0);
   const MN = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
   const pseg = `<div class="g" style="display:flex;gap:2px;padding:4px;border-radius:13px">${[['d', 'Kunlik'], ['w', 'Haftalik'], ['m', 'Oylik']].map(([v, l]) => `<button type="button" data-p="${v}" style="padding:7px 10px;border-radius:10px;font-size:12px;font-weight:700;${per === v ? 'background:#16233B;color:#fff' : 'color:#33415C'}">${l}</button>`).join('')}</div>`;
-  const vsel = `<button type="button" class="g" data-vt style="flex:1;padding:9px 10px;border-radius:13px;font-size:12px;font-weight:700;text-align:center">${view === 'res' ? 'Natijalar' : 'Merralar'} ▾</button>`;
   const sec = (t, inner) => `<section class="g" style="border-radius:20px;padding:14px">${t ? `<b class="h" style="font-size:15px">${esc(t)}</b>` : ''}${inner}</section>`;
   const teamSec = teams.length ? sec('Jamoa', teams.map(([rop, ids]) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;box-sizing:content-box;padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px"><span>${esc(mgrName(rop) || 'ROP')} jamoasi<div style="font-size:11.5px;color:#4A5873">${esc(ids.map(id => String(mgrName(id) || '').split(/\s+/)[0]).filter(Boolean).slice(0, 3).join(' · '))}</div></span><b style="white-space:nowrap">${ids.length} menejer</b></div>`).join('')) : '';
-  const html = `${subhead(`Sotuv bo'limi · ${MN[d0.getMonth()]}`, 'Reyting', iconbtn('trophy', 'Bonuslar', '#/bonuses'))}
-    <div style="display:flex;gap:6px;align-items:center">${pseg}${vsel}</div>
+  const html = `${subhead(`Sotuv bo'limi · ${MN[d0.getMonth()]}`, 'Reyting', '')}
+    <div style="display:flex;gap:6px;align-items:center">${pseg}</div>
     ${anyDeal || view !== 'res' ? `${top.length && anyDeal ? `<div style="display:flex;gap:8px;align-items:flex-end">${pod}</div>` : ''}${sec('', table)}`
     : sec('', `<div style="text-align:center;padding:22px 8px"><div style="width:56px;height:56px;margin:0 auto 10px;border-radius:18px;background:rgba(39,81,159,.1);color:${C.brand};display:grid;place-items:center">${svg('trophy', 26)}</div><b style="font-size:15px">Hali bitim yo'q</b><div style="font-size:12.5px;color:#4A5873;margin-top:4px">Shu davrda birorta lid o'quvchiga aylantirilmagan. Birinchi sotuvdan keyin reyting shu yerda chiqadi.</div></div>`)}
     ${teamSec}`;
   return { html, mount(el) { const nav = p => go('/rating?' + new URLSearchParams({ p: per, v: view, ...p }), true);
     el.querySelectorAll('[data-p]').forEach(b => b.onclick = () => nav({ p: b.dataset.p })); el.querySelectorAll('[data-v]').forEach(b => b.onclick = () => nav({ v: b.dataset.v }));
-    el.querySelector('[data-vt]').onclick = () => nav({ v: view === 'res' ? 'mer' : 'res' }); } };
+  } };
 });
 
 // ── Sotuv rejasi ───────────────────────────────────────────────────────────
