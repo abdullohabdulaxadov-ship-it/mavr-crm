@@ -23,6 +23,21 @@ r.get('/textbook/:part', authRequired, (req, res) => {
     if (!/^en-part\d$/.test(req.params.part)) return res.status(404).json({ error: 'Topilmadi' });
     res.sendFile(require('path').join(__dirname, '..', 'data', 'textbook', req.params.part + '.json'), err => { if (err && !res.headersSent) res.status(404).json({ error: 'Topilmadi' }); });
 });
+// D-F0: kirim usullari — oy to'lovlari (study_ledger payment) usul bo'yicha
+r.get('/finance/methods', authRequired, h('GET fin methods', async req => {
+    const month = /^\d{4}-\d{2}$/.test(req.query.month || '') ? req.query.month : curMonth();
+    const { start, end } = sg.monthBounds(month);
+    const { rows } = await pool.query(`SELECT LOWER(COALESCE(method,'')) AS method, SUM(amount)::bigint AS sum, COUNT(*)::int AS n FROM study_ledger
+        WHERE kind = 'payment' AND voided_at IS NULL AND date BETWEEN $1::date AND $2::date GROUP BY 1`, [start, end]);
+    const g = { naqd: 0, karta: 0, online: 0, yonda: 0, subsidy: 0, other: 0 };
+    for (const x of rows) {
+        const m = x.method, v = Number(x.sum);
+        if (/naqd|cash/.test(m)) g.naqd += v; else if (/karta|card|terminal|humo|uzcard/.test(m)) g.karta += v;
+        else if (/click|payme|uzum/.test(m)) g.online += v; else if (/yonda/.test(m)) g.yonda += v;
+        else if (/subsid|davlat/.test(m)) g.subsidy += v; else g.other += v;
+    }
+    return { month, ...g, total: rows.reduce((a, x) => a + Number(x.sum), 0) };
+}));
 r.get('/institutions', authRequired, h('GET inst', req => inst.list(pool, req.user)));
 r.post('/institutions', ...w, h('POST inst', req => inst.add(pool, req.user, req.body)));
 r.get('/institutions/:id', authRequired, h('GET inst one', req => inst.detail(pool, req.user, req.params.id)));
