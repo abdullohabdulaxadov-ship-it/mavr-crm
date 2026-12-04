@@ -117,6 +117,7 @@ body.v2 .user-avatar { width: 44px; height: 44px; border-radius: 22px; border: 0
 /* Lidlar kanbani (D-S1a2: ustun 268px, gap 14; karta radius 20, padding 14, gap 10) */
 .v2-kanban { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 8px; align-items: flex-start; }
 .v2-col { width: 268px; flex-shrink: 0; display: grid; gap: 10px; align-content: start; border-radius: 20px; transition: background .15s; }
+.v2-ts5 .v2-col { width: 236px; } /* D-S1d: 5 ustun (Bekor qildi ham) ekranga sig'adi */
 .v2-col.drop { background: rgba(39,81,159,.08); }
 .v2-col-h { border-radius: 16px; padding: 10px 12px; display: flex; align-items: center; gap: 8px; }
 .v2-col-h b { font-size: 13.5px; flex: 1; }

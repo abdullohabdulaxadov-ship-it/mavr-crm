@@ -1399,6 +1399,9 @@ function _ensureStaffDemoToken() {
 }
 
 function renderStudentApp() {
+    // V2 (D-L1): statistika — kanvas ekrani; kontent tahriri eski sahifada
+    window.V2Ops?.leaveRoot?.('tab-student-app');
+    if (window.V2Screens?.route('student-app')) return;
     const cu = getCurrentUser();
     const isAdmin = cu && (cu.role === 'admin' || cu.role === 'boshliq');
 
@@ -9383,7 +9386,8 @@ function getTeacherAssignmentIds(teacherId) {
 }
 
 function renderStudents() {
-    if (window.StudentRoster?.mount()) return;
+    // V2 (D-O1): kanvas ro'yxati; StudentRoster yashirin holda ishlaydi (dialoglar, amallar shu orqali)
+    if (window.StudentRoster?.mount()) { if (!window.V2Screens?.route('students')) window.V2Ops?.leaveRoot?.('tab-students'); return; }
     const currentUser = getCurrentUser();
     const isSalesManager = currentUser?.role === 'sales_manager';
     const isTeacherRole = currentUser?.role === 'teacher';
@@ -10616,7 +10620,7 @@ function renderTeachersSection() {
 
     const sec = restrictedToCabinet
         ? (restrictedAllowed.has(_tabContext.teachersSection) ? _tabContext.teachersSection : 'cabinet')
-        : (_tabContext.teachersSection || 'attendance');
+        : (_tabContext.teachersSection || (document.body.classList.contains('v2') && cu?.role !== 'teacher' ? 'trial' : 'attendance'));
     switchTeachersSection(sec);
 }
 
@@ -10631,6 +10635,8 @@ function switchTeachersSection(section) {
     // V2 (D-T1): ustoz — guruh darsi davomati kartochkalarda (v2Ops.teacherAttendance)
     const _v2TeachAtt = section === 'attendance' && document.body.classList.contains('v2') && getCurrentUser()?.role === 'teacher' && window.V2Ops?.teacherAttendance;
     if (!_v2TeachAtt && !(section === 'textbook' && document.body.classList.contains('v2') && !window.__v2tbOld)) window.V2Ops?.leaveRoot?.('tab-teachers-section');
+    // V2 (D-A1): Sinov darslari — kanvas ekrani (js/v2Screens.js)
+    if (section === 'trial' && window.V2Screens?.route('teachers:trial')) { persistCurrentTab(); return; }
     if (_v2TeachAtt) window.V2Ops.teacherAttendance();
     else if (section === 'attendance') renderMainAttendance();
     else if (section === 'trial') renderTpTrial();
@@ -12699,7 +12705,9 @@ function renderFinance() {
     // V2 (D-F0): «Umumiy» — moliya bosh sahifasi kanvas markupi (bo'lim tanlanmagan yoki 'kpi')
     if (document.body.classList.contains('v2') && window.V2Ops?.financeHome && (!_tabContext.financeSection || _tabContext.financeSection === 'kpi')) { window.V2Ops.financeHome(); return; }
     if (document.body.classList.contains('v2') && window.V2Ops?.expenses && _tabContext.financeSection === 'xarajatlar') { window.V2Ops.expenses(); return; }
+    // V2 (D-F1/F4/F6): Kassa, Tushumlar, Hisobot — kanvas ekranlari (js/v2Screens.js); eski sahifa «eski ko'rinish» orqali
     window.V2Ops?.leaveRoot?.('tab-finance');
+    if (window.V2Screens?.route('finance:' + (_tabContext.financeSection || 'tolovlar'))) return;
     switchFinanceSection(_tabContext.financeSection || 'tolovlar');
 }
 
@@ -13395,6 +13403,8 @@ function switchHrSection(section) {
     if (section === 'org-struktura' && document.body.classList.contains('v2') && window.V2Ops?.hrStructure && !window.__v2hrOld) { window.V2Ops.hrStructure(); return; }
     if (section === 'jarimalar' && document.body.classList.contains('v2') && window.V2Ops?.hrPenalties && !window.__v2hrOld) { window.V2Ops.hrPenalties(); return; }
     window.V2Ops?.leaveRoot?.('tab-hr');
+    // V2 (D-H2/H4/H5): Davomat, Ruxsatlar, Vakansiyalar — kanvas ekranlari (js/v2Screens.js)
+    if (!window.__v2hrOld && window.V2Screens?.route('hr:' + section)) return;
     if (section === 'xodimlar') renderHrEmployees();
     if (section === 'org-struktura') renderOrgStruktura();
     if (section === 'yoriqnomalar') renderGuides();
@@ -14506,6 +14516,9 @@ function switchAnalitikaSection(section) {
 }
 
 function renderAnalitika() {
+    // V2 (D-N1): bitta sahifa — kanvas ekrani; boshqa kesimlar eski sahifada
+    window.V2Ops?.leaveRoot?.('tab-analitika');
+    if (window.V2Screens?.route('analitika')) return;
     document.querySelectorAll('[data-analitika-section]').forEach(btn => {
         if (btn.dataset.analitikaBound) return;
         btn.dataset.analitikaBound = '1';
@@ -15502,6 +15515,9 @@ function renderMarketing() {
     if (marketingLangActionsEl) marketingLangActionsEl.style.display = restrictedToSms ? 'none' : '';
 
     const sec = restrictedToSms ? 'sms' : (_tabContext.marketingSection || 'target');
+    // V2 (D-M1): Target monitoringi — kanvas ekrani; SMS va eski tahrir — eski sahifada
+    window.V2Ops?.leaveRoot?.('tab-marketing');
+    if (sec === 'target' && window.V2Screens?.route('marketing:target')) return;
     switchMarketingSection(sec);
     if (sec !== 'sms') renderMarketingTargetPanel();
 }
@@ -15526,6 +15542,9 @@ function switchSettingsSection(section) {
 }
 
 function renderSettings() {
+    // V2 (D-Z1): barcha sozlamalar kartalarda — kanvas ekrani; kartadan eski bo'limga
+    window.V2Ops?.leaveRoot?.('tab-settings');
+    if (window.V2Screens?.route('settings')) return;
     document.querySelectorAll('[data-settings-section]').forEach(btn => {
         if (btn.dataset.setBound) return;
         btn.dataset.setBound = '1';

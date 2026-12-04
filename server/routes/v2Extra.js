@@ -38,6 +38,8 @@ r.get('/finance/methods', authRequired, h('GET fin methods', async req => {
     }
     return { month, ...g, total: rows.reduce((a, x) => a + Number(x.sum), 0) };
 }));
+// D-F1/F4/F6: oy to'lovlari jurnali, qarzdorlik va qaytarish so'rovlari
+r.get('/finance/ledger', authRequired, h('GET fin ledger', req => require('../services/financeLedger').ledger(pool, req.user, String(req.query.month || ''))));
 r.get('/institutions', authRequired, h('GET inst', req => inst.list(pool, req.user)));
 r.post('/institutions', ...w, h('POST inst', req => inst.add(pool, req.user, req.body)));
 r.get('/institutions/:id', authRequired, h('GET inst one', req => inst.detail(pool, req.user, req.params.id)));

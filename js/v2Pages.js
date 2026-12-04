@@ -11,7 +11,7 @@
         const b = r.breakdown || {};
         if (r.kind === 'ustoz') return b.rate ? `${fmt(b.rate)} × ${b.students} oʻquvchi × kelgan/oydagi darslar` : 'stavka belgilanmagan';
         if (r.kind === 'sotuv') return `fix ${fmt(b.fix)} (aylanma ${fmt(b.turnover)}) · yangi ${b.newStudents} → ${fmt(b.perStudent)}${b.lateRemainders ? ` · qoldiq ${b.lateRemainders}` : ''} · ushlab qolish ${fmt(b.retention)}${b.top ? ' · top-bonus ' + fmt(b.top) : ''}`;
-        if (r.kind === 'rop') return b.rule ? `fix ${fmt(b.fix)} + ${b.counted} × ${fmt(b.rule.perStudent)}` : 'ROP qoidasi sozlanmagan';
+        if (r.kind === 'rop') return b.rule ? `fix ${fmt(b.fix)} + ${b.counted} × ${fmt(b.rule.perStudent)}` : 'Qoida kiritilmagan';
         return b.fix ? 'belgilangan oylik' : '—';
     }
 
@@ -25,7 +25,7 @@
     const mln = n => String(Math.round(n / 100000) / 10).replace('.', ',');
     function ruleText(r, firstSales) {
         const b = r.breakdown || {};
-        if (r.kind === 'rop') return b.rule ? `${fmt(b.rule.fix)} + ${fmt(b.rule.perStudent)} / oʻquvchi (${b.rule.maxMissed ? `${b.rule.maxMissed} tagacha qoldirish ruxsat` : 'davomat boʻyicha'}${b.rule.fromMonth > 1 ? `, ${b.rule.fromMonth}-oydan` : ''})` : 'ROP qoidasi sozlanmagan';
+        if (r.kind === 'rop') return b.rule ? `${fmt(b.rule.fix)} + ${fmt(b.rule.perStudent)} / oʻquvchi (${b.rule.maxMissed ? `${b.rule.maxMissed} tagacha qoldirish ruxsat` : 'davomat boʻyicha'}${b.rule.fromMonth > 1 ? `, ${b.rule.fromMonth}-oydan` : ''})` : 'Qoida kiritilmagan';
         if (r.kind === 'sotuv') return firstSales ? 'fiks 500 000 / 1 000 000 (6 mln) + 80 000 / yangi oʻquvchi + bonus' : 'fiks + 80 000/yangi + 2+6 ulushi (50 000 / 20 000, Face ID) + bonus';
         if (r.kind === 'ustoz') return b.rate ? `${fmt(b.rate)} × oʻquvchi × kelgan / oydagi darslar` : 'stavka belgilanmagan';
         return b.fix ? `${fmt(b.fix)} standart` : '—';
@@ -61,6 +61,21 @@
         el.querySelectorAll('[data-sf]').forEach(a => a.onclick = e => { e.preventDefault(); S.filter = a.dataset.sf; salary(el); });
         const sheet = (title, body) => { const ov = document.createElement('div'); ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(22,35,59,.35);display:flex;align-items:center;justify-content:center'; ov.innerHTML = `<div class="g" role="dialog" aria-modal="true" aria-label="${esc(title)}" style="background:#fff;border-radius:22px;padding:22px;max-width:560px;width:92%;display:flex;flex-direction:column;gap:10px"><h2 class="h" style="margin:0;font-size:18px">${esc(title)}</h2><div style="font-size:13.5px;line-height:1.7;color:#33415C">${body}</div><button type="button" data-x class="g" style="align-self:flex-end;height:40px;padding:0 16px;border-radius:13px;font-weight:600">Yopish</button></div>`; ov.onclick = e => { if (e.target === ov || e.target.closest('[data-x]')) ov.remove(); }; document.body.appendChild(ov); ov.querySelector('[data-x]').focus(); };
         el.querySelector('#v2SalRules').onclick = () => sheet('Maosh qoidalari', 'Standart: rahbar 30 mln, boshqaruvchi 20 mln, qabulxona 3 mln, yordamchi va tozalovchi 1,5 mln.<br>Ustoz = stavka × oʻquvchi × kelgan / oydagi darslar.<br>Sotuv: aylanma ≥ 6 mln → fiks 1 mln, aks holda 500 000; yangi oʻquvchi 80 000 (1-oy qisman — 40 000, qolgani undirilgan oyda yana 40 000); 2+6 ushlab qolish 2-oy 50 000, 3–8-oy 20 000 (Face ID darslariga proporsional, oyda 7 darsdan kam — 0); top-bonus 1 mln (≥30 sotuv ichida eng katta aylanma).<br>ROP: fiks + oʻquvchi boshiga (xodim qoidasi; HR’da oʻzgartiriladi).<br>Jarimalar maoshdan ayriladi; toʻlov keyingi oyning 1-sanasida.');
+        // D-F3: ROP rolidagi xodimga qoida yo'q bo'lsa — «Qoida kiritilmagan» + admin uchun «Qoida qo'shish»
+        const isAdmin = ['admin', 'boshliq'].includes(String(window.getRealRole?.() || window.getCurrentUser?.()?.role || '')) || window.MAVR_ROLE_MENU?.roleKeyOf?.(window.getCurrentUser?.()) === 'admin';
+        rows.filter(r => r.kind === 'rop' && !r.breakdown?.rule).forEach(r => {
+            const cell = [...(el.querySelector(`[data-calc="${CSS.escape(r.id)}"]`)?.closest('tr')?.cells || [])].find(c => /Qoida kiritilmagan/.test(c.textContent));
+            if (!cell || !isAdmin) return;
+            cell.insertAdjacentHTML('beforeend', ` <button type="button" data-roprule="${esc(r.id)}" style="margin-left: 6px; height: 28px; padding: 0 10px; border-radius: 9px; border: 0; background: #27519F; color: #FFFFFF; font-weight: 700; font-size: 12px">Qoida qoʻshish</button>`);
+        });
+        el.querySelectorAll('[data-roprule]').forEach(b => b.onclick = async () => {
+            const ask = (q, d) => { const v = prompt(q, d); return v === null ? null : Number(String(v).replace(/\s/g, '')); };
+            const fix = ask('Fiks (soʻm)', '2000000'); if (fix == null) return;
+            const perStudent = ask('Har oʻquvchi uchun (soʻm)', '50000'); if (perStudent == null) return;
+            const fromMonth = ask('Nechanchi oydan hisoblanadi', '1'); if (fromMonth == null) return;
+            const maxMissed = ask('Ruxsat etilgan qoldirishlar soni', '0'); if (maxMissed == null) return;
+            try { await api('/api/v2/salary/rop-rule', { method: 'PUT', body: JSON.stringify({ employeeId: b.dataset.roprule, rule: { fix, perStudent, fromMonth, maxMissed } }) }); window.showMiniToast?.('Qoida saqlandi'); salary(el); } catch (x) { window.showMiniToast?.(x.message, 3500); }
+        });
         el.querySelectorAll('[data-calc]').forEach(a => a.onclick = e => { e.preventDefault(); const r = rows.find(x => x.id === a.dataset.calc); if (!r) return;
             sheet(`${r.name} — hisob`, `${esc(detail(r))}<br>Hisoblangan: <b>${fmt(r.gross)}</b><br>Jarima: <b>${r.penalties ? fmt(r.penalties) : '—'}</b><br>Toʻlanadi: <b>${fmt(r.net)}</b> · ${esc(pay)}`); });
     }

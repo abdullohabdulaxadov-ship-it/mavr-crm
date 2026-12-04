@@ -222,7 +222,7 @@ async function freeSlots({ from, days = BOOK_AHEAD_DAYS } = {}) {
 function bookingRow(r) {
     return {
         id: r.id, assistantId: r.assistant_id, assistantName: r.assistant_name || '',
-        studentId: r.student_id, studentName: r.student_name || '', studentPhone: r.student_phone || '',
+        studentId: r.student_id, studentName: r.student_name || '', studentPhone: r.student_phone || '', studentAvatar: r.student_avatar || '',
         date: r.date, start: r.start_time, end: r.end_time, status: r.status, note: r.note || '', topic: r.topic || '',
         createdBy: r.created_by || '', confirmed: !!r.confirmed_at,
     };
@@ -230,7 +230,8 @@ function bookingRow(r) {
 
 const BOOKING_SELECT = `
     SELECT b.id, b.assistant_id, b.student_id, to_char(b.date,'YYYY-MM-DD') AS date, b.start_time, b.end_time,
-           b.status, b.note, b.topic, b.created_by, b.confirmed_at, e.name AS assistant_name, s.name AS student_name, s.phone AS student_phone
+           b.status, b.note, b.topic, b.created_by, b.confirmed_at, e.name AS assistant_name, s.name AS student_name, s.phone AS student_phone,
+           s.extra_data->>'avatarUrl' AS student_avatar
       FROM assistant_bookings b
       LEFT JOIN hr_employees e ON e.id = b.assistant_id
       LEFT JOIN students s ON s.id = b.student_id`;

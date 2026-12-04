@@ -120,7 +120,7 @@
         let lines = '';
         if (s.kind === 'sotuv') lines = kv2(`Fiks (oborot ${fmt(b.turnover)} / 6 mln)`, `${fmt(b.fix)} / 1 000 000`) + kv2(`Yangi oʻquvchilar · ${b.newStudents ?? 0} ta`, fmt(b.perStudent)) + kv2('Oʻquvchilar nazorati (2–8-oy)', fmt(b.retention)) + kv2('Bonus', b.top ? fmt(b.top) : '—');
         else if (s.kind === 'ustoz') lines = kv2('Stavka', b.rate ? `${fmt(b.rate)} × ${b.students} oʻquvchi` : 'belgilanmagan') + kv2('Kelgan/oydagi darslar', fmt(s.gross));
-        else if (s.kind === 'rop') lines = b.rule ? kv2('Fiks', fmt(b.fix)) + kv2(`${b.counted} oʻquvchi × ${fmt(b.rule.perStudent)}`, fmt(b.perStudent)) : kv2('ROP qoidasi', 'sozlanmagan');
+        else if (s.kind === 'rop') lines = b.rule ? kv2('Fiks', fmt(b.fix)) + kv2(`${b.counted} oʻquvchi × ${fmt(b.rule.perStudent)}`, fmt(b.perStudent)) : kv2('ROP qoidasi', 'Qoida kiritilmagan');
         else lines = kv2('Belgilangan oylik', fmt(b.fix ?? s.gross));
         return lines + kv2('Jarimalar', s.penalties ? `− ${fmt(s.penalties)}` : '—') + `<div style="display:flex;justify-content:space-between;padding:10px 0;border-top:2px solid #16233B;font-size:16px;font-weight:800"><span>Jami · ${payDay(s.payDate).replace(/da$/, 'da')}</span><span>${fmt(s.net)}</span></div>`;
     }

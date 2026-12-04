@@ -14,8 +14,11 @@ async function migrateRopPresets(pool) {
     let added = 0;
     for (const [key, p] of Object.entries(R.ROP_PRESETS)) {
         // to'liq ism yoki o'ziga xos kalit so'z (sayyidislom / rizayev) bo'yicha — "Abdulloh" yolg'iz mos kelmaydi
+        // Ism variantlari: «Abdulloh Rizayev», «Rizayev Abdulloh», «Abdulloh R.» (familiya bosh harfi bilan)
         const want = words(p.name);
-        const emp = rows.find(e => { const w = words(e.name); return want.every(x => w.includes(x)); }) || rows.find(e => words(e.name).includes(key));
+        const hit = (x, y) => y === x || (/^[a-zа-я]{1,2}\.?$/.test(y) && x.startsWith(y.replace('.', '')));
+        const same = e => { const w = words(e.name); return want.every(x => w.some(y => hit(x, y))) && w.length >= 2; };
+        const emp = rows.find(same) || rows.find(e => words(e.name).includes(key));
         if (!emp || rules[emp.id]) continue;
         rules[emp.id] = { fix: p.fix, perStudent: p.perStudent, fromMonth: p.fromMonth, maxMissed: p.maxMissed, preset: true };
         added++;

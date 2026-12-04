@@ -44,7 +44,7 @@
         </article>`;
     }
     function kanbanHtml(items) {
-        return `<div class="v2-kanban">${TS.STAGES.map(s => {
+        return `<div class="v2-kanban v2-ts5">${TS.STAGES.map(s => {
             const col = items.filter(i => i.stage === s.id);
             return `<section class="v2-col" data-stage="${s.id}"><div class="g v2-col-h"><span class="dot" style="background:${STAGE_DOT[s.id]}"></span><b>${esc(s.short)}</b><span class="n">${col.length}</span></div>
                 <div class="v2-col-list">${col.slice(0, 40).map(card).join('') || '<div class="v2-empty">—</div>'}</div>
@@ -289,7 +289,8 @@
         const th = (t, a) => `<th scope="col" style="padding: 12px 14px; text-align: ${a}; position: sticky; top: 0; background: rgba(244,247,253,0.96)">${t}</th>`;
         const td = (v, a) => `<td style="padding: 8px 14px; text-align: ${a}">${v}</td>`;
         const pill = (t, bg, c) => `<span style="font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; background: ${bg}; color: ${c}; white-space: nowrap">${t}</span>`;
-        const badge = x => x.noFace ? pill("Face ID yo'q", 'rgba(22,35,59,0.08)', '#4A5873') : x.blocked ? pill('3-oydan subsidiya 0', 'rgba(180,35,24,0.10)', '#B42318') : x.risk ? pill('Xavf: kam davomat', 'rgba(194,65,12,0.10)', '#9A3412') : pill('Hisoblandi', 'rgba(21,128,61,0.10)', '#15803D');
+        // D-F2: Face ID yo'q bo'lsa ham oddiy davomat bo'yicha 70% xavfi va subsidiya taxmini
+        const badge = x => x.noFace && x.risk ? pill('Xavf: kam davomat', 'rgba(194,65,12,0.10)', '#9A3412') : x.noFace && x.estimated ? pill('Hisoblandi (taxmin)', 'rgba(39,81,159,0.10)', '#1D3E7D') : x.noFace ? pill("Face ID yo'q", 'rgba(22,35,59,0.08)', '#4A5873') : x.blocked ? pill('3-oydan subsidiya 0', 'rgba(180,35,24,0.10)', '#B42318') : x.risk ? pill('Xavf: kam davomat', 'rgba(194,65,12,0.10)', '#9A3412') : pill('Hisoblandi', 'rgba(21,128,61,0.10)', '#15803D');
         const st = f.students || [];
         const MON = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
         el.innerHTML = `<div style="display:flex;flex-direction:column;gap:14px">

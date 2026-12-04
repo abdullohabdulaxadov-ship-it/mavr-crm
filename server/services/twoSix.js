@@ -118,6 +118,8 @@ function subsidy(studentId, ctx, today = sg.todayTashkent()) {
     const st = ctx.students.get(studentId);
     const price = Number(st?.extra_data?.twoSixPrice) === TS.LEGACY_PRICE ? TS.LEGACY_PRICE : TS.PRICE;
     const faceDates = new Set((ctx.face.get(studentId) || []).map(f => f.date));
+    // Face ID yo'q bo'lsa — oddiy davomat (ustoz belgilagan «keldi») bo'yicha taxmin
+    const attDates = new Set((ctx.attendance?.get(studentId) || []).filter(x => x.status === 'present').map(x => x.date));
     const start = member.start_date || group.startDate || '';
     const startMonth = start.slice(0, 7);
     const months = [];
@@ -127,7 +129,7 @@ function subsidy(studentId, ctx, today = sg.todayTashkent()) {
         const dates = sg.lessonDates(group, month).filter(d => !start || d >= start);
         const past = dates.filter(d => d <= today);
         const faceLessons = past.filter(d => faceDates.has(d)).length;
-        months.push({ month, monthLessons: dates.length, pastLessons: past.length, faceLessons: faceDates.size ? faceLessons : null });
+        months.push({ month, monthLessons: dates.length, pastLessons: past.length, faceLessons: faceDates.size ? faceLessons : null, cameLessons: past.filter(d => attDates.has(d)).length });
     }
     const firstTwo = months.slice(0, 2).filter(m => m.faceLessons != null);
     const blocked = months.length > 2 && firstTwo.length === 2 ? TS.blockedFromMonth3(firstTwo) : null;
@@ -136,15 +138,19 @@ function subsidy(studentId, ctx, today = sg.todayTashkent()) {
     const seen = sofar.reduce((a, m) => a + m.pastLessons, 0);
     const got = sofar.reduce((a, m) => a + (m.faceLessons || 0), 0);
     const anyFace = sofar.some(m => m.faceLessons != null);
-    const rate = anyFace && seen ? got / seen : null;
+    // 70% qoidasi: Face ID bo'lsa — Face ID, bo'lmasa oddiy davomat bo'yicha (estimated)
+    const estimated = !anyFace && attDates.size > 0;
+    const gotAtt = sofar.reduce((a, m) => a + m.cameLessons, 0);
+    const rate = anyFace && seen ? got / seen : estimated && seen ? gotAtt / seen : null;
     months.forEach((m, i) => {
         m.subsidy = TS.monthSubsidy({ price, faceLessons: m.faceLessons, monthLessons: m.monthLessons, blocked: i >= 2 && blocked === true });
+        if (m.faceLessons == null && estimated) m.subsidyEst = TS.monthSubsidy({ price, faceLessons: m.cameLessons, monthLessons: m.monthLessons, blocked: false });
         m.lost = m.faceLessons == null ? null : Math.round(price * Math.max(0, m.pastLessons - m.faceLessons) / (m.monthLessons || 1));
     });
     const WD = ['', 'Du', 'Se', 'Chor', 'Pay', 'Ju', 'Sha', 'Ya']; // studyGroups.dateWeekday: 1=Du … 7=Ya
     const end = group.timeStart && group.duration ? sg.addMinutes(group.timeStart, Number(group.duration)) : '';
     const schedule = [(group.weekdays || []).map(d => WD[d] || d).join('-'), group.timeStart ? `${group.timeStart}${end ? '–' + end : ''}` : ''].filter(Boolean).join(' ');
-    return { price, groupId: group.id, groupName: group.name || '', schedule, teacherId: group.teacherId || '', months, rate, risk: rate != null && rate < TS.RISK_THRESHOLD, blocked: blocked === true };
+    return { price, groupId: group.id, groupName: group.name || '', schedule, teacherId: group.teacherId || '', months, rate, estimated, risk: rate != null && rate < TS.RISK_THRESHOLD, blocked: blocked === true };
 }
 
 function maskPhone(p) { const d = String(p || '').replace(/\D/g, ''); return d.length >= 9 ? `+998 ${d.slice(-9, -7)} ••• •• ${d.slice(-2)}` : '—'; }
@@ -447,8 +453,8 @@ async function faceStats(pool, user, month = sg.todayTashkent().slice(0, 7)) {
         const member = sid ? (ctx.members.get(sid) || [])[0] : null;
         // Holat: Face ID ma'lumoti yo'q bo'lsa — «Face ID yo'q» (Hisoblandi emas); subsidiya — monthSubsidy
         const noFaceData = !sub || !sub.months.some(x => x.faceLessons != null);
-        const subAmt = mm && mm.subsidy != null ? mm.subsidy : null;
-        list.push({ name: l.name || '—', group: member ? (ctx.groups.get(member.group_id)?.name || '—') : '—', came: mm ? cameN : null, lessons: mm ? mm.pastLessons : null, risk: Boolean(sub?.risk), noFace: noFaceData, blocked: Boolean(sub?.blocked), subsidy: subAmt, status: noFaceData ? 'noface' : sub.blocked ? 'blocked' : sub.risk ? 'risk' : 'ok' });
+        const subAmt = mm && mm.subsidy != null ? mm.subsidy : mm && mm.subsidyEst != null ? mm.subsidyEst : null;
+        list.push({ name: l.name || '—', group: member ? (ctx.groups.get(member.group_id)?.name || '—') : '—', came: mm ? cameN : null, lessons: mm ? mm.pastLessons : null, risk: Boolean(sub?.risk), noFace: noFaceData, blocked: Boolean(sub?.blocked), subsidy: subAmt, estimated: Boolean(sub?.estimated), status: noFaceData ? (sub?.risk ? 'risk' : 'noface') : sub.blocked ? 'blocked' : sub.risk ? 'risk' : 'ok' });
         if (subAmt != null) { tot.expected = (tot.expected || 0) + subAmt; }
         const legacy = sub?.price === TS.LEGACY_PRICE;
         const key = legacy ? 'legacy' : (teamOf(l.managerId) || '-');
