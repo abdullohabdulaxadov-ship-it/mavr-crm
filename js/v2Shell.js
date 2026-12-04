@@ -188,6 +188,8 @@
         });
         if (!best && tab === 'v2page' && ['kommunal', 'salary'].includes(ctx.v2page) && document.querySelector('[data-v2-item="finance"]')) best = 'finance';
         if (!best && tab === 'v2page' && ['student', 'student-cats'].includes(ctx.v2page)) best = ['students', 'myStudents'].find(id => document.querySelector(`[data-v2-item="${id}"]`)) || null;
+        // D-J2: Xonalar bandligi — «Dars jadvali» bo'limi ichida (kanvasdagidek menyuda Dars jadvali faol)
+        if (!best && tab === 'v2page' && ctx.v2page === 'rooms') best = ['timetable', 'rooms'].find(id => document.querySelector(`[data-v2-item="${id}"]`)) || null;
         if (!best && tab === 'v2page' && ctx.v2page === 'staff') best = ['hr', 'staff'].find(id => document.querySelector(`[data-v2-item="${id}"]`)) || null;
         if (!best && tab === 'twosix' && ctx.twosixView === 'subsidy' && document.querySelector('[data-v2-item="finance"]')) best = 'finance';
         if (!best && tab === 'books2') best = (MENU.MENUS[roleKey] || []).flatMap(([, ids]) => ids).find(id => itemTarget(id)?.tab === 'leads2') || null;

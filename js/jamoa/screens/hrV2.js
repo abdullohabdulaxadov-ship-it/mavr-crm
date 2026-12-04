@@ -203,13 +203,13 @@ route('/rooms', async ({ q }) => {
   const d = await api('/api/v2/rooms');
   const wd = Number(q.d) || ((new Date().getDay() + 6) % 7 + 1);
   const toMin = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
-  const busy = (room, slot) => d.groups.filter(g => g.roomId === room.id && g.timeStart && g.weekdays.includes(wd) && toMin(g.timeStart) < toMin(slot) + 90 && toMin(slot) < toMin(g.timeStart) + g.duration);
+  const busy = (room, slot) => d.groups.filter(g => g.roomId && (g.roomId === room.id || `room-${g.roomId}` === room.id) && g.timeStart && g.weekdays.includes(wd) && toMin(g.timeStart) < toMin(slot) + 90 && toMin(slot) < toMin(g.timeStart) + g.duration);
   const cell = (r, s) => { const gs = busy(r, s); const st = gs.length > 1 ? 'background:rgba(180,35,24,.14);color:#B42318' : gs.length ? 'background:#27519F;color:#FFFFFF' : 'background:rgba(21,128,61,.12);color:#15803D';
     return `<span title="${esc(gs.map(g => g.name + (g.telegramLink ? ' ✈️' : '')).join(', ') || 'boʻsh')}" style="flex:1;text-align:center;padding:6px 0;border-radius:9px;font-size:10.5px;font-weight:700;${st}">${s}</span>`; };
   const html = `<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start">${head(`${wd === ((new Date().getDay() + 6) % 7 + 1) ? 'Bugun' : ['', 'Du', 'Se', 'Chor', 'Pay', 'Ju', 'Sha', 'Ya'][wd]} · ${d.slots.length} slot × ${d.rooms.length} sinf xonasi`, 'Xonalar', true)}
     <div style="display:flex;gap:14px;font-size:12px;color:#33415C"><span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#27519F"></i> band</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:rgba(21,128,61,.35)"></i> boʻsh</span></div>
     <section class="g" style="border-radius:20px;padding:8px 14px">${d.rooms.map((r, i) => `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;${i < d.rooms.length - 1 ? 'border-bottom:1px solid rgba(22,35,59,.07)' : ''}"><b style="width:52px;flex-shrink:0;font-size:13px">${esc(r.name)}</b><div style="flex:1;display:flex;gap:4px">${d.slots.map(s => cell(r, s)).join('')}</div></div>`).join('')}</section>
-    ${d.conflicts.length ? `<div style="font-size:12px;color:#B42318">⚠ Toʻqnashuv: ${d.conflicts.map(c => esc(`${c.a} ↔ ${c.b}`)).join(', ')}</div>` : ''}
+    ${d.conflicts.length ? `<div style="font-size:12px;color:#B42318">⚠ Toʻqnashuv: ${[...new Map(d.conflicts.map(c => [[c.a, c.b].sort().join('|'), c])).values()].map(c => esc(`${c.a} ↔ ${c.b}`)).join(', ')}</div>` : ''}
     <div style="font-size:12px;color:#33415C">Bron va guruh faqat sinf xonalariga · 17 — Domwork · 3, 6, 13, 14 — ofislar</div></div>
 `;
   // Hafta kuni — sarlavhadagi kichik matn bosilganda tanlanadi (kanvasda ekranda alohida qator yo'q)

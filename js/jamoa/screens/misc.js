@@ -515,7 +515,8 @@ route('/walkin', async ({ q }) => {
 
 // ── Qabulxona: yordamchi ustozlar jadvali (bugun) ───────────────────────────
 route('/rec/asst', async ({ q }) => {
-  const [fr, bk, cf] = await Promise.all([api('/api/assistant-sessions/free').catch(e => ({ error: e.message })), api('/api/assistant-sessions/bookings?' + new URLSearchParams({ from: iso(), to: iso() })).catch(() => ({})), api('/api/assistant-sessions/config').catch(() => ({}))]);
+  const [fr, bk, cf, rm] = await Promise.all([api('/api/assistant-sessions/free').catch(e => ({ error: e.message })), api('/api/assistant-sessions/bookings?' + new URLSearchParams({ from: iso(), to: iso() })).catch(() => ({})), api('/api/assistant-sessions/config').catch(() => ({})), api('/api/v2/rooms').catch(() => null)]);
+  const roomNos = (rm?.rooms || []).map(r => String(r.name || r.id).replace('-xona', '').replace('room-', '')).join(', ');
   const slots = fr.slots || []; const td = iso();
   const book = (bk.bookings || []).filter(b => b.date === td && b.status !== 'cancelled');
   const fToday = slots.filter(s => s.date === td);
@@ -532,7 +533,7 @@ route('/rec/asst', async ({ q }) => {
   const html = `<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start">${wirehead('Yordamchi ustozlar', "Qabulxona · bugun · faqat ko'rish", iconbtn('bell', 'Bildirishnomalar', '#/notif'))}
     <div style="display:flex;gap:6px">${[['band', 'Band'], ['bosh', "Bo'sh"], ['off', 'Ishlamaydi']].map(([k, l]) => `<button type="button" data-v="${k}" style="${pillS(k === tab)}">${l}</button>`).join('')}</div>
     ${fr.error ? empty(fr.error) : `<section class="g" style="border-radius:20px;padding:14px">${body || it('—', '—', '')}</section>`}
-    <section class="g" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">Qoida</b><div style="font-size:12.5px;color:#33415C">Haftasiga 3 marta, 30 daqiqa · faqat ingliz tili o'quvchilari · 1 soat oldin yoziladi · bron faqat sinf xonalariga</div></section>
+    <section class="g" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">Qoida</b><div style="font-size:12.5px;color:#33415C">Haftasiga 3 marta, 30 daqiqa · faqat ingliz tili o'quvchilari · 1 soat oldin yoziladi · bron faqat sinf xonalariga${roomNos ? ` (${esc(roomNos)})` : ''}</div></section>
     <a href="#/asst/attendance" style="text-align:center;font-size:13px;font-weight:700">Oylik davomat ›</a></div>`;
   return { html, mount(el) { el.querySelectorAll('[data-v]').forEach(b => b.onclick = () => go('/rec/asst?v=' + b.dataset.v, true));
     el.querySelectorAll('[data-slot]').forEach(b => b.onclick = async () => {

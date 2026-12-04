@@ -7,6 +7,19 @@ import { groupsList, staffName } from './teach.js';
 const refresh = () => dispatchEvent(new HashChangeEvent('hashchange'));
 const foot = (ok = 'Saqlash') => `<div class="grid2">${btn('Bekor qilish', '', 's', 'data-x')}${btn(ok, 'check', 'p', 'data-ok')}</div>`;
 function open(html, fn) { sheet(html, { onMount: (s, close) => { s.querySelector('[data-x]') && (s.querySelector('[data-x]').onclick = close); fn(s, close); } }); }
+// Kanvas sheet bloklari (J-TeacherSchedule / J-TimetableEdit): 21px sarlavha + «Yopish», 50px tanlash qatorlari, 50px tugmalar
+const CS_X = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"></path></svg>';
+const CS_CHEV = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"></path></svg>';
+const csHead = (title, sub = '') => `<div style="display:flex;align-items:flex-start;gap:10px"><div style="flex:1;min-width:0"><h2 class="h" style="margin:0;font-size:21px;font-weight:700;color:#16233B">${esc(title)}</h2>${sub ? `<div style="font-size:13px;color:#4B5870;margin-top:2px">${esc(sub)}</div>` : ''}</div><button type="button" data-x aria-label="Yopish" style="width:36px;height:36px;border-radius:18px;border:0;background:rgba(22,35,59,0.07);color:#16233B;display:flex;align-items:center;justify-content:center;flex-shrink:0">${CS_X}</button></div>`;
+// Tanlash qatori: ko'rinishi kanvas tugmasi, ichida shaffof <select> (telefon tanlagichi ochiladi)
+const csPick = (label, opts, value, id, disabled = false) => `<label style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:#4B5870">${esc(label)}<span style="position:relative;display:flex;align-items:center;gap:10px;height:50px;padding:0 14px;border-radius:16px;background:rgba(255,255,255,0.85);border:1px solid rgba(22,35,59,0.10);font-size:15px;font-weight:500;color:#16233B;text-align:left;box-sizing:border-box"><span data-pv style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc((opts.find(o => o[0] === value) || opts[0] || ['', '—'])[1])}</span><span style="color:#4B5870;display:flex">${CS_CHEV}</span><select id="${id}"${disabled ? ' disabled' : ''} aria-label="${esc(label)}" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px">${opts.map(([v, l]) => `<option value="${esc(v)}"${v === value ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></span></label>`;
+const csFoot = (a, b) => `<div style="display:flex;gap:10px"><button type="button" data-x style="flex:1;height:50px;border-radius:16px;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;background:rgba(255,255,255,0.75);color:#16233B;border:1px solid rgba(22,35,59,0.10)">${esc(a)}</button><button type="button" data-ok style="flex:1;height:50px;border-radius:16px;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;background:#27519F;color:#FFFFFF;border:0;box-shadow:0 8px 20px rgba(39,81,159,0.30)">${esc(b)}</button></div>`;
+function csOpen(html, fn, h = 0) {
+  sheet(html, { onMount: (s, close) => { s.classList.add('cs'); if (h) s.style.minHeight = `min(${h}px, 88vh)`;
+    s.querySelectorAll('[data-x]').forEach(b => b.onclick = close);
+    s.querySelectorAll('select').forEach(x => x.addEventListener('change', () => { const v = x.closest('span')?.querySelector('[data-pv]'); if (v) v.textContent = x.selectedOptions[0]?.textContent || ''; }));
+    fn(s, close); } });
+}
 async function patchState(key, value) { const r = await api('/api/state', { method: 'PATCH', body: { [key]: value } }); store.state[key] = r?.state?.[key] ?? value; }
 async function saveBtn(ev, fn, ok, close) { const b = ev.currentTarget; b.disabled = true; try { await fn(); close?.(); toast(ok); refresh(); } catch (e) { toast(e.message, true); b.disabled = false; } }
 const LANGS = [['english', 'Ingliz tili'], ['russian', 'Rus tili'], ['pmt', 'PMT'], ['german', 'Nemis tili'], ['korean', 'Koreys tili'], ['math', 'Matematika'], ['native', 'Ona tili'], ['homework', 'Vazifaga yordam'], ['programming', 'Dasturlash']];
@@ -132,20 +145,24 @@ const WD = [['1', 'Du'], ['2', 'Se'], ['3', 'Ch'], ['4', 'Pa'], ['5', 'Ju'], ['6
 export function teacherSchedule(tid) {
   const ts = store.state.teachers || []; const t = ts.find(x => x.id === tid) || ts[0]; if (!t) return toast("Ustoz yo'q", true);
   const w = JSON.parse(JSON.stringify(t.workHours || {}));
-  const line = d => w[d]?.from && w[d]?.to ? `${w[d].from}–${w[d].to}` : 'Belgilanmagan';
-  const rowH = ([d, l]) => { const on = w[d]?.from && w[d]?.to; return `<button type="button" data-day="${d}" style="display:flex;align-items:center;gap:12px;height:48px;padding:0 14px;border-radius:14px;border:1px solid rgba(22,35,59,.08);background:${on ? 'rgba(255,255,255,.95)' : 'rgba(22,35,59,.05)'};color:${on ? C.navy : C.muted};font-size:15px;text-align:left"><b style="width:26px">${l}</b><span style="flex:1;font-weight:${on ? 700 : 500}">${line(d)}</span>${svg('right', 16)}</button>`; };
-  open(`<h3>Ustoz ish jadvali</h3>${select("O'qituvchi", ts.map(x => [x.id, x.name]), t.id, 'id="tc"')}<div style="display:flex;gap:14px;font-size:12px;color:${C.muted};align-items:center"><span style="display:flex;align-items:center;gap:5px"><i style="width:12px;height:12px;border-radius:4px;background:#fff;border:1px solid rgba(22,35,59,.15)"></i>Ish vaqti (oq)</span><span style="display:flex;align-items:center;gap:5px"><i style="width:12px;height:12px;border-radius:4px;background:rgba(22,35,59,.08)"></i>Belgilanmagan (och kulrang)</span></div>
-    <div data-days style="display:flex;flex-direction:column;gap:6px">${WD.map(rowH).join('')}</div><div class="grid2">${btn('Yopish', '', 's', 'data-x')}${btn('Saqlash', 'check', 'p', 'data-ok')}</div>`, (s, close) => {
-    const paint = () => { s.querySelector('[data-days]').innerHTML = WD.map(rowH).join(''); bind(); };
-    const bind = () => s.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { const d = b.dataset.day; const box = b.parentElement;
-      b.outerHTML = `<div data-ed="${d}" style="display:flex;align-items:flex-end;gap:6px;padding:6px;border-radius:14px;background:rgba(255,255,255,.95)"><b style="width:26px;align-self:center">${WD.find(x => x[0] === d)[1]}</b>${field('', `type="time" data-s value="${esc(w[d]?.from || '')}"`)}${field('', `type="time" data-e value="${esc(w[d]?.to || '')}"`)}<button type="button" class="ib g" style="width:40px;height:50px;flex:none;color:${C.ok}" data-k aria-label="Tayyor">${svg('check', 16)}</button></div>`;
-      const ed = box.querySelector(`[data-ed="${d}"]`); ed.querySelector('[data-k]').onclick = () => { const f = ed.querySelector('[data-s]').value, to = ed.querySelector('[data-e]').value; if (f && to) w[d] = { from: f, to }; else delete w[d]; paint(); }; });
+  // Kanvas: Du–Sh qatorlari (ish vaqti — to'q, belgilanmagan — kulrang), Ya — dam olish; qator bosilsa vaqt tahriri
+  const RS = 'display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid rgba(22,35,59,0.07)';
+  const rowH = ([d, l]) => { const on = w[d]?.from && w[d]?.to;
+    return `<div role="button" tabindex="0" data-day="${d}" style="${RS};cursor:pointer"><span style="width:34px;font-weight:800">${l}</span><span style="flex:1;font-size:14px;color:${on ? '#16233B' : '#4B5870'};font-weight:600">${on ? `${esc(w[d].from)}–${esc(w[d].to)}` : 'Belgilanmagan'}</span></div>`; };
+  const rows = () => WD.map(rowH).join('') + `<div style="${RS}"><span style="width:34px;font-weight:800">Ya</span><span style="flex:1;font-size:14px;color:#B42318;font-weight:600">Dam olish</span></div>`;
+  csOpen(`${csHead('Ustoz ish jadvali')}${csPick("O'qituvchi", ts.map(x => [x.id, x.name]), t.id, 'tc')}<div style="display:flex;gap:12px;font-size:12px;font-weight:600;color:#4B5870"><span>Ish vaqti (oq)</span><span>Belgilanmagan (och kulrang)</span></div>
+    <div class="g" data-days style="border-radius:22px;padding:6px 14px;display:flex;flex-direction:column;gap:0;font-size:16px;line-height:normal">${rows()}</div>${csFoot('Yopish', 'Saqlash')}`, (s, close) => {
+    const paint = () => { s.querySelector('[data-days]').innerHTML = rows(); bind(); };
+    const edit = b => { const d = b.dataset.day;
+      b.outerHTML = `<div data-ed="${d}" style="${RS}"><span style="width:34px;font-weight:800">${WD.find(x => x[0] === d)[1]}</span><input type="time" data-s aria-label="Boshlanishi" value="${esc(w[d]?.from || '')}" style="flex:1;min-width:0;height:36px;border-radius:10px;border:1px solid rgba(22,35,59,.12);padding:0 8px;font:inherit"><input type="time" data-e aria-label="Tugashi" value="${esc(w[d]?.to || '')}" style="flex:1;min-width:0;height:36px;border-radius:10px;border:1px solid rgba(22,35,59,.12);padding:0 8px;font:inherit"><button type="button" data-k aria-label="Tayyor" style="width:36px;height:36px;border-radius:18px;border:0;background:#27519F;color:#fff;display:flex;align-items:center;justify-content:center">${svg('check', 16)}</button></div>`;
+      const ed = s.querySelector(`[data-ed="${d}"]`); ed.querySelector('[data-k]').onclick = () => { const f = ed.querySelector('[data-s]').value, to = ed.querySelector('[data-e]').value; if (f && to && to > f) w[d] = { from: f, to }; else if (!f && !to) delete w[d]; else return toast("Vaqt noto'g'ri", true); paint(); }; };
+    const bind = () => s.querySelectorAll('[data-day]').forEach(b => { b.onclick = () => edit(b); b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); edit(b); } }; });
     bind();
     s.querySelector('#tc').onchange = e => { close(); teacherSchedule(e.target.value); };
-    s.querySelector('[data-ok]').onclick = ev => { s.querySelectorAll('[data-ed]').forEach(ed => { const d = ed.dataset.ed, f = ed.querySelector('[data-s]').value, to = ed.querySelector('[data-e]').value; if (f && to) w[d] = { from: f, to }; else delete w[d]; });
+    s.querySelector('[data-ok]').onclick = ev => { s.querySelectorAll('[data-ed]').forEach(ed => { const d = ed.dataset.ed, f = ed.querySelector('[data-s]').value, to = ed.querySelector('[data-e]').value; if (f && to && to > f) w[d] = { from: f, to }; else if (!f && !to) delete w[d]; });
       const out = {}; WD.forEach(([d]) => { if (w[d]?.from && w[d]?.to) out[d] = { from: w[d].from, to: w[d].to }; });
       saveBtn(ev, () => patchState('teachers', ts.map(x => x.id === t.id ? { ...x, workHours: out } : x)), 'Saqlandi', close); };
-  });
+  }, 694);
 }
 // ── J-ClosedTime: jadval kunlarini ko'chirish (schedulePattern) ────────────
 export function closedTime(tid) {
@@ -206,11 +223,19 @@ export function asstSession(b) {
   });
 }
 export async function timetableEdit(slot) {
-  const r = await api('/api/students?' + new URLSearchParams({ lifecycle: 'active', pageSize: '50' })).catch(() => ({ data: [] }));
-  open(`<h3>Biriktirish</h3><div style="font-size:13px;color:${C.muted}">${esc(slot.assistantName || 'Yordamchi')} · ${esc(slot.label || `${dateLabel(slot.date)} ${slot.time}`)}</div>${select("O'quvchi", [['', '— Tanlang —'], ...(r.data || []).map(s => [s.id, s.name])], '', 'id="st"')}${select('Dars davomiyligi (daqiqa)', [['30', '30 daqiqa']], '30', 'id="du" disabled')}${foot()}`, (s, close) => {
+  // Faqat ingliz tili faol o'quvchilari (qoida: yordamchi mashg'ulot — ingliz tili), barcha sahifalar (50 tadan)
+  const list = [];
+  for (let page = 1; page <= 20; page++) {
+    const r = await api('/api/students?' + new URLSearchParams({ lifecycle: 'active', subject: 'english', pageSize: '50', page: String(page) })).catch(() => null);
+    list.push(...(r?.data || [])); if (!r || page >= (r.pagination?.totalPages || 1)) break;
+  }
+  const WDS = ['Ya', 'Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh'];
+  const d = slot.date ? new Date(slot.date + 'T12:00:00') : null;
+  const when = d && !isNaN(d) ? `${WDS[d.getDay()]} ${slot.date === iso() ? '' : dateLabel(slot.date) + ' '}${slot.time || ''}`.replace(/\s+/g, ' ').trim() : (slot.label || slot.time || '');
+  csOpen(`${csHead('Biriktirish', `${slot.assistantName || 'Yordamchi'} · ${when}`)}${csPick("O'quvchi", [['', '— Tanlang —'], ...list.map(x => [x.id, x.name])], '', 'st')}${csPick('Dars davomiyligi (daqiqa)', [['30', '30 daqiqa']], '30', 'du')}${csFoot('Bekor', 'Saqlash')}`, (s, close) => {
     s.querySelector('[data-ok]').onclick = ev => { const sid = s.querySelector('#st').value; if (!sid) return toast("O'quvchini tanlang", true);
       saveBtn(ev, () => api('/api/assistant-sessions/bookings', { method: 'POST', body: { assistantId: slot.assistantId, studentId: sid, date: slot.date, start: slot.time } }), 'Biriktirildi', close); };
-  });
+  }, 374);
 }
 
 // ── J-AsstAttendanceMonth: yordamchi ustoz oylik davomati ──────────────────

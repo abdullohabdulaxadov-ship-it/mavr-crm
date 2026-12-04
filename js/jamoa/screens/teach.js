@@ -191,15 +191,19 @@ async function groupTimetable(q) {
   const wd = Number(q.d || Math.min(todayWd(), 6));
   const wdS = ['', 'Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh'];
   const gs = (d.groups || []).filter(g => g.status === 'active' && (g.weekdays || []).map(Number).includes(wd) && langOf(g) === lang && (!tid || g.teacherId === tid || g.secondTeacherId === tid));
-  const room = g => (rm.rooms || []).find(r => r.id === g.roomId)?.name?.replace('-xona', '') || '—';
+  const room = g => (rm.rooms || []).find(r => r.id === g.roomId || r.id === `room-${g.roomId}`)?.name?.replace('-xona', '') || '—';
+  // Jadvalga to'g'ri kelmaydigan vaqt (masalan 17:30) — eng yaqin slot qatorida o'z vaqti bilan (yo'qolib qolmasin)
+  const tm = t => Number(String(t).slice(0, 2)) * 60 + Number(String(t).slice(3, 5));
+  const slotOf = t => (rm.slots || []).includes(t) || !t ? t : (rm.slots || []).reduce((b, x) => b == null || Math.abs(tm(x) - tm(t)) < Math.abs(tm(b) - tm(t)) ? x : b, null);
   const R = 'display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:28px;box-sizing:content-box;padding:8px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px';
-  const pill = (attr, on, l) => `<button type="button" ${attr} style="white-space:nowrap;flex-shrink:0;padding:7px 11px;border-radius:12px;font-size:12px;font-weight:700;${on ? 'background:#16233B;color:#FFFFFF' : 'background:rgba(255,255,255,.7);color:#33415C'}">${l}</button>`;
+  const pill = (attr, on, l) => `<button type="button" ${attr} style="border:0;font-family:inherit;line-height:normal;white-space:nowrap;flex-shrink:0;padding:7px 11px;border-radius:12px;font-size:12px;font-weight:700;${on ? 'background:#16233B;color:#FFFFFF' : 'background:rgba(255,255,255,.7);color:#33415C'}">${l}</button>`;
   const MN = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
-  const tname = tid ? (store.state.teachers || []).find(t => t.id === tid)?.name : '';
+  // Ustoz: server faqat o'z guruhlarini beradi — sarlavhada o'z ismi (login teachers ro'yxatiga bog'lanmagan bo'lsa ham)
+  const tname = tid ? (store.state.teachers || []).find(t => t.id === tid)?.name : store.cab === 'teacher' ? store.user?.name || '' : '';
   const html = `<style>.scr{gap:12px} .j2tt>:last-child{border-bottom:none!important}</style>${wirehead('Dars jadvali', `${MN[base.getMonth()]} ${base.getFullYear()} · ${tname || 'barcha ustozlar'} · guruhlar`, iconbtn('bell', 'Bildirishnomalar', '#/notif'))}
-    <div class="hs" style="gap:6px">${LG.map(([k, l]) => pill(`data-l="${k}"`, k === lang, l)).join('')}</div>
+    <div style="display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)">${LG.map(([k, l]) => pill(`data-l="${k}"`, k === lang, l)).join('')}</div>
     <div style="display:flex;gap:6px;overflow:hidden">${[1, 2, 3, 4, 5, 6].map(i => { const x = new Date(mon); x.setDate(mon.getDate() + i - 1); return pill(`data-d="${i}"`, i === wd, `${wdS[i]} ${x.getDate()}`); }).join('')}</div>
-    <section class="g j2tt" style="border-radius:20px;padding:14px">${(rm.slots || []).map(sl => { const at = gs.filter(g => String(g.timeStart || '').slice(0, 5) === sl); return `<div style="${R}"><span>${sl}<div style="font-size:11.5px;color:#4A5873">${at[0]?.duration || 90} daq</div></span><b style="text-align:right">${at.length ? at.map(g => `<a href="#/group/${encodeURIComponent(g.id)}" style="color:#16233B">${esc(g.name)}${room(g) !== '—' ? ' · ' + esc(room(g)) + '-xona' : ''}</a>`).join(', ') : '—'}</b></div>`; }).join('')}</section>
+    <section class="g j2tt" style="border-radius:20px;padding:14px">${(rm.slots || []).map(sl => { const at = gs.filter(g => slotOf(String(g.timeStart || '').slice(0, 5)) === sl); return `<div style="${R}"><span>${sl}<div style="font-size:11.5px;color:#4A5873">${at[0]?.duration || 90} daq</div></span><b style="text-align:right">${at.length ? at.map(g => `<a href="#/group/${encodeURIComponent(g.id)}" style="color:#16233B">${esc(g.name)}${String(g.timeStart || '').slice(0, 5) !== sl ? ' · ' + esc(String(g.timeStart).slice(0, 5)) : ''}${room(g) !== '—' ? ' · ' + esc(room(g)) + '-xona' : ''}</a>`).join(', ') : '—'}</b></div>`; }).join('')}</section>
     <div style="font-size:12px;color:#33415C">Xonalar: ${(rm.rooms || []).map(r => esc(String(r.name).replace('-xona', ''))).join(', ') || '—'} · har biri ${(rm.rooms || [])[0]?.capacity || 16} oʻrin · 17 — Domwork · <a href="#/timetable?v=ind">Individual jadval ›</a></div>`;
   return { html, mount(el) { const nav = p => go('/timetable?' + new URLSearchParams({ l: lang, d: String(wd), ...p }), true);
     el.querySelectorAll('[data-l]').forEach(b => b.onclick = () => nav({ l: b.dataset.l })); el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => nav({ d: b.dataset.d })); } };
