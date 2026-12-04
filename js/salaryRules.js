@@ -25,6 +25,26 @@
         // Abdulloh Rizayev: fix 2 000 000 + 50 000 / o'quvchi 2-oydan, 3 tagacha qoldirish
         rizayev: { name: 'Abdulloh Rizayev', fix: 2000000, perStudent: 50000, fromMonth: 2, maxMissed: 3 },
     };
+    // ROP qoidasini topish — desktop, mobil va migratsiya uchun YAGONA funksiya.
+    // Avval xodim id bo'yicha (admin kiritgan/saqlangan qoida), bo'lmasa ROP_PRESETS dan ism variantlari bo'yicha:
+    // «Abdulloh Rizayev», «Rizayev Abdulloh», «Abdulloh R.» (familiya bosh harfi), yoki o'ziga xos kalit («Sayyidislom»).
+    const nameWords = s => String(s || '').toLowerCase().replace(/[ʻʼ'‘’`]/g, '').split(/\s+/).filter(Boolean);
+    function ropPresetFor(name) {
+        const w = nameWords(name);
+        const hit = (x, y) => y === x || (/^[a-zа-я]{1,2}\.?$/.test(y) && x.startsWith(y.replace('.', '')));
+        for (const [key, p] of Object.entries(ROP_PRESETS)) {
+            const want = nameWords(p.name);
+            if (w.length >= 2 && want.every(x => w.some(y => hit(x, y)))) return { key, preset: p };
+            if (w.includes(key)) return { key, preset: p };
+        }
+        return null;
+    }
+    function ropRuleFor(emp, rules) {
+        const own = rules && emp && rules[String(emp.id)];
+        if (own) return own;
+        const f = ropPresetFor(emp && emp.name);
+        return f ? { fix: f.preset.fix, perStudent: f.preset.perStudent, fromMonth: f.preset.fromMonth, maxMissed: f.preset.maxMissed, preset: true } : null;
+    }
     const LATE = { graceMinutes: 5, first: 30000, next: 50000 };
 
     // Ustoz: stavka × o'quvchi × kelgan / oydagi darslar — har o'quvchi alohida
@@ -98,5 +118,5 @@
         return d.toISOString().slice(0, 10);
     }
 
-    return { FIXED, TEACHER_RATES, SALES, ROP_PRESETS, LATE, teacherPay, salesPay, topSeller, ropPay, lateMinutes, latePenalties, payDate };
+    return { FIXED, TEACHER_RATES, SALES, ROP_PRESETS, ropPresetFor, ropRuleFor, LATE, teacherPay, salesPay, topSeller, ropPay, lateMinutes, latePenalties, payDate };
 });

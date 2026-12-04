@@ -63,12 +63,27 @@ bk.get('/:id/receipt', authRequired, h('GET books/receipt', req => books.receipt
 
 // Sidebar «ONLAYN» bloki: so'nggi 10 daqiqada faol bo'lgan xodimlar (sessions.last_seen)
 const online = express.Router();
+// ONLAYN bloki: CRM'da faol (10 daq) xodimlar + Face ID bo'yicha hozir ofisda bo'lganlar (bitta odam bir marta)
 online.get('/', authRequired, h('GET online', async () => {
-    const { rows } = await pool.query(`SELECT DISTINCT ON (u.id) u.id, u.name, u.avatar FROM sessions s JOIN users u ON u.id = s.user_id
+    const { rows } = await pool.query(`SELECT DISTINCT ON (u.id) u.id, u.name, u.email, u.avatar FROM sessions s JOIN users u ON u.id = s.user_id
         WHERE s.last_seen > now() - interval '10 minutes' AND u.role <> 'student' ORDER BY u.id, s.last_seen DESC`);
+    const people = rows.map(r => ({ name: r.name, avatar: r.avatar || '', key: String(r.email || '').toLowerCase() }));
+    try {
+        const [att, emps] = await Promise.all([require('../services/botData').attendanceToday(), pool.query(`SELECT id, name, login FROM hr_employees`)]);
+        const login = new Map(emps.rows.map(e => [e.id, String(e.login || '').toLowerCase()]));
+        const seen = new Set(people.map(p => p.key).filter(Boolean));
+        const names = new Set(people.map(p => String(p.name || '').toLowerCase()));
+        for (const r of att.rows || []) {
+            if (!['working', 'late', 'lunch'].includes(r.summary?.liveStatus)) continue;
+            const k = login.get(r.employee.id) || '';
+            if ((k && seen.has(k)) || names.has(String(r.employee.name || '').toLowerCase())) continue;
+            people.push({ name: r.employee.name, avatar: r.employee.avatar || '', key: k });
+            if (k) seen.add(k);
+        }
+    } catch { /* Face ID yo'q — faqat sessiyalar */ }
     // Haqiqiy rasmi bor xodimlar oldinda (avatar bo'lmasa — bosh harflar)
-    const users = rows.map(r => ({ name: r.name, avatar: r.avatar || '' })).sort((a, b) => Number(!!b.avatar) - Number(!!a.avatar));
-    return { count: rows.length, users: users.slice(0, 5) };
+    const users = people.map(p => ({ name: p.name, avatar: p.avatar })).sort((a, b) => Number(!!b.avatar) - Number(!!a.avatar));
+    return { count: users.length, users: users.slice(0, 5) };
 }));
 
 module.exports = { twoSixRouter: two, booksRouter: bk, onlineRouter: online };

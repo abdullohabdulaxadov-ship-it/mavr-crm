@@ -19,8 +19,21 @@
     const managerName = id => { const e = (window.getHrEmployees?.() || []).find(x => String(x.id) === String(id)); return e?.name ? e.name.split(' ')[0] : '—'; };
     const teacherName = id => { const e = (window.getHrEmployees?.() || []).find(x => String(x.id) === String(id)); return e?.name ? e.name.split(' ')[0] : '—'; };
 
+    // Bitta agregat so'rov (/api/twosix/list: elementlar + toifa sanoqlari) — bir xil parametr
+    // bilan parallel/ketma-ket chaqiruvlar birlashtiriladi (15 s kesh, o'zgarishda tozalanadi).
+    const LC = new Map();
+    function listCached(params = {}) {
+        const key = new URLSearchParams(params).toString();
+        const hit = LC.get(key);
+        if (hit && Date.now() - hit.t < 15000) return hit.p;
+        const p = api('/api/twosix/list' + (key ? '?' + key : ''));
+        LC.set(key, { t: Date.now(), p });
+        p.catch(() => LC.delete(key));
+        return p;
+    }
+    const invalidate = () => LC.clear();
     async function loadCounts() {
-        try { S.list = await api('/api/twosix/list'); } catch { S.list = null; }
+        try { S.list = await listCached(); } catch { S.list = null; }
         return S.list;
     }
     const catCounts = () => S.list?.catCounts || null;
@@ -176,7 +189,7 @@
             if (stage === 'otdi') { if (!(await certPick(item))) return; }
             else if (stage === 'tolov') { window.showMiniToast?.("«Toʻlov qildi» — O'quvchiga aylantirish (to'lov) orqali"); return; }
             else await api(`/api/twosix/lead/${encodeURIComponent(item.id)}/stage`, { method: 'POST', body: JSON.stringify({ stage }) });
-            window.showMiniToast?.(TS.STAGE_LABEL[stage]);
+            invalidate(); window.showMiniToast?.(TS.STAGE_LABEL[stage]);
             await reload();
         } catch (e) { window.showMiniToast?.(e.message); }
     }
@@ -236,7 +249,7 @@
     // ── Chizish ──────────────────────────────────────────────────────────────
     async function reload() {
         const o = S.opts || {};
-        S.list = await api('/api/twosix/list?' + new URLSearchParams({ category: o.toifa || '', q: o.q || '' }));
+        S.list = await listCached({ category: o.toifa || '', q: o.q || '' });
         paint();
     }
     function paint() {

@@ -158,9 +158,22 @@ const loginLimit = rateLimit({
 
 // API umumiy: minutiga 200 so'rov. Telegram bot webhooki bundan ozod — u Telegram serverlaridan
 // keladi (bir nechta IP), har bir tugma bosilishi alohida so'rov, va uning o'z chegarasi bor.
+function apiUserKey(req) {
+    const h = req.headers.authorization || '';
+    const token = h.startsWith('Bearer ') ? h.slice(7) : null;
+    if (!token) return null;
+    try {
+        const p = require('jsonwebtoken').verify(token, require('./middleware/auth').JWT_SECRET);
+        return p && p.id != null ? 'u:' + p.id : null;
+    } catch { return null; }
+}
 const apiLimit = rateLimit({
     windowMs: 60 * 1000,
-    max: 200,
+    // Tizimga kirgan xodim: o'z kaliti (foydalanuvchi id) bo'yicha 1200/daq —
+    // kanban, dashboard kabi ekranlar bir ochilishda o'nlab so'rov yuboradi.
+    // Anonim so'rovlar esa IP bo'yicha 200/daq qoladi.
+    max: req => (apiUserKey(req) ? 1200 : 200),
+    keyGenerator: (req, res) => apiUserKey(req) || rateLimit.ipKeyGenerator(req.ip || ''),
     message: { error: 'So\'rovlar haddan oshdi. Biroz kuting.' },
     standardHeaders: true,
     legacyHeaders: false,

@@ -154,7 +154,7 @@
         const re = () => staff(el, id);
         el.querySelector('[data-sal]').onclick = () => window.switchTab('v2page', { v2page: 'salary' });
         el.querySelector('[data-imp]') && (el.querySelector('[data-imp]').onclick = () => window.startImpersonation(e.login));
-        el.querySelector('[data-face]') && (el.querySelector('[data-face]').onclick = () => modal('Face ID belgisini qoʻlda qoʻyish', `${inp('Sana', `id="fd" type="date" value="${new Date().toISOString().slice(0, 10)}"`)}${inp('Vaqt', 'id="ft" type="time" value="09:00"')}<label style="display:grid;gap:4px;font-size:12.5px;font-weight:600;color:#4A5873">Turi<select id="fk" class="g v2-input" style="height:40px"><option value="in">Keldi</option><option value="out">Ketdi</option></select></label>${inp('Sabab (majburiy)', 'id="fn"')}`, async (m, close) => {
+        el.querySelector('[data-face]') && (el.querySelector('[data-face]').onclick = () => modal('Face ID belgisini qoʻlda qoʻyish', `${inp('Sana', `id="fd" type="date" value="${window.tkIso()}"`)}${inp('Vaqt', 'id="ft" type="time" value="09:00"')}<label style="display:grid;gap:4px;font-size:12.5px;font-weight:600;color:#4A5873">Turi<select id="fk" class="g v2-input" style="height:40px"><option value="in">Keldi</option><option value="out">Ketdi</option></select></label>${inp('Sabab (majburiy)', 'id="fn"')}`, async (m, close) => {
             await api('/api/face-attendance/manual', { method: 'POST', body: JSON.stringify({ employeeId: e.id, date: m.querySelector('#fd').value, time: m.querySelector('#ft').value, kind: m.querySelector('#fk').value, note: m.querySelector('#fn').value }) });
             close(); toast('Belgi qoʻyildi'); re();
         }));

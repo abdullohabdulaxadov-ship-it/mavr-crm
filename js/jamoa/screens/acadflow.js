@@ -74,7 +74,7 @@ route('/acad/trial', async ({ q }) => {
   const lang = q.lang || 'english';
   const all = Object.entries(store.state.leads || {}).flatMap(([l, arr]) => (arr || []).map(x => ({ ...x, language: x.language || l })));
   const vis = l => { const lt = l.levelTest || {}; if (lt.date) return { d: String(lt.date).slice(0, 10), t: lt.time || '' }; const t = l.englishTrialGroup || l.pmtTrialGroup || l.trialLesson || {}; if (t.date) return { d: String(t.date).slice(0, 10), t: t.time || t.timeStart || '', g: t.groupName || t.name, tid: t.teacherId, tn: t.teacher }; if (l.trialLessonAt) return { d: String(l.trialLessonAt).slice(0, 10), t: String(l.trialLessonAt).slice(11, 16) }; return null; };
-  const today = new Date().toISOString().slice(0, 10);
+  const today = iso();
   const MISS = ['kelmadi', 'testga-kelmadi'];
   const list = all.filter(l => l.language === lang && (window.MAVR_LEAD_STAGES?.stageOf(l) === 'tashrif' || MISS.includes(l.status))).map(l => ({ l, v: vis(l) })).filter(x => x.v && x.v.d < today).sort((x, y) => y.v.d.localeCompare(x.v.d));
   const dm = d => `${d.slice(8, 10)}.${d.slice(5, 7)}`;

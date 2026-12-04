@@ -1,6 +1,6 @@
 // HR amallari: J-HREmployeeMenu, HREmployeeEdit, HRImpersonate, HRFaceSettings, HRFacePhoto, HRFaceLink,
 // HRManualMark, HRLeaveDecision, HRCandidate — CRM API (state.hrEmployees, /api/auth, /api/face-attendance, /api/leaves, /api/hr)
-import { route, store, api, esc, toast, sheet, go, dateLabel, phoneMask, iso, setSession } from '../core.js';
+import { route, store, api, esc, toast, sheet, go, dateLabel, phoneMask, iso, setSession, tk } from '../core.js';
 import { backhead, card, row, pill, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, ifield } from '../ui.js';
 
 const ROLES = [['sotuv-menejeri', 'Sotuv menejeri'], ['rop', 'ROP'], ['oqituvchi', "O'qituvchi"], ['ingliz-oqituvchi', "Ingliz tili o'qituvchisi"], ['rus-oqituvchi', "Rus tili o'qituvchisi"], ['head-of-teachers', 'Head of teachers'], ['yordamchi', 'Yordamchi ustoz'], ['administrator', 'Qabulxona administratori'], ['marketolog', 'Marketolog'], ['targetolog', 'Targetolog'], ['hr', 'HR menejer'], ['boshqaruvchi', 'Boshqaruvchi']];
@@ -157,7 +157,7 @@ export function faceLink() {
 // ── J-HRManualMark ─────────────────────────────────────────────────────────
 export function manualMark(empId = '') {
   const es = (store.state.hrEmployees || []).filter(e => e.status !== 'inactive');
-  const now = new Date(); const hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const now = tk(); const hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   open(`<h3>Qo'lda belgi qo'yish</h3>${select('Xodim', es.map(e => [e.id, e.name]), empId || es[0]?.id || '', 'id="em"')}<div class="grid2">${field('Sana', `id="dt" type="date" value="${iso()}" max="${iso()}"`)}${field('Vaqt', `id="tm" type="time" value="${hm}"`)}</div>
     ${select('Belgi turi', [['in', 'Keldim'], ['break', 'Tushlikka chiqdim'], ['out', 'Ketdim']], 'in', 'id="kd"')}${area('Izoh', 'id="nt" rows="2" placeholder="Sababi: telefoni ishlamadi"')}${foot()}<div style="font-size:12px;color:${C.muted};text-align:center">Jurnalda «qo'lda» deb ko'rinadi</div>`, (s, close) => {
     s.querySelector('[data-ok]').onclick = async ev => { const note = s.querySelector('#nt').value.trim(); if (!note) return toast('Sababini yozing', true); const b = ev.currentTarget; b.disabled = true;

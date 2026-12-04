@@ -1,6 +1,6 @@
 // Marketing, SMS, analitika, mobil ilova, Telegram bot sozlamasi, yo'riqnomalar, arxiv,
 // akademik, muloqot, qabulxona (tashrif, yordamchi ustoz), "tez orada" sahifalari
-import { route, store, api, esc, toast, sheet, go, fmt, money, dateLabel, phoneMask, iso, monthKey, monthName, debounce, cached, confirmSheet, loadState } from '../core.js';
+import { route, store, api, esc, toast, sheet, go, fmt, money, dateLabel, phoneMask, iso, monthKey, monthName, debounce, cached, confirmSheet, loadState, tk } from '../core.js';
 import { tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, iconbtn, bar, soon, STU_G, IMG, statBox, wirehead, wrow, wsec } from '../ui.js';
 import { allLeads, closedAmount, inMonth, mgrStats, LANGS, saveLead, COLS, stLabel, managers } from './sales.js';
 import { groupsList, staffName, todayWd, endTime, daysLabel } from './teach.js';
@@ -472,7 +472,7 @@ route('/walkin', async ({ q }) => {
   const today = allLeads().filter(l => String(l.createdAt || '').slice(0, 10) === iso() && /tashrif|qabulxona|walk/i.test(l.source || ''));
   const days = []; for (let i = 0; days.length < 6; i++) { const d = new Date(); d.setDate(d.getDate() + i); if (d.getDay() !== 0) days.push(iso(d)); }
   const taken = new Set(allLeads().filter(x => x.levelTest?.date).map(x => x.levelTest.date + ' ' + x.levelTest.time));
-  const nowHM = new Date().toTimeString().slice(0, 5);
+  const nowHM = tk().toTimeString().slice(0, 5);
   const free = d => LT_SLOTS.filter(t => !taken.has(d + ' ' + t) && (d !== iso() || t > nowHM));
   const mg = managers();
   const html = `${tophead('Yangi tashrif', "Markazga o'zi kelgan mijoz")}

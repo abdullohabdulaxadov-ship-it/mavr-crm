@@ -9,7 +9,8 @@
     const api = (p, o) => window.apiFetch(p, o);
     const shell = () => window.MavrShell;
     const fmt = n => n == null || Number.isNaN(Number(n)) ? '—' : String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-    const som = n => n ? `${fmt(n)} so'm` : '—';
+    // 0 → «0 so'm»; «—» faqat ma'lumot yo'q bo'lsa (null/undefined/NaN)
+    const som = n => (n == null || !Number.isFinite(Number(n))) ? '—' : `${fmt(Math.round(Number(n)))} so'm`;
     const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
     const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
     const tz = d => new Date(d).toLocaleString('sv-SE', { timeZone: 'Asia/Tashkent' }).replace(' ', 'T');
@@ -101,7 +102,7 @@
         const secs = el.querySelectorAll('section');
         const h2a = secs[0]?.querySelector('h2'); if (h2a) h2a.textContent = `Usullar bo'yicha · ${mName}`;
         const vals = meth ? [meth.naqd, meth.karta, meth.online, meth.yonda] : [];
-        secs[0]?.querySelectorAll(':scope > div:not(:first-child) b').forEach((b, i) => { b.textContent = vals[i] ? `${fmt(vals[i])} so'm` : '—'; });
+        secs[0]?.querySelectorAll(':scope > div:not(:first-child) b').forEach((b, i) => { b.textContent = meth ? som(vals[i] || 0) : '—'; });
         const items = (led?.items || []).slice(0, 8);
         rows(secs[1]?.querySelector('table'), items, x => [`${dShort(x.date)} ${hm(x.at)}`, `<b>${esc(x.studentName)}</b>`, esc(x.method), `<b style="color: #15803D">+${fmt(x.amount)}</b>`, esc(x.by || '—')]);
         // Smena: bugungi kassa yopilishi (/api/v2/cash/close)
@@ -128,7 +129,7 @@
         const all = led?.items || [];
         const sumC = c => all.filter(x => x.course === c).reduce((a, x) => a + x.amount, 0);
         const kp = el.querySelectorAll('.rise'); if (kp[0]) kp[0].querySelector('span').textContent = `${cap(mName)} tushumi`;
-        fill(el, [led ? som(led.total) : '—', som(sumC('Ingliz tili')), som(sumC('2+6')), som(sumC('PMT'))]);
+        fill(el, [led ? som(led.total) : '—', led ? som(sumC('Ingliz tili')) : '—', led ? som(sumC('2+6')) : '—', led ? som(sumC('PMT')) : '—']);
         const list = all.filter(x => (!INC.course || x.course === INC.course) && (!INC.group || x.group === INC.group) && (!INC.method || x.method === INC.method) && (!INC.by || x.by === INC.by));
         rows(el.querySelector('table'), list.slice(0, 50), x => [dShort(x.date), `<b>${esc(x.studentName)}</b>`, esc(x.group || '—'), esc(x.method), `<b style="color: #15803D">+${fmt(x.amount)}</b>`, esc(x.by || '—')]);
         const uniq = k => [...new Set(all.map(x => x[k]).filter(Boolean))].map(v => [v, v]);
@@ -153,22 +154,22 @@
         // Oy tanlovi: o'tgan oy va joriy oy
         const seg = el.querySelectorAll('[role=tablist]')[1];
         if (seg) { const a = seg.querySelectorAll('[role=tab]'); [prev, curMonth()].forEach((m, i) => { if (!a[i]) return; a[i].textContent = cap(MONTHS[Number(m.slice(5)) - 1]); setTab(a[i], m === mon); a[i].onclick = e => { e.preventDefault(); REP.month = m; report(); }; }); }
-        const [led, exp, sal, kom] = await Promise.all([api('/api/v2/finance/ledger?month=' + mon).catch(() => null), api('/api/v2/expenses?month=' + mon).catch(() => null), api('/api/v2/salary?month=' + mon).catch(() => null), api('/api/v2/kommunal?month=' + mon).catch(() => null)]);
+        // Tushum, xarajat, maosh va sof foyda — yagona manba (/api/v2/finance/summary → services/revenue.js)
+        const [led, sm] = await Promise.all([api('/api/v2/finance/ledger?month=' + mon).catch(() => null), api('/api/v2/finance/summary?month=' + mon).catch(() => null)]);
         if (!el.isConnected) return;
         const items = led?.items || [];
         const sumC = c => items.filter(x => x.course === c).reduce((a, x) => a + x.amount, 0);
-        const t = exp?.totals || {};
-        const salary = (sal?.rows || []).reduce((a, r) => a + (Number(r.net) || 0), 0);
-        const komTotal = Number(kom?.total ?? kom?.sum ?? 0) || 0;
-        const rent = (t.ijara || 0) + (t.kommunal || 0) + komTotal;
-        const ads = t.reklama || 0;
-        const other = (t.kitob || 0) + (t.ofis || 0) + (t.boshqa || 0);
-        const inc = led ? led.total : null;
-        const profit = inc == null ? null : inc - salary - rent - ads - other;
-        const neg = v => v ? `${fmt(v)} so'm` : '—';
+        const e = sm?.expenses || {};
+        const salary = e.salary || 0;
+        const rent = (e.ijara || 0) + (e.kommunal || 0);
+        const ads = e.reklama || 0;
+        const other = (e.kitob || 0) + (e.ofis || 0) + (e.boshqa || 0);
+        const inc = sm ? sm.income : (led ? led.total : null);
+        const profit = sm ? sm.profit : null;
+        const neg = v => sm ? som(v) : '—';
         const students = new Set(items.map(x => x.studentName)).size;
         const leadsN = (() => { try { const b = window.getLeadBuckets?.() || {}; return Object.values(b).flat().filter(l => String(l.createdAt || l.date || '').startsWith(mon)).length; } catch { return 0; } })();
-        fill(el, [som(inc), som(sumC('Ingliz tili')), som(sumC('2+6')), som(sumC('PMT')), neg(salary), neg(rent), neg(ads), neg(other), profit == null || !inc ? '—' : `${fmt(profit)} so'm`,
+        fill(el, [som(inc), led ? som(sumC('Ingliz tili')) : '—', led ? som(sumC('2+6')) : '—', led ? som(sumC('PMT')) : '—', neg(salary), neg(rent), neg(ads), neg(other), som(profit),
             items.length ? som(inc / items.length) : '—', students ? som((salary + rent + ads + other) / students) : '—', ads && leadsN ? som(ads / leadsN) : '—', inc ? `${Math.round(profit / inc * 100)}%` : '—']);
         // «−—» ko'rinmasin
         el.querySelectorAll('b').forEach(b => { if (b.textContent === '−—') b.textContent = '—'; });
@@ -186,22 +187,25 @@
         const el = mount('tab-hr', 'H2'); if (!el) return;
         hrTabs(el);
         const d = new Date(Date.now() - ATT.day * 864e5); const date = tz(d).slice(0, 10);
-        const r = await api('/api/face-attendance/attempts?date=' + date).catch(() => null);
+        // Kechikish: server hisobi (xodim ish grafigi + salaryRules.LATE, Asia/Tashkent) — /api/v2/hr/attendance-day
+        const [r, ad] = await Promise.all([api('/api/face-attendance/attempts?date=' + date).catch(() => null), api('/api/v2/hr/attendance-day?date=' + date).catch(() => null)]);
         if (!el.isConnected) return;
+        const sched = new Map((ad?.rows || []).map(x => [String(x.id), x]));
         const marks = (r?.attempts || []).filter(m => m.ok !== false);
         const staff = emps().filter(e => e.role !== 'admin' && (!ATT.dept || ROLE(e.role) === ATT.dept));
         const per = staff.map(e => {
             const m = marks.filter(x => x.employeeId === e.id).sort((a, b) => a.time.localeCompare(b.time));
             const inn = m.find(x => x.status === 'in'); const brk = m.find(x => x.status === 'break'); const out = [...m].reverse().find(x => x.status === 'out');
             const teacher = /oqituvchi|teacher|ustoz|yordam/.test(e.role);
-            const late = !!inn && !teacher && inn.time > '09:05';
+            const sc = sched.get(String(e.id));
+            const late = !!inn && !!sc && sc.lateMinutes > 0;
             const lastK = m.length ? m[m.length - 1].status : '';
-            return { e, inn, brk, out, teacher, late, lunch: lastK === 'break', absent: !inn };
+            return { e, inn, brk, out, teacher, late, sc, lunch: lastK === 'break', absent: !inn };
         });
         const total = staff.length;
         kpis(el, [[`${per.filter(x => x.inn).length}/${total}`], [String(per.filter(x => x.inn && !x.late).length)], [String(per.filter(x => x.late).length)], [String(per.filter(x => x.lunch).length)], [String(per.filter(x => x.absent).length)]]);
         const st = x => x.out ? tag('Ketdi', 'grey') : x.lunch ? tag('Tushlikda', 'blue') : x.late ? tag(`Kechikdi · ${x.inn.time}`, 'amber') : x.inn ? tag('Ishda', 'green') : ATT.day === 0 ? tag('Face ID kutilmoqda', 'grey') : tag('Kelmagan', 'red');
-        rows(el.querySelector('table'), per.sort((a, b) => Number(!!b.inn) - Number(!!a.inn) || String(a.e.name).localeCompare(String(b.e.name))), x => [`<div style="display: flex; gap: 10px; align-items: center">${avatarImg(x.e.name, x.e.id, x.e.avatar)}<b>${esc(x.e.name)}</b></div>`, x.teacher ? 'Dars jadvali' : '09:00–18:00', x.inn?.time || '—', x.brk?.time || '—', x.out?.time || '—', st(x)]);
+        rows(el.querySelector('table'), per.sort((a, b) => Number(!!b.inn) - Number(!!a.inn) || String(a.e.name).localeCompare(String(b.e.name))), x => [`<div style="display: flex; gap: 10px; align-items: center">${avatarImg(x.e.name, x.e.id, x.e.avatar)}<b>${esc(x.e.name)}</b></div>`, x.sc ? `${x.sc.start}–${x.sc.end}` : (x.teacher ? 'Dars jadvali' : '—'), x.inn?.time || '—', x.brk?.time || '—', x.out?.time || '—', st(x)]);
         const seg = el.querySelectorAll('[role=tablist]')[1];
         if (seg) seg.querySelectorAll('[role=tab]').forEach((a, i) => { setTab(a, i === ATT.day); a.onclick = e => { e.preventDefault(); if (i < 2) { ATT.day = i; attendance(); } else old('hr', { hrSection: 'davomat' }); }; });
         dropdown(byText(el, 'button', "Bo'lim"), "Bo'lim", [...new Set(emps().map(e => ROLE(e.role)))].map(v => [v, v]), ATT.dept, v => { ATT.dept = v; attendance(); });
@@ -225,9 +229,7 @@
             if (note === null) return;
             try { await api(`/api/leaves/${b.dataset.id}/${b.dataset.lv}`, { method: 'POST', body: JSON.stringify({ note }) }); toast(b.dataset.lv === 'approve' ? 'Tasdiqlandi' : 'Rad etildi'); leaves(); } catch (e) { toast(e.message, 3500); }
         });
-        const tl = el.querySelector('[role=tablist]');
-        tl?.insertAdjacentHTML('afterend', `<div style="display: flex; gap: 8px; margin-top: -4px"><span style="margin-left: auto"></span><button type="button" class="g" id="v2LvAdd" style="height: 40px; padding: 0 14px; border-radius: 13px; font-size: 13.5px; font-weight: 600; color: #16233B">Ruxsat berish</button></div>`);
-        el.querySelector('#v2LvAdd').onclick = () => old('hr', { hrSection: 'ruxsatlar' });
+        // «Ruxsat berish» kanvasda yo'q — xodim kartasida (HR › Xodim) va mobil ilovada qoladi
     }
 
     // ── D-H5: HR · Vakansiyalar (nomzodlar oqimi) ────────────────────────────
@@ -254,19 +256,20 @@
     }
 
     // ── D-A1: Akademik · Sinov darslari ──────────────────────────────────────
-    function trials() {
+    async function trials() {
         const el = mount('tab-teachers-section', 'A1'); if (!el) return;
         tabs(el, { 'Sinov darslari': () => window.switchTab('teachers-section', { teachersSection: 'trial' }), "Yordamchi mashg'ulotlari": () => window.switchTab('assistant-sessions'), 'Ustozlar reytingi': () => window.switchTab('teachers-section', { teachersSection: 'rating' }), 'Darslik': () => window.switchTab('teachers-section', { teachersSection: 'textbook' }) });
-        let leads = [];
-        try { const b = window.getLeadBuckets?.() || {}; leads = Object.entries(b).flatMap(([lang, xs]) => (Array.isArray(xs) ? xs : []).map(l => ({ ...l, _lang: lang }))); } catch { /* yo'q */ }
-        const teachers = (() => { try { return window.getAllTeachersForSection?.() || []; } catch { return []; } })();
-        const list = leads.filter(l => !l.deletedAt && (l.status === 'sinov-darsida' || l.trialLesson)).map(l => {
-            let teacher = teachers.find(t => t.id === (l.trialLesson?.teacherId || ''))?.name || ''; let when = l.trialLesson?.date || l.trialLesson?.time || '';
-            try { const g = window.getLeadTrialGroupSummary?.(l, l._lang); if (g) { teacher = g.teacher || teacher; when = g.when || when; } } catch { /* yo'q */ }
-            const att = String(l.trialLesson?.attendance?.status || l.trialLesson?.attendance || '');
-            const st = /absent|kelmadi/.test(att) ? ['Kelmadi', 'red'] : (/present|keldi/.test(att) || /qaror/.test(String(l.status || l.stage))) ? ['Keldi → qaror', 'blue'] : ['Rejalashtirilgan', 'amber'];
-            return { l, teacher, when, st, group: l.trialLesson?.groupName || l.group || '' };
-        });
+        // Guruh va vaqt — sinov yozuvi (study_trial_slots) va lid yozuvidan (/api/v2/trials)
+        const r = await api('/api/v2/trials').catch(() => null);
+        if (!el.isConnected) return;
+        const MON3 = ['yan', 'fev', 'mar', 'apr', 'may', 'iyun', 'iyul', 'avg', 'sen', 'okt', 'noy', 'dek'];
+        const whenOf = x => x.date ? `${Number(x.date.slice(8, 10))}-${MON3[Number(x.date.slice(5, 7)) - 1]}${x.time ? ' ' + x.time.slice(0, 5) : ''}` : (x.time || '');
+        const ST = { kelmadi: ['Kelmadi', 'red'], keldi: ['Keldi → qaror', 'green'], reja: ['Rejalashtirilgan', 'blue'] };
+        // «Bu hafta»: sinov sanasi shu haftada (Du–Ya, Toshkent)
+        const t0 = today(); const wd = (new Date(t0 + 'T12:00:00Z').getUTCDay() + 6) % 7;
+        const wk0 = tz(Date.parse(t0 + 'T12:00:00+05:00') - wd * 864e5).slice(0, 10), wk1 = tz(Date.parse(t0 + 'T12:00:00+05:00') + (6 - wd) * 864e5).slice(0, 10);
+        const inWeek = x => !!x.date && x.date >= wk0 && x.date <= wk1;
+        const list = (r?.items || []).filter(inWeek).map(x => ({ l: x, teacher: x.teacher ? x.teacher.split(' ')[0] : '', when: whenOf(x), st: ST[x.state], group: x.group }));
         rows(el.querySelector('table'), list, x => [`<b>${esc(x.l.name || '—')}</b>`, esc(x.l.phone || '—'), esc([x.group, x.teacher].filter(Boolean).join(' · ') || '—'), esc(x.when || '—'), tag(...x.st)], "Hozirda sinov darsida o'quvchi yo'q");
         dropdown(byText(el, 'button', 'Ustoz'), 'Ustoz', [...new Set(list.map(x => x.teacher).filter(Boolean))].map(v => [v, v]), '', v => el.querySelectorAll('tbody tr').forEach((tr, i) => { tr.style.display = !v || list[i]?.teacher === v ? '' : 'none'; }));
         dropdown(byText(el, 'button', 'Holat'), 'Holat', [['Rejalashtirilgan', 'Rejalashtirilgan'], ['Keldi → qaror', 'Keldi → qaror'], ['Kelmadi', 'Kelmadi']], '', v => el.querySelectorAll('tbody tr').forEach((tr, i) => { tr.style.display = !v || list[i]?.st[0] === v ? '' : 'none'; }));
@@ -374,25 +377,25 @@
     }
 
     // ── D-N1: Analitika ──────────────────────────────────────────────────────
-    const AN = { p: 'Oy' };
-    function analytics() {
+    const AN = { p: 'Oy', course: '' };
+    // Jami lid, konversiya, kanallar, rad sabablari — D-S5 Statistika bilan BITTA hisob (/api/leads/funnel → leadBoard.funnel)
+    async function analytics() {
         const el = mount('tab-analitika', 'N1'); if (!el) return;
         tabs(el, { "Ta'lim": () => old('analitika', { analitikaSection: 'akademik' }), 'Moliya': () => old('analitika', { analitikaSection: 'moliyaviy' }), 'Xodimlar': () => old('analitika', { analitikaSection: 'xodimlar' }) });
         const seg = el.querySelectorAll('[role=tablist]')[1];
         seg?.querySelectorAll('[role=tab]').forEach(a => { setTab(a, a.textContent.trim() === AN.p); a.onclick = e => { e.preventDefault(); AN.p = a.textContent.trim(); analytics(); }; });
-        const days = AN.p === 'Hafta' ? 7 : AN.p === 'Chorak' ? 92 : 31; const since = Date.now() - days * 864e5;
-        let leads = []; try { leads = Object.values(window.getLeadBuckets?.() || {}).flat().filter(l => !l.deletedAt && new Date(l.createdAt || l.date || 0).getTime() >= since); } catch { /* yo'q */ }
-        const won = leads.filter(l => /muvaffaqiyatli-sotuv|sotildi|won|tolov|o'quvchi/.test(String(l.status || l.stage || '').toLowerCase()) && !/muvaffaqiyatsiz/.test(String(l.status)));
-        const sumWon = (() => { const pays = gi('payments'); const ids = new Set(won.map(l => l.studentId).filter(Boolean)); return pays.filter(p => ids.has(p.studentId)).reduce((a, p) => a + (Number(p.amount ?? p.paid) || 0), 0); })();
-        const speed = leads.map(l => l.firstContactAt && l.createdAt ? (new Date(l.firstContactAt) - new Date(l.createdAt)) / 60000 : null).filter(v => v != null && v >= 0);
-        kpis(el, [[leads.length ? String(leads.length) : '—'], [leads.length ? `${Math.round(won.length / leads.length * 100)}%` : '—'], [som(sumWon)], [speed.length ? `${Math.round(speed.reduce((a, b) => a + b, 0) / speed.length)} daq` : '—']]);
+        const days = AN.p === 'Hafta' ? 7 : AN.p === 'Chorak' ? 92 : 31;
+        const from = tz(Date.now() - (days - 1) * 864e5).slice(0, 10);
+        const p = new URLSearchParams({ course: AN.course, from, sourcesLimit: '6' });
+        const f = await api('/api/leads/funnel?' + p).catch(() => null);
+        if (!el.isConnected) return;
+        const sumWon = f ? f.closedSum : null; // shu davr lidlaridan o'quvchi bo'lganlarning to'lovlari
+        kpis(el, [[f ? String(f.total) : '—'], [f && f.total ? `${Math.round(f.conversion)}%` : '—'], [som(sumWon)], ['—']]);
         const secs = el.querySelectorAll('section');
         const bars = (sec, pairs) => { if (!sec) return; const body = [...sec.children].slice(1); body.forEach(b => b.remove()); const mx = Math.max(1, ...pairs.map(p => p[1])); sec.insertAdjacentHTML('beforeend', pairs.length ? pairs.map(([l, v, sub]) => `<div style="display: grid; grid-template-columns: 150px 1fr 70px; gap: 10px; align-items: center; padding: 7px 0; font-size: 13px"><span>${esc(l)}</span><div style="height: 10px; border-radius: 5px; background: rgba(22,35,59,0.06)"><div style="height: 10px; border-radius: 5px; width: ${Math.round(v / mx * 100)}%; background: #27519F"></div></div><b style="text-align: right">${esc(sub)}</b></div>`).join('') : '<div style="font-size: 13.5px; color: #4A5873">—</div>'); };
-        const by = {}; leads.forEach(l => { const k = l.source || (l.leadType === 'organic' ? 'Organik' : 'Target'); (by[k] = by[k] || [0, 0])[0]++; if (won.includes(l)) by[k][1]++; });
-        bars(secs[0], Object.entries(by).sort((a, b) => b[1][0] - a[1][0]).slice(0, 6).map(([k, [n, w]]) => [k, w / n * 100, `${Math.round(w / n * 100)}%`]));
-        const rej = {}; leads.filter(l => /muvaffaqiyatsiz|bekor|rad/.test(String(l.status || l.stage))).forEach(l => { const k = l.lostReason || l.rejectReason || l.twoSixStatus || 'Sabab koʻrsatilmagan'; rej[k] = (rej[k] || 0) + 1; });
-        bars(secs[1], Object.entries(rej).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => [k, v, String(v)]));
-        dropdown(byText(el, 'button', "Yo'nalish"), "Yo'nalish", [['english', 'Ingliz tili'], ['pmt', 'PMT']], '', () => analytics());
+        bars(secs[0], (f?.sources || []).map(x => [x.source, x.conversion, `${x.conversion}%`]));
+        bars(secs[1], (f?.dropped.reasons || []).slice(0, 6).map(x => [x.reason, x.count, String(x.count)]));
+        dropdown(byText(el, 'button', "Yo'nalish"), "Yo'nalish", [['english', 'Ingliz tili'], ['german', 'Nemis tili'], ['korean', 'Koreys tili']], AN.course, v => { AN.course = v; analytics(); });
     }
 
     // ── D-Z1: Sozlamalar ─────────────────────────────────────────────────────

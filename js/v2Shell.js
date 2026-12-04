@@ -2,6 +2,9 @@
 // ruxsat etilgan bo'limlar. Menyu tarkibi js/roleMenu.js dan. app.js → applyRoleBasedAccess() chaqiradi.
 (function () {
     'use strict';
+    // Asia/Tashkent devor soati — V2 ekranlari uchun yagona yordamchi (getHours/getDate Toshkent bo'yicha).
+    window.tkDate = (v = new Date()) => { const d = new Date(v); if (isNaN(d)) return d; const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Tashkent', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(d).map(x => [x.type, x.value])); return new Date(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second); };
+    window.tkIso = (v = new Date()) => { const t = window.tkDate(v); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
     const MENU = window.MAVR_ROLE_MENU;
     // Ikonkalar kanvas HTML'idan aynan (stroke 1.9, 18px)
     const P = {
@@ -66,7 +69,7 @@
         const groups = MENU.MENUS[roleKey] || MENU.MENUS.tozalovchi;
         nav.setAttribute('aria-label', 'Asosiy menyu');
         nav.innerHTML = groups.map(([title, ids]) => `${title ? `<span class="v2-sect">${esc(title)}</span>` : ''}${ids.filter(id => itemTarget(id)).map(id =>
-            `<a href="#" class="v2-item" data-v2-item="${id}">${svg(MENU.ITEMS[id].ic)}${esc(MENU.ITEMS[id].dlabel || MENU.ITEMS[id].label)}</a>`).join('')}`).join('');
+            `<a href="#" class="v2-item" data-v2-item="${id}">${svg(MENU.ITEMS[id].dic || MENU.ITEMS[id].ic)}${esc(MENU.ITEMS[id].dlabel || MENU.ITEMS[id].label)}</a>`).join('')}`).join('');
         if (!sidebar.querySelector('.v2-brand')) {
             sidebar.insertAdjacentHTML('afterbegin', `${snow()}<div class="v2-brand"><div><span class="v2-logo"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10l4-4 4 4 4-4 4 4M4 17l4-4 4 4 4-4 4 4"/></svg></span><span class="name">Mavriyat</span></div><button type="button" class="v2-collapse" aria-label="Menyuni yig'ish"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button></div>`);
             sidebar.insertAdjacentHTML('beforeend', `<div class="v2-side-foot"><div class="v2-online"><div><span>ONLAYN</span><span class="n" id="v2OnlineN">● —</span></div><div class="av" id="v2OnlineAv"></div></div>${roleKey === 'admin' ? `<a href="#" class="v2-item" data-v2-settings>${svg('gear')}Sozlamalar</a>` : ''}</div>`);
@@ -102,7 +105,7 @@
     const WD = ['Yakshanba', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba'];
     const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
     function greeting() {
-        const h = new Date().getHours();
+        const h = window.tkDate().getHours();
         const g = h < 5 ? 'Xayrli tun' : h < 12 ? 'Xayrli tong' : h < 18 ? 'Xayrli kun' : 'Xayrli kech';
         return `${g}, ${String(user?.name || '').split(' ')[0] || ''}`;
     }

@@ -11,7 +11,8 @@ const norm = s => String(s || '').toLowerCase().replace(/[ʻʼ'‘’`]/g, '').s
 
 function kindOf(role) {
     const r = String(role || '').toLowerCase();
-    if (['rahbar', 'direktor', 'boshliq'].includes(r)) return 'rahbar';
+    // 'admin' — tizimdagi rahbar (direktor) roli: 30 000 000; boshqaruvchi alohida 20 000 000
+    if (['rahbar', 'direktor', 'boshliq', 'admin'].includes(r)) return 'rahbar';
     if (r === 'boshqaruvchi') return 'boshqaruvchi';
     if (r === 'administrator' || r === 'qabulxona') return 'qabulxona';
     if (r === 'yordamchi') return 'yordamchi';
@@ -111,7 +112,7 @@ async function compute(pool, month) {
             const p = R.salesPay({ ...s, isTop: top === e.id });
             row.gross = p.total; row.breakdown = { ...p, turnover: s.turnover, sales: s.sales, newStudents: s.newStudents.length, lateRemainders: s.lateRemainders };
         } else if (kind === 'rop') {
-            const rule = ropRules[e.id];
+            const rule = R.ropRuleFor(e, ropRules);
             if (rule) {
                 const ids = new Set(teams[e.id] || []);
                 const list = members.filter(m => m.status === 'active' && ids.has(students.get(m.student_id)?.manager_id)).map(m => ({

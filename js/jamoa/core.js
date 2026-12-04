@@ -137,8 +137,11 @@ export const fmt = n => { const x = Math.round(Number(n) || 0); return (x < 0 ? 
 export const money = n => fmt(n) + " so'm";
 const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
 const WD = ['Yakshanba', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba'];
-export const todayStr = () => { const d = new Date(); return `${WD[d.getDay()]}, ${d.getDate()}-${MONTHS[d.getMonth()]}`; };
-export const iso = (d = new Date()) => { const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000); return z.toISOString().slice(0, 10); };
+// Asia/Tashkent devor soati: qaytgan Date ning getHours/getDate/... maydonlari Toshkent vaqtini beradi
+// (telefon/brauzer boshqa zonada bo'lsa ham). Barcha "bugun", "hozir" hisoblari shu orqali.
+export const tk = (v = new Date()) => { const d = new Date(v); if (isNaN(d)) return d; const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Tashkent', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(d).map(x => [x.type, x.value])); return new Date(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second); };
+export const todayStr = () => { const d = tk(); return `${WD[d.getDay()]}, ${d.getDate()}-${MONTHS[d.getMonth()]}`; };
+export const iso = (d = new Date()) => { const t = tk(d); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
 export const monthKey = (d = new Date()) => iso(d).slice(0, 7);
 export const monthName = (m = new Date().getMonth()) => MONTHS[m];
 export function dateLabel(v) {

@@ -1,5 +1,5 @@
 // HR va xodim: xodimlar, davomat, vakansiya, ruxsatlar, jarimalar, tuzilma, Face ID; profil
-import { route, store, api, esc, toast, sheet, go, fmt, money, dateLabel, phoneMask, iso, monthKey, monthName, loadMe, confirmSheet, CAB_NAMES } from '../core.js';
+import { route, store, api, esc, toast, sheet, go, fmt, money, dateLabel, phoneMask, iso, monthKey, monthName, loadMe, confirmSheet, CAB_NAMES, tk } from '../core.js';
 import { statBox, statCard, maskPhone, langLine, tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, emptyBox, ifield, wrow, wirehead, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, iconbtn, bar, IMG, logo } from '../ui.js';
 import { logout } from '../main.js';
 
@@ -400,7 +400,7 @@ route('/profile/sessions', async () => {
 route('/support', async () => {
   // Yuborilgan xabarlar shu qurilmada saqlanadi (javob Telegram'da @mavr_support'dan keladi)
   const KEY = 'mv_support_log'; let log = []; try { log = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { log = []; }
-  const hm = d => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const hm = v => { const d = tk(v); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
   const bub = (t, mine, time = '') => `<div style="display:flex;justify-content:${mine ? 'flex-end' : 'flex-start'}"><div style="max-width:82%;padding:10px 12px;border-radius:18px;background:${mine ? C.brand : 'rgba(255,255,255,.88)'};color:${mine ? '#fff' : C.navy};font-size:14px;line-height:1.4;box-shadow:0 2px 8px rgba(22,35,59,.06)">${esc(t)}${time ? `<div style="font-size:10.5px;opacity:.7;text-align:right;margin-top:3px">${esc(time)}</div>` : ''}</div></div>`;
   const html = `${backhead("Qo'llab-quvvatlash")}
     <div data-chat style="display:flex;flex-direction:column;gap:8px;padding-bottom:70px">${bub('Assalomu alaykum! Qanday yordam kerak?', false)}${log.slice(-40).map(m => bub(m.t, true, m.h)).join('')}</div>

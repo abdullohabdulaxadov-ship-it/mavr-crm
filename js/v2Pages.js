@@ -5,7 +5,7 @@
     const api = (p, o) => window.apiFetch(p, o);
     const shell = () => window.MavrShell;
     const fmt = n => n == null ? '—' : String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-    const S = { month: new Date().toISOString().slice(0, 7) };
+    const S = { month: (window.tkIso ? window.tkIso() : new Date().toISOString()).slice(0, 7) };
 
     function detail(r) {
         const b = r.breakdown || {};
@@ -38,10 +38,10 @@
         const pay = `${Number(d.payDate.slice(8))}-${MON_L[Number(d.payDate.slice(5, 7)) - 1]}`;
         shell().setTitle('Moliya · maoshlar', `Hamma xodim · shu daqiqadagi hisob · ${monL} maoshi ${pay}da beriladi`);
         const rows = d.rows.filter(r => ORDER.includes(r.kind)).sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
-        const fund = rows.reduce((a, r) => a + (r.net ?? r.gross ?? 0), 0);
         const std = rows.filter(r => STD_KINDS.includes(r.kind)).reduce((a, r) => a + (r.gross || 0), 0);
         const by = k => rows.filter(r => r.kind === k).reduce((a, r) => a + (r.gross || 0), 0);
         const kpiPart = rows.filter(r => !STD_KINDS.includes(r.kind)).reduce((a, r) => a + (r.net ?? r.gross ?? 0), 0);
+        const fund = std + kpiPart; // kanvas: fond = standart (oʻzgarmas) + KPI qismi
         const kp = (l, v, sub, img) => `<div class="g rise" style="position: relative; border-radius: 22px; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow: hidden">${img ? `<img src="images/v2/${img}" alt="" class="fl" style="position: absolute; right: 12px; top: 10px; width: 54px; height: 54px; animation-delay: -1s">` : ''}<span style="font-size: 12px; font-weight: 600; color: #4A5873; text-transform: uppercase; letter-spacing: .04em; padding-right: 56px">${l}</span><span class="h" style="font-size: 28px; font-weight: 700; color: #16233B">${v}</span><span style="font-size: 12.5px; color: #27519F; font-weight: 600">${sub}</span></div>`;
         const tab = (l, on, attr) => `<a href="#" role="tab" ${attr} aria-selected="${on}" style="height: 36px; padding: 0 14px; border-radius: 12px; display: flex; align-items: center; gap: 6px; font-size: 13.5px; ${on ? 'font-weight: 700; background: #16233B; color: #FFFFFF' : 'font-weight: 500; color: #33415C'}">${l}</a>`;
         const th = t => `<th scope="col" style="padding: 12px 14px; text-align: left; position: sticky; top: 0; background: rgba(244,247,253,0.96)">${t}</th>`;
@@ -93,7 +93,7 @@
         const at = (r, slot, days) => d.groups.filter(g => inRoom(g, r) && g.timeStart && g.weekdays.some(w => days.includes(w)) && toMin(g.timeStart) < toMin(slot) + 90 && toMin(slot) < toMin(g.timeStart) + (g.duration || 90));
         const total = d.rooms.reduce((a, r) => a + (r.capacity || 0), 0);
         const used = d.rooms.reduce((a, r) => a + d.slots.reduce((b, sl) => b + (at(r, sl, [1, 3, 5]).length ? 1 : 0) + (at(r, sl, [2, 4, 6]).length ? 1 : 0), 0), 0);
-        const now = new Date(); const wd = now.getDay(); const nm = now.getHours() * 60 + now.getMinutes();
+        const now = window.tkDate(); const wd = now.getDay(); const nm = now.getHours() * 60 + now.getMinutes();
         const nowG = r => d.groups.find(g => inRoom(g, r) && g.weekdays.includes(wd) && toMin(g.timeStart) <= nm && nm < toMin(g.timeStart) + (g.duration || 90)) || d.groups.find(g => inRoom(g, r) && g.weekdays.includes(wd));
         const todayN = r => d.slots.filter(sl => at(r, sl, [wd]).length).length;
         const seat = (on, i) => `<span style="animation: seat .5s cubic-bezier(.2,.9,.3,1.4) ${(i * 0.03).toFixed(2)}s both"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M7 3h10v9H7z" fill="${on ? '#27519F' : 'rgba(22,35,59,.15)'}" rx="2"/><path d="M5 12h14v3H5zM7 15v6M17 15v6" stroke="${on ? '#27519F' : 'rgba(22,35,59,.15)'}" stroke-width="2.2" stroke-linecap="round" fill="${on ? '#27519F' : 'rgba(22,35,59,.15)'}"/></svg></span>`;

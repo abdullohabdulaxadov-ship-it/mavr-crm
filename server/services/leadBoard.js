@@ -243,17 +243,37 @@ async function board(pool, user, query = {}) {
     };
 }
 
+// Eski holat yorliqlari («Atkaz qildi», «Otkaz», «Rad etdi», «muvaffaqiyatsiz») → «Bekor»
+function reasonLabel(r) {
+    const t = String(r || '').trim();
+    if (!t) return 'Sabab koʻrsatilmagan';
+    if (/^(atkaz|otkaz|отказ|rad\s*et|bekor|muvaffaqiyatsiz)/i.test(t)) return 'Bekor';
+    return t;
+}
+function mergeReasons(rows) {
+    const m = new Map();
+    rows.forEach(r => { const k = reasonLabel(r.cancel_reason); m.set(k, (m.get(k) || 0) + r.n); });
+    return [...m].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count);
+}
+
+// Lid statistikasi — YAGONA hisob (D-S5 Statistika va D-N1 Analitika): jami lid, konversiya, kanallar, rad sabablari
 async function funnel(pool, user, query = {}) {
     const scope = await scopeFor(pool, user);
     const { params, where } = buildFilters({ ...query, q: '', reason: '' }, scope);
     const whereSql = where.join(' AND ');
-    const [counts, reasons, sources, conv] = await Promise.all([
+    const [counts, reasons, sources, conv, closed] = await Promise.all([
         pool.query(`SELECT stage, COUNT(*)::int AS n FROM leads WHERE ${whereSql} GROUP BY stage`, params),
         pool.query(`SELECT cancel_reason, COUNT(*)::int AS n FROM leads WHERE ${whereSql} AND stage = 'bekor' GROUP BY cancel_reason ORDER BY n DESC`, params),
         // D-S5: lid manbalari (eng ko'p 5 tasi)
-        pool.query(`SELECT COALESCE(NULLIF(source, ''), '—') AS source, COUNT(*)::int AS n FROM leads WHERE ${whereSql} GROUP BY 1 ORDER BY n DESC LIMIT 5`, params).catch(() => ({ rows: [] })),
+        // D-N1: har kanal bo'yicha o'quvchiga aylanganlar ham (kanal konversiyasi)
+        pool.query(`SELECT COALESCE(NULLIF(source, ''), '—') AS source, COUNT(*)::int AS n,
+                           COUNT(*) FILTER (WHERE stage = 'aylandi' OR EXISTS (SELECT 1 FROM students s WHERE s.extra_data->'leadRef'->>'id' = leads.id))::int AS won
+                      FROM leads WHERE ${whereSql} GROUP BY 1 ORDER BY n DESC LIMIT ${Math.min(20, Math.max(1, Number(query.sourcesLimit) || 5))}`, params).catch(() => ({ rows: [] })),
         // Haqiqiy o'quvchiga aylanganlar: bosqichi «aylandi» yoki o'quvchi kartasi shu lidga bog'langan (leadRef)
         pool.query(`SELECT COUNT(*)::int AS n FROM leads WHERE ${whereSql} AND (stage = 'aylandi' OR EXISTS (SELECT 1 FROM students s WHERE s.extra_data->'leadRef'->>'id' = leads.id))`, params).catch(() => null),
+        // Yopilgan summa: shu lidlardan bo'lgan o'quvchilarning to'lovlari (study_ledger)
+        pool.query(`SELECT COALESCE(SUM(l.amount), 0)::bigint AS sum FROM study_ledger l JOIN students s ON s.id = l.student_id
+                     WHERE l.kind = 'payment' AND l.voided_at IS NULL AND s.extra_data->'leadRef'->>'id' IN (SELECT id FROM leads WHERE ${whereSql})`, params).catch(() => null),
     ]);
     const c = Object.fromEntries(counts.rows.map(r => [r.stage, r.n]));
     // Voronka kumulyativ: keyingi bosqichga o'tgan lid oldingisidan ham o'tgan hisoblanadi
@@ -273,14 +293,17 @@ async function funnel(pool, user, query = {}) {
         steps,
         dropped: {
             label: 'Chiqib ketganlar (Bekor)', count: bekor,
-            reasons: reasons.rows.map(r => ({ reason: r.cancel_reason || '—', count: r.n })),
+            reasons: mergeReasons(reasons.rows),
         },
         total: yangi,
-        sources: sources.rows.map(r => ({ source: r.source, count: r.n })),
+        won: aylandi,
+        closedSum: closed ? Number(closed.rows[0].sum) || 0 : null,
+        conversion: yangi ? Math.round(aylandi / yangi * 1000) / 10 : null,
+        sources: sources.rows.map(r => ({ source: r.source, count: r.n, won: r.won || 0, conversion: r.n ? Math.round((r.won || 0) / r.n * 100) : 0 })),
     };
 }
 
 module.exports = {
-    migrate, board, funnel, scopeFor, leadInScope,
+    migrate, board, funnel, reasonLabel, scopeFor, leadInScope,
     getCancelReasons, setCancelReasons, getTeams, setTeams, stageCaseSql,
 };

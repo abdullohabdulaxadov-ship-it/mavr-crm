@@ -1,5 +1,5 @@
 // Bosh sahifalar (har kabinet), Ko'proq (menyu), bildirishnomalar, qidiruv
-import { route, store, api, esc, go, fmt, money, dateLabel, todayStr, iso, monthKey, monthName, debounce, CAB_NAMES, CAB_TO_ROLE, cached } from '../core.js';
+import { route, store, api, esc, go, fmt, money, dateLabel, todayStr, iso, monthKey, monthName, debounce, CAB_NAMES, CAB_TO_ROLE, cached, tk } from '../core.js';
 import { statBox, statCard, card, sect, row, pill, kpi, grid, avatar, tile, svg, C, T, btn, bar, kv, chev, iconbtn, mtile, empty, IMG, tophead, backhead, search, STU_G, wirehead } from '../ui.js';
 import { allLeads, mgrStats, stPill, closedAmount, inMonth, myManagerId, mgrName, COLS, stLabel } from './sales.js';
 import { groupsList, daysLabel, endTime, todayWd, staffName } from './teach.js';
@@ -14,7 +14,7 @@ const head = () => `<div class="top">${avatar(store.user.name, 44, { src: store.
   ${['admin', 'rec'].includes(store.cab) ? iconbtn('search', 'Qidirish', '#/search') : ''}${iconbtn('bell', 'Bildirishnomalar', '#/notif', notifCount() > 0)}</div>`;
 const listCard = items => `<div class="card g" style="padding:6px 14px;gap:0">${items.join('')}</div>`;
 const todoRow = (ic, c, b, t, sub, n, h) => `<a href="${h}" style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07);color:${C.navy}">${tile(ic, c, b, 36)}<div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t)}</div><div style="font-size:12.5px;color:${C.muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(sub)}</div></div>${n != null ? `<span style="min-width:28px;height:28px;border-radius:14px;background:${ic === 'eye' ? C.bad : b};color:${ic === 'eye' ? '#fff' : c};font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;padding:0 8px">${n}</span>` : chev()}</a>`;
-const hhmm = v => { const d = new Date(v); return isNaN(d) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const hhmm = v => { const d = tk(v); return isNaN(d) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const isToday = v => v && iso(new Date(v)) === iso();
 const notifCount = () => allLeads().filter(l => isToday(l.createdAt) && (store.cab !== 'sales' || l.managerId === myManagerId())).length;
 
@@ -128,7 +128,7 @@ async function teacherHome() {
   const rooms = d.settings?.rooms || [];
   const att = await cached('home:tatt', () => api('/api/attendance/teacher-summary?month=' + monthKey()).catch(() => null));
   const attPct = att?.percent ?? att?.summary?.percent;
-  const nowM = new Date().getHours() * 60 + new Date().getMinutes(); const toM = t => Number((t || '0:0').slice(0, 2)) * 60 + Number((t || '0:0').slice(3, 5));
+  const nowM = tk().getHours() * 60 + tk().getMinutes(); const toM = t => Number((t || '0:0').slice(0, 2)) * 60 + Number((t || '0:0').slice(3, 5));
   const hw = (store.state.homeworkSubmissions || []).filter(h => h.status === 'pending' || h.status === 'submitted').length;
   const R = 'display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;box-sizing:content-box;padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px;color:#16233B';
   const room = g => rooms.find(r => r.id === g.roomId)?.name || '—';
@@ -151,7 +151,7 @@ async function asstHome() {
   const [r, av] = await Promise.all([api('/api/assistant-sessions/bookings').catch(() => ({})), aid ? api('/api/assistant-sessions/availability?' + new URLSearchParams({ assistantId: aid })).catch(() => ({})) : {}]);
   const list = (r.bookings || r.items || []).filter(b => !['cancelled'].includes(b.status));
   const tm = b => String(b.time || b.start || '').slice(0, 5);
-  const nowM = new Date().getHours() * 60 + new Date().getMinutes(); const toM = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  const nowM = tk().getHours() * 60 + tk().getMinutes(); const toM = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
   const hm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
   const booked = list.filter(b => b.date === iso());
   // Bugungi birinchi bo'sh vaqt (kanvasdagi «Bo'sh · Hali hech kim yozilmagan» qatori)

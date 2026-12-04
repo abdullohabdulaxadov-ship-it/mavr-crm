@@ -97,7 +97,7 @@
     // ── D-R7: Boshqaruvchi kabineti ─────────────────────────────────────────
     async function managerHome(el, user) {
         const first = String(user?.name || '').split(' ')[0];
-        const h = new Date().getHours(); const g = h < 5 ? 'Xayrli tun' : h < 12 ? 'Xayrli tong' : h < 18 ? 'Xayrli kun' : 'Xayrli kech';
+        const h = window.tkDate().getHours(); const g = h < 5 ? 'Xayrli tun' : h < 12 ? 'Xayrli tong' : h < 18 ? 'Xayrli kun' : 'Xayrli kech';
         shell().setTitle(`${g}, ${first}`, 'Boshqaruvchi · 6-xona · kassa, kommunal, oyni yopish');
         el.innerHTML = '<div class="v2-empty">Yuklanmoqda…</div>';
         const [k, day, cl] = await Promise.all([api('/api/v2/kommunal'), api('/api/v2/my-day').catch(() => null), api('/api/v2/cleaning').catch(() => null)]);
@@ -121,7 +121,7 @@
 
     // ── D-R8: Tozalovchi kabineti ───────────────────────────────────────────
     async function cleanerHome(el) {
-        const h = new Date().getHours(); const g = h < 5 ? 'Xayrli tun' : h < 12 ? 'Xayrli tong' : h < 18 ? 'Xayrli kun' : 'Xayrli kech';
+        const h = window.tkDate().getHours(); const g = h < 5 ? 'Xayrli tun' : h < 12 ? 'Xayrli tong' : h < 18 ? 'Xayrli kun' : 'Xayrli kech';
         shell().setTitle(g, 'Tozalovchi · xonalar roʻyxati · telefonda (Jamoa App)');
         el.innerHTML = '<div class="v2-empty">Yuklanmoqda…</div>';
         const [day, cl] = await Promise.all([api('/api/v2/my-day').catch(() => null), api('/api/v2/cleaning')]);
@@ -155,7 +155,7 @@
     async function roleHome(el, user, r) {
         const c = ROLE_CAB[r];
         const name = String(user?.name || '—'); const first = name.split(' ')[0];
-        const h = new Date().getHours(); const g = h < 5 ? 'Xayrli tun' : h < 12 ? 'Xayrli tong' : h < 18 ? 'Xayrli kun' : 'Xayrli kech';
+        const h = window.tkDate().getHours(); const g = h < 5 ? 'Xayrli tun' : h < 12 ? 'Xayrli tong' : h < 18 ? 'Xayrli kun' : 'Xayrli kech';
         shell().setTitle(`${g}, ${first}`, `${c.role} kabineti · faqat oʻz boʻlimlari koʻrinadi`);
         const day = await api('/api/v2/my-day').catch(() => null);
         const ini = name.split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase();
@@ -212,7 +212,7 @@ ${sect('Mening kunim', `<div style="display: flex; gap: 10px">${cell('Keldim', d
     };
     function rating({ period, rows, setPeriod, setSection }) {
         const root = rating.root(); if (!root) return;
-        shell().setTitle('Sotuv boʻlimi', `Menejerlar reytingi · ${MONTHS[new Date().getMonth()]}`);
+        shell().setTitle('Sotuv boʻlimi', `Menejerlar reytingi · ${MONTHS[window.tkDate().getMonth()]}`);
         const so = n => `${fmt(n)} so'm`;
         const ava = (r, sz) => r.avatar ? `<img src="${esc(r.avatar)}" alt="" style="width: ${sz}px; height: ${sz}px; border-radius: ${sz / 2}px; object-fit: cover; flex-shrink: 0; box-shadow: 0 0 0 2px #FFFFFF">` : `<span style="width: ${sz}px; height: ${sz}px; border-radius: ${sz / 2}px; background: linear-gradient(135deg,#3568C4,#5EC8F2); color: #FFFFFF; font-size: ${Math.round(sz / 3)}px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: 0 0 0 2px #FFFFFF">${esc(initials(r.name))}</span>`;
         const pod = (r, i) => `<div class="${i ? 'g' : 'gd'}" style="border-radius: 24px; padding: 20px; display: grid; gap: 8px; justify-items: center; ${i ? '' : 'color: #FFFFFF; transform: translateY(-10px)'}">${ava(r, 56)}<span style="font-size: 13px; font-weight: 700; opacity: .8">${i + 1}-o'rin</span><span class="h" style="font-size: 18px; font-weight: 700">${esc(r.name)}</span><span style="font-size: 13px">${r.deals} ta to'lov · ${r.leads} lid</span><span class="h" style="font-size: 22px; font-weight: 700">${so(r.sales)}</span></div>`;
@@ -247,7 +247,7 @@ ${sect('Mening kunim', `<div style="display: flex; gap: 10px">${cell('Keldim', d
         const el = takeRoot('tab-teachers-section'); if (!el) return;
         el.innerHTML = '<div class="v2-empty">Yuklanmoqda…</div>';
         const pad = n => String(n).padStart(2, '0');
-        const d0 = new Date(); const today = `${d0.getFullYear()}-${pad(d0.getMonth() + 1)}-${pad(d0.getDate())}`;
+        const d0 = window.tkDate(); const today = `${d0.getFullYear()}-${pad(d0.getMonth() + 1)}-${pad(d0.getDate())}`;
         let groups;
         try { const r = await api('/api/groups'); groups = (r.groups || r || []).filter(g => !g.archived && g.status !== 'archived'); } catch (e) { el.innerHTML = `<div class="g v2-placeholder"><b>—</b>${esc(e.message)}</div>`; return; }
         if (!groups.length) { shell().setTitle('Davomat', 'Ustoz kabineti — bir bosishda belgilash'); el.innerHTML = '<div class="g v2-placeholder"><b>—</b>Sizga biriktirilgan guruh yoʻq</div>'; return; }
@@ -302,7 +302,7 @@ ${sw}<div style="display: grid; grid-template-columns: repeat(4,1fr); gap: 14px"
         const inp = (l, k, v) => `<label style="display: grid; gap: 6px; font-size: 12.5px; color: #4A5873">${l}<input data-k="${k}" type="number" min="0" step="any" value="${esc(v)}" style="height: 44px; border-radius: 12px; border: 1px solid rgba(22,35,59,0.12); background: rgba(255,255,255,0.8); padding: 0 12px; font-size: 15px; font-weight: 600; color: #16233B; box-sizing: content-box"></label>`;
         const row = (l, v) => `<div style="display: flex; justify-content: space-between; padding: 12px 0; border-top: 1px solid rgba(255,255,255,0.12)"><span style="color: #D5E1F7">${l}</span><b>${v}</b></div>`;
         const res = () => { const pl = get(); const m = metrics(pl, pl.duration).davr; const segs = periods(pl.duration).filter(x => x.key !== 'full');
-            return `<h2 class="h" style="margin: 0 0 8px; font-size: 18px">Natija · ${MONTHS[new Date().getMonth()]}</h2>${row('Kerakli lidlar', fmt(m.lidSoni))}${row("Kutilgan to'lovlar", fmt(m.sotuvSoni))}${row('Tushum', `${fmt(m.sotuvSumma)} so'm`)}${row('Reklama budjeti', `${fmt(m.budjet)} so'm`)}${row(segs.map(x => x.label).join(' / '), segs.map(x => fmt(metrics(pl, x.days).davr.sotuvSoni)).join(' / '))}`; };
+            return `<h2 class="h" style="margin: 0 0 8px; font-size: 18px">Natija · ${MONTHS[window.tkDate().getMonth()]}</h2>${row('Kerakli lidlar', fmt(m.lidSoni))}${row("Kutilgan to'lovlar", fmt(m.sotuvSoni))}${row('Tushum', `${fmt(m.sotuvSumma)} so'm`)}${row('Reklama budjeti', `${fmt(m.budjet)} so'm`)}${row(segs.map(x => x.label).join(' / '), segs.map(x => fmt(metrics(pl, x.days).davr.sotuvSoni)).join(' / '))}`; };
         root.innerHTML = `${salesTabs(5)}<div style="display: flex; gap: 8px">${seg([['jamoaviy', 'Jamoaviy'], ['individual', 'Individual']], 'jamoaviy', 'data-main')}${seg([['plan', 'Plan'], ['fakt', 'Fakt']], 'plan', 'data-view')}</div>
 <div style="display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px"><section class="g" style="border-radius: 24px; padding: 20px 22px; "><div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px"><h2 class="h" style="margin: 0; font-size: 18px">Parametrlar</h2></div><div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px">${inp('Menejerlar soni', 'managers', p.managers)}${inp('Kunlik lid (1 menejerga)', 'leadsPerDay', p.leadsPerDay)}${inp('Muddat (kun)', 'duration', p.duration)}${inp('Lid narxi', 'leadCost', p.leadCost)}${inp("O'rtacha chek", 'avgCheck', p.avgCheck)}${inp('Konversiya', 'conv', p.conversions.mid)}</div></section><section class="gd" id="v2SpRes" style="border-radius: 24px; padding: 22px; color: #FFFFFF">${res()}</section></div>`;
         bindSalesTabs(root);
@@ -349,7 +349,7 @@ ${sw}<div style="display: grid; grid-template-columns: repeat(4,1fr); gap: 14px"
         const cell = (l, v) => `<div style="padding: 12px; border-radius: 14px; background: rgba(255,255,255,0.10)"><span style="font-size: 12px; color: #D5E1F7">${l}</span><div class="h" style="font-size: 22px; font-weight: 700">${esc(v || '—')}</div></div>`;
         const inWork = day?.in && !day?.out;
         const p0 = pens[0];
-        const pad = n => String(n).padStart(2, '0'); const t = new Date(); t.setDate(t.getDate() + 1);
+        const pad = n => String(n).padStart(2, '0'); const t = window.tkDate(); t.setDate(t.getDate() + 1);
         const tomorrow = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
         const inpS = 'height: 44px; border-radius: 12px; border: 1px solid rgba(22,35,59,0.14); padding: 0 12px; box-sizing: content-box';
         const segA = (v, l) => `<a href="#" role="tab" data-lk="${v}" aria-selected="${MC.kind === v}" style="height: 36px; padding: 0 14px; border-radius: 12px; display: flex; align-items: center; gap: 6px; font-size: 13.5px; ${MC.kind === v ? 'font-weight: 700; background: #16233B; color: #FFFFFF' : 'font-weight: 500; color: #33415C'}">${l}</a>`;
@@ -357,7 +357,7 @@ ${sw}<div style="display: grid; grid-template-columns: repeat(4,1fr); gap: 14px"
 <section class="gd" style="border-radius: 24px; padding: 22px; color: #FFFFFF; display: grid; gap: 14px"><div style="display: flex; justify-content: space-between"><b class="h" style="font-size: 18px">Mening kunim</b>${badge(inWork ? 'Ishda' : day?.out ? 'Ketgan' : 'Kelmagan', inWork)}</div>
 <div style="display: grid; grid-template-columns: repeat(3,1fr); gap: 10px">${cell('Keldim', day?.in)}${cell('Tushlik', '')}${cell('Ketdim', day?.out)}</div>
 <span style="font-size: 13px; color: #E6EDF9">Belgilash telefonda: Face ID + bino joylashuvi. Kompyuterdan — QR orqali telefonni ochish.</span><button type="button" id="mcQr" style="height: 46px; border-radius: 14px; border: 0; background: #FFFFFF; color: #16233B; font-weight: 700">${inWork ? 'Ketdim' : 'Keldim'} — QR ko'rsatish</button></section>
-${sect(`Mening maoshim · ${MONTHS[new Date().getMonth()]}`, kv('Stavka', '—') + kv('Bonus (2+6 to\'lovlari)', '—', '#15803D') + kv('Jarimalar', penSum ? `−${fmt(penSum)}` : '0', '#B42318') + kv('Avans', '—') + kv("Qo'lga", day?.salary == null ? '—' : fmt(day.salary), '#27519F'))}
+${sect(`Mening maoshim · ${MONTHS[window.tkDate().getMonth()]}`, kv('Stavka', '—') + kv('Bonus (2+6 to\'lovlari)', '—', '#15803D') + kv('Jarimalar', penSum ? `−${fmt(penSum)}` : '0', '#B42318') + kv('Avans', '—') + kv("Qo'lga", day?.salary == null ? '—' : fmt(day.salary), '#27519F'))}
 ${sect('Jarimalarim', (p0 ? `<div style="display: flex; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid rgba(22,35,59,0.07)"><span style="width: 30px; height: 30px; border-radius: 10px; background: rgba(180,35,24,0.12); color: #B42318; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><div style="flex: 1; font-size: 13px"><b>${esc(p0.reason || 'Jarima')}${p0.minutes ? ` ${p0.minutes} daq` : ''}</b><div style="color: #4A5873; font-size: 12px">${esc(p0.date)} · ${p0.source === 'bot' ? 'avtomatik' : esc(p0.createdBy || '—')}</div></div><b>${fmt(p0.amount)}</b></div>` : '<div style="padding: 10px 0; border-top: 1px solid rgba(22,35,59,0.07); font-size: 13px; color: #4A5873">Jarima yoʻq</div>') + `<p style="font-size: 12.5px; color: #4A5873; margin: 10px 0 0">E'tiroz bo'lsa — «Sabab yozish», rahbar ko'rib chiqadi.</p>`, '<a href="#" id="mcPenAll" style="font-size: 13px; font-weight: 600">Hammasi</a>')}</div>
 <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px">${sect("Ruxsat so'rash", `<form id="mcLeave" style="display: grid; gap: 10px"><div class="g" role="tablist" style="display: flex; gap: 4px; padding: 5px; border-radius: 16px; align-self: flex-start; flex-wrap: wrap">${segA('day', '1 kun')}${segA('days', 'Bir necha kun')}${segA('tatil', "Ta'til")}</div><input type="date" id="mcFrom" aria-label="Sana" value="${tomorrow}" required style="${inpS}">${MC.kind === 'day' ? '' : `<input type="date" id="mcTo" aria-label="Gacha" value="${tomorrow}" required style="${inpS}">`}<input id="mcReason" aria-label="Sabab" placeholder="Sabab" style="${inpS}"><button type="submit" style="height: 44px; border-radius: 13px; border: 0; background: #27519F; color: #FFFFFF; font-weight: 700">Yuborish</button></form>`)}
 ${sect('Bugungi vazifalarim', '<div style="padding: 9px 0; border-top: 1px solid rgba(22,35,59,0.07); font-size: 13.5px; color: #4A5873">—</div>')}
@@ -437,18 +437,19 @@ ${sect('Bot va kanallar', [['@mavriy_bot', u.telegramChatId || u.botLinked ? 'Ul
     // ── D-F0: Moliya · Umumiy ──
     async function financeHome() {
         const el = takeRoot('tab-finance'); if (!el) return;
-        const monX = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
+        const monX = `X.padStart(2, '0')}`;
         const exps = ((await api(`/api/v2/expenses?month=${monX}`).catch(() => null))?.items || []).filter(x => !x.auto);
-        const now = new Date(); const mon = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const now = window.tkDate(); const mon = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
         shell().setTitle('Moliya', `${MONTHS[now.getMonth()][0].toUpperCase()}${MONTHS[now.getMonth()].slice(1)} · pul qayerdan keldi, qayerga ketdi, qancha qoldi`);
-        let pays = []; try { const v = getItem(STORAGE_KEYS.payments, []); pays = Array.isArray(v) ? v : (v?.items || []); } catch { /* yo'q */ }
-        const pd = p => String(p.date || p.createdAt || '').slice(0, 10);
-        const mp = pays.filter(p => pd(p).startsWith(mon));
-        const sum = xs => xs.reduce((a, p) => a + (Number(p.amount ?? p.paid) || 0), 0);
-        const inc = sum(mp);
-        const so = n => n ? `${fmt(n)} so'm` : '—';
-        const fm = await api(`/api/v2/finance/methods?month=${mon}`).catch(() => null);
-        const meth = k => fm ? fm[k] : 0;
+        // Tushum/xarajat/sof foyda — yagona manba (/api/v2/finance/summary + /finance/ledger → services/revenue.js)
+        const [sm, led] = await Promise.all([api(`/api/v2/finance/summary?month=${mon}`).catch(() => null), api(`/api/v2/finance/ledger?month=${mon}`).catch(() => null)]);
+        const pd = p => String(p.date || '').slice(0, 10);
+        const mp = led?.items || [];
+        const sum = xs => xs.reduce((a, p) => a + (Number(p.amount) || 0), 0);
+        const so = n => (n == null || !Number.isFinite(Number(n))) ? '—' : `${fmt(Math.round(Number(n)))} so'm`;
+        const fm = sm ? { ...sm.methods } : null;
+        const meth = k => fm ? fm[k] : null;
+        const ex = sm?.expenses || null;
         const kp = (img, d, l, v, sub, c) => `<div class="g rise" style="position: relative; border-radius: 22px; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow: hidden"><img src="${IMG}${img}" alt="" class="fl" style="position: absolute; right: 12px; top: 10px; width: 54px; height: 54px; animation-delay: -${d}s"><span style="font-size: 12px; font-weight: 600; color: #4A5873; text-transform: uppercase; letter-spacing: .04em; padding-right: 56px">${l}</span><span class="h" style="position: relative; z-index: 1; font-size: ${String(v).length > 11 ? 22 : 28}px; font-weight: 700; color: #16233B; white-space: nowrap; ${String(v).length > 11 ? 'margin-top: 6px; ' : ''}">${esc(v)}</span><span style="font-size: 12.5px; color: ${c}; font-weight: 600">${sub}</span></div>`;
         const kv = (a, b, c = '#16233B') => `<div style="display: flex; justify-content: space-between; padding: 10px 0; border-top: 1px solid rgba(22,35,59,0.07); font-size: 13.5px"><span>${a}</span><b style="color: ${c}">${b}</b></div>`;
         const sect = (t, body, extra = '') => `<section class="g" style="border-radius: 24px; padding: 20px 22px; "><div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px"><h2 class="h" style="margin: 0; font-size: 18px">${t}</h2>${extra}</div>${body}</section>`;
@@ -458,10 +459,10 @@ ${sect('Bot va kanallar', [['@mavriy_bot', u.telegramChatId || u.botLinked ? 'Ul
         const outDay = Array.from({ length: days }, (_, i) => sum(exps.filter(x => dayOf(x.date) === i + 1)));
         const mx = Math.max(1, ...byDay, ...outDay);
         const bars = byDay.map((v, i) => `<div style="flex: 1; display: grid; gap: 3px; align-items: end"><div style="height: ${Math.round(v / mx * 160)}px; border-radius: 6px 6px 0 0; background: #15803D"></div><div style="height: ${Math.round(outDay[i] / mx * 160)}px; border-radius: 0 0 6px 6px; background: #DC2626; opacity: .8"></div><span style="font-size: 11px; color: #4A5873; text-align: center">${i + 1}</span></div>`).join('');
-        el.innerHTML = `${finTabsSeg('Umumiy')}<div style="display: grid; grid-template-columns: repeat(4,1fr); gap: 14px">${kp('coins.png', 1, 'Tushum', so(inc), 'oy boshidan', '#15803D')}${kp('wallet.png', 2, 'Xarajat', '—', 'maosh + rasxod', '#B42318')}${kp('chart.png', 3, 'Sof foyda', '—', 'tushum − xarajat', '#27519F')}${kp('wallet.png', 4, 'Kassadagi pul', '—', 'naqd qoldiq · hozir', '#27519F')}</div>
+        el.innerHTML = `${finTabsSeg('Umumiy')}<div style="display: grid; grid-template-columns: repeat(4,1fr); gap: 14px">${kp('coins.png', 1, 'Tushum', so(sm ? sm.income : null), 'oy boshidan', '#15803D')}${kp('wallet.png', 2, 'Xarajat', so(ex ? ex.total : null), 'maosh + rasxod', '#B42318')}${kp('chart.png', 3, 'Sof foyda', so(sm ? sm.profit : null), 'tushum − xarajat', '#27519F')}${kp('wallet.png', 4, 'Kassadagi pul', '—', 'naqd qoldiq · hozir', '#27519F')}</div>
 <div style="display: grid; grid-template-columns: 1.5fr 1fr; gap: 14px">${sect(`Kunlik oqim · ${MONTHS[now.getMonth()]}`, `<div style="display: flex; align-items: flex-end; gap: 8px; height: 220px">${bars}${days < 12 ? `<div style="flex: ${12 - days}; align-self: center; text-align: center; color: #4A5873; font-size: 13px">oy davomida toʻladi</div>` : ''}</div>`, '<span style="font-size: 12px; color: #4A5873"><span style="color: #15803D">■</span> kirim <span style="color: #B42318">■</span> chiqim</span>')}
 ${sect('Kirim usullari', kv('Naqd', so(meth('naqd'))) + kv('Karta', so(meth('karta'))) + kv('Click / Payme / Uzum', so(meth('online'))) + kv('Yonda (2+6)', so(meth('yonda'))) + kv('Davlat subsidiyasi', so(meth('subsidy'))))}</div>
-<div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px">${sect('Xarajatlar · top', kv('Maoshlar', '—') + kv('Ijara', '—') + kv('Reklama (target)', '—') + kv('Kitoblar chop', '—'))}${sect('Qarzdorlik', kv("Faol o'quvchilar qarzi", '—', '#B42318') + kv("Muddati o'tgan", '—', '#B42318') + kv('Avanslar', '—', '#15803D'))}${sect('Kutilmoqda', kv('Yonda qaytarishi', '—') + kv('Subsidiya (3–8-oy)', '—') + kv("Maosh to'lovi", '—'))}</div>`;
+<div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px">${sect('Xarajatlar · top', kv('Maoshlar', so(ex?.salary)) + kv('Ijara', so(ex?.ijara)) + kv('Reklama (target)', so(ex?.reklama)) + kv('Kitoblar chop', so(ex?.kitob)))}${sect('Qarzdorlik', kv("Faol o'quvchilar qarzi", so(led?.debt), '#B42318') + kv("Muddati o'tgan", '—', '#B42318') + kv('Avanslar', '—', '#15803D'))}${sect('Kutilmoqda', kv('Yonda qaytarishi', '—') + kv('Subsidiya (3–8-oy)', '—') + kv("Maosh to'lovi", '—'))}</div>`;
         el.querySelectorAll('[data-fin]').forEach(a => a.onclick = e => { e.preventDefault(); const t = FIN_TABS[a.dataset.fin][1]; window.switchTab(t.tab, { ...t.ctx }); });
     }
     const finTabsSeg = on => `<div class="g" role="tablist" style="display: flex; gap: 4px; padding: 5px; border-radius: 16px; align-self: flex-start; flex-wrap: wrap">${FIN_TABS.map(([l], i) => `<a href="#" role="tab" data-fin="${i}" aria-selected="${l === on}" style="height: 36px; padding: 0 14px; border-radius: 12px; display: flex; align-items: center; gap: 6px; font-size: 13.5px; ${l === on ? 'font-weight: 700; background: #16233B; color: #FFFFFF' : 'font-weight: 500; color: #33415C'}">${l}</a>`).join('')}</div>`;
@@ -526,7 +527,7 @@ ${sect('Kirim usullari', kv('Naqd', so(meth('naqd'))) + kv('Karta', so(meth('kar
     async function expenses() {
         const el = takeRoot('tab-finance'); if (!el) return;
         shell().setTitle('Moliya', 'Xarajatlar — kategoriya, kim, qayerdan (kassa yoki bank)');
-        const now = new Date(); const mon = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const now = window.tkDate(); const mon = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
         let d; try { d = await api('/api/v2/expenses?month=' + mon); } catch (e) { el.innerHTML = `${finTabsSeg('Xarajatlar')}<div class="g v2-placeholder"><b>—</b>${esc(e.message)}</div>`; bindFin(el); return; }
         const mine = d.items.map(x => ({ ...x, cat: x.category, src: x.source }));
         const sumC = c => d.totals[c] || 0;
@@ -555,7 +556,7 @@ ${sect('Kirim usullari', kv('Naqd', so(meth('naqd'))) + kv('Karta', so(meth('kar
         const gi = (k, f) => { try { const v = getItem(STORAGE_KEYS[k], f); return Array.isArray(v) ? v : (v && Array.isArray(v.items) ? v.items : f); } catch { return f; } };
         const students = gi('students', []).filter(s => !s.isStaffDemo && !s.archived && s.status !== 'archived');
         const leads = gi('leads', []); const pays = gi('payments', []); const emps = gi('hrEmployees', []); const tt = gi('timetable', []);
-        const now = new Date(); const today = now.toISOString().slice(0, 10); const mon = today.slice(0, 7);
+        const now = window.tkDate(); const today = window.tkIso(); const mon = today.slice(0, 7);
         const MON = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
         const fmtS = n => `${Math.round(n || 0).toLocaleString('ru-RU').replace(/,/g, ' ')} soʻm`;
         const sumOf = xs => xs.reduce((a, p) => a + (Number(p.amount) || 0), 0);
@@ -652,7 +653,7 @@ ${sect('Bugun darslar', lessons.map(l => `<div style="display: flex; gap: 12px; 
 
     function renderOffice() {
         const ov = document.getElementById('v2Office'); if (!ov || !OF.data) return;
-        const d = OF.data, now = new Date();
+        const d = OF.data, now = window.tkDate();
         ov.querySelector('.v2o-of-live').textContent = `LIVE · ${WD[now.getDay()]} ${d.time}`;
         ov.querySelector('.v2o-of-body').innerHTML = officeHtml(d);
         ov.querySelectorAll('[data-pid]').forEach(b => b.onclick = e => { e.stopPropagation(); showPerson(OF.list[b.dataset.pid], b); });

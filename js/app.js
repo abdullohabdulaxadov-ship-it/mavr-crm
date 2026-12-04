@@ -963,6 +963,7 @@ function switchTab(tab, ctx = {}) {
         booksView: tab === 'books2' ? (ctx.booksView || null) : null,
         v2page: tab === 'v2page' ? (ctx.v2page || null) : null,
         v2id: tab === 'v2page' ? (ctx.v2id || null) : null,
+        asView: tab === 'assistant-sessions' ? (ctx.asView || null) : null,
         teachersSection: ctx.teachersSection || null,
         studentsSection: tab === 'students' ? (ctx.studentsSection || 'faol') : (_tabContext.studentsSection || 'faol'),
         hrSection: tab === 'hr' ? (ctx.hrSection || 'xodimlar') : (_tabContext.hrSection || 'xodimlar'),
@@ -974,6 +975,7 @@ function switchTab(tab, ctx = {}) {
     };
 
     updateSidebarActiveState(tab, _tabContext);
+    window.__v2AsView = _tabContext.asView || null; // D-R3b: «Bo'sh vaqtlarim» alohida ko'rinish
     window.MavrShell?.syncActive(tab, _tabContext);
     document.getElementById('settingsToggle')?.classList.toggle('active', tab === 'settings');
 

@@ -1,6 +1,6 @@
 // Mavr Jamoa — 2+6 (J2-TwoSix, J2-TwoSixCard), Sertifikat (J2-AsstCerts, J2-CertPick),
 // Kitob puli (J2-BookMoney) va Qabulxona bosh sahifasi (J2-RecHome). Desktop bilan bir xil API va qoidalar.
-import { route, store, api, esc, toast, sheet, go } from '../core.js';
+import { route, store, api, esc, toast, sheet, go, tk } from '../core.js';
 import { tophead, backhead, card, chips, btn, empty, iconbtn, chev, C, T, wirehead } from '../ui.js';
 
 const TS = window.MAVR_TWOSIX;
@@ -118,7 +118,7 @@ route('/certs', async () => {
 
 // ── Kitob puli: J2-BookMoney (menejer) va J2-RecHome navbati (qabulxona) ────
 const partL = id => TS.BOOK_PARTS.find(p => p.id === id)?.label.replace(' · ', ' ') || id;
-const ago = v => { if (!v) return '—'; const d = new Date(v); const n = Math.floor((Date.now() - d) / 864e5); return n === 0 ? 'bugun ' + d.toTimeString().slice(0, 5) : n === 1 ? 'kecha' : d8(d.toISOString()); };
+const ago = v => { if (!v) return '—'; const d = new Date(v); const n = Math.floor((Date.now() - d) / 864e5); return n === 0 ? 'bugun ' + tk(d).toTimeString().slice(0, 5) : n === 1 ? 'kecha' : d8(d.toISOString()); };
 async function bookAct(fn) { try { await fn(); dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) { toast(e.message, true); } }
 
 function recQueue(d) {

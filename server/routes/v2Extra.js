@@ -25,18 +25,13 @@ r.get('/textbook/:part', authRequired, (req, res) => {
 });
 // D-F0: kirim usullari — oy to'lovlari (study_ledger payment) usul bo'yicha
 r.get('/finance/methods', authRequired, h('GET fin methods', async req => {
-    const month = /^\d{4}-\d{2}$/.test(req.query.month || '') ? req.query.month : curMonth();
-    const { start, end } = sg.monthBounds(month);
-    const { rows } = await pool.query(`SELECT LOWER(COALESCE(method,'')) AS method, SUM(amount)::bigint AS sum, COUNT(*)::int AS n FROM study_ledger
-        WHERE kind = 'payment' AND voided_at IS NULL AND date BETWEEN $1::date AND $2::date GROUP BY 1`, [start, end]);
-    const g = { naqd: 0, karta: 0, online: 0, yonda: 0, subsidy: 0, other: 0 };
-    for (const x of rows) {
-        const m = x.method, v = Number(x.sum);
-        if (/naqd|cash/.test(m)) g.naqd += v; else if (/karta|card|terminal|humo|uzcard/.test(m)) g.karta += v;
-        else if (/click|payme|uzum/.test(m)) g.online += v; else if (/yonda/.test(m)) g.yonda += v;
-        else if (/subsid|davlat/.test(m)) g.subsidy += v; else g.other += v;
-    }
-    return { month, ...g, total: rows.reduce((a, x) => a + Number(x.sum), 0) };
+    const inc = await require('../services/revenue').month(pool, req.query.month);
+    return { month: inc.month, ...inc.methods, total: inc.total };
+}));
+// D-F0/F6: oy yakuni — tushum (yagona manba), xarajat, maosh, sof foyda
+r.get('/finance/summary', authRequired, h('GET fin summary', async req => {
+    if (!['admin', 'boshqaruvchi'].includes(require('../../js/roleMenu').roleKeyOf(req.user))) throw Object.assign(new Error("Moliyaga ruxsat yo'q"), { status: 403 });
+    return require('../services/revenue').summary(pool, req.user, String(req.query.month || ''));
 }));
 // D-F1/F4/F6: oy to'lovlari jurnali, qarzdorlik va qaytarish so'rovlari
 r.get('/finance/ledger', authRequired, h('GET fin ledger', req => require('../services/financeLedger').ledger(pool, req.user, String(req.query.month || ''))));
@@ -52,6 +47,43 @@ r.get('/rooms', authRequired, h('GET rooms', async () => {
     const groups = rows.map(x => ({ id: x.id, ...(x.data || {}) })).filter(g => !g.archived && (!g.endDate || g.endDate >= today));
     return { slots: sg.LESSON_SLOTS, rooms: settings.rooms, groups: groups.map(g => ({ id: g.id, name: g.name, roomId: g.roomId || '', timeStart: g.timeStart || '', duration: g.duration || 90, weekdays: g.weekdays || [], telegramLink: g.telegramLink || '' })),
         conflicts: groups.map(g => { const c = sg.findRoomConflict(g, groups, today); return c ? { a: g.name, b: c.name, roomId: g.roomId } : null; }).filter(Boolean) };
+}));
+// D-H2: kunlik davomat — kechikish xodimning o'z ish grafigi (attendanceCalc) + salaryRules.LATE.graceMinutes (+5 daq).
+// Barcha vaqtlar Asia/Tashkent (davomat.localNow).
+r.get('/hr/attendance-day', authRequired, h('GET att day', async req => {
+    const key = require('../../js/roleMenu').roleKeyOf(req.user);
+    if (!['admin', 'hr', 'boshqaruvchi'].includes(key)) throw Object.assign(new Error("Davomatga ruxsat yo'q"), { status: 403 });
+    const aq = require('../services/attendanceQuery');
+    const LATE = require('../../js/salaryRules').LATE;
+    const now = require('../services/davomat').localNow();
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || '')) ? req.query.date : now.date;
+    const { settings, staff, dataSince } = await aq.loadContext();
+    const grouped = aq.groupMarks(await aq.loadMarks(date, date, staff.map(s => s.trackId)));
+    const rows = staff.map(s => {
+        const sm = aq.daySummary({ ...s, schedule: { ...s.schedule, graceMinutes: LATE.graceMinutes } }, grouped, date, now, settings.dedupeSeconds, dataSince);
+        return { id: s.id, name: s.name, role: s.role, start: sm.schedule.start, end: sm.schedule.end, firstIn: sm.firstIn, lastOut: sm.lastOut,
+            lateMinutes: sm.lateMinutes, isDayOff: sm.isDayOff, onLeave: sm.onLeave, result: sm.result, liveStatus: sm.liveStatus };
+    });
+    return { date, today: now.date, graceMinutes: LATE.graceMinutes, rows };
+}));
+// D-A1: sinov darslari — guruh va vaqt sinov yozuvidan (study_trial_slots), qolgani lid yozuvidan
+r.get('/trials', authRequired, h('GET trials', async () => {
+    const { rows } = await pool.query(`SELECT l.id, l.name, l.phone, l.status, l.stage, l.extra_data->'trialLesson' AS tl, to_char(l.updated_at AT TIME ZONE 'Asia/Tashkent', 'YYYY-MM-DD') AS upd,
+            t.group_id, to_char(t.trial_date, 'YYYY-MM-DD') AS trial_date, t.time_start, t.status AS slot_status, t.attendance,
+            g.data->>'name' AS group_name, g.data->>'timeStart' AS group_time, e.name AS teacher
+          FROM leads l
+          LEFT JOIN study_trial_slots t ON t.lead_id = l.id
+          LEFT JOIN study_groups g ON g.id = COALESCE(t.group_id, l.extra_data->'trialLesson'->>'groupId')
+          LEFT JOIN hr_employees e ON e.id = g.data->>'teacherId'
+         WHERE l.deleted_at IS NULL AND (t.lead_id IS NOT NULL OR l.status = 'sinov-darsida' OR l.extra_data ? 'trialLesson')
+         ORDER BY t.trial_date DESC NULLS LAST, l.updated_at DESC LIMIT 200`);
+    return { items: rows.map(x => {
+        const tl = x.tl || {};
+        const att = String(x.attendance || tl.attendance?.status || tl.attendance || '');
+        return { id: x.id, name: x.name || '—', phone: x.phone || '', group: x.group_name || tl.groupName || '', teacher: x.teacher || '',
+            date: x.trial_date || tl.date || '', updated: x.upd || '', time: x.time_start || tl.time || x.group_time || '',
+            state: /absent|kelmadi/.test(att) ? 'kelmadi' : (/present|keldi/.test(att) || /qaror/.test(String(x.status || x.stage))) ? 'keldi' : 'reja' };
+    }) };
 }));
 // 7-bosqich: jarima qoidalari, Jarimalarim + e'tiroz, jarima tarixi, xodim kartochkasi, maxfiy ma'lumot jurnali
 const actor = async req => {
