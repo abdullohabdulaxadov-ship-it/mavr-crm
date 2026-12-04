@@ -43,6 +43,9 @@ const STORAGE_KEYS = {
     schoolDirectory: 'mv_school_directory',
     archive: 'mv_archive'
 };
+// Top-level `const` klassik skriptda ham window xossasi bo'lmaydi — V2 modullari (v2Screens/v2Student/v2Acad)
+// window.STORAGE_KEYS orqali o'qiydi; aks holda getItem(undefined) → doim bo'sh ro'yxat edi.
+if (typeof window !== 'undefined') window.STORAGE_KEYS = STORAGE_KEYS;
 
 const CACHE_KEY_MAP = {
     [STORAGE_KEYS.teachers]: 'teachers',

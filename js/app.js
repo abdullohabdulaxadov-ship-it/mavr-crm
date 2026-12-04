@@ -988,6 +988,8 @@ function updateSidebarActiveState(tab, ctx) {
     });
 }
 
+// renderTeachersSection'dagi ustoz uchun ruxsat etilgan Akademik qismlar bilan bir xil
+const TEACHER_ACAD_SECTIONS = new Set(['attendance', 'cabinet', 'textbook', 'whiteboard']);
 function switchTab(tab, ctx = {}) {
     window.LeadsV2?.closeOverlays?.();
     document.getElementById('v2GsPanel')?.remove();
@@ -1002,6 +1004,14 @@ function switchTab(tab, ctx = {}) {
     }
     // 5-vazifa: Administrator Marketing / HR / Analitikaga havola yoki eski «oxirgi bo'lim» orqali ham kirmaydi
     if (isTabBlockedForUser(tab)) {
+        tab = 'dashboard';
+        ctx = {};
+    }
+    // Ustoz: Akademik bo'limning menyusida yo'q qismi (Reyting, Sinov darslari, PMT/Ingliz guruhlari) switchTab yoki
+    // eslab qolingan kontekst orqali so'ralsa — avval renderTeachersSection uni jimgina «O'quvchini tekshirish»ga
+    // (legacy linkedTeacherId yo'q → «biriktirilmagansiz») tushirardi. Endi bosh sahifaga.
+    if (tab === 'teachers-section' && getCurrentUser()?.role === 'teacher' && ctx.teachersSection
+        && !TEACHER_ACAD_SECTIONS.has(ctx.teachersSection)) {
         tab = 'dashboard';
         ctx = {};
     }
@@ -9170,7 +9180,12 @@ function renderTeacherCabinet() {
 
     if (currentUser?.role === 'teacher') {
         // O'qituvchi faqat o'zini ko'radi
-        const tid = currentUser.linkedTeacherId;
+        // V2 loginlarida legacy linkedTeacherId yo'q — ustoz yozuvi login (hr_employees.login = users.email) orqali topiladi
+        const em = String(currentUser.email || '').trim().toLowerCase();
+        const tid = currentUser.linkedTeacherId
+            || (em && teachers.find(t => String(t.login || '').trim().toLowerCase() === em)?.id)
+            || (em && (getHrEmployees() || []).find(e => String(e.login || '').trim().toLowerCase() === em && teachers.some(t => t.id === e.id))?.id)
+            || '';
         if (selWrap) selWrap.style.display = 'none';
         if (tid) {
             renderTeacherCabinetContent(tid);
@@ -10721,8 +10736,9 @@ function switchTeachersSection(section) {
     document.querySelectorAll('[data-teachers-panel]').forEach(panel => {
         panel.classList.toggle('active', panel.dataset.teachersPanel === section);
     });
-    // V2 (D-T1): ustoz — guruh darsi davomati kartochkalarda (v2Ops.teacherAttendance)
-    const _v2TeachAtt = section === 'attendance' && document.body.classList.contains('v2') && getCurrentUser()?.role === 'teacher' && window.V2Ops?.teacherAttendance;
+    // V2 (D-T1): ustoz va qabulxona (administrator — qarorga ko'ra davomatni BELGILAYDI) — guruh darsi davomati
+    // kartochkalarda (v2Ops.teacherAttendance). D-T2 umumiy ko'rinish — rahbariyat/ROP uchun.
+    const _v2TeachAtt = section === 'attendance' && document.body.classList.contains('v2') && (getCurrentUser()?.role === 'teacher' || getCurrentUser()?.realRole === 'administrator') && window.V2Ops?.teacherAttendance;
     if (!_v2TeachAtt && !(section === 'textbook' && document.body.classList.contains('v2') && !window.__v2tbOld)) window.V2Ops?.leaveRoot?.('tab-teachers-section');
     // V2 (D-A1): Sinov darslari — kanvas ekrani (js/v2Screens.js)
     if (section === 'trial' && window.V2Screens?.route('teachers:trial')) { persistCurrentTab(); return; }
