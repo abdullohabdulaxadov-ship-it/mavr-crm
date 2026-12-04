@@ -25193,53 +25193,64 @@ async function openCanonicalTrialGroupModal(lang, leadId) {
 async function openCanonicalPromotionModal(lang, leadId) {
     const lead = getLeadById(lang, leadId);
     if (!lead) return;
-    openModal(`Faol o‘quvchiga o‘tkazish — ${escapeHtml(lead.name || 'Lid')}`,
-        '<p role="status">Guruhlar yuklanmoqda…</p>',
-        '<button type="button" class="btn-ghost" id="canonicalPromotionCancel">Bekor qilish</button><button type="button" class="btn-primary-sm" id="canonicalPromotionSave" disabled>Faollashtirish</button>');
-    document.getElementById('canonicalPromotionCancel').onclick = () => { closeModal(); renderLeads(); };
-    const body = document.getElementById('modalBody');
+    // D-O4 (kanvas): «O'quvchiga aylantirish» — guruh kartalari, biriktirish qatori, sana/tarif/birinchi oy, «Aylantirish → to'lov oynasi».
+    // Mantiq o'zgarmagan: /api/students/promotions (to'lov qabul qilinmaydi; keyin to'lov oynasi ochiladi).
+    const esc = escapeHtml;
+    const bg = document.createElement('div');
+    bg.style.cssText = 'position:fixed;inset:0;z-index:1300;background:rgba(22,35,59,0.32);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center';
+    bg.innerHTML = `<div role="dialog" aria-label="O‘quvchiga aylantirish" class="g" style="width: 774px; box-sizing: border-box; max-width: 94vw; max-height: 94vh; overflow: auto; border-radius: 30px; padding: 26px 27px; display: grid; gap: 12px; background: rgba(255,255,255,0.94)"><div style="display: flex; justify-content: space-between; align-items: flex-start"><div><h2 class="h" style="margin: 0; font-size: 22px">O'quvchiga aylantirish</h2><div style="font-size: 13.5px; color: #4A5873; margin-top: 4px">${esc(lead.name || 'Lid')} · lid ma'lumotlari o'quvchiga ko'chadi, lid tarixi saqlanadi</div></div><button type="button" data-x aria-label="Yopish" style="width: 36px; height: 36px; border: 0; border-radius: 12px; background: rgba(22,35,59,0.06); display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div data-body><p role="status" style="margin: 0; font-size: 13.5px; color: #4A5873">Guruhlar yuklanmoqda…</p></div></div>`;
+    document.body.appendChild(bg);
+    const close = () => { bg.remove(); renderLeads(); };
+    bg.querySelector('[data-x]').onclick = close;
+    bg.addEventListener('mousedown', e => { if (e.target === bg) close(); });
+    const body = bg.querySelector('[data-body]');
     try {
         const options = await apiFetch('/api/students/options');
-        if (!body?.isConnected) return;
+        if (!body.isConnected) return;
         const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tashkent' }).format(new Date());
         const groups = StudentTrialSelection.eligibleGroups(options, lang, today);
-        if (!groups.length) {
-            body.innerHTML = '<p role="alert">Mos o‘quv guruhi topilmadi. Guruh kursi, muddatini va xona sig‘imini tekshiring.</p>';
-            return;
-        }
-        body.innerHTML = `<p class="lead-survey-hint">Bu amal o‘quvchini guruhga biriktiradi va boshlanish sanasidan abonent hisobini yuritadi. To‘lov qabul qilinmaydi; kassa alohida ochiladi.</p>
-            <div class="form-group"><label for="canonicalPromotionGroup">Guruh</label><select id="canonicalPromotionGroup" class="form-control">
-            ${groups.map(group => `<option value="${escapeHtml(group.id)}">${escapeHtml(group.name)} · ${escapeHtml(group.timeStart)} · ${group.hasTelegram ? '✈️ Telegram' : '⚠️ Telegram havola yoʻq'}</option>`).join('')}</select></div>
-            <div class="form-group"><label for="canonicalPromotionDate">O‘qishni boshlash sanasi</label><input id="canonicalPromotionDate" type="date" class="form-control" required></div>
-            <p id="canonicalPromotionError" role="alert" tabindex="-1"></p>`;
-        const groupInput = document.getElementById('canonicalPromotionGroup');
-        const dateInput = document.getElementById('canonicalPromotionDate');
-        const save = document.getElementById('canonicalPromotionSave');
-        const trialGroup = groups.find(group => group.id === lead.trialSelection?.groupId);
-        if (trialGroup) groupInput.value = trialGroup.id;
-        const refreshDate = () => {
-            const group = groups.find(item => item.id === groupInput.value);
-            const earliest = new Date(`${today}T00:00:00Z`);
-            earliest.setUTCDate(earliest.getUTCDate() - 30);
-            const latest = new Date(`${today}T00:00:00Z`);
-            latest.setUTCDate(latest.getUTCDate() + 365);
-            dateInput.min = group?.startDate && group.startDate > earliest.toISOString().slice(0, 10)
-                ? group.startDate : earliest.toISOString().slice(0, 10);
-            dateInput.max = group?.endDate && group.endDate < latest.toISOString().slice(0, 10)
-                ? group.endDate : latest.toISOString().slice(0, 10);
-            const preferred = lead.trialSelection?.groupId === group?.id && lead.trialSelection?.date >= today
-                ? lead.trialSelection.date : today;
-            if (!dateInput.value || dateInput.value < dateInput.min || dateInput.value > dateInput.max) {
-                dateInput.value = preferred >= dateInput.min && preferred <= dateInput.max ? preferred : dateInput.min;
-            }
+        if (!groups.length) { body.innerHTML = '<p role="alert" style="margin: 0">Mos o‘quv guruhi topilmadi. Guruh kursi, muddatini va xona sig‘imini tekshiring.</p>'; return; }
+        const WD = ['Ya', 'Du', 'Se', 'Chor', 'Pay', 'Ju', 'Sha'];
+        const tName = g => String((options.teachers || []).find(t => t.id === g.teacherId)?.name || '').split(' ')[0];
+        const cName = g => (options.courses || []).find(c => c.id === g.courseId)?.name || '';
+        const days = g => (g.weekdays || []).map(w => WD[w]).join('-');
+        const tg = on => `<span style="width: 26px; height: 26px; border-radius: 13px; background: ${on ? '#229ED9' : 'rgba(34,158,217,0.35)'}; display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="#FFFFFF"><path d="M21.5 3.5L2.8 10.7c-1.3.5-1.3 1.2-.2 1.5l4.8 1.5 1.8 5.6c.2.6.4.8.8.8.4 0 .6-.2.9-.5l2.3-2.2 4.8 3.5c.9.5 1.5.2 1.7-.8l3.1-14.6c.3-1.3-.5-1.9-1.3-1.5z"/></svg></span>`;
+        const trialGroup = groups.find(g => g.id === lead.trialSelection?.groupId);
+        let sel = (trialGroup || groups[0]).id;
+        const LBL = 'display: grid; gap: 6px; font-size: 13.5px; font-weight: 700; color: #16233B';
+        const INP = 'height: 46px; border-radius: 12px; border: 1px solid rgba(22,35,59,0.14); padding: 0 12px; font: inherit; font-size: 14px; font-weight: 400; background: #FFFFFF; box-sizing: border-box; min-width: 0';
+        body.style.cssText = 'display: grid; gap: 12px';
+        body.innerHTML = `<div style="${LBL}">1. Guruh<div data-cards style="display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; max-height: 150px; overflow: auto; padding: 2px"></div></div>
+            <div data-bar style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: rgba(39,81,159,0.08)"></div>
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px"><label style="${LBL}">2. Boshlanish sanasi<input id="canonicalPromotionDate" type="date" required style="${INP}"></label><label style="${LBL}">3. Tarif<input data-tarif readonly style="${INP}"></label><label style="${LBL}">Birinchi oy<input data-first readonly style="${INP}"></label></div>
+            <p id="canonicalPromotionError" role="alert" tabindex="-1" style="margin: 0; color: #B42318; font-size: 13px; font-weight: 600"></p>
+            <div style="display: flex; justify-content: flex-end; gap: 10px"><button type="button" data-cancel class="g" style="height: 48px; padding: 0 18px; border-radius: 14px; font-weight: 700; font-size: 14.5px; color: #16233B">Bekor qilish</button><button type="button" id="canonicalPromotionSave" style="height: 48px; padding: 0 22px; border-radius: 14px; border: 0; background: #16233B; color: #FFFFFF; font-weight: 700; font-size: 14.5px">Aylantirish → to'lov oynasi</button></div>`;
+        body.querySelector('[data-cancel]').onclick = close;
+        const dateInput = body.querySelector('#canonicalPromotionDate');
+        const save = body.querySelector('#canonicalPromotionSave');
+        const paint = () => {
+            body.querySelector('[data-cards]').innerHTML = groups.map(g => { const on = g.id === sel; return `<button type="button" data-g="${esc(g.id)}" style="text-align: left; padding: 14px 16px; min-height: 98px; box-sizing: border-box; border-radius: 16px; ${on ? 'border: 2px solid #27519F; background: rgba(39,81,159,0.06)' : 'border: 1px solid rgba(22,35,59,0.10); background: #FFFFFF'}; display: grid; gap: 6px; align-content: start; color: #16233B; font: inherit"><b style="font-size: 14px">${esc([g.name, tName(g)].filter(Boolean).join(' · '))}</b><span style="font-size: 12.5px; color: #33415C">${esc([days(g), g.timeStart].filter(Boolean).join(' · '))}</span><span style="display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; color: ${g.hasTelegram ? '#15803D' : '#B45309'}">${g.hasTelegram ? esc(cName(g) || 'Telegram bor') : 'Telegram havola yo‘q'}${tg(g.hasTelegram)}</span></button>`; }).join('');
+            body.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { sel = b.dataset.g; paint(); refreshDate(); });
+            const g = groups.find(x => x.id === sel);
+            body.querySelector('[data-bar]').innerHTML = `<span style="font-size: 13px; color: #4A5873">Biriktirilyapti:</span><b class="h" style="font-size: 17px">${esc([g.name, cName(g), tName(g)].filter(Boolean).join(' · '))}</b><span style="font-size: 13px; color: #33415C">${esc([days(g), g.timeStart].filter(Boolean).join(' '))}</span><span style="flex: 1"></span>${g.hasTelegram ? `<span style="display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; border-radius: 14px; background: rgba(34,158,217,0.12); color: #1D6FA5; font-size: 13px; font-weight: 700">${tg(true)}${esc(g.name)} Telegram guruhi</span>` : ''}`;
+            body.querySelector('[data-tarif]').value = cName(g) || '—';
         };
-        groupInput.onchange = refreshDate; refreshDate(); save.disabled = false;
+        const refreshDate = () => {
+            const group = groups.find(item => item.id === sel);
+            const earliest = new Date(`${today}T00:00:00Z`); earliest.setUTCDate(earliest.getUTCDate() - 30);
+            const latest = new Date(`${today}T00:00:00Z`); latest.setUTCDate(latest.getUTCDate() + 365);
+            dateInput.min = group?.startDate && group.startDate > earliest.toISOString().slice(0, 10) ? group.startDate : earliest.toISOString().slice(0, 10);
+            dateInput.max = group?.endDate && group.endDate < latest.toISOString().slice(0, 10) ? group.endDate : latest.toISOString().slice(0, 10);
+            const preferred = lead.trialSelection?.groupId === group?.id && lead.trialSelection?.date >= today ? lead.trialSelection.date : today;
+            if (!dateInput.value || dateInput.value < dateInput.min || dateInput.value > dateInput.max) dateInput.value = preferred >= dateInput.min && preferred <= dateInput.max ? preferred : dateInput.min;
+            body.querySelector('[data-first]').value = dateInput.value && Number(dateInput.value.slice(8)) > 1 ? 'chala oy · boshlanish sanasidan' : 'toʻliq oy';
+        };
+        dateInput.onchange = refreshDate;
+        paint(); refreshDate();
         save.onclick = async () => {
-            const group = groups.find(item => item.id === groupInput.value);
-            const error = document.getElementById('canonicalPromotionError');
-            if (!group || !dateInput.value || dateInput.value < dateInput.min || dateInput.value > dateInput.max) {
-                error.textContent = 'Guruh va boshlanish sanasini tekshiring.'; error.focus(); return;
-            }
+            const group = groups.find(item => item.id === sel);
+            const error = body.querySelector('#canonicalPromotionError');
+            if (!group || !dateInput.value || dateInput.value < dateInput.min || dateInput.value > dateInput.max) { error.textContent = 'Guruh va boshlanish sanasini tekshiring.'; error.focus(); return; }
             save.disabled = true;
             try {
                 await waitForLeadPersistence(leadId);
@@ -25247,21 +25258,20 @@ async function openCanonicalPromotionModal(lang, leadId) {
                 const rawVersion = _leadServerVersions.get(String(leadId)) || current?.updatedAt;
                 const version = new Date(rawVersion || '');
                 if (!Number.isFinite(version.getTime())) throw Error('Lid versiyasi noma’lum. Sahifani yangilang.');
-                await apiFetch('/api/students/promotions', { method: 'POST', body: JSON.stringify({
+                const res = await apiFetch('/api/students/promotions', { method: 'POST', body: JSON.stringify({
                     leadId, language: lang, groupId: group.id, startDate: dateInput.value,
                     expectedLeadUpdatedAt: version.toISOString(),
                 }), timeout: 30000 });
                 window.StudentRoster?.refresh();
                 let refreshed = true;
-                try { await refreshSingleLeadFromApi(leadId); }
-                catch { refreshed = false; }
-                closeModal(); renderLeads();
-                showMiniToast(refreshed
-                    ? 'Talaba faollashtirildi. To‘lov kassa orqali alohida qabul qilinadi.'
-                    : 'Talaba faollashtirildi. Lid kartasini yangilang; to‘lov kassa orqali qabul qilinadi.', 5000);
+                try { await refreshSingleLeadFromApi(leadId); } catch { refreshed = false; }
+                bg.remove(); renderLeads();
+                showMiniToast(refreshed ? 'Talaba faollashtirildi.' : 'Talaba faollashtirildi. Lid kartasini yangilang.', 4000);
+                // «→ to'lov oynasi»: o'quvchi profili (D-O2) va D-O3 to'lov oynasi
+                if (res?.studentId && window.V2Stu) { window.V2Stu.payNext = res.studentId; window.switchTab('v2page', { v2page: 'student', v2id: res.studentId }); }
             } catch (err) { error.textContent = err.message || 'Faollashtirish bajarilmadi'; error.focus(); save.disabled = false; }
         };
-    } catch (err) { if (body?.isConnected) body.innerHTML = `<p role="alert">${escapeHtml(err.message || 'Guruhlar yuklanmadi')}</p>`; }
+    } catch (err) { if (body.isConnected) body.innerHTML = `<p role="alert" style="margin: 0">${escapeHtml(err.message || 'Guruhlar yuklanmadi')}</p>`; }
 }
 
 // 23-vazifa: qayta sinov darsi qo'yishdan oldin, avvalgi sinov darsi bilan

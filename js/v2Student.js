@@ -180,6 +180,8 @@
         const re = () => student(el, id);
         el.querySelectorAll('[data-o2-tab]').forEach(a => a.onclick = e => { e.preventDefault(); ST.tab = a.dataset.o2Tab; re(); });
         el.querySelector('[data-o2-pay]')?.addEventListener('click', () => payModal(id, x, re));
+        // Lid → o'quvchi (D-O4) dan keyin: to'lov oynasi darhol
+        if (window.V2Stu?.payNext === id) { window.V2Stu.payNext = null; if (el.querySelector('[data-o2-pay]')) payModal(id, x, re); }
         el.querySelector('[data-o2-edit]')?.addEventListener('click', () => editModal(id, x, re));
         el.querySelector('[data-o2-ts]')?.addEventListener('click', () => tsModal(id, x, re));
         el.querySelector('[data-o2-grp]')?.addEventListener('click', e => { e.preventDefault(); window.switchTab('guruhlar', { groupId: e.currentTarget.dataset.o2Grp }); });

@@ -95,7 +95,7 @@ export function studentActions(id, d) {
   sheet(`<div style="display:flex;align-items:flex-start;gap:10px"><div style="flex:1;min-width:0"><div class="h" style="font-size:20px;font-weight:700">Amallar</div><div style="font-size:12.5px;color:#4A5873;margin-top:2px">${esc(sub)}</div></div><button type="button" data-x aria-label="Yopish" style="width:36px;height:36px;border-radius:18px;border:0;background:rgba(22,35,59,.07);display:grid;place-items:center;font-size:16px;color:#16233B">✕</button></div>
     <section class="g" style="border-radius:20px;padding:2px 14px;display:flex;flex-direction:column">${items.map(it).join('')}</section>`, {
     onMount: (sh, close) => {
-      sh.style.background = '#F6F8FD'; sh.style.borderRadius = '30px 30px 0 0'; sh.style.gap = '12px'; sh.style.minHeight = 'min(654px, 88vh)';
+      sh.style.background = '#F6F8FD'; sh.style.borderRadius = '30px 30px 0 0'; sh.style.gap = '12px'; sh.style.padding = '10px 18px calc(var(--safe-b) + 28px)'; sh.style.minHeight = 'min(654px, 88vh)';
       sh.querySelectorAll('a[href]').forEach(a => a.addEventListener('click', close));
       sh.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
         close(); const a = b.dataset.a;

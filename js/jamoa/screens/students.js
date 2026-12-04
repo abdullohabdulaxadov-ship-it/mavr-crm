@@ -42,7 +42,7 @@ route('/students', async ({ q }) => {
   const listCard = `<div class="g" style="border-radius:22px;padding:${sel ? 4 : 6}px 14px;display:flex;flex-direction:column;gap:0">${rows}</div>`;
   const head = sel
     ? `<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><div data-cnt style="font-size:13px;color:#4B5870;font-weight:500">0 ta tanlandi</div><h1 class="h" style="margin:0;font-size:26px;font-weight:700;letter-spacing:-0.4px;color:#16233B">O'quvchilar</h1></div><button type="button" data-sel style="${CH(false)}">Yopish</button>${btn('Amallar', 'right', 'p sm', 'data-bulk')}</div>`
-    : `${wirehead("O'quvchilar", "Yagona ro'yxat · 2+6 toifalari bilan", ['admin', 'rop', 'rec'].includes(store.cab) ? iconbtn('plus', "Yangi o'quvchi", '#/students/new') : '')}
+    : `${wirehead("O'quvchilar", "Yagona ro'yxat · 2+6 toifalari bilan", ['admin', 'rop', 'rec'].includes(store.cab) ? iconbtn('plus', "Yangi o'quvchi", '#/students/new') : '<div style="width:44px;height:44px;flex-shrink:0"></div>')}
     <div class="hs">${LIFE.filter(([k]) => k !== 'trial').map(([k, l]) => `<button type="button" data-l="${k}" style="${CH(!q.s && life === k)}">${esc(l)}</button>`).join('')}<button type="button" data-l="trial" style="${CH(!q.s && life === 'trial')}">Sinov darsidagilar</button></div>
     <div class="hs"><button type="button" data-k="" style="${CH(!q.c && !q.k)}">Hammasi</button><button type="button" data-cpick style="${CH(Boolean(q.c))}">Kurs: ${esc((opts.courses || []).find(c => c.id === q.c)?.name || 'hammasi')} ▾</button>${CATS.map(([k, l]) => `<button type="button" data-k="${k}" style="${CH(q.k === k)}">${esc(l)}</button>`).join('')}<button type="button" data-debt style="${CH(fOn)}">Filtr</button><button type="button" data-sel style="${CH(false)}">Tanlash</button></div>
     ${search("Ism, telefon yoki ID", q.s || '')}`;
@@ -174,12 +174,22 @@ export function twoSixDateSheet(id, cur, today, name = '', done) {
 }
 // Admin: to'lov qilgan, lekin 2+6 faollashish sanasi yo'q o'quvchilar — tezkor kiritish
 route('/twosix-dates', async () => {
+  // Kanvas J2-TwoSixDates: sarlavha «Admin · N ta oʻquvchi», izoh kartasi, har qatorda sana + «Saqlash» (saqlangach yashil ✓)
   const ms = await api('/api/twosix/activation/missing').catch(e => ({ error: e.message }));
-  if (ms.error) return { nobar: true, html: `${backhead('2+6 sanalari')}${card(`<div style="color:${C.bad}">${esc(ms.error)}</div>`)}` };
-  const html = `${backhead('2+6 faollashish sanalari')}
-    ${card(`<div style="font-size:13px;color:${C.muted};line-height:1.45">2+6 loyihasida qaysi sanadan faollashdi? Platforma sanasi (orqa sana mumkin, kelajak emas). Sana kiritilmaguncha oʻqituvchiga bu oʻquvchi hisoblanmaydi.</div>`)}
-    ${ms.items.length ? card(ms.items.map(x => `<div style="display:flex;align-items:center;gap:10px;min-height:56px;padding:6px 0;border-bottom:1px solid rgba(22,35,59,.07)">${stuAvatar({ name: x.name }, 38)}<div style="flex:1;min-width:0"><div style="font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(x.name)}</div><div style="font-size:12px;color:${C.muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc([x.groups, x.firstPaid ? '1-toʻlov ' + dateLabel(x.firstPaid) : ''].filter(Boolean).join(' · '))}</div></div><button type="button" class="btn s sm" data-tsq="${esc(x.id)}" data-nm="${esc(x.name)}">Kiritish</button></div>`).join(''), 'tight') : empty('Hammasida sana bor ✓', 'check')}`;
-  return { nobar: true, html, mount(el) { el.querySelectorAll('[data-tsq]').forEach(b => b.onclick = () => twoSixDateSheet(b.dataset.tsq, '', ms.today, b.dataset.nm)); } };
+  const head = n => `<div style="display:flex;align-items:center;gap:12px"><button type="button" class="ib g" data-back aria-label="Orqaga">${svg('back', 20)}</button><div style="flex:1;min-width:0"><div style="font-size:13px;color:#4B5870;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Admin · ${n} ta oʻquvchi</div><div style="font-size:19px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">2+6 faollashish sanalari</div></div></div>`;
+  if (ms.error) return { nobar: true, html: `${head('—')}<section class="g" style="border-radius:20px;padding:12px 14px;color:${C.bad}">${esc(ms.error)}</section>` };
+  const max = ms.today || iso();
+  const html = `<style>.scr{gap:12px}</style>${head(ms.items.length)}
+    <section class="g" style="border-radius:20px;padding:12px 14px"><div style="font-size:13px;color:#4A5873;line-height:1.45">2+6 loyihasida qaysi sanadan faollashdi? Platforma sanasi (orqa sana mumkin, kelajak emas). Sana kiritilmaguncha oʻqituvchiga bu oʻquvchi hisoblanmaydi.</div></section>
+    ${ms.items.length ? `<section class="g" style="border-radius:20px;padding:12px 14px">${ms.items.map(x => `<div style="padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07);display:grid;gap:8px"><div><b style="font-size:14px">${esc(x.name)}</b><div style="font-size:11.5px;color:#4A5873">${esc([x.groups, x.school, x.firstPaid ? '1-toʻlov ' + String(x.firstPaid).split('-').reverse().join('.') : ''].filter(Boolean).join(' · '))}</div></div><div style="display:flex;gap:8px;align-items:center"><input type="date" data-tsd="${esc(x.id)}" max="${esc(max)}" aria-label="${esc(x.name)} — faollashish sanasi" style="height:42px;border-radius:12px;border:1px solid rgba(22,35,59,.15);padding:0 8px;font-size:15px;background:rgba(255,255,255,.85);min-width:0;flex:1"><button type="button" data-tsq="${esc(x.id)}" style="height:42px;padding:0 12px;border-radius:12px;border:0;background:#16233B;color:#FFFFFF;font-weight:700;font-size:13.5px">Saqlash</button></div></div>`).join('')}</section>` : empty('Hammasida sana bor ✓', 'check')}`;
+  return { nobar: true, html, mount(el) { el.querySelectorAll('[data-tsq]').forEach(b => b.onclick = async () => {
+    const inp = el.querySelector(`[data-tsd="${CSS.escape(b.dataset.tsq)}"]`); const v = inp.value;
+    if (!v) return toast('Sanani tanlang', true); if (v > max) return toast('Kelajak sana boʻlmaydi', true);
+    b.disabled = true;
+    try { await api(`/api/twosix/activation/${encodeURIComponent(b.dataset.tsq)}`, { method: 'PUT', body: { date: v } }); inp.disabled = true;
+      b.style.cssText = 'height:42px;width:52px;border-radius:12px;border:0;background:rgba(21,128,61,.12);color:#15803D;display:flex;align-items:center;justify-content:center'; b.innerHTML = svg('check', 18); b.setAttribute('aria-label', 'Saqlandi'); toast('2+6 sanasi saqlandi ✓'); }
+    catch (e) { toast(e.message, true); b.disabled = false; }
+  }); } };
 });
 const PAY_M = [['cash', 'Naqd'], ['card', 'Karta'], ['clickpayme', 'Click / Payme'], ['bank', "O'tkazma"]];
 async function payFlow(id) {

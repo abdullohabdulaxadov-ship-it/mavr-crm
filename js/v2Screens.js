@@ -370,7 +370,7 @@
     const openStudent = id => window.switchTab('v2page', { v2page: 'student', v2id: id });
     const LC = [['active', 'Faol'], ['trial', 'Sinovda'], ['frozen', 'Muzlatilgan'], ['left', 'Tark etgan'], ['graduated', 'Tamomlagan'], ['unassigned', 'Guruhsiz']];
     // Global qidiruv (yuqoridagi «Lid, o'quvchi, guruh qidirish») shu ro'yxatni serverda filtrlaydi
-    function searchStudents(q) { const v = String(q || '').trim().slice(0, 80); if (v) STU.q.q = v; else delete STU.q.q; STU.page = 1; return students(); }
+    function searchStudents(q) { const v = String(q || '').trim().slice(0, 80); STU.q = v ? { q: v } : {}; STU.page = 1; return students(); }
     async function students() {
         const seq = (STU.seq = (STU.seq || 0) + 1);
         // D-R1b: sotuv menejeri — «Men olib kelgan o'quvchilar» (server faqat o'z o'quvchilarini beradi)
@@ -379,7 +379,8 @@
         // Kanvas qatori (uslub namunasi) yuklanish qatoridan oldin saqlanadi — aks holda qatorlar 16px paddingli bo'lib qoladi
         const tb0 = el.querySelector('tbody'); const tpl0 = tb0?.rows[0]?.cloneNode(true);
         if (tb0) tb0.innerHTML = '<tr><td colspan="7" style="padding: 16px 14px; color: #4A5873">Yuklanmoqda…</td></tr>';
-        const qs = o => new URLSearchParams({ page: String(o.page || 1), pageSize: String(o.size || 20), lifecycle: o.lc, ...STU.q }).toString();
+        // Qidiruvda (Jamoa'dagidek) barcha bo'limlar bo'yicha — lifecycle yuborilmaydi
+        const qs = o => new URLSearchParams({ page: String(o.page || 1), pageSize: String(o.size || 20), ...(STU.q.q ? {} : { lifecycle: o.lc }), ...STU.q }).toString();
         const { balanceState: _bs, ...cq } = STU.q;
         // 3 ta so'rov (avval 8 ta): sahifa, filtr variantlari (bir marta), bo'limlar soni (bitta so'rovda)
         const [main, opts, counts] = await Promise.all([api('/api/students?' + qs({ lc: STU.lc, page: STU.page })).catch(() => null),
