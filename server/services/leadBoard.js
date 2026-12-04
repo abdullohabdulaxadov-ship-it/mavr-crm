@@ -49,7 +49,18 @@ async function migrate(pool) {
     }
     await pool.query(`CREATE INDEX IF NOT EXISTS leads_v2_board_idx ON leads (language, stage, created_at DESC) WHERE deleted_at IS NULL`);
     await pool.query(`CREATE INDEX IF NOT EXISTS leads_v2_manager_idx ON leads (manager_id) WHERE deleted_at IS NULL`);
+    // Lid ↔ o'quvchi telefon bo'yicha bog'lanishi (voronka): oxirgi 9 raqam. Idempotent.
+    await pool.query(`CREATE OR REPLACE FUNCTION mavr_phone9(p TEXT) RETURNS TEXT AS $$
+        SELECT right(regexp_replace(COALESCE(p, ''), '\\D', '', 'g'), 9) $$ LANGUAGE sql IMMUTABLE`);
+    await pool.query(`CREATE INDEX IF NOT EXISTS students_phone9_idx ON students (mavr_phone9(phone))`);
+    await pool.query(`CREATE INDEX IF NOT EXISTS leads_phone9_idx ON leads (mavr_phone9(phone)) WHERE deleted_at IS NULL`);
 }
+
+// Lid o'quvchiga aylangan: bosqichi «aylandi», o'quvchi kartasi lidga bog'langan (leadRef) yoki
+// lid telefoni bo'yicha o'quvchi kartasi topilgan (oxirgi 9 raqam; eski CRM'da qo'lda ochilgan kartalar)
+const LINKED_SQL = `(leads.stage = 'aylandi'
+    OR EXISTS (SELECT 1 FROM students s WHERE s.extra_data->'leadRef'->>'id' = leads.id)
+    OR (length(mavr_phone9(leads.phone)) = 9 AND EXISTS (SELECT 1 FROM students s WHERE mavr_phone9(s.phone) = mavr_phone9(leads.phone))))`;
 
 // ── Sozlamalar (json_data) ──────────────────────────────────────────────────
 async function getJson(pool, key, fallback) {
@@ -267,19 +278,22 @@ async function funnel(pool, user, query = {}) {
         // D-S5: lid manbalari (eng ko'p 5 tasi)
         // D-N1: har kanal bo'yicha o'quvchiga aylanganlar ham (kanal konversiyasi)
         pool.query(`SELECT COALESCE(NULLIF(source, ''), '—') AS source, COUNT(*)::int AS n,
-                           COUNT(*) FILTER (WHERE stage = 'aylandi' OR EXISTS (SELECT 1 FROM students s WHERE s.extra_data->'leadRef'->>'id' = leads.id))::int AS won
+                           COUNT(*) FILTER (WHERE ${LINKED_SQL})::int AS won
                       FROM leads WHERE ${whereSql} GROUP BY 1 ORDER BY n DESC LIMIT ${Math.min(20, Math.max(1, Number(query.sourcesLimit) || 5))}`, params).catch(() => ({ rows: [] })),
         // Haqiqiy o'quvchiga aylanganlar: bosqichi «aylandi» yoki o'quvchi kartasi shu lidga bog'langan (leadRef)
-        pool.query(`SELECT COUNT(*)::int AS n FROM leads WHERE ${whereSql} AND (stage = 'aylandi' OR EXISTS (SELECT 1 FROM students s WHERE s.extra_data->'leadRef'->>'id' = leads.id))`, params).catch(() => null),
+        pool.query(`SELECT stage, COUNT(*)::int AS n FROM leads WHERE ${whereSql} AND ${LINKED_SQL} GROUP BY stage`, params).catch(() => null),
         // Yopilgan summa: shu lidlardan bo'lgan o'quvchilarning to'lovlari (study_ledger)
         pool.query(`SELECT COALESCE(SUM(l.amount), 0)::bigint AS sum FROM study_ledger l JOIN students s ON s.id = l.student_id
-                     WHERE l.kind = 'payment' AND l.voided_at IS NULL AND s.extra_data->'leadRef'->>'id' IN (SELECT id FROM leads WHERE ${whereSql})`, params).catch(() => null),
+                     WHERE l.kind = 'payment' AND l.voided_at IS NULL AND (s.extra_data->'leadRef'->>'id' IN (SELECT id FROM leads WHERE ${whereSql})
+                        OR (length(mavr_phone9(s.phone)) = 9 AND mavr_phone9(s.phone) IN (SELECT mavr_phone9(phone) FROM leads WHERE ${whereSql})))`, params).catch(() => null),
     ]);
     const c = Object.fromEntries(counts.rows.map(r => [r.stage, r.n]));
     // Voronka kumulyativ: keyingi bosqichga o'tgan lid oldingisidan ham o'tgan hisoblanadi
-    const aylandi = conv ? conv.rows[0].n : (c.aylandi || 0);
-    const linkedOnly = aylandi - (c.aylandi || 0); // bosqichi boshqa, lekin o'quvchi bo'lgan — o'z bosqichidan ayiriladi
-    const tashrif = Math.max(0, (c.tashrif || 0) - linkedOnly) + aylandi;
+    // Bosqichi boshqa, lekin o'quvchi bo'lgan lidlar — o'z bosqichidan olinib «aylandi»ga qo'shiladi
+    const lk = conv ? Object.fromEntries(conv.rows.map(r => [r.stage, r.n])) : { aylandi: c.aylandi || 0 };
+    const aylandi = Object.values(lk).reduce((a, n) => a + n, 0);
+    for (const [st, n] of Object.entries(lk)) if (st !== 'aylandi' && c[st] != null) c[st] = Math.max(0, c[st] - n);
+    const tashrif = (c.tashrif || 0) + aylandi;
     const urinilmoqda = (c.urinilmoqda || 0) + tashrif;
     const bekor = c.bekor || 0;
     const yangi = (c.yangi || 0) + urinilmoqda + bekor; // Bekor bo'lganlar ham voronkaga kirgan

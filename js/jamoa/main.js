@@ -52,9 +52,22 @@ function tabbar(path) {
   return `<nav class="tb g" aria-label="Asosiy menyu">${tabs.map(([l, ic, h], i) => `<a href="#${h}" class="${i === best ? 'on' : ''}" aria-label="${esc(l)}" ${i === best ? 'aria-current="page"' : ''}>${svg(ic, 21)}<span>${esc(l)}</span></a>`).join('')}</nav>`;
 }
 
+// Kirish ekrani qori — faqat bezak (D-K1 bilan bir xil uslub)
+function loginSnow() {
+  const fl = '<path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M12 2l-2.5 2.5M12 2l2.5 2.5M12 22l-2.5-2.5M12 22l2.5-2.5"/>';
+  let h = '';
+  for (let i = 0; i < 24; i++) {
+    const l = (Math.random() * 96).toFixed(1), d = (9 + Math.random() * 9).toFixed(1), dl = (-Math.random() * 16).toFixed(1), o = (0.55 + Math.random() * 0.4).toFixed(2);
+    const st = `left:${l}%;opacity:${o};animation:jmsnow ${d}s linear ${dl}s infinite`;
+    h += i % 3 === 0
+      ? `<svg viewBox="0 0 24 24" width="${[8, 10, 13, 16][i % 4]}" height="${[8, 10, 13, 16][i % 4]}" fill="none" stroke="#FFFFFF" stroke-width="1.4" stroke-linecap="round" style="${st};filter:drop-shadow(0 0 2px rgba(120,150,200,.6))">${fl}</svg>`
+      : `<i style="${st};width:${3 + i % 4}px;height:${3 + i % 4}px;border-radius:50%;background:#fff;box-shadow:0 0 3px rgba(120,150,200,.55)"></i>`;
+  }
+  return `<style>@keyframes jmsnow{0%{transform:translate(0,-20px) rotate(0)}100%{transform:translate(22px,110vh) rotate(300deg)}}.snow>*{position:absolute;top:-20px}@media (prefers-reduced-motion:reduce){.snow *{animation:none!important}}</style><div class="snow" aria-hidden="true" style="position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:0">${h}</div>`;
+}
 // ── Kirish ──────────────────────────────────────────────────────────────────
 function loginScreen() {
-  $('#app').innerHTML = `<div class="scr nobar">
+  $('#app').innerHTML = `${loginSnow()}<div class="scr nobar" style="position:relative;z-index:1">
     <div style="display:flex;flex-direction:column;align-items:center;gap:10px;margin-top:60px" class="rise">${logo(150)}<div style="font-size:14px;color:var(--muted);font-weight:500">Jamoa ilovasi · xodimlar uchun</div></div>
     <form class="card g rise" style="padding:20px;border-radius:28px;gap:12px" id="lf" autocomplete="on">
       <h1 class="h" style="margin:0;font-size:24px">Xush kelibsiz</h1>

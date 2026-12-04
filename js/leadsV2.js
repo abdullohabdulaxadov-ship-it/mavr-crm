@@ -74,14 +74,14 @@
     function toolbar() {
         const cc = S.data?.courseCounts || {};
         const total = Object.values(cc).reduce((a, b) => a + b, 0);
-        const n = filterCount();
+        const n = filterCount() + (S.toifa && S.q ? 1 : 0);
         const tcc = window.TwoSixV2?.catCounts() || {};
         const courseDd = dropdown('course', 'Kurs', courseLabel(S.course), ST.COURSES.map(c => ({ id: c.id, label: c.label, on: c.id === S.course, n: S.data ? (c.id ? (cc[c.id] || 0) : total) : '—' })), 'Sahifa doim Ingliz tilidan ochiladi');
         const toifaDd = S.course === 'english' || S.toifa ? dropdown('toifa', 'Toifa', toifaLabel(S.toifa), TS.CATEGORIES.map(c => ({ id: c.id, label: c.label, on: c.id === S.toifa, n: c.id ? (tcc[c.id] ?? '—') : '' }))) : '';
         const modes = S.toifa ? `<div class="g v2-tabs" style="align-self:auto;flex-wrap:nowrap">${[['kanban', '▥ Kanban'], ['table', '▦ Jadval']].map(([m, l]) => `<button type="button" data-mode="${m}" class="${S.mode === m ? 'on' : ''}" style="height:34px">${l}</button>`).join('')}</div>` : '';
         const add = canStage() ? `<button type="button" class="v2-primary" id="v2AddLead">${shell().svg('plus', 18)}${S.toifa ? "O'quvchi" : 'Lid'}</button>` : '';
         return `<div class="v2-row">${courseDd}${toifaDd}<span style="flex:1"></span>
-            <input class="g v2-input" type="search" id="v2LeadSearch" placeholder="Ism yoki telefon" value="${esc(S.q)}" aria-label="Lid qidirish" style="width:220px;min-width:0;height:40px;border-radius:13px">
+            ${S.toifa ? '' : `<input class="g v2-input" type="search" id="v2LeadSearch" placeholder="Ism yoki telefon" value="${esc(S.q)}" aria-label="Lid qidirish" style="width:220px;min-width:0;height:40px;border-radius:13px">`}
             ${modes}<button type="button" class="g v2-btn" id="v2FilterBtn">Filtr${n ? `<span class="n">${n}</span>` : ''}<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button>${add}</div>`;
     }
 
@@ -329,7 +329,7 @@
         if (!document.body.dataset.v2DdClose) { document.body.dataset.v2DdClose = '1'; document.addEventListener('click', () => document.querySelectorAll('[data-dd].open').forEach(x => x.classList.remove('open'))); }
         const s = el.querySelector('#v2LeadSearch');
         if (s) { let t; s.oninput = () => { clearTimeout(t); t = setTimeout(() => { S.q = s.value.trim(); refresh(); }, 300); }; }
-        el.querySelector('#v2FilterBtn')?.addEventListener('click', () => S.toifa ? window.TwoSixV2?.openFilter() : openFilter());
+        el.querySelector('#v2FilterBtn')?.addEventListener('click', () => S.toifa ? window.TwoSixV2?.openFilter({ q: S.q, onQ: q => { S.q = q; } }) : openFilter());
         el.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { S.mode = b.dataset.mode; paint(); });
         el.querySelector('#v2AddLead')?.addEventListener('click', () => { window.__v2AfterModal = () => refresh(); window.openAddLeadModal?.(); });
         el.querySelectorAll('[data-sk]').forEach(b => b.onclick = () => { S.statsKind = b.dataset.sk; if (S.statsKind === 'schools') return shell().go('schools'); paint(); });

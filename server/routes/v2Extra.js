@@ -151,6 +151,7 @@ r.get('/my-day', authRequired, h('GET my-day', async req => {
 // Qabulxona kunlik kassasi (J-RecCash)
 const cashDay = require('../services/cashDay');
 r.get('/cash/day', authRequired, h('GET cash day', req => cashDay.day(pool, req.user, req.query.date)));
+r.get('/cash/shifts', authRequired, h('GET cash shifts', req => cashDay.shiftStatus(pool, req.user, String(req.query.month || ''))));
 r.post('/cash/close', ...w, h('POST cash close', async req => cashDay.closeShift(pool, req.user, req.body?.date, await actor(req))));
 // Qabulxona «Tashrif» (J-RecWalkin)
 const walkin = require('../services/walkin');

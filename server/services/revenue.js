@@ -17,13 +17,22 @@ function methodGroup(m) {
     return 'other';
 }
 
+// D-F1 «Kassir»: created_by → foydalanuvchi ismi (id yoki login bo'yicha). Topilmasa — matnli belgi
+// (masalan «2+6 jadvalidan import»), lekin texnik id (uuid/u_xxx) ko'rsatilmaydi.
+function cashierName(name, createdBy) {
+    if (name) return String(name);
+    const c = String(createdBy || '').trim();
+    if (!c || /^[0-9a-f-]{20,}$/i.test(c) || /^[a-z0-9_.@+-]+$/i.test(c) && !/\s/.test(c)) return '';
+    return c;
+}
+
 // [start, end] oralig'idagi barcha to'lovlar (yangi → eski)
 async function payments(pool, start, end) {
     const [led, old] = await Promise.all([
         pool.query(`SELECT l.id, l.amount, l.method, l.note, to_char(l.date, 'YYYY-MM-DD') AS d, l.created_at, l.created_by, s.name AS student_name,
                            g.data->>'name' AS group_name, COALESCE(g.data->>'courseId', g.data->>'course', s.subject, '') AS course, u.name AS by_name
                       FROM study_ledger l LEFT JOIN students s ON s.id = l.student_id LEFT JOIN study_groups g ON g.id = l.group_id
-                      LEFT JOIN users u ON u.id = l.created_by
+                      LEFT JOIN LATERAL (SELECT name FROM users WHERE id = l.created_by OR LOWER(email) = LOWER(l.created_by) ORDER BY (id = l.created_by) DESC LIMIT 1) u ON TRUE
                      WHERE l.kind = 'payment' AND l.voided_at IS NULL AND l.date BETWEEN $1::date AND $2::date`, [start, end]),
         pool.query(`SELECT p.id, p.paid, p.date, s.name AS student_name, COALESCE(s.subject, '') AS course
                       FROM payments p LEFT JOIN students s ON s.id = p.student_id
@@ -31,7 +40,7 @@ async function payments(pool, start, end) {
     ]);
     const items = [
         ...led.rows.map(r => ({ id: String(r.id), source: 'ledger', date: r.d, at: r.created_at, studentName: r.student_name || '—', group: r.group_name || '',
-            course: COURSE(String(r.course || '')), methodRaw: r.method || '', method: methodLabel(r.method), amount: Number(r.amount) || 0, note: r.note || '', by: r.by_name || r.created_by || '' })),
+            course: COURSE(String(r.course || '')), methodRaw: r.method || '', method: methodLabel(r.method), amount: Number(r.amount) || 0, note: r.note || '', by: cashierName(r.by_name, r.created_by) })),
         ...old.rows.map(r => ({ id: 'k:' + r.id, source: 'kassa', date: String(r.date).slice(0, 10), at: null, studentName: r.student_name || '—', group: '',
             course: COURSE(String(r.course || '')), methodRaw: 'naqd', method: 'Naqd', amount: Number(r.paid) || 0, note: '', by: '' })),
     ];
@@ -66,4 +75,4 @@ async function summary(pool, user, mm) {
         profit: inc.total - expense, hasData: inc.items.length > 0 || expense > 0 };
 }
 
-module.exports = { payments, month, day, summary, methodGroup, COURSE, METHOD };
+module.exports = { cashierName, payments, month, day, summary, methodGroup, COURSE, METHOD };

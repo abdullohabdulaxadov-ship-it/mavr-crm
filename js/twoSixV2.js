@@ -131,21 +131,30 @@
         render();
     }
 
-    function openFilter() {
+    // D-S1d: qidiruv kanvasdagi asboblar qatorida yo'q — Filtr panelining boshida
+    function openFilter(qo = {}) {
         const draft = JSON.parse(JSON.stringify(S.filter));
+        draft.q = String(qo.q ?? S.opts?.q ?? '');
         const ms = (window.getHrEmployees?.() || []).filter(e => /^sotuv[-_]menejeri$/.test(String(e.role || '')));
         const close = () => { document.getElementById('v2Filter')?.remove(); document.getElementById('v2FilterBg')?.remove(); };
         const render = () => {
             const r = document.getElementById('v2Filter');
             const chip = (g, v, l) => `<button type="button" class="v2-chip ${draft[g].includes(v) ? 'on' : ''}" data-fg="${g}" data-fv="${esc(v)}">${esc(l)}</button>`;
-            r.innerHTML = `<h4 style="margin-top:0">Menejer</h4><div class="v2-chips">${ms.map(m => chip('manager', String(m.id), m.name.split(' ')[0])).join('') || '—'}</div>
+            r.innerHTML = `<h4 style="margin-top:0">Qidiruv</h4><input class="g v2-input" type="search" id="tsFilterQ" placeholder="Ism yoki telefon" value="${esc(draft.q)}" aria-label="2+6 qidirish" style="width:100%;height:40px;border-radius:13px;box-sizing:border-box">
+                <h4>Menejer</h4><div class="v2-chips">${ms.map(m => chip('manager', String(m.id), m.name.split(' ')[0])).join('') || '—'}</div>
                 <h4>Bosqich</h4><div class="v2-chips">${TS.STAGES.map(s => chip('stage', s.id, s.short)).join('')}</div>
                 <h4>Face ID</h4><div class="v2-chips"><button type="button" class="v2-chip ${draft.risk ? 'on' : ''}" data-risk>3-oyga xavf (&lt;70%)</button></div>
                 <div class="foot"><button type="button" class="x" data-r>Tozalash</button><button type="button" class="v2-primary" data-a>Ko'rsatish</button></div>`;
             r.querySelectorAll('[data-fg]').forEach(b => b.onclick = () => { const a = draft[b.dataset.fg]; const i = a.indexOf(b.dataset.fv); if (i >= 0) a.splice(i, 1); else a.push(b.dataset.fv); render(); });
             r.querySelector('[data-risk]').onclick = () => { draft.risk = !draft.risk; render(); };
-            r.querySelector('[data-r]').onclick = () => { draft.manager = []; draft.stage = []; draft.risk = false; render(); };
-            r.querySelector('[data-a]').onclick = () => { S.filter = draft; close(); paint(); };
+            const qIn = r.querySelector('#tsFilterQ');
+            qIn.oninput = () => { draft.q = qIn.value; };
+            qIn.onkeydown = e => { if (e.key === 'Enter') r.querySelector('[data-a]').click(); };
+            r.querySelector('[data-r]').onclick = () => { draft.manager = []; draft.stage = []; draft.risk = false; draft.q = ''; render(); };
+            r.querySelector('[data-a]').onclick = () => {
+                const q = draft.q.trim(); delete draft.q; S.filter = draft; close();
+                if (q !== String(S.opts?.q || '')) { S.opts = { ...(S.opts || {}), q }; qo.onQ?.(q); reload().catch(() => {}); } else paint();
+            };
         };
         close();
         document.body.insertAdjacentHTML('beforeend', '<div class="v2-filter-bg" id="v2FilterBg"></div><aside class="g v2-filter" id="v2Filter" role="dialog" aria-label="Filtr"></aside>');

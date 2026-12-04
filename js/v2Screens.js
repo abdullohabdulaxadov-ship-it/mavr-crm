@@ -170,7 +170,7 @@
         const students = new Set(items.map(x => x.studentName)).size;
         const leadsN = (() => { try { const b = window.getLeadBuckets?.() || {}; return Object.values(b).flat().filter(l => String(l.createdAt || l.date || '').startsWith(mon)).length; } catch { return 0; } })();
         fill(el, [som(inc), led ? som(sumC('Ingliz tili')) : '—', led ? som(sumC('2+6')) : '—', led ? som(sumC('PMT')) : '—', neg(salary), neg(rent), neg(ads), neg(other), som(profit),
-            items.length ? som(inc / items.length) : '—', students ? som((salary + rent + ads + other) / students) : '—', ads && leadsN ? som(ads / leadsN) : '—', inc ? `${Math.round(profit / inc * 100)}%` : '—']);
+            items.length ? som(inc / items.length) : '—', students ? som((salary + rent + ads + other) / students) : '—', !sm ? '—' : !ads ? "0 so'm" : leadsN ? som(ads / leadsN) : '—', inc ? `${Math.round(profit / inc * 100)}%` : '—']);
         // «−—» ko'rinmasin
         el.querySelectorAll('b').forEach(b => { if (b.textContent === '−—') b.textContent = '—'; });
         const head = byText(el, 'button', 'PDF');

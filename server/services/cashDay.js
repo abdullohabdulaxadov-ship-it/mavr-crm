@@ -33,7 +33,32 @@ async function day(pool, user, date) {
         manager: r.receipt?.managerName || '', amount: Number(r.amount) || 0, given: r.state === 'berildi', at: r.created_at }));
     const total = payments.reduce((a, p) => a + p.amount, 0);
     const bookTotal = books.reduce((a, b) => a + b.amount, 0);
-    return { date: d, payments, books, total, bookTotal, shift: shifts[d] || null };
+    // Naqd pul (kassa qutisi): naqd to'lovlar + kitob puli (book_cash — doim naqd). Smena yopilsa — topshirilgan, qutida 0.
+    const cashTotal = inc.items.filter(x => require('./revenue').methodGroup(x.methodRaw) === 'naqd').reduce((a, x) => a + x.amount, 0) + bookTotal;
+    const shift = shifts[d] || null;
+    return { date: d, payments, books, total, bookTotal, cashTotal, drawer: shift ? 0 : cashTotal, shift };
+}
+
+// D-F0 «Kassadagi pul» / «Kutilmoqda»: oy ichida yopilmagan smenalar (bugundan oldingi kunlar) — topshirilmagan naqd
+async function shiftStatus(pool, user, month) {
+    access(user);
+    const today = sg.todayTashkent();
+    const mm = /^\d{4}-\d{2}$/.test(String(month || '')) ? month : today.slice(0, 7);
+    const { start, end } = sg.monthBounds(mm);
+    const rev = require('./revenue');
+    const [inc, book, shifts] = await Promise.all([
+        rev.payments(pool, start, end),
+        pool.query(`SELECT to_char(date, 'YYYY-MM-DD') AS d, SUM(amount)::bigint AS s FROM book_cash WHERE date BETWEEN $1::date AND $2::date GROUP BY 1`, [start, end]).catch(() => ({ rows: [] })),
+        getShifts(pool),
+    ]);
+    const byDay = {};
+    inc.filter(x => rev.methodGroup(x.methodRaw) === 'naqd').forEach(x => { byDay[x.date] = (byDay[x.date] || 0) + x.amount; });
+    book.rows.forEach(r => { byDay[r.d] = (byDay[r.d] || 0) + (Number(r.s) || 0); });
+    const open = Object.entries(byDay).filter(([d, v]) => v > 0 && !shifts[d] && d <= today).sort();
+    const todayOpen = open.find(([d]) => d === today);
+    const prev = open.filter(([d]) => d < today);
+    return { month: mm, today, drawer: todayOpen ? todayOpen[1] : 0, todayClosed: !!shifts[today], todayShift: shifts[today] || null,
+        pendingDays: prev.length, pending: prev.reduce((a, [, v]) => a + v, 0), closedTotal: Object.entries(shifts).filter(([d]) => d >= start && d <= end).reduce((a, [, x]) => a + (Number(x.total) || 0) + (Number(x.book) || 0), 0) };
 }
 
 async function closeShift(pool, user, date, closedByName) {
@@ -48,4 +73,4 @@ async function closeShift(pool, user, date, closedByName) {
     return { ...cur, shift: rec };
 }
 
-module.exports = { day, closeShift, ROLES };
+module.exports = { day, closeShift, shiftStatus, ROLES };
