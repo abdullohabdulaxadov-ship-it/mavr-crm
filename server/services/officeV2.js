@@ -29,7 +29,8 @@ const ROOMS = [
 ];
 const ROLE_ROOM = { admin: '15', boshqaruvchi: '6', rop: '13', sotuv: '13', ustoz: '11', yordamchi: '14', qabulxona: 'qabulxona', hr: '15', target: '12', tozalovchi: 'kirish' };
 // Sprite: juft — erkak, toq — ayol, 'n' — neytral (jins kiritilmagan) (sp0/1 stol, sp2/3 telefon, sp4/5 doska, sp10 qahva, sp11 qabulxona, sp8/9 yurish)
-const ROLE_SPRITE = { sotuv: 0, rop: 2, admin: 2, boshqaruvchi: 2, ustoz: 4, yordamchi: 4, qabulxona: 0, hr: 0, target: 0, tozalovchi: 8 };
+// Kanvas (D-K9): sotuv — telefonda (sp2/3), qolganlar stol ortida o'tirgan (sp0/1), ustoz — doska (sp4/5)
+const ROLE_SPRITE = { sotuv: 2, rop: 0, admin: 0, boshqaruvchi: 0, ustoz: 4, yordamchi: 0, qabulxona: 0, hr: 0, target: 0, tozalovchi: 8 };
 const BUBBLE = { sotuv: '📞 sotuvda', rop: '📊 reyting', admin: '👀 onlayn ofis', boshqaruvchi: '💰 kassa', ustoz: '☕ darsi yoʻq', yordamchi: '🧪 test', qabulxona: '💰 kitob puli', hr: '🗂 HR', target: '📈 target', tozalovchi: '🧹 tozalash' };
 
 // Sotuv xonalari ROP jamoasi bo'yicha: 3-xona — Abdulloh Rizayev jamoasi, 13-xona — Sayyidislom jamoasi
@@ -52,7 +53,7 @@ function genderOf(e) {
 function spriteOf(roleKey, gender, roleRaw) {
     if (!gender) return 'n'; // images/v2/spn.png — neytral (jins kiritilmagan)
     let n = ROLE_SPRITE[roleKey] ?? 0;
-    if (roleRaw === 'administrator' && gender === 'f') return 11;
+    if (roleRaw === 'administrator' || roleKey === 'qabulxona') return 11;
     return n + (gender === 'f' ? 1 : 0);
 }
 

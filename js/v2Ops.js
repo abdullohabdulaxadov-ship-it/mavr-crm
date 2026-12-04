@@ -595,7 +595,7 @@ ${sect('Bugun darslar', lessons.map(l => `<div style="display: flex; gap: 12px; 
             const cap = r.cap ? ` · ${ps.length}/${r.cap}` : '';
             const busy = ps.length || les;
             return `<div class="rm" style="left:${r.x}%;top:${r.y}%;width:${r.w}%;height:${r.h}%"><div class="rh"><b>${esc(r.label)}${cap}</b>${busy ? '<i class="dot"></i>' : ''}</div>
-                <div class="rb">${les ? `<span class="les">${esc(les.name)}${les.students ? ` · ${les.students}` : ''}</span>` : ''}${ps.slice(0, 3).map(p => personHtml(p, p._i)).join('')}${ps.length > 3 ? `<span class="more">+${ps.length - 3}</span>` : ''}${!ps.length && !les && r.kind === 'dars' ? '<span class="free">boʻsh</span>' : ''}</div></div>`;
+                <div class="rb">${les ? `<span class="les">${esc(les.name)}${les.students ? ` · ${les.students}` : ''}</span>` : ''}${ps.slice(0, 2).map(p => personHtml(p, p._i)).join('')}${ps.length > 2 ? `<span class="more">+${ps.length - 2}</span>` : ''}${!ps.length && !les && r.kind === 'dars' ? '<span class="free">boʻsh</span>' : ''}</div></div>`;
         }).join('');
         const empty = !d.people.length ? '<div class="v2o-emptyof"><b>Hozir ofisda hech kim yoʻq</b><span>Face ID belgisi yoki faol sessiya paydo boʻlganda odamchalar shu yerda koʻrinadi.</span></div>' : '';
         const feed = d.events.length ? d.events.map(e => `<div class="fe"><span class="av">${esc(initials(e.name))}</span><span class="tx"><b>${esc(String(e.name).split(' ')[0])}</b> <span style="opacity:.85">${esc(e.text)}</span></span><span class="tm">${esc(e.time)}</span></div>`).join('') : '<div class="fe-empty">—</div>';
