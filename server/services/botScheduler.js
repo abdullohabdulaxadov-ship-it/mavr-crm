@@ -501,6 +501,7 @@ function start() {
     if (!tg.isConfigured()) return;
     state.timer = setInterval(() => {
         runTick().catch(err => console.error('[bot] rejalashtiruvchi xatosi:', err.message));
+        require('./metaSheetLeads').remindUntaken().catch(err => console.error('[metaSheetLeads] eslatma:', err.message));
         const today = davomat.localNow().date;
         if (cleanupDay !== today) {
             cleanupDay = today;

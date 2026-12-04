@@ -498,4 +498,28 @@ router.post('/webhook', async (req, res) => {
     }
 });
 
+// ── Meta forma → Google Sheet → CRM/Telegram (2+6 target) ──────────────────
+const metaSheetLeads = require('../services/metaSheetLeads');
+const { webhookSecretRequired } = require('../middleware/webhook');
+
+router.post('/sheet-lead', webhookSecretRequired, async (req, res) => {
+    try {
+        const rows = Array.isArray(req.body?.rows) ? req.body.rows : [req.body?.row || req.body];
+        const results = [];
+        for (const row of rows) results.push(await metaSheetLeads.intake(row));
+        res.json({ ok: true, results });
+    } catch (err) {
+        console.error('POST /api/meta/sheet-lead', err);
+        res.status(500).json({ ok: false, error: err.message });
+    }
+});
+
+router.post('/sheet-lead/settings', authRequired, async (req, res) => {
+    if (!['admin', 'boshliq'].includes(req.user?.role)) return res.status(403).json({ error: 'Faqat rahbariyat' });
+    const patch = {};
+    if (req.body?.channelId !== undefined) patch.channelId = String(req.body.channelId || '').trim();
+    if (req.body?.groupId !== undefined) patch.groupId = String(req.body.groupId || '').trim();
+    res.json({ ok: true, settings: await metaSheetLeads.saveSettings(patch), targets: await metaSheetLeads.targets() });
+});
+
 module.exports = router;
