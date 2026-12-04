@@ -7,77 +7,64 @@
     const fmt = n => n == null ? '—' : String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
     const S = { month: (window.tkIso ? window.tkIso() : new Date().toISOString()).slice(0, 7) };
 
-    function detail(r) {
-        const b = r.breakdown || {};
-        if (r.kind === 'ustoz') return b.rate ? `${fmt(b.rate)} × ${b.students} oʻquvchi × kelgan/oydagi darslar` : 'stavka belgilanmagan';
-        if (r.kind === 'sotuv') return `fix ${fmt(b.fix)} (aylanma ${fmt(b.turnover)}) · yangi ${b.newStudents} → ${fmt(b.perStudent)}${b.lateRemainders ? ` · qoldiq ${b.lateRemainders}` : ''} · ushlab qolish ${fmt(b.retention)}${b.top ? ' · top-bonus ' + fmt(b.top) : ''}`;
-        if (r.kind === 'rop') return b.rule ? `fix ${fmt(b.fix)} + ${b.counted} × ${fmt(b.rule.perStudent)}` : 'Qoida kiritilmagan';
-        return b.fix ? 'belgilangan oylik' : '—';
-    }
-
     // D-F3: Moliya · maoshlar — kanvas markupi (Moliya tablari, 4 KPI, rol filtrlari, Qoidalar, avatarlar)
     const MON_L = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
     const ROLE_L = { rop: 'ROP', sotuv: 'Sotuv menejeri', ustoz: 'Oʻqituvchi', yordamchi: 'Yordamchi ustoz', qabulxona: 'Qabulxona administratori', tozalovchi: 'Tozalovchi', boshqaruvchi: 'Boshqaruvchi', rahbar: 'Rahbar (admin)' };
-    const ORDER = ['rop', 'sotuv', 'ustoz', 'yordamchi', 'qabulxona', 'tozalovchi', 'boshqaruvchi', 'rahbar'];
     const FILTERS = [['all', 'Hammasi'], ['rop', 'ROP'], ['sotuv', 'Sotuv'], ['ustoz', 'Oʻqituvchi'], ['yordamchi', 'Yordamchi'], ['qabulxona', 'Qabulxona'], ['lead', 'Rahbariyat'], ['tozalovchi', 'Tozalovchi']];
     const FIN_TABS = [['Umumiy', 'finance', { financeSection: 'kpi' }], ['Kassa', 'finance', { financeSection: 'tolovlar' }], ['Tushumlar', 'finance', { financeSection: 'cashflow' }], ['Xarajatlar', 'finance', { financeSection: 'xarajatlar' }], ['Maoshlar', 'v2page', { v2page: 'salary' }], ['2+6 subsidiya', 'twosix', { twosixView: 'subsidy' }], ['Kommunal', 'v2page', { v2page: 'kommunal' }], ['Hisobot', 'finance', { financeSection: 'moliyaviy-reja' }]];
     const STD_KINDS = ['rahbar', 'boshqaruvchi', 'qabulxona', 'yordamchi', 'tozalovchi'];
-    const mln = n => String(Math.round(n / 100000) / 10).replace('.', ',');
-    function ruleText(r, firstSales) {
-        const b = r.breakdown || {};
-        if (r.kind === 'rop') return b.rule ? `${fmt(b.rule.fix)} + ${fmt(b.rule.perStudent)} / oʻquvchi (${b.rule.maxMissed ? `${b.rule.maxMissed} tagacha qoldirish ruxsat` : 'davomat boʻyicha'}${b.rule.fromMonth > 1 ? `, ${b.rule.fromMonth}-oydan` : ''})` : 'Qoida kiritilmagan';
-        if (r.kind === 'sotuv') return firstSales ? 'fiks 500 000 / 1 000 000 (6 mln) + 80 000 / yangi oʻquvchi + bonus' : 'fiks + 80 000/yangi + 2+6 ulushi (50 000 / 20 000, Face ID) + bonus';
-        if (r.kind === 'ustoz') return b.rate ? `${fmt(b.rate)} × oʻquvchi × kelgan / oydagi darslar` : 'stavka belgilanmagan';
-        return b.fix ? `${fmt(b.fix)} standart` : '—';
-    }
     async function salary(el) {
         el.innerHTML = '<div class="v2-empty">Yuklanmoqda…</div>';
-        const d = await api('/api/v2/salary?month=' + S.month);
-        const [y, m] = d.month.split('-').map(Number);
+        let d;
+        try { d = await api('/api/v2/salary?month=' + S.month); } catch (x) { el.innerHTML = `<div class="v2-empty">Maoshlar yuklanmadi: ${esc(x.message)}</div>`; return; }
+        const [, m] = d.month.split('-').map(Number);
         const monL = MON_L[m - 1]; const MonL = monL[0].toUpperCase() + monL.slice(1);
         const pay = `${Number(d.payDate.slice(8))}-${MON_L[Number(d.payDate.slice(5, 7)) - 1]}`;
-        shell().setTitle('Moliya · maoshlar', `Hamma xodim · shu daqiqadagi hisob · ${monL} maoshi ${pay}da beriladi`);
-        const rows = d.rows.filter(r => ORDER.includes(r.kind)).sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
-        const std = rows.filter(r => STD_KINDS.includes(r.kind)).reduce((a, r) => a + (r.gross || 0), 0);
-        const by = k => rows.filter(r => r.kind === k).reduce((a, r) => a + (r.gross || 0), 0);
-        const kpiPart = rows.filter(r => !STD_KINDS.includes(r.kind)).reduce((a, r) => a + (r.net ?? r.gross ?? 0), 0);
-        const fund = std + kpiPart; // kanvas: fond = standart (oʻzgarmas) + KPI qismi
+        const scopeL = { all: 'Hamma xodim', team: 'Siz va jamoangiz', self: 'Faqat siz' }[d.scope] || '';
+        shell().setTitle('Moliya · maoshlar', `${scopeL} · shu daqiqadagi hisob · ${monL} maoshi ${pay}da beriladi`);
+        const rows = d.rows; const T = d.totals || {};
+        const isAdmin = window.MAVR_ROLE_MENU?.roleKeyOf?.(window.getCurrentUser?.()) === 'admin' || ['admin', 'boshliq'].includes(String(window.getRealRole?.() || ''));
+        const std = rows.filter(r => STD_KINDS.includes(r.kind)).reduce((a, r) => a + (r.net || 0), 0);
         const kp = (l, v, sub, img) => `<div class="g rise" style="position: relative; border-radius: 22px; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow: hidden">${img ? `<img src="images/v2/${img}" alt="" class="fl" style="position: absolute; right: 12px; top: 10px; width: 54px; height: 54px; animation-delay: -1s">` : ''}<span style="font-size: 12px; font-weight: 600; color: #4A5873; text-transform: uppercase; letter-spacing: .04em; padding-right: 56px">${l}</span><span class="h" style="font-size: 28px; font-weight: 700; color: #16233B">${v}</span><span style="font-size: 12.5px; color: #27519F; font-weight: 600">${sub}</span></div>`;
-        const tab = (l, on, attr) => `<a href="#" role="tab" ${attr} aria-selected="${on}" style="height: 36px; padding: 0 14px; border-radius: 12px; display: flex; align-items: center; gap: 6px; font-size: 13.5px; ${on ? 'font-weight: 700; background: #16233B; color: #FFFFFF' : 'font-weight: 500; color: #33415C'}">${l}</a>`;
+        const tab = (l, on, attr) => `<a href="#" role="tab" ${attr} aria-selected="${on}" style="min-height: 40px; padding: 0 14px; border-radius: 12px; display: flex; align-items: center; gap: 6px; font-size: 13.5px; ${on ? 'font-weight: 700; background: #16233B; color: #FFFFFF' : 'font-weight: 500; color: #33415C'}">${l}</a>`;
         const th = t => `<th scope="col" style="padding: 12px 14px; text-align: left; position: sticky; top: 0; background: rgba(244,247,253,0.96)">${t}</th>`;
-        const td = v => `<td style="padding: 8px 14px; text-align: left">${v}</td>`;
+        const td = v => `<td style="padding: 8px 14px; text-align: left; vertical-align: middle">${v}</td>`;
         const f = S.filter || 'all';
         const vis = rows.filter(r => f === 'all' || (f === 'lead' ? ['rahbar', 'boshqaruvchi'].includes(r.kind) : r.kind === f));
-        let firstSales = true;
-        const tr = r => { const fs = r.kind === 'sotuv' && firstSales; if (fs) firstSales = false;
-            return `<tr style="border-top: 1px solid rgba(22,35,59,0.07); height: 48px">${td(`<div style="display: flex; gap: 10px; align-items: center">${shell().avatar(r.name, 32, { id: r.id })}<div><b>${esc(r.name)}</b><div style="font-size: 12px; color: #4A5873">${esc(ROLE_L[r.kind] || r.role)}</div></div></div>`)}${td(`<span style="font-size: 12.5px; color: #33415C">${esc(ruleText(r, fs))}</span>`)}${td(`<b style="font-size: 14px">${fmt(r.net ?? r.gross)}</b>`)}${td(`<span style="font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; background: rgba(22,35,59,0.06); color: #33415C; white-space: nowrap">${pay}</span>`)}${td(`<a href="#" data-calc="${esc(r.id)}" style="font-weight: 700">Hisob</a>`)}</tr>`; };
+        const tr = r => `<tr data-calc="${esc(r.id)}" tabindex="0" style="border-top: 1px solid rgba(22,35,59,0.07); height: 56px; cursor: pointer">${td(`<div style="display: flex; gap: 10px; align-items: center">${shell().avatar(r.name, 36, { id: r.id, src: r.avatar || '' })}<div><b>${esc(r.name)}</b><div style="font-size: 12px; color: #4A5873">${esc(r.kindLabel || ROLE_L[r.kind] || r.role)}</div></div></div>`)}${td(`<span style="font-size: 12.5px; color: #33415C">${esc(r.rule || '—')}</span>${r.missing?.length ? `<div style="font-size: 12px; color: #9A3412">${esc(r.missing[0])}${r.missing.length > 1 ? ` (+${r.missing.length - 1})` : ''}</div>` : ''}`)}${td(r.net == null ? '<b style="font-size: 13px; color: #9A3412">hisoblanmadi</b>' : `<b style="font-size: 14px; white-space: nowrap">${fmt(r.net)}</b>`)}${td(`<span style="font-size: 13px; color: #27519F; font-weight: 600; white-space: nowrap">${r.forecast == null ? '' : fmt(r.forecast)}</span>`)}${td(`<span style="font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; background: rgba(22,35,59,0.06); color: #33415C; white-space: nowrap">${pay}</span>`)}${td('<span aria-hidden="true" style="font-weight: 700; color: #27519F">›</span>')}</tr>`;
         el.innerHTML = `<div style="display:flex;flex-direction:column;gap:14px">
 <div class="g" role="tablist" style="display: flex; gap: 4px; padding: 5px; border-radius: 16px; align-self: flex-start; flex-wrap: wrap">${FIN_TABS.map((t, i) => tab(t[0], i === 4, `data-ft="${i}"`)).join('')}</div>
-<div style="display: grid; grid-template-columns: repeat(4,1fr); gap: 14px">${kp(`${MonL} maosh fondi`, fmt(fund), 'shu daqiqada', 'coins.png')}${kp('Standart (oʻzgarmas)', fmt(std), `rahbar ${mln(by('rahbar'))} · boshqaruvchi ${mln(by('boshqaruvchi'))} · yordamchilar ${mln(by('yordamchi'))} · qabulxona ${mln(by('qabulxona'))} · tozalovchi ${mln(by('tozalovchi'))} mln`)}${kp('KPI qismi', fmt(kpiPart), 'sotuv, ROP, ustozlar')}${kp('Toʻlash sanasi', pay, 'oy oxirgi darsidan keyin yopiladi')}</div>
-<div style="display: flex; gap: 8px"><div class="g" role="tablist" style="display: flex; gap: 4px; padding: 5px; border-radius: 16px; align-self: flex-start; flex-wrap: wrap">${FILTERS.map(([k, l]) => tab(l, k === f, `data-sf="${k}"`)).join('')}</div><span style="flex: 1"></span><button type="button" class="g" id="v2SalRules" style="height: 44px; padding: 0 16px; border-radius: 14px; font-weight: 600; font-size: 14px; color: #16233B; display: flex; align-items: center; gap: 8px">Qoidalar</button></div>
-<section class="g" style="border-radius: 24px; padding: 4px 6px; "><table style="width: 100%; border-collapse: collapse; font-size: 13.5px"><thead><tr style="font-size: 11.5px; color: #4A5873; text-transform: uppercase; letter-spacing: .04em">${th('Xodim')}${th('Qoida')}${th(`Hozircha (${monL})`)}${th('Beriladi')}${th('')}</tr></thead><tbody>${vis.map(tr).join('') || '<tr><td colspan="5" style="padding: 14px">—</td></tr>'}</tbody></table></section>
-<p style="margin: 0; font-size: 13px; color: #4A5873">Summalar har toʻlov va davomatdan keyin avtomatik yangilanadi · har xodim oʻz kabinetida faqat oʻzinikini koʻradi · oy yopilgach summa qotadi, keyin kassadan beriladi.</p></div>`;
+<div style="display: grid; grid-template-columns: repeat(4,1fr); gap: 14px">${kp(`${MonL} maosh fondi`, fmt(T.fund), `shu daqiqada · ${T.count || 0} xodim`, 'coins.png')}${kp('Oy oxiri prognozi', fmt(T.forecast), 'qolgan darslarga kelsa')}${kp('Standart (fiks)', fmt(std), 'rahbariyat, qabulxona, yordamchi, tozalovchi')}${kp('Hisoblanmagan', T.missing || 0, T.missing ? 'sababi qatorda yozilgan' : 'hammasi hisoblandi')}</div>
+${d.unlinked ? `<div class="g" style="border-radius: 16px; padding: 12px 14px; color: #9A3412">${esc(d.unlinked)}</div>` : ''}
+<div style="display: flex; gap: 8px">${d.scope === 'all' ? `<div class="g" role="tablist" style="display: flex; gap: 4px; padding: 5px; border-radius: 16px; align-self: flex-start; flex-wrap: wrap">${FILTERS.map(([k, l]) => tab(l, k === f, `data-sf="${k}"`)).join('')}</div>` : ''}<span style="flex: 1"></span><button type="button" class="g" id="v2SalRules" style="height: 44px; padding: 0 16px; border-radius: 14px; font-weight: 600; font-size: 14px; color: #16233B; display: flex; align-items: center; gap: 8px">Qoidalar</button></div>
+<section class="g" style="border-radius: 24px; padding: 4px 6px; "><table style="width: 100%; border-collapse: collapse; font-size: 13.5px"><thead><tr style="font-size: 11.5px; color: #4A5873; text-transform: uppercase; letter-spacing: .04em">${th('Xodim')}${th('Qoida')}${th(`Hozircha (${monL})`)}${th('Prognoz')}${th('Beriladi')}${th('')}</tr></thead><tbody>${vis.map(tr).join('') || '<tr><td colspan="6" style="padding: 14px">—</td></tr>'}</tbody></table></section>
+${(d.notes || []).map(n => `<p style="margin: 0; font-size: 13px; color: #9A3412">${esc(n)}</p>`).join('')}
+<p style="margin: 0; font-size: 13px; color: #4A5873">Summalar serverda hisoblanadi (1 daqiqa kesh) · hammasi oy oxirida yopiladi, ${pay}da beriladi · kechikish jarimasi ${d.lateEnabled ? 'yoqilgan — ayriladi' : 'hozir oʻchiq'} · xodim faqat oʻzinikini, ROP oʻz jamoasini koʻradi.</p></div>`;
         el.querySelectorAll('[data-ft]').forEach(a => a.onclick = e => { e.preventDefault(); const t = FIN_TABS[a.dataset.ft]; window.switchTab(t[1], { ...t[2] }); });
         el.querySelectorAll('[data-sf]').forEach(a => a.onclick = e => { e.preventDefault(); S.filter = a.dataset.sf; salary(el); });
-        const sheet = (title, body) => { const ov = document.createElement('div'); ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(22,35,59,.35);display:flex;align-items:center;justify-content:center'; ov.innerHTML = `<div class="g" role="dialog" aria-modal="true" aria-label="${esc(title)}" style="background:#fff;border-radius:22px;padding:22px;max-width:560px;width:92%;display:flex;flex-direction:column;gap:10px"><h2 class="h" style="margin:0;font-size:18px">${esc(title)}</h2><div style="font-size:13.5px;line-height:1.7;color:#33415C">${body}</div><button type="button" data-x class="g" style="align-self:flex-end;height:40px;padding:0 16px;border-radius:13px;font-weight:600">Yopish</button></div>`; ov.onclick = e => { if (e.target === ov || e.target.closest('[data-x]')) ov.remove(); }; document.body.appendChild(ov); ov.querySelector('[data-x]').focus(); };
-        el.querySelector('#v2SalRules').onclick = () => sheet('Maosh qoidalari', 'Standart: rahbar 30 mln, boshqaruvchi 20 mln, qabulxona 3 mln, yordamchi va tozalovchi 1,5 mln.<br>Ustoz = stavka × oʻquvchi × kelgan / oydagi darslar.<br>Sotuv: aylanma ≥ 6 mln → fiks 1 mln, aks holda 500 000; yangi oʻquvchi 80 000 (1-oy qisman — 40 000, qolgani undirilgan oyda yana 40 000); 2+6 ushlab qolish 2-oy 50 000, 3–8-oy 20 000 (Face ID darslariga proporsional, oyda 7 darsdan kam — 0); top-bonus 1 mln (≥30 sotuv ichida eng katta aylanma).<br>ROP: fiks + oʻquvchi boshiga (xodim qoidasi; HR’da oʻzgartiriladi).<br>Jarimalar maoshdan ayriladi; toʻlov keyingi oyning 1-sanasida.');
-        // D-F3: ROP rolidagi xodimga qoida yo'q bo'lsa — «Qoida kiritilmagan» + admin uchun «Qoida qo'shish»
-        const isAdmin = ['admin', 'boshliq'].includes(String(window.getRealRole?.() || window.getCurrentUser?.()?.role || '')) || window.MAVR_ROLE_MENU?.roleKeyOf?.(window.getCurrentUser?.()) === 'admin';
-        rows.filter(r => r.kind === 'rop' && !r.breakdown?.rule).forEach(r => {
-            const cell = [...(el.querySelector(`[data-calc="${CSS.escape(r.id)}"]`)?.closest('tr')?.cells || [])].find(c => /Qoida kiritilmagan/.test(c.textContent));
-            if (!cell || !isAdmin) return;
-            cell.insertAdjacentHTML('beforeend', ` <button type="button" data-roprule="${esc(r.id)}" style="margin-left: 6px; height: 28px; padding: 0 10px; border-radius: 9px; border: 0; background: #27519F; color: #FFFFFF; font-weight: 700; font-size: 12px">Qoida qoʻshish</button>`);
-        });
-        el.querySelectorAll('[data-roprule]').forEach(b => b.onclick = async () => {
-            const ask = (q, d) => { const v = prompt(q, d); return v === null ? null : Number(String(v).replace(/\s/g, '')); };
-            const fix = ask('Fiks (soʻm)', '2000000'); if (fix == null) return;
-            const perStudent = ask('Har oʻquvchi uchun (soʻm)', '50000'); if (perStudent == null) return;
-            const fromMonth = ask('Nechanchi oydan hisoblanadi', '1'); if (fromMonth == null) return;
-            const maxMissed = ask('Ruxsat etilgan qoldirishlar soni', '0'); if (maxMissed == null) return;
-            try { await api('/api/v2/salary/rop-rule', { method: 'PUT', body: JSON.stringify({ employeeId: b.dataset.roprule, rule: { fix, perStudent, fromMonth, maxMissed } }) }); window.showMiniToast?.('Qoida saqlandi'); salary(el); } catch (x) { window.showMiniToast?.(x.message, 3500); }
-        });
-        el.querySelectorAll('[data-calc]').forEach(a => a.onclick = e => { e.preventDefault(); const r = rows.find(x => x.id === a.dataset.calc); if (!r) return;
-            sheet(`${r.name} — hisob`, `${esc(detail(r))}<br>Hisoblangan: <b>${fmt(r.gross)}</b><br>Jarima: <b>${r.penalties ? fmt(r.penalties) : '—'}</b><br>Toʻlanadi: <b>${fmt(r.net)}</b> · ${esc(pay)}`); });
+        const sheet = (title, body, wide) => { const ov = document.createElement('div'); ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(22,35,59,.35);display:flex;align-items:center;justify-content:center'; ov.innerHTML = `<div class="g" role="dialog" aria-modal="true" aria-label="${esc(title)}" style="background:#fff;border-radius:22px;padding:22px;max-width:${wide ? 760 : 560}px;width:92%;max-height:88vh;overflow:auto;display:flex;flex-direction:column;gap:10px"><h2 class="h" style="margin:0;font-size:18px">${esc(title)}</h2><div style="font-size:13.5px;line-height:1.6;color:#33415C">${body}</div><button type="button" data-x class="g" style="align-self:flex-end;height:40px;padding:0 16px;border-radius:13px;font-weight:600">Yopish</button></div>`; ov.onclick = e => { if (e.target === ov || e.target.closest('[data-x]')) ov.remove(); }; document.body.appendChild(ov); ov.querySelector('[data-x]').focus(); return ov; };
+        el.querySelector('#v2SalRules').onclick = () => sheet('Maosh qoidalari', 'Fiks: rahbar 30 mln, boshqaruvchi 20 mln, qabulxona 3 mln, yordamchi ustoz va tozalovchi 1,5 mln.<br>Oʻqituvchi = stavka × oʻquvchi × kelgan / oydagi darslar (oʻquvchi faollashgan sanadan; 2+6 — platforma sanasidan; toʻlovsiz chiqib ketgan — 0).<br>Sotuv: aylanma ≥ 6 mln → fiks 1 mln, aks holda 500 000; har yangi oʻquvchi 80 000 (1-oy toʻlov ulushiga proporsional, qolgani undirilgan oyda); 2+6: 2-oy 50 000, 3–8-oy 20 000 × Face ID darslar / oydagi darslar; bonus 1 mln (≥30 sotuv ichida eng katta aylanma). Undirilgan eski qarz shu oy aylanmasiga qoʻshiladi.<br>ROP Sayyidislom: 3,6 mln + 25 000 / jamoa oʻquvchisi (hamma darsga kelsa toʻliq, aks holda × kelgan / darslar). ROP Rizayev: 2 mln + 50 000 / oʻquvchi (3 tagacha qoldirsa toʻliq).<br>Jarimalar ayriladi; toʻlov keyingi oyning 1-sanasida.');
+        const row2 = (l, sub, v, red) => `<div style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid rgba(22,35,59,.07)"><span>${esc(l)}${sub ? `<div style="font-size:12px;color:#4A5873">${esc(sub)}</div>` : ''}</span><b style="white-space:nowrap;${red ? 'color:#B42318' : ''}">${v}</b></div>`;
+        const open = r => {
+            const items = (r.items || []).map(i => row2(i.label, '', `${i.amount < 0 ? '−' : ''}${fmt(Math.abs(i.amount))}`, i.amount < 0)).join('');
+            const stu = (r.students || []).map(s => row2(s.name || s.studentId, [s.type, s.group, s.note].filter(Boolean).join(' · '), s.amount == null ? '—' : fmt(s.amount))).join('');
+            const ov = sheet(`${r.name} — ${r.kindLabel || ''}`, `<div style="display:flex;gap:14px;align-items:center">${shell().avatar(r.name, 52, { id: r.id, src: r.avatar || '' })}<div><div style="font-size:12px;color:#4A5873">Shu daqiqada (${monL})</div><div class="h" style="font-size:26px;font-weight:700;color:#16233B">${r.net == null ? 'hisoblanmadi' : fmt(r.net) + ' soʻm'}</div>${r.forecast != null ? `<div style="font-size:12.5px;color:#27519F;font-weight:600">Oy oxiri prognozi: ${fmt(r.forecast)} · ${pay}da beriladi</div>` : ''}</div></div>
+                ${row2('Qoida', '', esc(r.rule || '—'))}${r.team?.length ? row2('Jamoa', r.team.join(', '), r.team.length) : ''}
+                ${r.missing?.length ? `<div style="margin-top:8px;display:grid;gap:6px">${r.missing.map(x => `<div style="padding:8px 10px;border-radius:12px;background:rgba(180,83,9,.08);color:#9A3412;font-size:13px">${esc(x)}</div>`).join('')}</div>` : ''}
+                ${items ? `<h3 class="h" style="font-size:15px;margin:12px 0 2px">Tarkibi</h3>${items}${row2('Jami', '', r.net == null ? '—' : fmt(r.net))}` : ''}
+                ${stu ? `<h3 class="h" style="font-size:15px;margin:12px 0 2px">${r.kind === 'sotuv' ? 'Oʻquvchilar (80 000 / 2+6 ulushi)' : r.kind === 'rop' ? 'Jamoa oʻquvchilari' : 'Oʻquvchilar × davomat'}</h3>${stu}` : ''}
+                ${isAdmin && r.kind === 'ustoz' ? `<button type="button" data-rate style="margin-top:10px;height:40px;padding:0 14px;border-radius:12px;border:0;background:#27519F;color:#fff;font-weight:700">${r.breakdown?.rate ? 'Stavkani oʻzgartirish' : 'Stavka belgilash'}</button>` : ''}
+                ${isAdmin && r.kind === 'rop' ? `<button type="button" data-roprule style="margin-top:10px;height:40px;padding:0 14px;border-radius:12px;border:0;background:#27519F;color:#fff;font-weight:700">ROP qoidasini oʻzgartirish</button>` : ''}`, true);
+            const num = (q, d0) => { const v = prompt(q, d0); return v === null ? null : Number(String(v).replace(/\D/g, '')); };
+            ov.querySelector('[data-rate]') && (ov.querySelector('[data-rate]').onclick = async () => { const rate = num('Stavka — bir oʻquvchi uchun oyiga (soʻm)', r.breakdown?.rate || ''); if (rate == null) return;
+                try { await api('/api/v2/salary/teacher-rate', { method: 'PUT', body: JSON.stringify({ employeeId: r.id, rate }) }); ov.remove(); window.showMiniToast?.('Stavka saqlandi'); salary(el); } catch (x) { window.showMiniToast?.(x.message, 3500); } });
+            ov.querySelector('[data-roprule]') && (ov.querySelector('[data-roprule]').onclick = async () => { const ru = r.breakdown?.rule || {};
+                const fix = num('Fiks (soʻm)', ru.fix ?? ''); if (fix == null) return;
+                const perStudent = num('Har oʻquvchi uchun (soʻm)', ru.perStudent ?? ''); if (perStudent == null) return;
+                const maxMissed = num('Necha qoldirishgacha toʻliq', ru.maxMissed ?? 0); if (maxMissed == null) return;
+                try { await api('/api/v2/salary/rop-rule', { method: 'PUT', body: JSON.stringify({ employeeId: r.id, rule: { fix, perStudent, fromMonth: 1, maxMissed } }) }); ov.remove(); window.showMiniToast?.('Qoida saqlandi'); salary(el); } catch (x) { window.showMiniToast?.(x.message, 3500); } });
+        };
+        el.querySelectorAll('[data-calc]').forEach(a => { const go = () => { const r = rows.find(x => x.id === a.dataset.calc); if (r) open(r); }; a.onclick = go; a.onkeydown = e => { if (e.key === 'Enter') go(); }; });
     }
 
     // D-J2: Xonalar bandligi — kanvas markupi (stullar, 2 kun turi jadvali, tekshirish)

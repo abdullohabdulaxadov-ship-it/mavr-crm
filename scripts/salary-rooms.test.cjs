@@ -19,10 +19,11 @@ test('belgilangan oyliklar va ustoz formulasi', () => {
 test('sotuv: fix, yangi o\'quvchi, qoldiq, ushlab qolish, top-bonus', () => {
     assert.equal(R.salesPay({ turnover: 6000000 }).fix, 1000000);
     assert.equal(R.salesPay({ turnover: 5999999 }).fix, 500000);
-    const p = R.salesPay({ turnover: 7000000, newStudents: [{ firstMonthPaidInFull: true }, { firstMonthPaidInFull: false }], lateRemainders: 1,
+    const p = R.salesPay({ turnover: 7000000, newStudents: [{ share: 1 }, { share: 0.5 }, { share: 0 }], lateRemainders: [{ share: 0.5 }],
         retention: [{ programMonth: 2, faceLessons: 12, monthLessons: 12 }, { programMonth: 3, faceLessons: 6, monthLessons: 12 }, { programMonth: 5, faceLessons: 10, monthLessons: 12 }, { programMonth: 9, faceLessons: 12, monthLessons: 12 }], isTop: true });
     assert.equal(p.perStudent, 80000 + 40000 + 40000);
-    assert.equal(p.retention, 50000 + 0 + Math.round(20000 * 10 / 12)); // 7 darsdan kam — 0; 9-oy — yo'q
+    assert.equal(p.retention, 50000 + 10000 + Math.round(20000 * 10 / 12)); // Face ID darslariga proporsional; 9-oy — yo'q
+    assert.equal(R.salesPay({ turnover: 1, oldDebtCollected: 900000 }).total, 500000); // eski qarz — aylanmaga, pulga emas
     assert.equal(p.top, 1000000);
     assert.equal(R.topSeller([{ id: 'a', sales: 30, turnover: 9e6 }, { id: 'b', sales: 40, turnover: 8e6 }, { id: 'c', sales: 10, turnover: 20e6 }]), 'a');
     assert.equal(R.topSeller([{ id: 'a', sales: 29, turnover: 9e6 }]), null);
@@ -30,8 +31,15 @@ test('sotuv: fix, yangi o\'quvchi, qoldiq, ushlab qolish, top-bonus', () => {
 
 test('ROP qoidalari va kechikish jarimasi, to\'lov sanasi', () => {
     const s = R.ROP_PRESETS.sayyidislom, z = R.ROP_PRESETS.rizayev;
-    assert.equal(R.ropPay(s, [{ programMonth: 1, missed: 0 }, { programMonth: 1, missed: 1 }]).total, 3600000 + 25000);
-    assert.equal(R.ropPay(z, [{ programMonth: 1, missed: 0 }, { programMonth: 2, missed: 3 }, { programMonth: 2, missed: 4 }]).total, 2000000 + 50000);
+    // Sayyidislom: hamma darsga kelsa to'liq, aks holda 25 000 × kelgan / oydagi darslar
+    assert.equal(R.ropPay(s, [{ monthLessons: 12, attended: 12 }, { monthLessons: 12, attended: 11 }]).total, 3600000 + 25000 + Math.round(25000 * 11 / 12));
+    // Rizayev: 1-oydan; 3 tagacha qoldirish to'liq, 4-dan — proporsional
+    assert.equal(R.ropPay(z, [{ programMonth: 1, monthLessons: 12, attended: 12 }, { programMonth: 2, monthLessons: 12, attended: 9 }, { programMonth: 2, monthLessons: 12, attended: 8 }]).total, 2000000 + 50000 + 50000 + Math.round(50000 * 8 / 12));
+    // Oy o'rtasi: hali o'tmagan darslar qoldirilgan hisoblanmaydi
+    assert.equal(R.ropPay(s, [{ monthLessons: 12, attended: 6, remaining: 6 }]).perStudent, 12500);
+    assert.equal(R.teacherRateFor('Zilola Halimova'), 80000); assert.equal(R.teacherRateFor('Ilyosbek Mahmudov'), 100000);
+    assert.ok(R.nameMatches('Nilufar Nematullayeva', 'nilufar NEʻMATULLAYEVA')); assert.ok(R.isExcluded('Mahmudxon Xabibullayev'));
+    assert.equal(R.personKind('Javohir Nazarov'), 'yordamchi'); assert.equal(R.personKind('Nafisa opa'), 'tozalovchi');
     const late = R.latePenalties([{ start: '09:00', arrival: '09:05' }, { start: '09:00', arrival: '09:06' }, { start: '09:00', arrival: '09:30' }]);
     assert.deepEqual(late.map(d => d.amount), [0, 30000, 50000]);
     assert.equal(R.payDate('2026-12'), '2027-01-01');

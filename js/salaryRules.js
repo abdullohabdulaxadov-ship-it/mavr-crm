@@ -16,14 +16,50 @@
         turnoverThreshold: 6000000, fixHigh: 1000000, fixLow: 500000,
         newStudent: 80000, newStudentHalf: 40000,
         topBonus: 1000000, topMinSales: 30,
-        retention: { month2: 50000, month3to8: 20000, minFaceLessons: 7 },
+        // 2+6 ulushi: summa × Face ID darslar / oydagi darslar (rahbar 2026-12-04: chegara yo'q)
+        retention: { month2: 50000, month3to8: 20000, minFaceLessons: 0 },
     };
+    // Ism normalizatsiyasi: apostroflar, katta-kichik harf, kirill «ё» — «Neʻmatullayeva» = «Nematullayeva»
+    const normName = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[ʻʼ'‘’`´ʹ]/g, '').replace(/[^a-zа-яё0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+    const nameTokens = s => normName(s).split(' ').filter(Boolean);
+    // «Zilolaxon» = «Zilola», «Kozimxon» = «Kozim»
+    const stem = w => w.replace(/(xon|jon|bek)$/, '') || w;
+    // Kalit ism (bir yoki bir nechta so'z) xodim ismida bormi — tartibdan qat'i nazar
+    function nameMatches(key, name) {
+        const want = nameTokens(key), have = nameTokens(name);
+        if (!want.length || !have.length) return false;
+        return want.every(x => have.some(y => y === x || stem(y) === stem(x)));
+    }
+    // Tasdiqlangan xodimlar (rahbar, 2026-12-04) — rol HR'da boshqacha yozilgan bo'lsa ham shu turga kiradi
+    const PEOPLE = [
+        { match: 'Abdulloh Abdulaxadov', kind: 'rahbar' },
+        { match: 'Shokirbek Sodikov', kind: 'boshqaruvchi' }, { match: 'Shokirbek Sodiqov', kind: 'boshqaruvchi' },
+        { match: 'Nilufar Nematullayeva', kind: 'qabulxona' },
+        { match: 'Javohir Nazarov', kind: 'yordamchi' }, { match: 'Madina Xolmatova', kind: 'yordamchi' },
+        { match: 'Nafisa', kind: 'tozalovchi' },
+        { match: 'Sayyidislom Faxriddinov', kind: 'rop' }, { match: 'Abdulloh Rizayev', kind: 'rop' },
+    ];
+    // Ro'yxatga kirmaydi (ketadi)
+    const EXCLUDED = ['Mahmudxon Xabibullayev'];
+    const personKind = name => (PEOPLE.find(p => nameMatches(p.match, name)) || {}).kind || '';
+    const isExcluded = name => EXCLUDED.some(x => nameMatches(x, name));
+    // Ustoz stavkasi ism (yoki to'liq ism) bo'yicha
+    const TEACHER_NAMES = { kozimxon: ['Kozimxon', 'Axmadbekov'], fotimaxon: ['Fotimaxon', 'Jurabayeva'], ilyosbek: ['Ilyosbek'], zilolaxon: ['Zilolaxon', 'Halimova'] };
+    function teacherRateFor(name) {
+        for (const [k, keys] of Object.entries(TEACHER_NAMES)) if (keys.some(x => nameMatches(x, name))) return TEACHER_RATES[k];
+        return null;
+    }
     // ROP qoidalari — ROP qo'shilganda sozlanadi (namuna: kanvas D-S11b)
     const ROP_PRESETS = {
-        // Sayyidislom Faxriddinov: fix 3 600 000 + 25 000 / o'quvchi (dars qoldirmagan)
-        sayyidislom: { name: 'Sayyidislom Faxriddinov', fix: 3600000, perStudent: 25000, fromMonth: 1, maxMissed: 0 },
-        // Abdulloh Rizayev: fix 2 000 000 + 50 000 / o'quvchi 2-oydan, 3 tagacha qoldirish
-        rizayev: { name: 'Abdulloh Rizayev', fix: 2000000, perStudent: 50000, fromMonth: 2, maxMissed: 3 },
+        // Sayyidislom Faxriddinov: fix 3 600 000 + 25 000 / o'quvchi (yangi va ichkaridagi); qoldirish yo'q —
+        // to'liq faqat hamma darsga kelsa, aks holda 25 000 × kelgan / oydagi darslar
+        sayyidislom: { name: 'Sayyidislom Faxriddinov', fix: 3600000, perStudent: 25000, fromMonth: 1, maxMissed: 0,
+            team: ['Abdumajid Sodiqov', 'Bonu Tillaboyeva', 'Asadbek Abdukarimov'] },
+        // Abdulloh Rizayev: fix 2 000 000 + 50 000 / o'quvchi (yangi va 2-oydan o'qiyotgan; 2+6 ham);
+        // 3 tagacha qoldirsa to'liq, 4-dan boshlab 50 000 × kelgan / oydagi darslar
+        rizayev: { name: 'Abdulloh Rizayev', fix: 2000000, perStudent: 50000, fromMonth: 1, maxMissed: 3,
+            team: ['Nilufar Madaminova', 'Mahliyo Abdullayeva', 'Islombek Jorayev', 'Mavluda Begijonova', 'Maxliyo Soyibnazarova', 'Xursandbek Alisherov'] },
     };
     // ROP qoidasini topish — desktop, mobil va migratsiya uchun YAGONA funksiya.
     // Avval xodim id bo'yicha (admin kiritgan/saqlangan qoida), bo'lmasa ROP_PRESETS dan ism variantlari bo'yicha:
@@ -41,8 +77,9 @@
     }
     function ropRuleFor(emp, rules) {
         const own = rules && emp && rules[String(emp.id)];
-        if (own) return own;
         const f = ropPresetFor(emp && emp.name);
+        // Avtomatik yozilgan (preset) qoida — doim joriy tasdiqlangan qiymat; admin o'zgartirgani — o'zi
+        if (own && !(own.preset && f)) return own;
         return f ? { fix: f.preset.fix, perStudent: f.preset.perStudent, fromMonth: f.preset.fromMonth, maxMissed: f.preset.maxMissed, preset: true } : null;
     }
     const LATE = { graceMinutes: 5, first: 30000, next: 50000 };
@@ -66,9 +103,11 @@
     function salesPay({ turnover = 0, newStudents = [], lateRemainders = 0, oldDebtCollected = 0, retention = [], isTop = false }) {
         const fix = turnover >= SALES.turnoverThreshold ? SALES.fixHigh : SALES.fixLow;
         let perStudent = 0;
-        newStudents.forEach(s => { perStudent += s.firstMonthPaidInFull ? SALES.newStudent : SALES.newStudentHalf; });
-        // 1-oyi qisman undirilganlar: qolgani undirilgan oyda yana 40 000
-        perStudent += lateRemainders * SALES.newStudentHalf;
+        // Yangi o'quvchi: 1-oy to'liq undirilsa 80 000, qisman — proporsional (share 0..1), 0 to'lagan — 0
+        newStudents.forEach(s => { const sh = s.share != null ? Math.max(0, Math.min(1, Number(s.share) || 0)) : (s.firstMonthPaidInFull ? 1 : 0.5); perStudent += Math.round(SALES.newStudent * sh); });
+        // 1-oyi qisman undirilganlar: qolgani undirilgan oyda — qolgan ulush (son yoki [{share}])
+        if (Array.isArray(lateRemainders)) lateRemainders.forEach(r => { perStudent += Math.round(SALES.newStudent * Math.max(0, Math.min(1, Number(r.share) || 0))); });
+        else perStudent += (Number(lateRemainders) || 0) * SALES.newStudentHalf;
         let ret = 0;
         retention.forEach(r => {
             const base = r.programMonth === 2 ? SALES.retention.month2 : (r.programMonth >= 3 && r.programMonth <= 8 ? SALES.retention.month3to8 : 0);
@@ -76,8 +115,9 @@
             ret += Math.round(base * Math.min(r.faceLessons, r.monthLessons) / r.monthLessons);
         });
         const top = isTop ? SALES.topBonus : 0;
+        // Undirilgan eski qarz — pul sifatida emas, undirilgan oy aylanmasiga qo'shiladi (turnover ichida)
         return { fix, perStudent, retention: ret, oldDebt: Math.round(oldDebtCollected || 0), top,
-            total: fix + perStudent + ret + top + Math.round(oldDebtCollected || 0) };
+            total: fix + perStudent + ret + top };
     }
 
     // Top-bonus: kamida 30 sotuv qilganlar ichida eng katta aylanma (teng bo'lsa — hech kim)
@@ -89,11 +129,27 @@
         return eligible[0].id;
     }
 
+    // ROP: fiks + har o'quvchi. Qoldirish ≤ maxMissed — to'liq; ko'p bo'lsa — perStudent × kelgan / oydagi darslar.
+    // students: [{ programMonth, monthLessons, attended }] (eski shakl { missed } — darslar noma'lum bo'lsa 0)
     function ropPay(rule, students) {
-        if (!rule) return { total: 0, fix: 0, perStudent: 0 };
-        const counted = (students || []).filter(s => (s.programMonth || 1) >= (rule.fromMonth || 1) && (s.missed || 0) <= (rule.maxMissed ?? 0)).length;
-        const per = counted * (rule.perStudent || 0);
-        return { fix: rule.fix || 0, perStudent: per, counted, total: (rule.fix || 0) + per };
+        if (!rule) return { total: 0, fix: 0, perStudent: 0, counted: 0, rows: [] };
+        const ps = Number(rule.perStudent) || 0;
+        let per = 0, counted = 0;
+        const rows = (students || []).map(s => {
+            if ((s.programMonth || 1) < (rule.fromMonth || 1)) return { ...s, amount: 0, note: `${rule.fromMonth}-oydan` };
+            const lessons = Number(s.monthLessons) || 0;
+            // remaining — oyning hali o'tmagan darslari (shu daqiqadagi hisob uchun): ular «qoldirilgan» emas
+            const remaining = Math.max(0, Math.min(Number(s.remaining) || 0, lessons));
+            const came = lessons ? Math.min(Number(s.attended) || 0, lessons - remaining) : 0;
+            const missed = lessons ? lessons - remaining - came : (Number(s.missed) || 0);
+            let amount;
+            if (missed <= (rule.maxMissed ?? 0)) amount = lessons ? Math.round(ps * (lessons - remaining) / lessons) : (s.monthLessons == null ? ps : 0);
+            else amount = lessons ? Math.round(ps * came / lessons) : 0;
+            if (amount > 0) counted++;
+            per += amount;
+            return { ...s, missed, amount };
+        });
+        return { fix: Number(rule.fix) || 0, perStudent: per, counted, rows, total: (Number(rule.fix) || 0) + per };
     }
 
     // Kechikish jarimasi: Face ID vaqti ish boshlanishidan +5 daqiqadan keyin; oyda 1-chi 30 000, keyingilari 50 000
@@ -118,5 +174,5 @@
         return d.toISOString().slice(0, 10);
     }
 
-    return { FIXED, TEACHER_RATES, SALES, ROP_PRESETS, ropPresetFor, ropRuleFor, LATE, teacherPay, salesPay, topSeller, ropPay, lateMinutes, latePenalties, payDate };
+    return { normName, nameMatches, personKind, isExcluded, teacherRateFor, PEOPLE, EXCLUDED, FIXED, TEACHER_RATES, SALES, ROP_PRESETS, ropPresetFor, ropRuleFor, LATE, teacherPay, salesPay, topSeller, ropPay, lateMinutes, latePenalties, payDate };
 });

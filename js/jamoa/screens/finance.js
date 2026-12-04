@@ -32,22 +32,9 @@ route('/finance', async ({ q }) => {
       <div class="grid2">${btn('Chiqim', 'plus', 'p', 'data-addexp')}${btn('Kirim (to\'lov)', 'wallet', 's', 'data-addin')}</div>
       ${x.items.length ? card(x.items.map(i => row(tile('logout', C.bad, T.bad, 34), i.note || expLabel(i.category), [dateLabel(i.date), expLabel(i.category), i.source, i.by].filter(Boolean).join(' · '), `<b style="color:${C.bad};white-space:nowrap">−${fmt(i.amount)}</b>`)).join(''), 'tight') : empty("Bu oyda xarajat yo'q", 'wallet')}`;
   } else if (tab === 'sal') {
-    const o = await api('/api/salaries/options').catch(e => ({ error: e.message }));
-    const people = [...(o.employees || []), ...(o.managers || [])];
-    const pid = q.e || people[0]?.id || ''; pidDefault = pid; const P = people.find(p => p.id === pid) || {};
-    const start = q.s || `${monthKey()}-01`, end = q.en || iso();
-    const r = pid ? await api(`/api/salaries/employees/${encodeURIComponent(pid)}?start=${start}&end=${end}&kind=${encodeURIComponent(P.kind || 'employee')}`).catch(e => ({ error: e.message })) : null;
-    const dd = v => String(v).slice(8, 10) + '.' + String(v).slice(5, 7);
-    const stt = { approved: ['Tasdiqlangan', C.brand, T.brand], paid: ["To'langan", C.ok, T.ok] }[r?.status || r?.payroll?.status] || ['Kutilmoqda', C.warn, T.warn];
-    const noRate = r && !r.error && !(r.rate || r.settings?.rate || r.settings?.baseSalary || r.baseSalary || (r.lines || []).some(l => /stavka|oklad|base/i.test(l.kind || l.label || '')));
-    body = o.error ? empty(o.error) : !people.length ? empty("Maosh sozlangan xodim yo'q", 'wallet') : `
-      ${pickRow('Xodim', `${P.name || 'Tanlang'}${P.roleLabel || P.role ? ' · ' + String(P.roleLabel || P.role).replace(/-/g, ' ') : ''}`, 'data-pick')}
-      <div class="grid2">${field('Boshlanish', `id="ss" type="date" value="${start}"`)}${field('Tugash', `id="sn" type="date" value="${end}"`)}</div>
-      <div class="grid2">${btn('Yangilash', '', 'p sm', 'data-upd')}${store.cab === 'admin' ? btn('Stavka', '', 's sm', `data-rate="${esc(P.kind || 'employee')}"`) : ''}</div>
-      ${r?.error ? empty(r.error) : r ? card(`<div style="display:flex;align-items:center;gap:10px">${avatar(P.name, 40, { src: P.avatar || '' })}<div style="flex:1;min-width:0"><b>${esc(P.name || '')}</b><div style="font-size:12.5px;color:${C.muted}">${esc([P.roleLabel || P.role, `${dd(start)} — ${dd(end)}`].filter(Boolean).join(' · '))}</div></div>${pill(stt[0], stt[1], stt[2])}</div>
-        ${noRate ? `<div style="font-size:13px;color:${C.warn};background:${T.warn};border-radius:12px;padding:10px 12px">Tasdiqdan oldin tekshiring: bu xodimga stavka hali belgilanmagan.</div>` : ''}
-        ${kv('Hisoblangan', fmt(r.total ?? r.net ?? 0) + " so'm", C.ok)}${(r.lines || r.items || r.breakdown || []).map(l => kv(l.label || l.title || l.kind, `${Number(l.amount) < 0 ? '' : '+'}${fmt(l.amount)}`, Number(l.amount) < 0 ? C.bad : '')).join('')}
-        ${btn('Batafsil', 'right', 's sm', `onclick="location.hash='#/salary/${encodeURIComponent(P.kind || 'employee')}/${encodeURIComponent(pid)}'"`)}`, '', 'gap:8px') : ''}`;
+    // Maoshlar — hamma xodim bitta roʻyxatda (desktop D-F3 bilan yagona manba /api/v2/salary)
+    const L = await (await import('./hrV2.js')).salaryList(q, '/finance?t=sal', { noHead: true });
+    return { html: `${tophead('Moliya', 'Maoshlar')}${chips([['sum', 'Umumiy'], ['exp', 'Xarajatlar'], ['sal', 'Maoshlar'], ['kpi', 'KPI']], tab, 't')}${L.html}`, mount(el) { el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => go('/finance?t=' + b.dataset.t, true)); L.mount(el); } };
   } else if (tab === 'kpi') {
     body = (await import('./finflow.js')).kpiTab(q.kl || 'english');
   }
