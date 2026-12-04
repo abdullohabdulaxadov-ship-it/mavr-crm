@@ -1305,10 +1305,17 @@ async function saveTeachers(client, teachers) {
 
 const BCRYPT_HASH_RE = /^\$2[aby]\$\d{2}\$/;
 
+const { mergeServerOwnedStudentKeys } = require('./services/studentExtraMerge');
+
 async function saveStudents(client, students) {
     if (!isUsableList(students, 'saveStudents')) return;
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['linked-lead-cash']);
     const {rows:retained}=await client.query('SELECT * FROM students ORDER BY id FOR UPDATE');
+    // Server yozgan kalitlar (xodim demo, avatarAuto, status) tekshiruvdan OLDIN birlashtiriladi — eskirgan tab ularni
+    // o'chirmaydi va canonicalRecord taqqoslashi ham faqat shu kalitlar tufayli rad etilmaydi
+    const storedExtra = new Map(retained.map(r => [r.id, r.extra_data && typeof r.extra_data === 'object' ? r.extra_data : {}]));
+    students = students.map(s => (s && typeof s === 'object' && !Array.isArray(s) && typeof s.id === 'string'
+        ? mergeServerOwnedStudentKeys({ ...s }, storedExtra.get(s.id)) : s));
     const {rows:[ledgerTable]}=await client.query("SELECT to_regclass('public.study_ledger') AS oid");
     const ledgerOwners=ledgerTable?.oid
         ?(await client.query('SELECT DISTINCT student_id FROM study_ledger WHERE student_id IS NOT NULL')).rows:[];
@@ -2343,8 +2350,7 @@ async function getDemoStudentProfile(studentId) {
         avatarUrl: student.avatarUrl || '',
         // CRM tayinlagan avtomatik avatar (Student App to'plamidagi kalit: 'b1'..'b32' / 'g1'..'g32').
         // Ilova o'quvchida avatar yo'q bo'lsa shuni qo'yishi kerak: /img/av/<avatarPreset>.webp
-        avatarPreset: require('./services/studentAvatar').AUTO_AVATAR_RE.test(String(student.avatarAuto || ''))
-            ? student.avatarAuto : require('./services/studentAvatar').autoAvatarKey(id, student.name, student.gender),
+        avatarPreset: require('./services/studentAvatar').autoKeyFor(student, id, student.name),
     };
 }
 

@@ -17,6 +17,27 @@ test('jins: familiya, qizi/o\'g\'li, ismlar lug\'ati', () => {
     assert.strictEqual(a.guessStudentGender('Abbosbek', 'ayol'), 'f');
 });
 
+test("jins (QA 2026-12-05): -boy/-bek/-jon/-xon, kirill, qiz ismlari, maydon ustun", () => {
+    for (const n of ['Eliboy', 'Tojiboy', 'Hamza', 'Mirza Karimov', 'Musa', 'Sardorbek', 'Abdullajon', 'Kozimxon', 'Тожибой', 'Eliboy Tojiboyev'])
+        assert.strictEqual(a.guessStudentGender(n), 'm', n);
+    for (const n of ['Zaynab', 'Maryam', 'Mehrangiz', 'Ugiloy', 'Sarviniso', 'Oygul', 'Nilufarxon', 'Zaynabxon', 'Мадина',
+        'Каримова Севара', 'Иванова', 'Hamidova Zaynab', 'Tursunoy', 'Xurshidabonu'])
+        assert.strictEqual(a.guessStudentGender(n), 'f', n);
+    assert.deepStrictEqual(a.genderInfo('Kitobxon'), { g: 'm', src: 'default' });
+    assert.deepStrictEqual(a.genderInfo('Kitobxon', 'ayol'), { g: 'f', src: 'field' });
+});
+
+test("avatarAuto: CRM jins maydoni zid bo'lsa jonli qayta hisoblanadi, o'z rasmi tegilmaydi", () => {
+    const b = a.autoAvatarKey('x1', 'Kitobxon');
+    assert.match(b, /^b/);
+    assert.strictEqual(a.autoKeyFor({ avatarAuto: b }, 'x1', 'Kitobxon'), b);
+    assert.strictEqual(a.autoKeyFor({ avatarAuto: b, gender: 'ayol' }, 'x1', 'Kitobxon'), 'g' + b.slice(1));
+    assert.strictEqual(a.autoKeyFor({ avatarAuto: b, gender: 'erkak' }, 'x1', 'Kitobxon'), b);
+    assert.strictEqual(a.effectiveStudentAvatar({ avatarUrl: '/uploads/avatars/own.png', avatarAuto: b, gender: 'ayol' }, 'x1', 'Kitobxon'),
+        '/uploads/avatars/own.png');
+    assert.ok(a.AUTO_AVATAR_VERSION >= 2);
+});
+
 test('tanlov deterministik (seed = id) va fayli bor', () => {
     const k = a.autoAvatarKey('s_123', 'Sevinch Karimova');
     assert.match(k, /^g([1-9]|[12]\d|3[0-2])$/);
