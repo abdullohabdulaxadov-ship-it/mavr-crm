@@ -27,7 +27,7 @@ const ROOMS = [
     { id: '15', label: '15 · Rahbar', x: 71.80, y: 58.55, w: 14.71, h: 26.96, kind: 'ofis' },
     { id: '14', label: '14 · Yordamchi', x: 86.51, y: 58.55, w: 10.81, h: 26.96, kind: 'ofis', cap: 4 },
 ];
-const ROLE_ROOM = { admin: '15', boshqaruvchi: '6', rop: '13', sotuv: '13', ustoz: '11', yordamchi: '14', qabulxona: 'qabulxona', hr: '15', target: '12', tozalovchi: 'kirish' };
+const ROLE_ROOM = { admin: '15', boshqaruvchi: '6', rop: '13', sotuv: '13', ustoz: '11', yordamchi: '14', qabulxona: 'qabulxona', hr: '15', target: '12', tozalovchi: '' }; // tozalovchining o'z joyi yo'q — xaritada emas, faqat ro'yxatda
 // Sprite: juft — erkak, toq — ayol, 'n' — neytral (jins kiritilmagan) (sp0/1 stol, sp2/3 telefon, sp4/5 doska, sp10 qahva, sp11 qabulxona, sp8/9 yurish)
 // Kanvas (D-K9): sotuv — telefonda (sp2/3), qolganlar stol ortida o'tirgan (sp0/1), ustoz — doska (sp4/5)
 const ROLE_SPRITE = { sotuv: 2, rop: 0, admin: 0, boshqaruvchi: 0, ustoz: 4, yordamchi: 0, qabulxona: 0, hr: 0, target: 0, tozalovchi: 8 };
@@ -86,7 +86,7 @@ async function snapshot(pool, deps) {
     ]);
     const teams = await require('./leadBoard').getTeams(pool).catch(() => ({}));
     const empName = new Map(empsR.rows.map(e => [e.id, e.name || '']));
-    const roomOf = (key, empId) => (['sotuv', 'rop'].includes(key) && teamRoomOf(empId, teams, empName)) || ROLE_ROOM[key] || 'kirish';
+    const roomOf = (key, empId) => (['sotuv', 'rop'].includes(key) && teamRoomOf(empId, teams, empName)) || (key in ROLE_ROOM ? ROLE_ROOM[key] : 'kirish');
     const active = new Set(sessR.rows.map(r => r.user_id));
     const byLogin = new Map(empsR.rows.filter(e => e.login).map(e => [String(e.login).toLowerCase(), e]));
     const live = new Map(board.rows.map(r => [r.employee.id, r.summary]));
@@ -95,7 +95,8 @@ async function snapshot(pool, deps) {
     for (const u of usersR.rows) {
         const e = byLogin.get(String(u.email).toLowerCase()) || null;
         if (e) seenEmp.add(e.id);
-        const key = MENU.roleKeyOf(u);
+        // boshqaruvchi ruxsatda admin sifatida ishlaydi, lekin ofisda o'z xonasi (6) bor
+        const key = String(u.role).toLowerCase() === 'boshqaruvchi' ? 'boshqaruvchi' : MENU.roleKeyOf(u);
         const s = e ? live.get(e.id) : null;
         const gender = genderOf(e || u);
         people.push({ id: u.id, empId: e?.id || '', name: e?.name || u.name, role: MENU.ROLES[key] || key, roleKey: key, avatar: u.avatar || '',
