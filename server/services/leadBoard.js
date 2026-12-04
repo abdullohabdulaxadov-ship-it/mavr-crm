@@ -150,8 +150,16 @@ function scopeWhere(scope, params) {
 }
 
 // ── Doska ───────────────────────────────────────────────────────────────────
-// PMT ham alohida til sifatida saqlanadi (Lidlar dropdown'ida yo'q, lekin voronka uchun filtrlanadi)
-const COURSE_IDS = new Set([...STAGES.COURSES.map(c => c.id), 'pmt']);
+// Kurslar — server/db.js LEAD_LANGUAGES bilan bir xil (PMT ham dropdown'da)
+const COURSE_IDS = new Set(STAGES.COURSES.map(c => c.id).filter(Boolean));
+
+// Status ustuni (eski CRM bosqichi) — SQL ifoda. Faqat o'zimizning konstantalar (literal), foydalanuvchi qiymati emas.
+function statusColumnSql(course) {
+    const lit = v => `'${String(v).replace(/'/g, "''")}'`;
+    const flow = STAGES.statusFlow(course).map(lit).join(',');
+    const alias = STAGES.NEW_ALIASES.map(lit).join(',');
+    return `(CASE WHEN COALESCE(status,'') IN (${flow}) THEN status WHEN COALESCE(status,'') IN (${alias}) THEN 'yangi-lidlar' ELSE ${lit(STAGES.OTHER_COLUMN)} END)`;
+}
 
 function buildFilters(query, scope) {
     const params = [];
@@ -214,6 +222,7 @@ function slimRow(r) {
 }
 
 async function board(pool, user, query = {}) {
+    if (query.group === 'status') return statusBoard(pool, user, query);
     const scope = await scopeFor(pool, user);
     const { params, where } = buildFilters(query, scope);
     const limit = Math.min(Math.max(parseInt(query.limit, 10) || 30, 1), 100);
@@ -253,6 +262,59 @@ async function board(pool, user, query = {}) {
     }));
     return {
         columns, converted: countBy.aylandi || 0,
+        total: Object.values(countBy).reduce((a, b) => a + b, 0),
+        scope: scope.all ? 'all' : scope.none ? 'none' : 'limited',
+        teamsUnconfigured: Boolean(scope.teamsUnconfigured),
+        showPhone,
+        courseCounts: meta ? Object.fromEntries(meta[0].rows.map(r => [r.language, r.n])) : undefined,
+        sources: meta ? meta[1].rows.map(r => r.source).filter(Boolean) : undefined,
+    };
+}
+
+// Doska — eski CRM bosqichlari bo'yicha (har status o'z ustunida, noma'lum — «Boshqa»). Hech bir lid yashirin qolmaydi:
+// ustun sonlari yig'indisi = filtrdagi barcha lidlar soni.
+async function statusBoard(pool, user, query = {}) {
+    const scope = await scopeFor(pool, user);
+    const { params, where } = buildFilters(query, scope);
+    const course = COURSE_IDS.has(String(query.course ?? STAGES.DEFAULT_COURSE)) ? String(query.course ?? STAGES.DEFAULT_COURSE) : '';
+    if (query.stage === 'aylandi') where.push(`stage = 'aylandi'`);
+    const limit = Math.min(Math.max(parseInt(query.limit, 10) || 30, 1), 100);
+    const offset = Math.max(parseInt(query.offset, 10) || 0, 0);
+    const cols = STAGES.statusColumns(course);
+    const wanted = query.col && cols.some(c => c.id === query.col) ? [query.col] : cols.map(c => c.id);
+    const colSql = statusColumnSql(course);
+    const whereSql = where.join(' AND ');
+    const countsP = pool.query(`SELECT ${colSql} AS col, COUNT(*)::int AS n FROM leads WHERE ${whereSql} GROUP BY 1`, params);
+    const n = params.length;
+    const itemsP = pool.query(`SELECT * FROM (
+            SELECT id, name, phone, manager_id, source, lead_type, language, stage, status, cancel_reason,
+                   comments, created_at, updated_at, ${colSql} AS col,
+                   COALESCE(NULLIF(extra_data->'pmtInfo'->>'schoolName', ''), NULLIF(extra_data->'schoolInfo'->>'name', ''),
+                            NULLIF(extra_data->'pmtInfo'->>'school', ''), NULLIF(extra_data->>'school', '')) AS school_name,
+                   NULLIF(extra_data->>'program', '') AS program, NULLIF(extra_data->>'twoSixStatus', '') AS two_six,
+                   ROW_NUMBER() OVER (PARTITION BY ${colSql} ORDER BY created_at DESC, id) AS rn
+            FROM leads WHERE ${whereSql} AND ${colSql} = ANY($${n + 1})
+        ) t WHERE rn > $${n + 2} AND rn <= $${n + 3} ORDER BY col, rn`, [...params, wanted, offset, offset + limit]);
+    const sp = []; const scopeSql = `deleted_at IS NULL AND ${scopeWhere(scope, sp)}`;
+    const metaP = query.meta === '0' ? Promise.resolve(null) : Promise.all([
+        pool.query(`SELECT language, COUNT(*)::int AS n FROM leads WHERE ${scopeSql} GROUP BY language`, sp),
+        pool.query(`SELECT source, COUNT(*)::int AS n FROM leads WHERE ${scopeSql} GROUP BY source ORDER BY n DESC LIMIT 20`, sp),
+    ]);
+    const [counts, items, meta] = await Promise.all([countsP, itemsP, metaP]);
+    const showPhone = Boolean(ROLE_MENU.can(scope.key, 'leads.phone'));
+    const countBy = Object.fromEntries(counts.rows.map(r => [r.col, r.n]));
+    const byCol = {};
+    items.rows.forEach(r => {
+        const item = slimRow(r);
+        if (!showPhone) item.phone = '';
+        (byCol[r.col] ||= []).push(item);
+    });
+    const columns = cols.filter(c => wanted.includes(c.id))
+        // «Boshqa» faqat unda lid bo'lsa ko'rsatiladi
+        .filter(c => c.id !== STAGES.OTHER_COLUMN || countBy[c.id] || query.col === c.id)
+        .map(c => ({ id: c.id, label: c.label, count: countBy[c.id] || 0, offset, items: byCol[c.id] || [] }));
+    return {
+        group: 'status', course, columns,
         total: Object.values(countBy).reduce((a, b) => a + b, 0),
         scope: scope.all ? 'all' : scope.none ? 'none' : 'limited',
         teamsUnconfigured: Boolean(scope.teamsUnconfigured),

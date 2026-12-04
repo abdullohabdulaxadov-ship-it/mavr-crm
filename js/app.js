@@ -31129,74 +31129,81 @@ function initLeadDragDrop(board) {
             if (!payload?.id || !payload?.lang || !toStatus) return;
 
             const fromStatus = payload.fromStatus || '';
-            if (fromStatus === toStatus) return;
-
-            // 6/7-vazifa: PMT lidi "Aloqa o'rnatildi / Saralandi" yoki undan keyingi
-            // bosqichga tashlansa — avval BITTA birlashgan oyna (PMT ma'lumotlari
-            // qat'iy + PMT anketasi) so'raladi, saqlangach quyidagi odatiy oqim
-            // davom etadi (PMT uchun Ingliz tili anketasi ochilmaydi).
-            // 8-vazifa: yagona darvoza — 7-vazifa oynasi, keyin (kerak bo'lsa) "Testga yozildi" oynasi.
-            requirePmtStepsBeforeStageChange(payload.lang, payload.id, toStatus, () => {
-                if (needsContactFailPrompt(fromStatus, toStatus)) {
-                    openContactFailModal(payload.lang, payload.id, toStatus);
-                    return;
-                }
-
-                // Sifatsiz lid cascade'dan oldin tekshiriladi — cascade survey ko'rsatilmasin
-                if (needsSifatsizLidPrompt(fromStatus, toStatus)) {
-                    openSifatsizLidFlow(payload.lang, payload.id);
-                    return;
-                }
-
-                if (SURVEY_CASCADE_TARGETS.has(toStatus)) {
-                    const _ddLead = getLeadById(payload.lang, payload.id);
-                    const _sk = getSkippedSurveySteps(fromStatus, toStatus, _ddLead, payload.lang);
-                    if (_sk.length) { startMvCascade(payload.lang, payload.id, fromStatus, toStatus); return; }
-                }
-
-                if (needsTrialLessonPrompt(fromStatus, toStatus)) {
-                    openTrialLessonFlow(payload.lang, payload.id, fromStatus);
-                    return;
-                }
-
-                if (needsConnectedSurveyPrompt(toStatus)) {
-                    openConnectedSurveyModal(payload.lang, payload.id, toStatus);
-                    return;
-                }
-
-                if (needsInfoProvidedPrompt(fromStatus, toStatus)) {
-                    openMalumotBerildiFlow(payload.lang, payload.id, fromStatus);
-                    return;
-                }
-
-                if (needsDecisionPrompt(fromStatus, toStatus)) {
-                    openQarorJarayonidaFlow(payload.lang, payload.id, fromStatus);
-                    return;
-                }
-
-                if (needsPaymentPrompt(fromStatus, toStatus)) {
-                    openTolovJarayonidaFlow(payload.lang, payload.id, fromStatus);
-                    return;
-                }
-
-                if (needsPaymentClosedPrompt(fromStatus, toStatus)) {
-                    openTolovYopildiFlow(payload.lang, payload.id, fromStatus);
-                    return;
-                }
-
-                if (needsFailedSalePrompt(fromStatus, toStatus)) {
-                    openMuvaffaqiyatsizSotuvFlow(payload.lang, payload.id, fromStatus);
-                    return;
-                }
-
-                if (needsSifatsizLidPrompt(fromStatus, toStatus)) {
-                    openSifatsizLidFlow(payload.lang, payload.id);
-                    return;
-                }
-
-                moveLeadToStatus(payload.lang, payload.id, toStatus);
-            });
+            applyLeadStatusDrop(payload.lang, payload.id, fromStatus, toStatus);
         });
+    });
+}
+
+// Eski CRM bosqich o'tishi qoidalari (PMT ma'lumotlari, so'rovnomalar, sinov darsi, to'lov oynalari,
+// muvaffaqiyatsiz/sifatsiz sabablari) — YAGONA darvoza. Eski Kanban va V2 Sotuv Kanbani (js/leadsV2.js) shu
+// funksiyani chaqiradi. Oyna kerak bo'lmasa lid darhol ko'chiriladi va opts.onMoved() chaqiriladi.
+function applyLeadStatusDrop(lang, leadId, fromStatus, toStatus, opts = {}) {
+    if (!lang || !leadId || !toStatus || fromStatus === toStatus) return;
+    // 6/7-vazifa: PMT lidi "Aloqa o'rnatildi / Saralandi" yoki undan keyingi
+    // bosqichga tashlansa — avval BITTA birlashgan oyna (PMT ma'lumotlari
+    // qat'iy + PMT anketasi) so'raladi, saqlangach quyidagi odatiy oqim
+    // davom etadi (PMT uchun Ingliz tili anketasi ochilmaydi).
+    // 8-vazifa: yagona darvoza — 7-vazifa oynasi, keyin (kerak bo'lsa) "Testga yozildi" oynasi.
+    requirePmtStepsBeforeStageChange(lang, leadId, toStatus, () => {
+        if (needsContactFailPrompt(fromStatus, toStatus)) {
+            openContactFailModal(lang, leadId, toStatus);
+            return;
+        }
+
+        // Sifatsiz lid cascade'dan oldin tekshiriladi — cascade survey ko'rsatilmasin
+        if (needsSifatsizLidPrompt(fromStatus, toStatus)) {
+            openSifatsizLidFlow(lang, leadId);
+            return;
+        }
+
+        if (SURVEY_CASCADE_TARGETS.has(toStatus)) {
+            const _ddLead = getLeadById(lang, leadId);
+            const _sk = getSkippedSurveySteps(fromStatus, toStatus, _ddLead, lang);
+            if (_sk.length) { startMvCascade(lang, leadId, fromStatus, toStatus); return; }
+        }
+
+        if (needsTrialLessonPrompt(fromStatus, toStatus)) {
+            openTrialLessonFlow(lang, leadId, fromStatus);
+            return;
+        }
+
+        if (needsConnectedSurveyPrompt(toStatus)) {
+            openConnectedSurveyModal(lang, leadId, toStatus);
+            return;
+        }
+
+        if (needsInfoProvidedPrompt(fromStatus, toStatus)) {
+            openMalumotBerildiFlow(lang, leadId, fromStatus);
+            return;
+        }
+
+        if (needsDecisionPrompt(fromStatus, toStatus)) {
+            openQarorJarayonidaFlow(lang, leadId, fromStatus);
+            return;
+        }
+
+        if (needsPaymentPrompt(fromStatus, toStatus)) {
+            openTolovJarayonidaFlow(lang, leadId, fromStatus);
+            return;
+        }
+
+        if (needsPaymentClosedPrompt(fromStatus, toStatus)) {
+            openTolovYopildiFlow(lang, leadId, fromStatus);
+            return;
+        }
+
+        if (needsFailedSalePrompt(fromStatus, toStatus)) {
+            openMuvaffaqiyatsizSotuvFlow(lang, leadId, fromStatus);
+            return;
+        }
+
+        if (needsSifatsizLidPrompt(fromStatus, toStatus)) {
+            openSifatsizLidFlow(lang, leadId);
+            return;
+        }
+
+        moveLeadToStatus(lang, leadId, toStatus);
+        opts.onMoved?.();
     });
 }
 

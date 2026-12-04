@@ -42,16 +42,71 @@
         "Javob bermadi", 'Uzoq', 'Fikridan qaytdi',
     ];
 
-    // Kurslar (Lidlar dropdown). value — leads.language; '' = Hammasi.
+    // Kurslar (Lidlar dropdown). value — leads.language; '' = Hammasi. Server bilan bir xil:
+    // server/db.js → LEAD_LANGUAGES (barcha 9 yo'nalish, PMT ham).
     const COURSES = [
         { id: '', label: 'Hammasi' },
         { id: 'english', label: 'Ingliz tili' },
+        { id: 'pmt', label: 'PMT' },
+        { id: 'russian', label: 'Rus tili' },
         { id: 'german', label: 'Nemis tili' },
         { id: 'korean', label: 'Koreys tili' },
-        { id: 'russian', label: 'Rus tili' },
         { id: 'math', label: 'Matematika' },
-        { id: 'ielts', label: 'IELTS / CEFR' },
+        { id: 'native', label: 'Ona tili' },
+        { id: 'homework', label: 'Vazifaga yordam' },
+        { id: 'programming', label: 'Dasturlash' },
     ];
+
+    // ── Kanban ustunlari = eski CRM bosqichlari (leads.status), har kurs uchun o'z ro'yxati va tartibi ──
+    // Manba: js/app.js → LEAD_COLUMN_SETS (eski voronka). PMT'dan boshqa kurslar Ingliz tili ro'yxatida.
+    const STATUS_LABELS = {
+        'yangi-lidlar': 'Yangi lidlar', 'boglanishga-urinilmoqda': "Bog'lanishga urinilmoqda",
+        'malumot-berildi': "Ma'lumot berildi", 'boglanildi': "Aloqa o'rnatildi / Saralandi",
+        'level-testga-yozildi': 'Level Testga yozildi', 'testga-yozildi': 'Testga yozildi',
+        'kelmadi': 'Kelmadi', 'testga-kelmadi': 'Testga kelmadi', 'test-topshirdi': 'Test topshirdi',
+        'yonalish-tanlandi': "Yo'nalish tanlandi", 'sinov-darsida': 'Sinov darsida', 'qaror-jarayonida': 'Qaror jarayonida',
+        'tolov-kutilyapti': "To'lov kutilyapti", 'tolov-jarayonida': "To'lov jarayonida", 'tolov-yopildi': "To'lov yopildi",
+        'muvaffaqiyatsiz-sotuv': 'Muvaffaqiyatsiz sotuv', 'sifatsiz-lidlar': 'Sifatsiz lid',
+    };
+    const STATUS_COLORS = {
+        'yangi-lidlar': '#27519F', 'boglanishga-urinilmoqda': '#3568C4', 'malumot-berildi': '#4F46E5', 'boglanildi': '#0891B2',
+        'level-testga-yozildi': '#0891B2', 'testga-yozildi': '#0891B2', 'kelmadi': '#E11D48', 'testga-kelmadi': '#E11D48',
+        'test-topshirdi': '#0D9488', 'yonalish-tanlandi': '#3568C4', 'sinov-darsida': '#16A34A', 'qaror-jarayonida': '#EA580C',
+        'tolov-kutilyapti': '#F59E0B', 'tolov-jarayonida': '#D97706', 'tolov-yopildi': '#059669',
+        'muvaffaqiyatsiz-sotuv': '#DC2626', 'sifatsiz-lidlar': '#64748B', boshqa: '#7C3AED',
+    };
+    const ENGLISH_FLOW = ['yangi-lidlar', 'boglanishga-urinilmoqda', 'malumot-berildi', 'level-testga-yozildi', 'kelmadi',
+        'test-topshirdi', 'yonalish-tanlandi', 'sinov-darsida', 'qaror-jarayonida', 'tolov-jarayonida', 'tolov-yopildi',
+        'muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar'];
+    const PMT_FLOW = ['yangi-lidlar', 'boglanishga-urinilmoqda', 'boglanildi', 'testga-yozildi', 'testga-kelmadi',
+        'test-topshirdi', 'sinov-darsida', 'qaror-jarayonida', 'tolov-kutilyapti', 'tolov-jarayonida', 'tolov-yopildi',
+        'muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar'];
+    // «Hammasi»: barcha kurslar bosqichlari bitta voronka tartibida
+    const ALL_FLOW = ['yangi-lidlar', 'boglanishga-urinilmoqda', 'malumot-berildi', 'boglanildi', 'level-testga-yozildi', 'testga-yozildi',
+        'kelmadi', 'testga-kelmadi', 'test-topshirdi', 'yonalish-tanlandi', 'sinov-darsida', 'qaror-jarayonida',
+        'tolov-kutilyapti', 'tolov-jarayonida', 'tolov-yopildi', 'muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar'];
+    const OTHER_COLUMN = 'boshqa';
+    // Eski/bo'sh qiymatlar eski CRM'dagidek «Yangi lidlar»ga (normalizeLeadStatus)
+    const NEW_ALIASES = ['', 'new', 'organic', 'target'];
+    const CANCEL_STATUSES = ['muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar'];
+    // To'lov bosqichlari — faqat to'lov oynasi (desktop eski oqimi) orqali; Jamoa'dan to'g'ridan-to'g'ri emas
+    const PAYMENT_STATUSES = ['tolov-kutilyapti', 'tolov-jarayonida', 'tolov-yopildi'];
+    function statusFlow(course) {
+        if (!course) return ALL_FLOW;
+        return course === 'pmt' ? PMT_FLOW : ENGLISH_FLOW;
+    }
+    // Ustunlar ro'yxati: kursning bosqichlari + oxirida «Boshqa» (noma'lum status — lid yashirin qolmaydi)
+    function statusColumns(course) {
+        return [...statusFlow(course).map(id => ({ id, label: STATUS_LABELS[id] })), { id: OTHER_COLUMN, label: 'Boshqa' }];
+    }
+    // Lid qaysi ustunda: status kursda bo'lsa — o'zi; bo'sh/new/organic/target — «Yangi lidlar»; aks holda «Boshqa»
+    function statusColumnOf(status, course) {
+        const st = String(status ?? '');
+        const flow = statusFlow(course);
+        if (flow.includes(st)) return st;
+        if (NEW_ALIASES.includes(st)) return 'yangi-lidlar';
+        return OTHER_COLUMN;
+    }
     const DEFAULT_COURSE = 'english';
 
     function stageOf(lead) {
@@ -106,6 +161,8 @@
     return {
         STAGES, STAGE_IDS, CONVERTED, LABELS, STATUS_TO_STAGE, QUALITY_REASON,
         DEFAULT_CANCEL_REASONS, COURSES, DEFAULT_COURSE,
+        STATUS_LABELS, STATUS_COLORS, OTHER_COLUMN, NEW_ALIASES, CANCEL_STATUSES, PAYMENT_STATUSES,
+        statusFlow, statusColumns, statusColumnOf,
         stageOf, statusForStage, cancelReasonOf, lastCommentOf,
     };
 });

@@ -389,7 +389,7 @@
         rows(el.querySelector('table'), data.map(s => ({ ...s, __attr: ` data-stu="${esc(s.id)}"` })), s => {
             const g = s.groups?.[0]; const ls = local.get(s.id) || {}; const app = ls.appLinked || ls.appLastSeen || ls.studentAppLogin;
             return [`<div style="display: flex; gap: 12px; align-items: center">${shell().studentAvatar(s.name, s.avatarUrl || '', 38)}<div><b>${esc(s.name)}</b><div style="font-size: 11.5px; font-weight: 600; color: ${app ? '#15803D' : '#4A5873'}">${app ? `● Ilovada${ls.coins != null ? ` · ${fmt(ls.coins)} coin` : ''}` : '○ Ilovaga ulanmagan'}</div></div></div>`,
-                esc(s.phone || '—'), g ? `<b>${esc(g.name)}</b> · ${esc(/eng/.test(g.courseId || s.subject) ? 'Ingliz tili' : /pmt/i.test(g.courseId || '') ? 'PMT' : (g.courseId || '—'))}` : '—',
+                esc(s.phone || '—'), g ? `<b>${esc(g.name)}</b> · ${esc(/eng/.test(g.courseId || s.subject) ? 'Ingliz tili' : /pmt/i.test(g.courseId || '') ? 'PMT' : (g.courseId || '—'))}` : s.subject === 'pmt' && s.groupName ? `<b>${esc(s.groupName)}</b> · PMT` : '—',
                 `${esc((g?.teacherName || '—').split(' ')[0])}<div style="font-size: 11.5px; color: #4A5873">${esc((s.managerName || '—').split(' ')[0])}</div>`,
                 `<div style="display: flex; gap: 6px">${chip(ls.bookGiven ?? null, 'Kitob', '<path d="M5 4h11v16H5z"/>')}${chip(app ? true : ls.appLinked === false ? false : null, 'Ilova', '<rect x="7" y="3" width="10" height="18" rx="2"/>')}${chip(ls.login || ls.studentAppLogin ? true : null, 'Login', '<circle cx="12" cy="8" r="4"/>')}</div>`,
                 bal(s.balance), `<button type="button" aria-label="Amallar" data-stu-act="${esc(s.id)}" style="width: 32px; height: 32px; border: 0; border-radius: 10px; background: rgba(22,35,59,0.05)">${dots}</button>`];
@@ -409,6 +409,15 @@
         // Filtrlar (API bilan bir xil kalitlar)
         const o = opts || {};
         const mk = (text, key, list) => { const b = byText(el, 'button', text); if (b) dropdown(b, text.split(':')[0], list, STU.q[key] || '', v => { if (v) STU.q[key] = v; else delete STU.q[key]; STU.page = 1; students(); }); };
+        // Kurs (students.subject — PMT ham; PMT guruhlari eski modelda bo'lgani uchun «Tarif» filtrida chiqmasdi)
+        const tarifBtn = byText(el, 'button', 'Tarif: 2+6');
+        if (tarifBtn && !el.querySelector('[data-v2-kurs]')) {
+            const kb = tarifBtn.cloneNode(true); kb.dataset.v2Kurs = '1'; kb.firstChild.nodeValue = 'Kurs';
+            tarifBtn.parentNode.insertBefore(kb, tarifBtn);
+        }
+        const subN = counts?.subjects?.[STU.lc] || {};
+        const SUBJ = [['english', 'Ingliz tili'], ['pmt', 'PMT'], ['russian', 'Rus tili'], ['german', 'Nemis tili'], ['korean', 'Koreys tili'], ['math', 'Matematika'], ['native', 'Ona tili'], ['homework', 'Vazifaga yordam'], ['programming', 'Dasturlash']];
+        dropdown(el.querySelector('[data-v2-kurs]'), 'Kurs', SUBJ.map(([v, l]) => [v, `${l} · ${subN[v] || 0}`]), STU.q.subject || '', v => { if (v) STU.q.subject = v; else delete STU.q.subject; STU.page = 1; students(); });
         mk('Tarif: 2+6', 'courseId', (o.courses || []).map(c => [c.id, `Tarif: ${c.name || c.title || c.id}`]));
         mk('Guruh', 'groupId', (o.groups || []).map(g => [g.id, g.name || g.id]));
         mk('Ustoz', 'teacherId', (o.teachers || []).map(t => [t.id, t.name || t.id]));

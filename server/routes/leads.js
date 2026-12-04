@@ -391,6 +391,40 @@ router.post('/:id/stage', authRequired, clientVersionRequired, leadMutationRequi
     return { ok: true, lead: saved };
 }));
 
+// Eski CRM bosqichi (leads.status) bo'yicha ko'chirish — Kanban ustunlari va Jamoa App. Bosqich kursning
+// voronkasida bo'lishi shart; Muvaffaqiyatsiz/Sifatsiz — sabab majburiy; to'lov bosqichlari faqat to'lov oynasi orqali.
+router.post('/:id/status', authRequired, clientVersionRequired, leadMutationRequired, leadOwnershipRequired, v2Handle('POST /api/leads/:id/status', async req => {
+    const status = String(req.body?.status || '');
+    const existing = await getLeadById(req.params.id);
+    if (!existing || existing.deletedAt) throw httpError(404, 'Lid topilmadi');
+    if (!LEAD_STAGES_V2.statusFlow(existing.language).includes(status)) throw httpError(400, "Bosqich bu kurs voronkasida yo'q", 'BAD_STATUS');
+    if (typeof existing.activeStudentId === 'string' && existing.activeStudentId) throw httpError(409, "Lid o'quvchiga aylantirilgan — bosqichi o'zgarmaydi", 'LEAD_CONVERTED');
+    if (LEAD_STAGES_V2.PAYMENT_STATUSES.includes(status)) throw httpError(409, "To'lov bosqichi — CRM'dagi to'lov oynasi orqali", 'PAYMENT_FLOW');
+    const patch = { updatedAt: req.body?.updatedAt || existing.updatedAt, status };
+    if (LEAD_STAGES_V2.CANCEL_STATUSES.includes(status)) {
+        let reason = String(req.body?.reason || '').trim();
+        if (!reason && status === 'sifatsiz-lidlar') reason = LEAD_STAGES_V2.QUALITY_REASON;
+        if (!reason) throw httpError(400, 'Bekor qilish sababi majburiy', 'REASON_REQUIRED');
+        const allowed = await leadBoard.getCancelReasons(pool);
+        if (!allowed.includes(reason)) throw httpError(400, "Sabab ro'yxatda yo'q", 'BAD_REASON');
+        patch.cancelReason = reason;
+        if (status === 'sifatsiz-lidlar') patch.sifatsizReason = reason; else patch.failedSaleReason = reason;
+        patch.comments = [...(existing.comments || []), {
+            id: 'c' + Date.now(), type: status === 'sifatsiz-lidlar' ? 'sifatsiz-lid' : 'failed-sale',
+            text: `${LEAD_STAGES_V2.STATUS_LABELS[status]}: ${reason}`, reason,
+            author: req.user?.name || req.user?.email || 'Admin', createdAt: new Date().toISOString(),
+        }];
+    } else if (existing.cancelReason) patch.cancelReason = '';
+    if (status !== existing.status) {
+        patch.statusChangedAt = new Date().toISOString();
+        patch.slaStageEnteredAt = patch.statusChangedAt;
+        patch.previousStatus = existing.status;
+    }
+    const saved = await upsertLead({ ...patch, id: req.params.id }, existing.language, req.user);
+    sendLeadToCapi(saved);
+    return { ok: true, lead: saved };
+}));
+
 router.patch('/:id', authRequired, clientVersionRequired, leadMutationRequired, leadOwnershipRequired, async (req, res) => {
     try {
         const lead = req.body?.lead;

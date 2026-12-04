@@ -31,8 +31,28 @@ test('bosqich → saqlash statusi va Bekor sababi', () => {
     assert.equal(STAGES.cancelReasonOf({ failedSaleReason: { label: 'Qimmat' } }), 'Qimmat');
     assert.equal(STAGES.cancelReasonOf({ comments: [{ type: 'failed-sale', text: 'Muvaffaqiyatsiz sotuv: Uzoq' }] }), 'Uzoq');
     assert.ok(STAGES.DEFAULT_CANCEL_REASONS.includes('Sifatsiz lid'));
-    assert.deepEqual(STAGES.COURSES.map(c => c.label), ['Hammasi', 'Ingliz tili', 'Nemis tili', 'Koreys tili', 'Rus tili', 'Matematika', 'IELTS / CEFR']);
+    // Barcha 9 yo'nalish (server/db.js LEAD_LANGUAGES), PMT ham
+    assert.deepEqual(STAGES.COURSES.map(c => c.label), ['Hammasi', 'Ingliz tili', 'PMT', 'Rus tili', 'Nemis tili', 'Koreys tili', 'Matematika', 'Ona tili', 'Vazifaga yordam', 'Dasturlash']);
+    assert.deepEqual(STAGES.COURSES.slice(1).map(c => c.id).sort(), ['english', 'german', 'homework', 'korean', 'math', 'native', 'pmt', 'programming', 'russian']);
     assert.equal(STAGES.DEFAULT_COURSE, 'english');
+});
+
+test('Kanban ustunlari — eski CRM bosqichlari (har kurs o\'z tartibida), noma\'lum status «Boshqa»da', () => {
+    const ids = c => STAGES.statusColumns(c).map(x => x.id);
+    assert.deepEqual(ids('english'), ['yangi-lidlar', 'boglanishga-urinilmoqda', 'malumot-berildi', 'level-testga-yozildi', 'kelmadi', 'test-topshirdi',
+        'yonalish-tanlandi', 'sinov-darsida', 'qaror-jarayonida', 'tolov-jarayonida', 'tolov-yopildi', 'muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar', 'boshqa']);
+    assert.deepEqual(ids('pmt'), ['yangi-lidlar', 'boglanishga-urinilmoqda', 'boglanildi', 'testga-yozildi', 'testga-kelmadi', 'test-topshirdi',
+        'sinov-darsida', 'qaror-jarayonida', 'tolov-kutilyapti', 'tolov-jarayonida', 'tolov-yopildi', 'muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar', 'boshqa']);
+    assert.deepEqual(ids('russian'), ids('english'));
+    // Hammasi: barcha statuslar
+    for (const id of [...ids('english'), ...ids('pmt')]) assert.ok(ids('').includes(id), id);
+    assert.equal(STAGES.statusColumnOf('kelmadi', 'english'), 'kelmadi');
+    assert.equal(STAGES.statusColumnOf('kelmadi', 'pmt'), 'boshqa', "PMT voronkasida yo'q status yashirinmaydi");
+    assert.equal(STAGES.statusColumnOf('new', 'english'), 'yangi-lidlar');
+    assert.equal(STAGES.statusColumnOf(null, 'pmt'), 'yangi-lidlar');
+    assert.equal(STAGES.statusColumnOf('eski-qiymat', ''), 'boshqa');
+    // Har bir status yorlig'i bor
+    for (const id of ids('')) if (id !== 'boshqa') assert.ok(STAGES.STATUS_LABELS[id], id);
 });
 
 const labels = key => MENU.MENUS[key].flatMap(([, ids]) => ids).map(id => MENU.ITEMS[id].label);
@@ -172,6 +192,35 @@ test('API: doska, bosqich, voronka, ruxsatlar', { skip: !DB && 'DATABASE_URL yo\
     assert.deepEqual(f.body.steps.map(s => s.label), ['Yangi', 'Urinilmoqda', 'Tashrifga yozildi', "O'quvchiga aylandi"]);
     assert.equal(f.body.dropped.label, 'Chiqib ketganlar (Bekor)');
     assert.ok(f.body.dropped.reasons.some(r => r.reason === 'Sifatsiz lid'));
+
+    // Status doskasi (group=status): har status o'z ustunida, ustunlar yig'indisi = barcha lidlar (hech biri yashirin emas)
+    await pool.query(`INSERT INTO leads (id,name,phone,manager_id,language,status) VALUES
+        ('l${P}p1','Lid p1','+998901112244','m${P}1','pmt','testga-kelmadi'), ('l${P}p2','Lid p2','+998901112245','m${P}1','pmt','kelmadi'),
+        ('l${P}p3','Lid p3','+998901112246','m${P}1','pmt','tolov-kutilyapti')`);
+    const sbd = await call(admin, 'GET', '/api/leads/board?group=status&course=pmt&q=Lid%20p&limit=100');
+    assert.equal(sbd.status, 200);
+    const scol = id => sbd.body.columns.find(c => c.id === id);
+    assert.equal(scol('testga-kelmadi').count, 1);
+    assert.equal(scol('tolov-kutilyapti').count, 1);
+    assert.equal(scol('boshqa').count, 1, "PMT'da yo'q «kelmadi» — Boshqa ustunida");
+    assert.equal(sbd.body.columns.reduce((a, c) => a + c.count, 0), sbd.body.total);
+    assert.equal(sbd.body.total, 3);
+    assert.ok(sbd.body.courseCounts.pmt >= 3);
+    // Sahifalash: col bo'yicha
+    const one = await call(admin, 'GET', '/api/leads/board?group=status&course=pmt&q=Lid%20p&col=testga-kelmadi&meta=0');
+    assert.deepEqual(one.body.columns.map(c => c.id), ['testga-kelmadi']);
+    // /status: kurs voronkasidagi bosqich; Muvaffaqiyatsiz — sabab majburiy; to'lov — faqat to'lov oynasi orqali
+    assert.equal((await call(admin, 'POST', `/api/leads/l${P}p1/status`, { status: 'level-testga-yozildi' })).status, 400);
+    assert.equal((await call(admin, 'POST', `/api/leads/l${P}p1/status`, { status: 'tolov-yopildi' })).status, 409);
+    assert.equal((await call(admin, 'POST', `/api/leads/l${P}p1/status`, { status: 'muvaffaqiyatsiz-sotuv' })).status, 400);
+    assert.equal((await call(rec, 'POST', `/api/leads/l${P}p1/status`, { status: 'test-topshirdi' })).status, 403);
+    const ok1 = await call(admin, 'POST', `/api/leads/l${P}p1/status`, { status: 'test-topshirdi' });
+    assert.equal(ok1.status, 200, JSON.stringify(ok1.body));
+    assert.equal((await lead(`l${P}p1`)).status, 'test-topshirdi');
+    const ok2 = await call(admin, 'POST', `/api/leads/l${P}p2/status`, { status: 'sifatsiz-lidlar' });
+    assert.equal(ok2.status, 200);
+    const p2 = await lead(`l${P}p2`);
+    assert.equal(p2.status, 'sifatsiz-lidlar'); assert.equal(p2.cancel_reason, 'Sifatsiz lid');
 
     // Sabablar sozlanadi (faqat admin), "Sifatsiz lid" doim qoladi
     assert.equal((await call(rop1, 'PUT', '/api/leads/cancel-reasons', { reasons: ['X'] })).status, 403);

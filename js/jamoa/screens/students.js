@@ -13,7 +13,7 @@ export const stuAvatar = (s, size = 42) => avatar(s.name, size, { src: s.avatarU
 
 let _opts = null;
 // Ro'yxat qatori: guruh · kurs · ustoz (CRM roster: groups[].courseId, teacherName)
-const stuSub = (s, opts) => { const g = (s.groups || []).find(x => x.status !== 'archived') || s.groups?.[0]; if (!g) return '';
+const stuSub = (s, opts) => { const g = (s.groups || []).find(x => x.status !== 'archived') || s.groups?.[0]; if (!g) return s.subject === 'pmt' && s.groupName ? `${s.groupName} · PMT` : '';
   return [g.name || g.groupName, (opts.courses || []).find(c => c.id === g.courseId)?.name, g.teacherName].filter(Boolean).join(' · '); };
 const cachedOpts = async () => _opts ||= await api('/api/students/options').catch(() => ({}));
 route('/students', async ({ q }) => {

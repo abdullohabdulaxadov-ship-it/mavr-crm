@@ -19,7 +19,6 @@
     const shell = () => window.MavrShell;
     const canStage = () => Boolean(shell()?.can('leads.stage'));
     const canDelete = () => Boolean(shell()?.can('leads.delete'));
-    const STAGE_DOT = { yangi: '#27519F', urinilmoqda: '#C2410C', tashrif: '#0E7490', bekor: '#B42318', aylandi: '#15803D' };
 
     // Modal yopilganda doskani yangilash (eski «Lid qo'shish» va «O'quvchiga aylantirish» oynalari)
     if (typeof window.closeModal === 'function' && !window.closeModal.__v2) {
@@ -48,6 +47,7 @@
 
     function query(extra = {}) {
         const p = new URLSearchParams();
+        p.set('group', 'status'); // ustunlar — eski CRM bosqichlari (har status o'z ustunida)
         p.set('course', S.course);
         if (S.q) p.set('q', S.q);
         const f = S.f;
@@ -66,6 +66,8 @@
     }
 
     const courseLabel = id => (ST.COURSES.find(c => c.id === id) || ST.COURSES[1]).label;
+    const colColor = id => ST.STATUS_COLORS[id] || '#4A5873';
+    const colOf = it => ST.statusColumnOf(it.status, it.language);
     const toifaLabel = id => (TS.CATEGORIES.find(c => c.id === id) || TS.CATEGORIES[0]).label;
     function dropdown(key, label, value, options, note) {
         return `<div class="v2-dd" data-dd="${key}"><button type="button" class="g v2-sel" aria-haspopup="listbox" aria-expanded="false"><small>${esc(label)}</small>${esc(value)}<span class="c">▾</span></button>
@@ -134,7 +136,7 @@
     function card(it) {
         const meta = [fmtPhone(it.phone) || null, it.school || null].filter(Boolean).join(' · ') || (it.source || '—');
         const type = TYPE_LABEL[it.leadType] || (/target|reklama/i.test(it.source || '') ? 'Target' : 'Organik');
-        const chips = `<span style="${CHIP_BLUE}">${esc(type)}</span>${it.program ? `<span style="${CHIP_GREY}">${esc(it.program)}</span>` : ''}${it.stage === 'bekor' && it.cancelReason ? `<span style="${CHIP_RED}">${esc(it.cancelReason)}</span>` : ''}`;
+        const chips = `<span style="${CHIP_BLUE}">${esc(type)}</span>${it.program ? `<span style="${CHIP_GREY}">${esc(it.program)}</span>` : ''}${ST.CANCEL_STATUSES.includes(it.status) && it.cancelReason ? `<span style="${CHIP_RED}">${esc(it.cancelReason)}</span>` : ''}`;
         return `<article class="g v2-lcard" tabindex="0" draggable="${canStage()}" data-lead="${esc(it.id)}" aria-label="${esc(it.name || 'Lid')}">
 <div style="display: flex; align-items: center; gap: 8px"><span style="font-weight: 700; font-size: 13.5px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">${esc(it.name || '—')}</span>${mgrAvatar(it.managerId)}</div>
 <span style="font-size: 12.5px; color: #33415C">${esc(meta)}</span>
@@ -142,15 +144,14 @@
     }
     function column(col) {
         const more = col.count - col.items.length;
-        return `<section class="v2-col" data-stage="${col.id}" aria-label="${esc(col.label)}">
-            <div class="g v2-col-h"><span class="dot" style="background:${STAGE_DOT[col.id]}"></span><b>${esc(col.label)}</b><span class="n">${col.count}</span></div>
+        return `<section class="v2-col" data-col="${esc(col.id)}" aria-label="${esc(col.label)}">
+            <div class="g v2-col-h"><span class="dot" style="background:${colColor(col.id)}"></span><b title="${esc(col.label)}">${esc(col.label)}</b><span class="n">${col.count}</span></div>
             <div class="v2-col-list">${col.items.map(card).join('') || '<div class="v2-empty">Lid yo\'q</div>'}</div>
             ${more > 0 ? `<button type="button" class="v2-more" data-more="${col.id}">+ yana ${Math.min(more, PAGE)} ta <span style="opacity:.7">(${more} qoldi)</span></button>` : ''}
         </section>`;
     }
     function boardHtml() {
         if (!S.data) return '<div class="v2-empty">Yuklanmoqda…</div>';
-        if (S.f.converted) return `<div class="v2-kanban">${column({ ...S.data.columns[0], label: ST.LABELS.aylandi })}</div>`;
         return `<div class="v2-kanban">${S.data.columns.map(column).join('')}</div>`;
     }
 
@@ -166,9 +167,11 @@
         window.__v2LeadsMs = S.lastMs;
         return true;
     }
-    async function loadMore(stage) {
-        const col = S.data.columns.find(c => c.id === stage);
-        const r = await api('/api/leads/board?' + query({ stage, offset: col.items.length, limit: PAGE, meta: '0' }));
+    async function loadMore(colId) {
+        const col = S.data.columns.find(c => c.id === colId);
+        const extra = { col: colId, offset: col.items.length, limit: PAGE, meta: '0' };
+        if (S.f.converted) extra.stage = 'aylandi';
+        const r = await api('/api/leads/board?' + query(extra));
         col.items.push(...(r.columns[0]?.items || []));
         col.count = r.columns[0]?.count ?? col.count;
     }
@@ -179,16 +182,6 @@
     async function getReasons() {
         if (!S.reasons) S.reasons = (await api('/api/leads/cancel-reasons')).reasons || [];
         return S.reasons;
-    }
-    async function setStage(id, stage, reason) {
-        const it = findItem(id);
-        // Kartada izoh yozilgan bo'lsa, mahalliy keshdagi versiya yangiroq (avval 409 Conflict chiqardi)
-        if (it && typeof window.waitForLeadPersistence === 'function') await window.waitForLeadPersistence(id);
-        const local = it && typeof window.getLeadById === 'function' ? window.getLeadById(it.language, id) : null;
-        const ver = typeof window.newestLeadVersion === 'function' ? window.newestLeadVersion(it?.updatedAt, local?.updatedAt) : (local?.updatedAt || it?.updatedAt);
-        await api(`/api/leads/${encodeURIComponent(id)}/stage`, { method: 'POST', body: JSON.stringify({ stage, reason, updatedAt: ver || it?.updatedAt }) });
-        window.showMiniToast?.(stage === 'bekor' ? 'Lid bekor qilindi' : `Bosqich: ${ST.LABELS[stage]}`);
-        await refresh();
     }
     async function askReason() {
         const reasons = await getReasons();
@@ -204,10 +197,37 @@
             };
         });
     }
-    async function moveTo(id, stage) {
+    // Ustundan ustunga (eski CRM bosqichlari). Eski CRM'ning bosqich qoidalari (so'rovnomalar, sinov darsi,
+    // to'lov oynalari, muvaffaqiyatsiz/sifatsiz sabablari) — js/app.js applyLeadStatusDrop orqali, aynan eski
+    // Kanbandagidek. U bo'lmasa (yoki lid mahalliy keshda topilmasa) — server /status (sabab modal bilan).
+    async function moveToStatus(id, toStatus) {
+        const it = findItem(id);
+        if (!it) return;
+        const lang = it.language;
+        const from = colOf(it);
+        if (from === toStatus) return;
+        if (toStatus === ST.OTHER_COLUMN) { window.showMiniToast?.("«Boshqa» ustuniga ko'chirib bo'lmaydi — bosqichni tanlang"); return; }
+        if (!ST.statusFlow(lang).includes(toStatus)) { window.showMiniToast?.(`«${ST.STATUS_LABELS[toStatus] || toStatus}» — ${courseLabel(lang)} voronkasida yo'q`); return; }
+        const after = async () => { await window.waitForLeadPersistence?.(id); await refresh(); };
         try {
-            if (stage === 'bekor') { const r = await askReason(); if (!r) return; await setStage(id, stage, r); }
-            else await setStage(id, stage);
+            if (typeof window.applyLeadStatusDrop === 'function') {
+                if (typeof window.whenLeadsReady === 'function') await window.whenLeadsReady();
+                const local = window.getLeadById?.(lang, id);
+                if (local) {
+                    const fromLegacy = typeof window.normalizeLeadStatus === 'function' ? window.normalizeLeadStatus(local.status, lang) : from;
+                    window.__v2AfterModal = after;
+                    // Karta optimistik ko'chirilmaydi: oyna bekor qilinsa doska o'zgarmaydi, saqlansa — yangilanadi
+                    window.applyLeadStatusDrop(lang, id, fromLegacy === toStatus ? from : fromLegacy, toStatus, {
+                        onMoved: () => { window.__v2AfterModal = null; window.showMiniToast?.(`Bosqich: ${ST.STATUS_LABELS[toStatus]}`); after(); },
+                    });
+                    return;
+                }
+            }
+            let reason;
+            if (toStatus === 'muvaffaqiyatsiz-sotuv') { reason = await askReason(); if (!reason) return; }
+            await api(`/api/leads/${encodeURIComponent(id)}/status`, { method: 'POST', body: JSON.stringify({ status: toStatus, reason, updatedAt: it.updatedAt }) });
+            window.showMiniToast?.(`Bosqich: ${ST.STATUS_LABELS[toStatus]}`);
+            await refresh();
         } catch (e) { window.showMiniToast?.(e.message || 'Saqlanmadi'); await refresh(); }
     }
 
@@ -270,19 +290,20 @@
         const steps = DRAWER_STEPS.map((id, i) => {
             const on = it.stage !== 'bekor' && i <= curIdx;
             const cur = i === curIdx;
-            const can = canStage() && !converted && id !== 'aylandi' && id !== it.stage;
+            const can = false; // bosqich — pastdagi «Bosqich» ro'yxatidan (eski CRM bosqichlari)
             return `<button type="button" ${can ? `data-dstep="${id}"` : 'disabled'} style="flex: 1; display: grid; gap: 6px; border: 0; background: none; padding: 0; text-align: left; font: inherit; cursor: ${can ? 'pointer' : 'default'}"><div style="height: 6px; border-radius: 3px; background: ${on ? '#27519F' : 'rgba(39,81,159,0.15)'}"></div><span style="font-size: 11.5px; font-weight: ${cur ? 700 : 500}; color: ${on ? '#16233B' : '#4A5873'}">${esc(STEP_LABEL[id])}</span></button>`;
         }).join('');
         const box = (l, v) => `<div style="padding: 10px 12px; border-radius: 13px; background: rgba(22,35,59,0.04); min-width: 0"><div style="color: #4A5873; font-size: 11.5px">${esc(l)}</div><div style="font-weight: 600; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">${esc(v)}</div></div>`;
         const ini = shell()?.initials ? shell().initials(it.name) : String(it.name || '?').slice(0, 2).toUpperCase();
         const extra = [
-            it.stage === 'bekor' ? `<span style="color: #B42318; font-weight: 700">Bekor: ${esc(it.cancelReason || '—')}</span>` : '',
-            canStage() && !converted && it.stage !== 'bekor' ? '<button type="button" data-dcancel style="border: 0; background: none; color: #B42318; font-weight: 600; font-size: 13px; padding: 0; cursor: pointer">Bekor qilish</button>' : '',
+            ST.CANCEL_STATUSES.includes(it.status) ? `<span style="color: #B42318; font-weight: 700">${esc(ST.STATUS_LABELS[it.status])}: ${esc(it.cancelReason || '—')}</span>` : '',
+            canStage() && !ST.CANCEL_STATUSES.includes(it.status) ? '<button type="button" data-dcancel style="border: 0; background: none; color: #B42318; font-weight: 600; font-size: 13px; padding: 0; cursor: pointer">Bekor qilish</button>' : '',
             canDelete() && !converted ? '<button type="button" data-ddel style="border: 0; background: none; color: #4A5873; font-weight: 600; font-size: 13px; padding: 0; cursor: pointer">O\'chirish</button>' : '',
         ].filter(Boolean).join('<span style="color: #C0C8D6">·</span>');
         return `<div style="display: flex; align-items: flex-start; gap: 12px"><span style="width: 52px; height: 52px; border-radius: 26px; background: linear-gradient(135deg,#3568C4,#5EC8F2); color: #FFFFFF; font-size: 18px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0">${esc(ini)}</span><div style="flex: 1; min-width: 0"><h2 class="h" style="margin: 0; font-size: 21px">${esc(it.name || 'Lid')}</h2><div style="font-size: 13px; color: #4A5873; margin-top: 4px">${esc(sub || courseLabel(it.language))}</div></div><button type="button" data-dclose aria-label="Yopish" style="width: 36px; height: 36px; border: 0; border-radius: 12px; background: rgba(22,35,59,0.06); display: grid; place-items: center; cursor: pointer">${ico('x', 18)}</button></div>
 <div style="display: grid; grid-template-columns: repeat(3,1fr); gap: 8px"><a ${digits ? `href="tel:+${digits.length === 9 ? '998' + digits : digits}"` : 'aria-disabled="true"'} style="${btnA}; background: #27519F; color: #FFFFFF">${ico('phone', 16, '#FFFFFF')}Qo'ng'iroq</a><a ${digits ? `href="https://t.me/+${digits.length === 9 ? '998' + digits : digits}" target="_blank" rel="noopener"` : 'aria-disabled="true"'} style="${btnA}; background: rgba(39,81,159,0.10); color: #1D3E7D">${ico('tg', 16, '#1D3E7D')}Telegram</a><button type="button" data-dsms style="${btnA}; background: rgba(39,81,159,0.10); color: #1D3E7D; cursor: pointer">${ico('sms', 16, '#1D3E7D')}SMS</button></div>
 <div style="display: flex; gap: 6px">${steps}</div>
+${canStage() ? `<label style="display: flex; align-items: center; gap: 10px; font-size: 13px; color: #4A5873">Bosqich<select data-dstatus aria-label="Bosqich" style="flex: 1; height: 40px; border-radius: 12px; border: 1px solid rgba(22,35,59,0.12); background: rgba(255,255,255,0.8); padding: 0 10px; font: inherit; font-weight: 600; color: #16233B">${ST.statusFlow(it.language).map(sid => `<option value="${sid}" ${sid === colOf(it) ? 'selected' : ''}>${esc(ST.STATUS_LABELS[sid])}</option>`).join('')}${colOf(it) === ST.OTHER_COLUMN ? `<option value="" selected disabled>Boshqa: ${esc(it.status || '—')}</option>` : ''}</select></label>` : `<div style="font-size: 13px; color: #4A5873">Bosqich: <b style="color: #16233B">${esc(ST.STATUS_LABELS[it.status] || it.status || '—')}</b></div>`}
 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 13px">${box('Telefon', phone || '—')}${box('Menejer', fullManagerName(it.managerId))}${box("Ro'yxatdan o'tgan", dateLong(it.createdAt))}${box('Keyingi qadam', lead ? nextStep(lead) : '…')}</div>
 <div data-dtl style="display: grid; gap: 12px; overflow: auto; min-height: 0">${lead ? timelineHtml(lead, it) : '<div style="font-size: 13px; color: #4A5873">Yuklanmoqda…</div>'}</div>
 ${canStage() ? `<label style="display: flex; gap: 8px; align-items: center" class="g"><input data-dcomment placeholder="Izoh yozing…" aria-label="Izoh" maxlength="1000" style="flex: 1; height: 44px; border: 0; background: transparent; padding: 0 14px; font-size: 14px; outline: none; font: inherit"></label>` : ''}
@@ -308,8 +329,7 @@ ${!converted && shell()?.can('leads.convert') ? `<button type="button" data-dcon
         el.addEventListener('click', async e => {
             const t = e.target.closest('button,a'); if (!t || t.disabled) return;
             if (t.matches('[data-dclose]')) return closeDrawer();
-            if (t.matches('[data-dstep]')) { closeDrawer(); return moveTo(id, t.dataset.dstep); }
-            if (t.matches('[data-dcancel]')) { closeDrawer(); return moveTo(id, 'bekor'); }
+            if (t.matches('[data-dcancel]')) { closeDrawer(); return moveToStatus(id, 'muvaffaqiyatsiz-sotuv'); }
             if (t.matches('[data-dsms]')) {
                 if (typeof window.openLeadSmsTemplateModal === 'function' && window.getLeadById?.(it.language, it.id)) { closeDrawer(); return window.openLeadSmsTemplateModal(it.language, it.id); }
                 const d = String(it.phone || '').replace(/\D/g, ''); if (d) location.href = `sms:+${d.length === 9 ? '998' + d : d}`; return;
@@ -325,6 +345,10 @@ ${!converted && shell()?.can('leads.convert') ? `<button type="button" data-dcon
                 try { await api(`/api/leads/${encodeURIComponent(id)}`, { method: 'DELETE' }); closeDrawer(); window.showMiniToast?.("Lid o'chirildi"); refresh(); }
                 catch (err) { window.showMiniToast?.(err.message); }
             }
+        });
+        el.addEventListener('change', e => {
+            const sel = e.target.closest?.('[data-dstatus]');
+            if (sel && sel.value) { closeDrawer(); moveToStatus(id, sel.value); }
         });
         el.addEventListener('keydown', async e => {
             const inp = e.target.closest?.('[data-dcomment]');
@@ -493,11 +517,11 @@ ${!converted && shell()?.can('leads.convert') ? `<button type="button" data-dcon
             const more = e.target.closest('[data-more]');
             if (more) {
                 more.disabled = true;
-                const stage = more.dataset.more;
-                const col = S.data.columns.find(c => c.id === stage);
+                const colId = more.dataset.more;
+                const col = S.data.columns.find(c => c.id === colId);
                 const from = col.items.length;
-                try { await loadMore(stage); } catch (err) { more.disabled = false; window.showMiniToast?.(err.message); return; }
-                const sec = board.querySelector(`.v2-col[data-stage="${CSS.escape(stage)}"]`);
+                try { await loadMore(colId); } catch (err) { more.disabled = false; window.showMiniToast?.(err.message); return; }
+                const sec = board.querySelector(`.v2-col[data-col="${CSS.escape(colId)}"]`);
                 if (!sec) return paint();
                 // Faqat yangi kartalar qo'shiladi (butun doska qayta chizilmaydi)
                 sec.querySelector('.v2-col-list').insertAdjacentHTML('beforeend', col.items.slice(from).map(card).join(''));
@@ -520,7 +544,7 @@ ${!converted && shell()?.can('leads.convert') ? `<button type="button" data-dcon
             e.preventDefault(); col.classList.remove('drop');
             const id = e.dataTransfer.getData('text/plain');
             const it = findItem(id);
-            if (it && it.stage !== col.dataset.stage && it.stage !== 'aylandi') moveTo(id, col.dataset.stage);
+            if (it && colOf(it) !== col.dataset.col) moveToStatus(id, col.dataset.col);
         });
     }
 

@@ -5,9 +5,10 @@ const { safeStudentAvatar } = require('./studentAvatar');
 
 const ALLOWED_ROLES = new Set(['admin', 'rop', 'boshliq', 'sales_manager', 'teacher']);
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
+const SUBJECTS = ['english', 'russian', 'pmt', 'german', 'korean', 'math', 'native', 'homework', 'programming'];
 
 function parseFilters(query = {}) {
-    const allowed = ['page', 'pageSize', 'q', 'lifecycle', 'groupId', 'courseId', 'teacherId', 'managerId', 'balanceState'];
+    const allowed = ['page', 'pageSize', 'q', 'lifecycle', 'groupId', 'courseId', 'teacherId', 'managerId', 'balanceState', 'subject'];
     if (!query || typeof query !== 'object' || Object.keys(query).some(key => !allowed.includes(key))) {
         throw fail('Ro‘yxat filtri noto‘g‘ri');
     }
@@ -34,8 +35,10 @@ function parseFilters(query = {}) {
     if (query.balanceState !== undefined && !['debt', 'zero', 'credit', 'unknown'].includes(query.balanceState)) {
         throw fail('Balans holati noto‘g‘ri');
     }
+    // Kurs (students.subject) — server/db.js LEAD_LANGUAGES
+    if (query.subject !== undefined && query.subject !== '' && !SUBJECTS.includes(query.subject)) throw fail('Kurs noto‘g‘ri');
     return { page, pageSize, q: (query.q || '').trim(), lifecycle: query.lifecycle || null,
-        balanceState: query.balanceState || null, ...ids };
+        balanceState: query.balanceState || null, subject: query.subject || null, ...ids };
 }
 
 function lifecycle(members, trial = null, status = '') {
@@ -91,7 +94,13 @@ const ROSTER_FROM = `FROM students s
                               AND ($2::text[] IS NULL OR trial_group.data->>'teacherId' = ANY($2::text[])
                                 OR trial_group.data->>'secondTeacherId' = ANY($2::text[]))) THEN 'trial'
                         WHEN bool_or(m.status = 'archived') AND s.extra_data->>'status' = 'graduated' THEN 'graduated'
-                        WHEN bool_or(m.status = 'archived') THEN 'left' ELSE 'unassigned' END AS lifecycle
+                        WHEN bool_or(m.status = 'archived') THEN 'left'
+                        -- PMT: guruhlari eski modelda (group_name «PMT N», study_groups'da emas) — guruhi bor o'quvchi
+                        -- «Guruhsiz» emas, o'z holati bo'yicha (status: left/graduated/frozen, aks holda faol)
+                        WHEN COUNT(m.student_id) = 0 AND s.subject = 'pmt' AND s.group_name <> '' THEN
+                            CASE COALESCE(s.extra_data->>'status', '') WHEN 'left' THEN 'left' WHEN 'graduated' THEN 'graduated'
+                                WHEN 'frozen' THEN 'frozen' ELSE 'active' END
+                        ELSE 'unassigned' END AS lifecycle
                     FROM study_group_members m JOIN study_groups g ON g.id = m.group_id
                     WHERE m.student_id = s.id AND g.deleted_at IS NULL
                       AND ($2::text[] IS NULL OR g.data->>'teacherId' = ANY($2::text[])
@@ -133,9 +142,21 @@ const ROSTER_FROM = `FROM students s
                         AND ($5::text IS NULL OR filtered_trial.group_id = $5)
                         AND ($6::text IS NULL OR filtered_trial_group.data->>'courseId' = $6)
                         AND ($7::text IS NULL OR filtered_trial_group.data->>'teacherId' = $7
-                          OR filtered_trial_group.data->>'secondTeacherId' = $7)))
+                          OR filtered_trial_group.data->>'secondTeacherId' = $7))
+                    -- PMT kursi tanlanganda: eski modeldagi PMT o'quvchilari (guruhi group_name'da, study_groups'da emas)
+                    OR ($11::boolean IS TRUE AND s.subject = 'pmt' AND s.group_name <> ''
+                      AND NOT EXISTS (SELECT 1 FROM study_group_members legacy_m WHERE legacy_m.student_id = s.id)))
                   AND ($8::text IS NULL OR l.manager_id = $8)
-                  AND ($9::text IS NULL OR life.lifecycle = $9)`;
+                  AND ($9::text IS NULL OR life.lifecycle = $9)
+                  AND ($10::text IS NULL OR COALESCE(NULLIF(s.subject, ''), 'english') = $10)`;
+
+// Faqat kurs (tarif) bo'yicha filtr va u PMT kursi bo'lsa — eski modeldagi PMT o'quvchilari ham kiradi
+async function legacyPmtCourse(client, filters) {
+    if (!filters.courseId || filters.groupId || filters.teacherId) return false;
+    const { rows: [row] } = await client.query('SELECT data FROM json_data WHERE key = $1', ['studySettings']);
+    const course = (Array.isArray(row?.data?.courses) ? row.data.courses : []).find(c => c && c.id === filters.courseId);
+    return course?.lang === 'pmt';
+}
 
 function createService({ pool, groups }) {
     async function options(user) {
@@ -206,14 +227,15 @@ function createService({ pool, groups }) {
             const from = ROSTER_FROM;
             const base = [managerId, teacherIds, filters.q,
                 filters.groupId || filters.courseId || filters.teacherId ? 'group-filter' : null,
-                filters.groupId, filters.courseId, filters.teacherId, filters.managerId, filters.lifecycle];
+                filters.groupId, filters.courseId, filters.teacherId, filters.managerId, filters.lifecycle, filters.subject,
+                await legacyPmtCourse(client, filters)];
             const { rows: [count] } = await client.query(`SELECT COUNT(*)::text AS total ${from}`, base);
             const totalItems = Number(count.total);
             if (!Number.isSafeInteger(totalItems)) throw fail('Ro‘yxat hajmini hisoblab bo‘lmadi', 500);
             // A derived balance cannot be filtered after ordinary SQL pagination. For now,
             // calculate the whole authorized result set or reject an overly broad scan.
             if (filters.balanceState && totalItems > 2000) throw fail('Balans filtri uchun qidiruvni toraytiring', 422);
-            const { rows: students } = await client.query(`SELECT s.id, s.name, s.phone, s.subject,
+            const { rows: students } = await client.query(`SELECT s.id, s.name, s.phone, s.subject, s.group_name,
                 (s.extra_data->>'debtAmount' IS NOT NULL AND s.extra_data->>'debtAmount' NOT IN ('', '0')) AS legacy_debt,
                 s.extra_data->>'serialCode' AS serial_code,
                 s.extra_data->>'avatarUrl' AS avatar_url,
@@ -221,7 +243,7 @@ function createService({ pool, groups }) {
                 s.extra_data->'leadRef'->>'id' AS lead_id,
                 s.extra_data->'leadRef'->>'lang' AS lead_lang,
                 sm.name AS manager_name ${from}
-                ORDER BY s.name COLLATE "C", s.id LIMIT $10 OFFSET $11`,
+                ORDER BY s.name COLLATE "C", s.id LIMIT $12 OFFSET $13`,
             [...base, filters.balanceState ? Math.max(1, totalItems) : filters.pageSize,
                 filters.balanceState ? 0 : (filters.page - 1) * filters.pageSize]);
             const ids = students.map(student => student.id);
@@ -271,7 +293,7 @@ function createService({ pool, groups }) {
             const data = students.map(student => {
                 const own = memberMap.get(student.id) || [];
                 const trial = trialMap.get(student.id);
-                return { id: student.id, name: student.name, phone: student.phone || '', subject: student.subject,
+                return { id: student.id, name: student.name, phone: student.phone || '', subject: student.subject, groupName: student.group_name || '',
                     serialCode: student.serial_code || null,
                     avatarUrl: safeStudentAvatar(student.avatar_url) || '',
                     leadRef: student.lead_id && student.lead_lang ? { id: student.lead_id, lang: student.lead_lang } : null,
@@ -319,12 +341,19 @@ function createService({ pool, groups }) {
                 teacherIds = await groups.hrIdsForUser(client, user.id);
                 if (!Array.isArray(teacherIds) || teacherIds.length !== 1) throw fail('Ustoz CRM profiliga bog‘lanmagan', 403);
             }
-            const { rows } = await client.query(`SELECT life.lifecycle, COUNT(*)::int AS n ${ROSTER_FROM} GROUP BY life.lifecycle`,
-                [managerId, teacherIds, filters.q, filters.groupId || filters.courseId || filters.teacherId ? 'group-filter' : null,
-                    filters.groupId, filters.courseId, filters.teacherId, filters.managerId, null]);
+            const legacyPmt = await legacyPmtCourse(client, filters);
+            const args = sub => [managerId, teacherIds, filters.q, filters.groupId || filters.courseId || filters.teacherId ? 'group-filter' : null,
+                filters.groupId, filters.courseId, filters.teacherId, filters.managerId, null, sub, legacyPmt];
+            const { rows } = await client.query(`SELECT life.lifecycle, COUNT(*)::int AS n ${ROSTER_FROM} GROUP BY life.lifecycle`, args(filters.subject));
+            // Kurs dropdown sonlari: har bo'lim (lifecycle) × kurs (kurs filtrisiz)
+            const { rows: bySub } = await client.query(`SELECT life.lifecycle, COALESCE(NULLIF(s.subject, ''), 'english') AS subject, COUNT(*)::int AS n
+                ${ROSTER_FROM} GROUP BY 1, 2`, args(null));
             await client.query('COMMIT');
             const out = { trial: 0, active: 0, frozen: 0, left: 0, graduated: 0, unassigned: 0 };
             rows.forEach(r => { out[r.lifecycle] = r.n; });
+            const subjects = {};
+            bySub.forEach(r => { (subjects[r.lifecycle] ||= {})[r.subject] = r.n; });
+            out.subjects = subjects;
             return out;
         } catch (error) {
             await client.query('ROLLBACK').catch(() => {});
