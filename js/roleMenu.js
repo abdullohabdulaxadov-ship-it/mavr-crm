@@ -137,7 +137,8 @@
         ],
         qabulxona: [
             ['', ['today']],
-            ['Qabul', ['walkin', 'cash', 'bookCash']],
+            // «Tashrif» (walkin) vaqtincha olib qo'yildi — desktopda hali placeholder
+            ['Qabul', ['cash', 'bookCash']],
             ['Sotuv', ['leadsView']],
             ["Ta'lim", ['groups', 'students', 'timetable', 'attendance']],
             ['Men', ['cabinet']],

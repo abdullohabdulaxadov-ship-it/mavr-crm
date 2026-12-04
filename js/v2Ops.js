@@ -518,6 +518,11 @@ ${sect('Kirim usullari', kv('Naqd', so(meth('naqd'))) + kv('Karta', so(meth('kar
 <section class="g" style="border-radius: 24px; padding: 4px 6px; "><table style="width: 100%; border-collapse: collapse; font-size: 13.5px"><thead><tr style="font-size: 11.5px; color: #4A5873; text-transform: uppercase; letter-spacing: .04em">${th('Dars')}${th('Mavzu · grammatika')}${th('Student App')}${th('Audio')}${th('Bet')}${th('Holat')}</tr></thead><tbody>${L.map(x => `<tr style="border-top: 1px solid rgba(22,35,59,0.07); height: 48px">${td(`<b>${esc(x.id)}</b>`)}${td(`<b>${esc(x.title)}</b><div style="font-size: 12px; color: #4A5873">${esc(x.note || '—')}</div>`)}${td("so'zlar · mashqlar · uy vazifasi")}${td(n(x.audio))}${td(n(x.page))}${td(badge(x.mix))}</tr>`).join('')}</tbody></table></section>
 <p style="margin: 0; font-size: 13px; color: #4A5873">Dars bosilsa: so'zlar (EN/UZ), mashqlar va javob kaliti, audio QR, ilovadagi uy vazifasi va qaysi guruh shu darsda ekani ochiladi. Ustoz guruhining joriy darsini belgilaydi — Student App shu darsni ochadi.</p>`;
         el.querySelectorAll('[data-tb]').forEach(a => a.onclick = e => { e.preventDefault(); const t = TABS[a.dataset.tb]; window.switchTab(t[1], t[2]); });
+        // Ustoz: admin tablari (Sinov darslari, Yordamchi, Reyting) va «Yangi qism yuklash» yashirin
+        if (realRole() === 'teacher') {
+            el.querySelector('[role=tablist]')?.remove();
+            el.querySelector('#tbOld4')?.remove();
+        }
         el.querySelectorAll('[id^="tbOld"]').forEach(b => b.onclick = () => { window.__v2tbOld = true; window.switchTab('teachers-section', { teachersSection: 'textbook' }); window.__v2tbOld = false; });
     }
 
