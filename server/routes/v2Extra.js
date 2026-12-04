@@ -65,6 +65,10 @@ async function lessonsNow() {
         .filter(g => !g.archived && g.roomId && g.timeStart && (g.weekdays || []).includes(wd) && toMin(g.timeStart) <= now.minutes && now.minutes < toMin(g.timeStart) + (g.duration || 90))
         .map(g => ({ room: String(g.roomId).replace(/^room-/, ''), name: g.name || '', students: g.n || 0, until: g.timeStart }));
 }
+const exp = require('../services/expensesV2');
+r.get('/expenses', authRequired, h('GET expenses', req => exp.list(pool, req.user, String(req.query.month || davomat.localNow().date.slice(0, 7)))));
+r.post('/expenses', ...w, h('POST expenses', async req => exp.add(pool, req.user, req.body, await actor(req))));
+r.delete('/expenses/:id', ...w, h('DELETE expenses', req => exp.remove(pool, req.user, req.params.id)));
 r.get('/kommunal', authRequired, h('GET kommunal', req => kom.overview(pool, req.user, String(req.query.month || ''), davomat.localNow())));
 r.put('/kommunal/reading', ...w, h('PUT kommunal reading', async req => { const res = await kom.saveReading(pool, req.user, req.body, await actor(req)); kom.dropLockCache(); return res; }));
 r.put('/kommunal/settings', ...w, h('PUT kommunal settings', req => kom.saveFixed(pool, req.user, req.body)));
