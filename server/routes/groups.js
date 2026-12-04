@@ -98,6 +98,10 @@ router.get('/:id', view, handle('GET /api/groups/:id', req => sg.getGroupDetail(
 router.put('/:id', manage, clientVersionRequired,
     handle('PUT /api/groups/:id', async req => ({ ok: true, ...(await sg.saveGroup({ id: req.params.id, input: req.body?.group, actor: actorName(req), force: Boolean(req.body?.force) })) })));
 
+// J-AcadGroupEdit: xona + Telegram (sotuv raqamli guruhidan yaratilgan guruh uchun ham)
+router.patch('/:id/slot', manage, clientVersionRequired,
+    handle('PATCH /api/groups/:id/slot', async req => ({ ok: true, ...(await sg.setGroupSlot(req.params.id, req.body || {}, actorName(req))) })));
+
 router.delete('/:id', manage, clientVersionRequired,
     handle('DELETE /api/groups/:id', async req => ({ ok: true, ...(await sg.deleteGroup(req.params.id, actorName(req))) })));
 

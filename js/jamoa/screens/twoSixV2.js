@@ -119,13 +119,14 @@ route('/certs', async () => {
   const rowIn = (l, inner) => `<label style="${R}"><span>${l}</span>${inner}</label>`;
   const sec = (t, inner) => `<section class="g j2c" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">${t}</b>${inner}</section>`;
   const html = `<style>.scr{gap:12px} .j2c>:last-child{border-bottom:none!important}</style>${wirehead('Sertifikat qoʻshish', 'Ibrat farzandlari testi', bell)}
-    ${sec('Yangi sertifikat', rowIn('Daraja', `<select id="lv" style="border:0;background:none;font-weight:700;font-size:13px;text-align:right">${c.levels.map(l => `<option ${l === 'B2' ? 'selected' : ''}>${l}</option>`).join('')}</select>`)
+    ${sec('Yangi sertifikat', rowIn('Daraja', `<span style="position:relative;font-weight:700;font-size:13px"><span data-lvt>${esc(c.levels.includes('B2') ? 'B2' : c.levels[0] || '—')}</span> ▾<select id="lv" aria-label="Daraja" style="position:absolute;inset:0;opacity:0;width:100%">${c.levels.map(l => `<option ${l === 'B2' ? 'selected' : ''}>${l}</option>`).join('')}</select></span>`)
       + rowIn('Sertifikat ID', `<input id="no" placeholder="[ID]" style="border:0;background:none;text-align:right;font-weight:700;font-size:13px;width:140px;padding:0">`)
       + rowIn('Rasm', `<b id="ph">Yuklash</b><input id="pf" type="file" accept="image/*" style="display:none">`))}
     <div style="font-size:12px;color:#33415C">Har sertifikat alohida ID bilan qoʻshiladi</div>
     <button type="button" data-add style="display:block;width:100%;text-align:center;padding:12px;border-radius:14px;background:${C.brand};color:#fff;font-weight:700;font-size:13.5px">Zaxiraga qoʻshish</button>
     ${sec('Mening zaxiram', Object.entries(lv).sort((x, y) => y[0].localeCompare(x[0])).map(([l, n]) => `<div style="${R}"><span>${esc(l)}</span><b>${n} ta</b></div>`).join('') || `<div style="${R}"><span>—</span><b>0 ta</b></div>`)}`;
   return { html, mount(el) {
+      el.querySelector('#lv') && (el.querySelector('#lv').onchange = e => { el.querySelector('[data-lvt]').textContent = e.target.value; });
     let photo = '';
     el.querySelector('#ph').parentElement.onclick = () => el.querySelector('#pf').click();
     el.querySelector('#pf').onchange = e => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { photo = r.result; el.querySelector('#ph').textContent = '✓ ' + f.name.slice(0, 14); }; r.readAsDataURL(f); };

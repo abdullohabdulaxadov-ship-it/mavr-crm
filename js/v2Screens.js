@@ -358,7 +358,7 @@
         const wk0 = tz(Date.parse(t0 + 'T12:00:00+05:00') - wd * 864e5).slice(0, 10), wk1 = tz(Date.parse(t0 + 'T12:00:00+05:00') + (6 - wd) * 864e5).slice(0, 10);
         const inWeek = x => !!x.date && x.date >= wk0 && x.date <= wk1;
         const list = (r?.items || []).filter(inWeek).map(x => ({ l: x, teacher: x.teacher ? x.teacher.split(' ')[0] : '', when: whenOf(x), st: ST[x.state], group: x.group }));
-        rows(el.querySelector('table'), list, x => [`<b>${esc(x.l.name || '—')}</b>`, esc(x.l.phone || '—'), esc([x.group, x.teacher].filter(Boolean).join(' · ') || '—'), esc(x.when || '—'), tag(...x.st)], "Hozirda sinov darsida o'quvchi yo'q");
+        rows(el.querySelector('table'), list, x => [`<b>${esc(x.l.name || '—')}</b>`, esc(phoneFmt(x.l.phone) || '—'), esc([x.group, x.teacher].filter(Boolean).join(' · ') || '—'), esc(x.when || '—'), tag(...x.st)], "Hozirda sinov darsida o'quvchi yo'q");
         dropdown(byText(el, 'button', 'Ustoz'), 'Ustoz', [...new Set(list.map(x => x.teacher).filter(Boolean))].map(v => [v, v]), '', v => el.querySelectorAll('tbody tr').forEach((tr, i) => { tr.style.display = !v || list[i]?.teacher === v ? '' : 'none'; }));
         dropdown(byText(el, 'button', 'Holat'), 'Holat', [['Rejalashtirilgan', 'Rejalashtirilgan'], ['Keldi → qaror', 'Keldi → qaror'], ['Kelmadi', 'Kelmadi']], '', v => el.querySelectorAll('tbody tr').forEach((tr, i) => { tr.style.display = !v || list[i]?.st[0] === v ? '' : 'none'; }));
     }

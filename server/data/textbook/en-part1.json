@@ -1,0 +1,303 @@
+{
+ "course": "Mavr English",
+ "part": 1,
+ "level": "A1",
+ "months": "1–2",
+ "lessons": [
+  {
+   "id": "L01",
+   "title": "Hi, I'm…",
+   "note": "",
+   "mix": false,
+   "words": null,
+   "exercises": null,
+   "audio": null,
+   "page": null,
+   "grammar": "be: am / is / are (+ – ?) · my…their"
+  },
+  {
+   "id": "L02",
+   "title": "My profile",
+   "note": "",
+   "mix": false,
+   "words": null,
+   "exercises": null,
+   "audio": null,
+   "page": null,
+   "grammar": "Wh- questions with be"
+  },
+  {
+   "id": "L03",
+   "title": "My things",
+   "note": "",
+   "mix": false,
+   "words": null,
+   "exercises": null,
+   "audio": null,
+   "page": null,
+   "grammar": "this / that / these / those · 's · mine / yours"
+  },
+  {
+   "id": "L04",
+   "title": "Family and friends",
+   "note": "",
+   "mix": false,
+   "words": null,
+   "exercises": null,
+   "audio": null,
+   "page": null,
+   "grammar": "have got (+ – ?)"
+  },
+  {
+   "id": "L05",
+   "title": "My town",
+   "note": "",
+   "mix": false,
+   "words": null,
+   "exercises": null,
+   "audio": null,
+   "page": null,
+   "grammar": "there is / there are · some / any"
+  },
+  {
+   "id": "L06",
+   "title": "My day",
+   "note": "",
+   "mix": false,
+   "words": null,
+   "exercises": null,
+   "audio": null,
+   "page": null,
+   "grammar": "Present Simple (+ – ?)"
+  },
+  {
+   "id": "L07",
+   "title": "Free time",
+   "note": "",
+   "mix": false,
+   "words": null,
+   "exercises": null,
+   "audio": null,
+   "page": null,
+   "grammar": "always / usually / sometimes / never · like + -ing"
+  },
+  {
+   "id": "L08",
+   "title": "School life",
+   "note": "",
+   "mix": false,
+   "words": null,
+   "exercises": null,
+   "audio": null,
+   "page": null,
+   "grammar": "can / can't · me / him / her / them"
+  },
+  {
+   "id": "L09",
+   "title": "Food and café",
+   "note": "",
+   "mix": false,
+   "words": null,
+   "exercises": null,
+   "audio": null,
+   "page": null,
+   "grammar": "countable / uncountable · How much / many"
+  },
+  {
+   "id": "L10",
+   "title": "Mix 1",
+   "note": "takrorlash",
+   "mix": true,
+   "words": null,
+   "exercises": null,
+   "audio": null,
+   "page": null,
+   "grammar": "Takrorlash: 1–9-darslar"
+  },
+  {
+   "id": "L11",
+   "title": "Shopping",
+   "note": "",
+   "mix": false,
+   "words": null,
+   "exercises": null,
+   "audio": null,
+   "page": null,
+   "grammar": "Present Continuous (+ – ?)"
+  },
+  {
+   "id": "L12",
+   "title": "Weather and seasons",
+   "note": "",
+   "mix": false,
+   "words": null,
+   "exercises": null,
+   "audio": null,
+   "page": null,
+   "grammar": "Present Simple vs Continuous · in / on / at"
+  },
+  {
+   "id": "L13",
+   "title": "Around town",
+   "note": "",
+   "mix": false,
+   "words": null,
+   "exercises": null,
+   "audio": null,
+   "page": null,
+   "grammar": "imperatives · along / past / across"
+  },
+  {
+   "id": "L14",
+   "title": "Where were you?",
+   "note": "",
+   "mix": false,
+   "words": null,
+   "exercises": null,
+   "audio": null,
+   "page": null,
+   "grammar": "was / were (+ – ?)"
+  },
+  {
+   "id": "L15",
+   "title": "Last weekend",
+   "note": "",
+   "mix": false,
+   "words": null,
+   "exercises": null,
+   "audio": null,
+   "page": null,
+   "grammar": "Past Simple (+): -ed + irregular"
+  },
+  {
+   "id": "L16",
+   "title": "Mix 2",
+   "note": "takrorlash",
+   "mix": true,
+   "words": null,
+   "exercises": null,
+   "audio": null,
+   "page": null,
+   "grammar": "Takrorlash: 11–15-darslar"
+  },
+  {
+   "id": "L17",
+   "title": "Stories",
+   "note": "",
+   "mix": false,
+   "words": null,
+   "exercises": null,
+   "audio": null,
+   "page": null,
+   "grammar": "Past Simple (– ?) · first, then, finally"
+  },
+  {
+   "id": "L18",
+   "title": "Holidays",
+   "note": "",
+   "mix": false,
+   "words": null,
+   "exercises": null,
+   "audio": null,
+   "page": null,
+   "grammar": "Past Simple Wh- questions · ago"
+  },
+  {
+   "id": "L19",
+   "title": "Famous lives",
+   "note": "",
+   "mix": false,
+   "words": null,
+   "exercises": null,
+   "audio": null,
+   "page": null,
+   "grammar": "could / couldn't · Who invented…?"
+  },
+  {
+   "id": "L20",
+   "title": "Bigger and better",
+   "note": "",
+   "mix": false,
+   "words": null,
+   "exercises": null,
+   "audio": null,
+   "page": null,
+   "grammar": "comparatives + than · faster, more carefully"
+  },
+  {
+   "id": "L21",
+   "title": "The best",
+   "note": "",
+   "mix": false,
+   "words": null,
+   "exercises": null,
+   "audio": null,
+   "page": null,
+   "grammar": "superlatives · (not) as … as"
+  },
+  {
+   "id": "L22",
+   "title": "Mix 3",
+   "note": "takrorlash",
+   "mix": true,
+   "words": null,
+   "exercises": null,
+   "audio": null,
+   "page": null,
+   "grammar": "Takrorlash: 17–21-darslar"
+  },
+  {
+   "id": "L23",
+   "title": "Plans",
+   "note": "",
+   "mix": false,
+   "words": null,
+   "exercises": null,
+   "audio": null,
+   "page": null,
+   "grammar": "be going to · Present Continuous (future)"
+  },
+  {
+   "id": "L24",
+   "title": "The future",
+   "note": "+ 1-qism yakuniy testi appda",
+   "mix": false,
+   "words": null,
+   "exercises": null,
+   "audio": null,
+   "page": null,
+   "grammar": "will / won't · may / might"
+  }
+ ],
+ "pages": 166,
+ "pdf": "Mavr_English_1-qism_1-24.pdf",
+ "plan": [
+  {
+   "months": "1–2",
+   "part": 1,
+   "range": "L1–24",
+   "state": "Tayyor"
+  },
+  {
+   "months": "3–4",
+   "part": 2,
+   "range": "L25–48",
+   "state": "tayyorlanmoqda"
+  },
+  {
+   "months": "5–6",
+   "part": 3,
+   "range": "",
+   "state": "reja"
+  },
+  {
+   "months": "7–8",
+   "part": 4,
+   "range": "",
+   "state": "reja"
+  }
+ ],
+ "source": "Mavr School project · claude/mavr-english-app/README.md",
+ "minutes": 90,
+ "grammarSource": "Mavr Student App · server/lessons.json (rule)"
+}

@@ -162,8 +162,8 @@ async function attendanceScreen(id, q, d) {
   } };
 }
 
-// Davomat tabi — ustoz uchun: bugungi darslar ro'yxati
-route('/attendance', async () => {
+// Guruhlar ro'yxati (bugun dars yo'q yoki «Boshqa guruh» tanlanganda)
+async function attendanceList() {
   const d = await groupsList();
   const wd = todayWd();
   const mine = (d.groups || []).filter(g => g.status === 'active');
@@ -177,6 +177,48 @@ route('/attendance', async () => {
     <section class="g j2at" style="border-radius:20px;padding:14px">${others.length ? others.map(ln).join('') : `<div style="${R}"><span>Boshqa guruhlar</span><b>—</b></div>`}</section>
     <div style="font-size:12px;color:#33415C;line-height:1.45">Oddiy guruhlarda: hammasi boʻsh boshlanadi, ustoz Keldi / Yoʻq / Sababli belgilaydi.</div>`;
   return { html };
+}
+
+// J2-TeacherAttend: Davomat tabi — ustozning hozirgi (yoki keyingi/oxirgi bugungi) darsi, bir ekranda belgilash
+// Belgi bosilganda darhol saqlanadi (PUT /api/groups/:id/attendance) — guruh davomati bilan bir manba.
+route('/attendance', async ({ q }) => {
+  const d = await groupsList();
+  const wd = todayWd(); const mine = (d.groups || []).filter(g => g.status === 'active');
+  const today = mine.filter(g => (g.weekdays || []).includes(wd) && g.timeStart).sort((a, b) => (a.timeStart || '').localeCompare(b.timeStart || ''));
+  // Qabulxona/admin — avvalgidek guruhlar ro'yxati; ustoz — bitta (hozirgi) dars ekrani
+  if (store.cab !== 'teacher' || q.v === 'list' || (!q.g && !today.length)) return attendanceList();
+  const now = new Date(); const hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const g = mine.find(x => x.id === q.g) || today.find(x => x.timeStart <= hm && endTime(x.timeStart, x.duration) > hm) || today.find(x => x.timeStart > hm) || today[today.length - 1];
+  const [det, a, rm] = await Promise.all([api(`/api/groups/${encodeURIComponent(g.id)}`), api(`/api/groups/${encodeURIComponent(g.id)}/attendance?month=${iso().slice(0, 7)}`), api('/api/v2/rooms').catch(() => ({ rooms: [] }))]);
+  const past = (a.lessons || []).filter(x => x <= a.today); const date = past.includes(a.today) ? a.today : past[past.length - 1] || a.today;
+  const mem = (det.members || []).filter(m => m.status !== 'archived' && m.status !== 'frozen' && (!m.startDate || m.startDate <= date) && (!m.endDate || m.endDate >= date));
+  const marks = Object.fromEntries((a.marks || []).filter(m => m.date === date).map(m => [m.studentId, m.status]));
+  const DAYN = { toq: 'Du-Chor-Ju', juft: 'Se-Pay-Sha' }; const WDS = ['', 'Du', 'Se', 'Chor', 'Pay', 'Ju', 'Sha', 'Ya'];
+  const room = (rm.rooms || []).find(r => r.id === g.roomId || r.id === `room-${g.roomId}`)?.name || '';
+  const eyebrow = [g.name, DAYN[g.days] || (g.weekdays || []).map(w => WDS[w]).join('-'), `${g.timeStart}–${endTime(g.timeStart, g.duration)}`, room].filter(Boolean).join(' · ') + (date !== a.today ? ` · ${dateLabel(date)}` : '');
+  const B3 = [['present', 'Keldi', '#15803D'], ['absent', 'Yoʻq', '#B42318'], ['excused', 'Sababli', '#27519F']];
+  const on = (sid, v) => marks[sid] === v || (v === 'present' && marks[sid] === 'late');
+  const bt = (sid, [v, l, c]) => `<button type="button" data-v="${v}" aria-pressed="${on(sid, v)}" style="display:inline-block;padding:11px 9px;border-radius:11px;font:inherit;font-weight:700;font-size:13px;line-height:normal;${on(sid, v) ? `border:1.5px solid ${c};background:${c};color:#FFFFFF` : 'border:1.5px solid rgba(22,35,59,.14);background:transparent;color:#33415C'}">${l}</button>`;
+  const R = 'display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;box-sizing:content-box;padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px';
+  const html = `<style>.scr{gap:12px} .j2ta>:last-child{border-bottom:none!important}</style>${wirehead('Davomat', '', iconbtn('bell', 'Bildirishnomalar', '#/notif'))}
+    <section class="g j2ta" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">Oddiy guruh · qoʻlda</b>${mem.map(m => `<div style="${R}"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(m.name)}</span><b data-s="${esc(m.studentId)}" style="text-align:right;white-space:nowrap;display:flex;gap:4px">${B3.map(x => bt(m.studentId, x)).join('')}</b></div>`).join('') || `<div style="${R}"><span>Bu kunda oʻquvchi yoʻq</span><b>—</b></div>`}</section>
+    <section class="g" style="border-radius:20px;padding:14px"><div style="font-size:12.5px;color:#33415C">Hammasi boʻsh boshlanadi: Keldi / Yoʻq / Sababli · 2+6 guruhlarida belgi Face ID dan keladi, ustoz oʻzgartira olmaydi</div></section>
+    <button type="button" data-save style="display:block;width:100%;text-align:center;padding:12px;border:0;border-radius:14px;background:#27519F;color:#FFFFFF;font-weight:700;font-size:13.5px">Saqlash</button>`;
+  return { html, mount(el) {
+    // Sarlavha ustidagi qator (kanvas: «A1 · kunlar · soat · xona») — bosilsa boshqa guruh tanlanadi
+    const sub = document.createElement('button'); sub.type = 'button'; sub.dataset.pick = ''; sub.textContent = eyebrow;
+    sub.style.cssText = 'display:block;max-width:100%;border:0;background:none;padding:0;font:inherit;font-size:13px;color:#4B5870;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left';
+    const h1 = el.querySelector('h1'); h1?.parentElement.insertBefore(sub, h1);
+    sub.onclick = () => sheet(`<h3>Guruhni tanlang</h3>${mine.map(x => `<button type="button" class="row" data-g="${esc(x.id)}"><div class="m"><div class="tt">${esc(x.name)}</div><div class="ss">${esc(`${x.timeStart || '—'}–${endTime(x.timeStart, x.duration)}${today.includes(x) ? ' · bugun' : ''}`)}</div></div></button>`).join('')}`, { onMount: (s2, close) => s2.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { close(); go('/attendance?g=' + encodeURIComponent(b.dataset.g), true); }) });
+    const bind = box => box.querySelectorAll('button').forEach(b => b.onclick = async () => {
+      const sid = box.dataset.s; const was = b.getAttribute('aria-pressed') === 'true'; const status = was ? '' : b.dataset.v;
+      try { await api(`/api/groups/${encodeURIComponent(g.id)}/attendance`, { method: 'PUT', body: { studentId: sid, date, status } });
+        if (status) marks[sid] = status; else delete marks[sid]; box.innerHTML = B3.map(x => bt(sid, x)).join(''); bind(box); }
+      catch (e) { toast(e.message, true); }
+    });
+    el.querySelectorAll('[data-s]').forEach(bind);
+    el.querySelector('[data-save]').onclick = () => { const left = mem.filter(m => !marks[m.studentId]).length; if (left) return toast(`${left} ta oʻquvchi belgilanmagan`, true); toast('Davomat saqlandi ✓'); };
+  } };
 });
 
 // ── Dars jadvali (hafta) ────────────────────────────────────────────────────
@@ -322,7 +364,7 @@ route('/bookings', async ({ q }) => {
     const upd = async (bid, status, btnEl) => { btnEl.disabled = true; try { await api(`/api/assistant-sessions/bookings/${encodeURIComponent(bid)}`, { method: 'PATCH', body: { status, ...(id ? { assistantId: id } : {}) } }); toast('Saqlandi'); dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) { toast(e.message, true); btnEl.disabled = false; } };
     el.querySelectorAll('[data-done]').forEach(b => b.onclick = ev => { ev.stopPropagation(); upd(b.dataset.done, 'done', b); });
     el.querySelectorAll('[data-miss]').forEach(b => b.onclick = ev => { ev.stopPropagation(); upd(b.dataset.miss, 'missed', b); });
-    el.querySelectorAll('[data-bkg]').forEach(b => b.onclick = async ev => { if (ev.target.closest('[data-done],[data-miss]')) return; const bk = all.find(x => String(x.id) === b.dataset.bkg); if (bk) (await import('./extraflow.js')).asstSession(bk); });
+    el.querySelectorAll('[data-bkg]').forEach(b => b.onclick = ev => { if (ev.target.closest('[data-done],[data-miss]')) return; go(`/booking/${encodeURIComponent(b.dataset.bkg)}${id ? '?a=' + encodeURIComponent(id) : ''}`); });
   } };
 });
 // Bo'sh vaqtim — CRM'dagi "Yordamchi mashg'ulotlari" bilan bir xil API (GET/PUT /api/assistant-sessions/availability)

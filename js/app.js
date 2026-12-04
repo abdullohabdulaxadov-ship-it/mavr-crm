@@ -10727,6 +10727,8 @@ function switchTeachersSection(section) {
     // V2 (D-A1): Sinov darslari — kanvas ekrani (js/v2Screens.js)
     if (section === 'trial' && window.V2Screens?.route('teachers:trial')) { persistCurrentTab(); return; }
     if (_v2TeachAtt) window.V2Ops.teacherAttendance();
+    // V2 (D-T2): rahbariyat/ROP — guruhlar × haftalar umumiy ko'rinishi (eski oylik davomat — «Eski ko'rinish» havolasi)
+    else if (section === 'attendance' && document.body.classList.contains('v2') && window.V2Acad?.overview && !window.__v2attOld && !window.__v2old) window.V2Acad.overview();
     else if (section === 'attendance') renderMainAttendance();
     else if (section === 'trial') renderTpTrial();
     else if (section === 'rating') renderTpRating();
@@ -11208,7 +11210,10 @@ function renderTpRating() {
     if (!container) return;
     // Joriy yo'nalish (_teachersLang) asosiy ustozlari — xodimning
     // yo'nalishlaridan biri bo'lsa kifoya.
-    const teachers = getAllTeachersForSection().filter(t => isMainTeacherRole(t.role) && employeeHasLang(t, _teachersLang));
+    // V2 (D-A2): kanvas jadvali — barcha yo'nalishlar ustozlari (ustoz rolida — o'z yo'nalishlari); hisob formulasi o'zgarmaydi
+    const v2Rating = document.body.classList.contains('v2') && window.V2Acad?.rating && !window.__v2old;
+    const v2Langs = v2Rating && getCurrentUser()?.role === 'teacher' ? getCurrentUserLangs(getCurrentUser()) : null;
+    const teachers = getAllTeachersForSection().filter(t => isMainTeacherRole(t.role) && (v2Rating ? (!v2Langs || v2Langs.some(l => employeeHasLang(t, l))) : employeeHasLang(t, _teachersLang)));
     const students = getItem(STORAGE_KEYS.students, []);
     const mainAtt = getItem(STORAGE_KEYS.mainAttendance, {});
     const now = new Date();
@@ -11243,8 +11248,9 @@ function renderTpRating() {
         const avgGrade = myStudents.filter(s=>s.grade).reduce((sum,s,_,arr)=>sum+parseFloat(s.grade||0)/arr.length, 0);
         const studentRating = teacherRatingAvg(t.id);
         const score = studentRating !== null ? attRate * 0.5 + (studentRating / 5 * 100) * 0.5 : attRate;
-        return { t, myStudents, attRate, avgGrade: avgGrade.toFixed(1), studentRating, score };
+        return { t, myStudents, attRate, avgGrade: avgGrade.toFixed(1), studentRating, score, students: myStudents.length, recorded: totalRecorded };
     }).sort((a, b) => b.score - a.score);
+    if (v2Rating) { window.V2Acad.rating(stats); return; }
 
     const rows = stats.map((s, i) => {
         const subjectLabel = leadLangLabel(_teachersLang, true);

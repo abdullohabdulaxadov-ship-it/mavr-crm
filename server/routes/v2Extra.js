@@ -105,23 +105,61 @@ r.get('/hr/attendance-day', authRequired, h('GET att day', async req => {
     return { date, today: now.date, graceMinutes: LATE.graceMinutes, rows };
 }));
 // D-A1: sinov darslari — guruh va vaqt sinov yozuvidan (study_trial_slots), qolgani lid yozuvidan
-r.get('/trials', authRequired, h('GET trials', async () => {
-    const { rows } = await pool.query(`SELECT l.id, l.name, l.phone, l.status, l.stage, l.extra_data->'trialLesson' AS tl, to_char(l.updated_at AT TIME ZONE 'Asia/Tashkent', 'YYYY-MM-DD') AS upd,
+r.get('/trials', authRequired, h('GET trials', async req => {
+    // Ustoz faqat o'z guruhlaridagi (asosiy yoki ikkinchi ustoz) sinov darslarini ko'radi
+    const tIds = req.user?.role === 'teacher' ? await sg.hrIdsForUser(pool, req.user.id) : null;
+    const { rows } = await pool.query(`SELECT l.id, l.name, l.phone, l.status, l.stage, l.language, l.extra_data->'trialLesson' AS tl, to_char(l.updated_at AT TIME ZONE 'Asia/Tashkent', 'YYYY-MM-DD') AS upd,
             t.group_id, to_char(t.trial_date, 'YYYY-MM-DD') AS trial_date, t.time_start, t.status AS slot_status, t.attendance,
-            g.data->>'name' AS group_name, g.data->>'timeStart' AS group_time, e.name AS teacher
+            g.data->>'name' AS group_name, g.data->>'timeStart' AS group_time, e.name AS teacher,
+            g.data->>'teacherId' AS tid, g.data->>'secondTeacherId' AS tid2
           FROM leads l
           LEFT JOIN study_trial_slots t ON t.lead_id = l.id
           LEFT JOIN study_groups g ON g.id = COALESCE(t.group_id, l.extra_data->'trialLesson'->>'groupId')
           LEFT JOIN hr_employees e ON e.id = g.data->>'teacherId'
          WHERE l.deleted_at IS NULL AND (t.lead_id IS NOT NULL OR l.status = 'sinov-darsida' OR l.extra_data ? 'trialLesson')
          ORDER BY t.trial_date DESC NULLS LAST, l.updated_at DESC LIMIT 200`);
-    return { items: rows.map(x => {
+    const mine = x => !tIds || [x.tid, x.tid2, (x.tl || {}).teacherId].some(v => v && tIds.includes(v));
+    return { items: rows.filter(mine).map(x => {
         const tl = x.tl || {};
         const att = String(x.attendance || tl.attendance?.status || tl.attendance || '');
-        return { id: x.id, name: x.name || '—', phone: x.phone || '', group: x.group_name || tl.groupName || '', teacher: x.teacher || '',
+        return { id: x.id, name: x.name || '—', phone: x.phone || '', language: x.language || '', group: x.group_name || tl.groupName || '', teacher: x.teacher || '',
             date: x.trial_date || tl.date || '', updated: x.upd || '', time: x.time_start || tl.time || x.group_time || '',
             state: /absent|kelmadi/.test(att) ? 'kelmadi' : (/present|keldi/.test(att) || /qaror/.test(String(x.status || x.stage))) ? 'keldi' : 'reja' };
     }) };
+}));
+// D-T2: davomat umumiy ko'rinishi — guruhlar × oy haftalari (Du–Ya), foiz = (keldi + kechikdi) / belgilangan.
+// Ustoz — faqat o'z guruhlari (groupsForUser). Belgilanmagan darslar — bugungi dars kuni, belgisi yo'q faol a'zolar.
+r.get('/attendance-overview', authRequired, h('GET att overview', async req => {
+    const month = /^\d{4}-\d{2}$/.test(req.query.month || '') ? req.query.month : curMonth();
+    const groups = [...(await sg.groupsForUser(pool, req.user)).values()].filter(g => g.status === 'active' && !g.archived);
+    const ids = groups.map(g => g.id); const { start, end } = sg.monthBounds(month); const today = sg.todayTashkent();
+    const [att, mem] = await Promise.all([
+        ids.length ? pool.query(`SELECT group_id, student_id, to_char(date, 'YYYY-MM-DD') AS d, status FROM study_attendance WHERE group_id = ANY($1) AND date BETWEEN $2 AND $3`, [ids, start, end]) : { rows: [] },
+        ids.length ? pool.query(`SELECT m.group_id, m.student_id, s.name FROM study_group_members m JOIN students s ON s.id = m.student_id WHERE m.group_id = ANY($1) AND m.status = 'active'`, [ids]) : { rows: [] },
+    ]);
+    // Oy haftalari: 1-hafta — oyning 1-kuni tushgan Du–Ya haftasi
+    const wd0 = (sg.dateWeekday(start) + 6) % 7; // 0 = Du
+    const weekOf = d => Math.floor((Number(d.slice(8, 10)) - 1 + wd0) / 7);
+    const nWeeks = weekOf(end) + 1;
+    const ok = st => st === 'present' || st === 'late';
+    const rows = groups.map(g => {
+        const marks = att.rows.filter(x => x.group_id === g.id);
+        const weeks = Array.from({ length: nWeeks }, (_, i) => { const w = marks.filter(x => weekOf(x.d) === i); return w.length ? Math.round(w.filter(x => ok(x.status)).length / w.length * 100) : null; });
+        return { id: g.id, name: g.name, teacherId: g.teacherId || '', weeks, avg: marks.length ? Math.round(marks.filter(x => ok(x.status)).length / marks.length * 100) : null, marked: marks.length };
+    }).sort((a, b) => String(a.name).localeCompare(String(b.name), 'uz', { numeric: true }));
+    // O'quvchi bo'yicha (xavf: < 80%)
+    const byStu = new Map();
+    att.rows.forEach(x => { const k = x.student_id; const o = byStu.get(k) || { n: 0, ok: 0, unexcused: 0 }; o.n++; if (ok(x.status)) o.ok++; if (x.status === 'absent') o.unexcused++; byStu.set(k, o); });
+    const names = new Map(mem.rows.map(x => [x.student_id, x.name]));
+    const students = [...byStu].map(([id, o]) => ({ id, name: names.get(id) || '', pct: Math.round(o.ok / o.n * 100), unexcused: o.unexcused })).filter(x => x.name);
+    // Bugun: dars kuni bo'lgan guruhlarning belgilanmagan faol a'zolari
+    const todayWd = sg.dateWeekday(today);
+    const unmarked = month === today.slice(0, 7) ? groups.filter(g => (g.weekdays || []).includes(todayWd)).reduce((a, g) => {
+        const marked = new Set(att.rows.filter(x => x.group_id === g.id && x.d === today).map(x => x.student_id));
+        return a + mem.rows.filter(m => m.group_id === g.id && !marked.has(m.student_id)).length; }, 0) : null;
+    const all = att.rows.length;
+    return { month, weeks: nWeeks, rows, students, avg: all ? Math.round(att.rows.filter(x => ok(x.status)).length / all * 100) : null,
+        unmarked, risk: students.filter(x => x.pct < 80).length, unexcused: att.rows.filter(x => x.status === 'absent').length };
 }));
 // 7-bosqich: jarima qoidalari, Jarimalarim + e'tiroz, jarima tarixi, xodim kartochkasi, maxfiy ma'lumot jurnali
 const actor = async req => {

@@ -1,6 +1,6 @@
 // Qo'shimcha oynalar: J-SalesStats, SalesPlanParams, ScriptEdit, SmsTemplates, SchoolAdd, BookCard, TargetPlan, ManualMetric,
 // TeacherSchedule, TimetableMonth, TimetableEdit, ClosedTime, AsstSession, AsstAttendanceMonth
-import { route, store, api, esc, toast, sheet, go, fmt, dateLabel, iso, monthKey, monthName, loadState } from '../core.js';
+import { route, store, api, esc, toast, sheet, go, back, fmt, dateLabel, iso, monthKey, monthName, loadState } from '../core.js';
 import { tophead, iconbtn, pickRow, backhead, card, seg, wirehead, sect, row, pill, empty, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, bar } from '../ui.js';
 import { groupsList, staffName } from './teach.js';
 
@@ -222,6 +222,35 @@ export function asstSession(b) {
     s.querySelectorAll('[data-st]').forEach(x => x.onclick = ev => saveBtn(ev, () => api(`/api/assistant-sessions/bookings/${encodeURIComponent(b.id)}`, { method: 'PATCH', body: { status: x.dataset.st, note: s.querySelector('#nt').value.trim() } }), 'Saqlandi', close));
   });
 }
+// J-AsstSession: mashg'ulot — alohida sahifa (kanvas): o'quvchi kartasi, Mavzu/Davomiyligi/Yozilgan, izoh, Kelmadi · Bekor · O'tdi
+route('/booking/:id', async ({ id, q }) => {
+  const sh = n => iso(new Date(Date.now() + n * 864e5));
+  const r = await api('/api/assistant-sessions/bookings?' + new URLSearchParams({ from: sh(-45), to: sh(30), ...(q.a ? { assistantId: q.a } : {}) })).catch(e => ({ error: e.message }));
+  const all = r.bookings || []; const b = all.find(x => String(x.id) === String(id));
+  if (!b) return { nobar: true, html: `${backhead("Mashg'ulot")}${empty(r.error || "Mashg'ulot topilmadi", 'calendar')}` };
+  // Haftada: shu o'quvchining shu haftadagi (Du–Ya) bekor qilinmagan mashg'ulotlari — tartib raqami / haftalik limit
+  const wk = d => { const x = new Date(d + 'T12:00:00Z'); const w = (x.getUTCDay() + 6) % 7; x.setUTCDate(x.getUTCDate() - w); return x.toISOString().slice(0, 10); };
+  const same = all.filter(x => x.studentId === b.studentId && x.status !== 'cancelled' && wk(x.date) === wk(b.date)).sort((a, c) => (a.date + a.start).localeCompare(c.date + c.start));
+  const cfg = await api('/api/assistant-sessions/config').catch(() => ({}));
+  const P = (t, c, bg) => `<span style="display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:12px;background:${bg};color:${c};font-size:12px;font-weight:600;white-space:nowrap">${esc(t)}</span>`;
+  const when = `${b.date === iso() ? 'Bugun' : dateLabel(b.date)} ${b.start || ''}${b.end ? '–' + b.end : ''}`.trim();
+  const ST = { done: ["O'tdi", C.ok, T.ok], missed: ['Kelmadi', C.bad, T.bad], cancelled: ['Bekor', C.muted, T.grey] }[b.status];
+  const app = b.source === 'app' || b.createdBy === 'student';
+  const KV = (k, v) => `<div style="display:flex;justify-content:space-between;gap:10px;font-size:13.5px"><span style="color:${C.muted}">${esc(k)}</span><span style="font-weight:600;text-align:right">${esc(v)}</span></div>`;
+  const BTN = (attr, bg, col, bd, ic, l) => `<button type="button" ${attr} style="flex:1;height:50px;border-radius:16px;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;background:${bg};color:${col};border:${bd}">${ic ? svg(ic, 18) : ''}${l}</button>`;
+  const html = `<div style="display:flex;flex-direction:column;gap:14px;min-height:calc(100dvh - 88px)"><div style="display:flex;align-items:center;gap:10px"><button type="button" class="ib g" data-back aria-label="Orqaga">${svg('back', 20)}</button><h1 class="h" style="margin:0;flex:1;font-size:20px;font-weight:700;color:#16233B;text-align:center">Mashg'ulot</h1><div style="width:44px"></div></div>
+    <div class="g" style="border-radius:26px;padding:16px;display:flex;flex-direction:column;gap:12px"><div style="display:flex;align-items:center;gap:12px">${avatar(b.studentName || "O'quvchi", 54, { src: b.studentAvatar || '', bg: 'linear-gradient(135deg,#5EC8F2,#3568C4)' })}<div style="flex:1;min-width:0"><div style="font-size:19px;font-weight:700">${esc(b.studentName || "O'quvchi")}</div><div style="font-size:13px;color:${C.muted}">${esc([b.groupName, b.teacherName && `${String(b.teacherName).split(' ')[0]} guruhi`].filter(Boolean).join(' · ') || b.assistantName || '—')}</div></div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${P(when, C.brand, T.brand)}${P(`Haftada ${Math.max(1, same.findIndex(x => x.id === b.id) + 1)}/${cfg.weeklyLimit || 3}`, '#0E7490', 'rgba(14,116,144,0.12)')}${app ? P('Ilovadan yozildi', C.vio, T.vio) : ''}${ST ? P(ST[0], ST[1], ST[2]) : ''}</div></div>
+    <div class="g" style="border-radius:22px;padding:14px;display:flex;flex-direction:column;gap:8px">${KV('Mavzu', b.topic || '—')}${KV('Davomiyligi', `${cfg.sessionMinutes || b.duration || 30} daqiqa`)}${KV('Yozilgan', app ? 'Student App orqali' : b.createdBy ? 'Xodim orqali' : '—')}</div>
+    <label style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:${C.muted}">Izoh (ustoz va ota-ona ko'radi)<textarea id="nt" aria-label="Izoh" style="height:84px;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,0.8);border:1px solid rgba(22,35,59,0.10);font:inherit;font-size:15px;color:#16233B;resize:none;box-sizing:border-box">${esc(b.note || '')}</textarea></label>
+    <div style="flex:1"></div>
+    <div style="display:flex;gap:8px">${BTN('data-st="missed"', 'rgba(255,255,255,0.75)', '#16233B', '1px solid rgba(22,35,59,0.10)', 'x', 'Kelmadi')}${BTN('data-st="cancelled"', 'rgba(255,255,255,0.75)', '#16233B', '1px solid rgba(22,35,59,0.10)', '', 'Bekor')}${BTN('data-st="done"', '#15803D', '#FFFFFF', '0', 'check', "O'tdi")}</div></div>`;
+  return { nobar: true, html, mount(el) {
+    el.querySelectorAll('[data-st]').forEach(x => x.onclick = async () => { x.disabled = true;
+      try { await api(`/api/assistant-sessions/bookings/${encodeURIComponent(b.id)}`, { method: 'PATCH', body: { status: x.dataset.st, note: el.querySelector('#nt').value.trim(), ...(q.a ? { assistantId: q.a } : {}) } }); toast('Saqlandi'); back('/bookings?v=up'); }
+      catch (e) { toast(e.message, true); x.disabled = false; } });
+  } };
+});
 export async function timetableEdit(slot) {
   // Faqat ingliz tili faol o'quvchilari (qoida: yordamchi mashg'ulot — ingliz tili), barcha sahifalar (50 tadan)
   const list = [];

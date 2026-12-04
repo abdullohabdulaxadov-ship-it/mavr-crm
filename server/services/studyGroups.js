@@ -576,6 +576,28 @@ async function lockGroup(client, id) {
     return rows[0];
 }
 
+// J-AcadGroupEdit: faqat xona va Telegram havolasi (sotuvdagi raqamli guruhdan avtomatik yaratilgan guruhda
+// sana/kurs bo'lmasligi mumkin — to'liq saveGroup strict tekshiruvidan o'tmaydi). Xona bandligi tekshiriladi.
+async function setGroupSlot(id, input, actor) {
+    return tx(async client => {
+        const settings = await getSettings(client);
+        const row = await lockGroup(client, id);
+        const roomId = text(input?.roomId, 40);
+        const telegramLink = text(input?.telegramLink, 200);
+        if (!telegramLink || !TELEGRAM_LINK_RE.test(telegramLink)) throw badRequest("Telegram havola https://t.me/... ko'rinishida bo'lishi kerak");
+        if (roomId && !settings.rooms.some(r => r.id === roomId)) throw badRequest('Xona topilmadi');
+        const data = { ...(row.data || {}), roomId, telegramLink, updatedAt: new Date().toISOString(), updatedBy: actor };
+        const others = (await loadGroups(client)).map(r => rowToGroup(r));
+        const conflict = findRoomConflict({ ...rowToGroup(row), ...data, id }, others);
+        if (conflict) {
+            const room = settings.rooms.find(r => r.id === roomId)?.name || '';
+            throw badRequest(`${room} bu vaqtda band: «${conflict.name}» guruhi (${conflict.timeStart})`, 409, { code: 'ROOM_BUSY' });
+        }
+        const { rows: [next] } = await client.query('UPDATE study_groups SET data = $2, updated_at = now() WHERE id = $1 RETURNING *', [id, JSON.stringify(data)]);
+        return { group: rowToGroup(next) };
+    });
+}
+
 const GROUP_FIELD_LABELS = {
     name: 'Nomi', courseId: 'Kurs', teacherId: "O'qituvchi", secondTeacherId: 'Ikkinchi ustoz', days: 'Kunlar',
     weekdays: 'Hafta kunlari', timeStart: 'Vaqt', duration: 'Davomiyligi', roomId: 'Xona', tags: 'Teglar',
@@ -2491,6 +2513,7 @@ async function setTelegramLinksReport(map, client = pool, opts = {}) {
 }
 
 module.exports = {
+    setGroupSlot,
     V2_ROOM_NUMBERS, ROOM_CAPACITY, LESSON_SLOTS, TELEGRAM_LINK_RE, migrateRoomsV2, setTelegramLinks, setTelegramLinksReport, telegramNameKey,
     groupsForUser, hrIdsForUser, groupLessonFacts,
     GRADE_MIN, GRADE_MAX, MATERIAL_KINDS, EXAM_MAX_SCORE,
