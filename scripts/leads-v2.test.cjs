@@ -44,7 +44,7 @@ test("menyular kanvas (D-B1, D-R1…R8) va topshiriq bo'yicha", () => {
     // Yon menyu — kanvas bilan aynan
     assert.deepEqual(labels('admin'), ['Bosh sahifa', 'Sotuv', 'Marketing', 'Guruhlar', "O'quvchilar", 'Dars jadvali', 'Akademik', 'Moliya', 'HR', 'Analitika', 'Mobil ilova']);
     assert.deepEqual(labels('sotuv'), ['Bugun', 'Lidlarim', 'Reyting', 'Reja', "O'quvchilarim", 'Mening kabinetim']);
-    assert.deepEqual(labels('qabulxona'), ['Bugun', 'Tashrif', 'Kassa', 'Kitoblar', 'Lidlar (koʻrish)', 'Guruhlar', "O'quvchilar", 'Dars jadvali', 'Davomat', 'Yordamchi ustozlar', 'Mening kabinetim']);
+    assert.deepEqual(labels('qabulxona'), ['Bugun', 'Tashrif', 'Kassa', 'Kitoblar', 'Lidlar (koʻrish)', 'Guruhlar', "O'quvchilar", 'Dars jadvali', 'Davomat', 'Mening kabinetim']);
     assert.deepEqual(labels('boshqaruvchi'), ['Bugun', 'Kassa', 'Kommunal', 'Xodimlar', 'Dars jadvali', 'Mening kabinetim']);
     assert.deepEqual(labels('tozalovchi'), ['Bugun', 'Mening kabinetim']);
 });

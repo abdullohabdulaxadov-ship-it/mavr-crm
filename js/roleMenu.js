@@ -140,7 +140,7 @@
             ['', ['today']],
             ['Qabul', ['walkin', 'cash', 'bookCash']],
             ['Sotuv', ['leadsView']],
-            ["Ta'lim", ['groups', 'students', 'timetable', 'attendance', 'assistants']],
+            ["Ta'lim", ['groups', 'students', 'timetable', 'attendance']],
             ['Men', ['cabinet']],
         ],
         ustoz: [

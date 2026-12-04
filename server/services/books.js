@@ -54,7 +54,9 @@ async function list(pool, user, query = {}) {
     if (!VIEW_ROLES.includes(key)) throw httpError(403, "Kitoblar bo'limiga ruxsat yo'q");
     const { rows: students } = await pool.query(`
         SELECT DISTINCT ON (s.id) s.id, s.name, s.extra_data->'leadRef'->>'id' AS lead_id, g.data->>'name' AS group_name, g.data->>'courseId' AS course_id,
-               l.manager_id
+               COALESCE(NULLIF(l.manager_id, ''), NULLIF(s.extra_data->>'managerId', ''),
+                   (SELECT l2.manager_id FROM leads l2 WHERE l2.deleted_at IS NULL AND COALESCE(l2.manager_id, '') <> '' AND s.phone <> ''
+                       AND right(regexp_replace(l2.phone, '\D', '', 'g'), 9) = right(regexp_replace(s.phone, '\D', '', 'g'), 9) ORDER BY l2.updated_at DESC LIMIT 1)) AS manager_id
         FROM study_group_members m JOIN students s ON s.id = m.student_id
         JOIN study_groups g ON g.id = m.group_id AND g.deleted_at IS NULL
         LEFT JOIN leads l ON l.id = s.extra_data->'leadRef'->>'id'
@@ -165,9 +167,9 @@ async function accept(pool, user, id) {
     try {
         await client.query('BEGIN');
         const r = await client.query(`UPDATE book_orders SET state = 'qabul', accepted_at = now(), accepted_by = $2, history = history || $3::jsonb
-            WHERE id = $1 AND state = 'topshirildi' RETURNING *`, [id, actorName(user), JSON.stringify([hist('qabul', user, 'Kassaga kirim')])]);
+            WHERE id = $1 AND state IN ('topshirildi', 'menejerda') RETURNING *`, [id, actorName(user), JSON.stringify([hist('qabul', user, 'Kassaga kirim')])]);
         const o = r.rows[0];
-        if (!o) throw httpError(409, "Faqat topshirilgan pul qabul qilinadi");
+        if (!o) throw httpError(409, "Faqat kutilayotgan kitob puli qabul qilinadi");
         const { rows: st } = await client.query('SELECT name FROM students WHERE id = $1', [o.student_id]);
         const date = sg.todayTashkent();
         const receiptId = randomUUID();
@@ -186,7 +188,7 @@ async function reject(pool, user, id, reason) {
     if (!CASHIER_ROLES.includes(roleKey(user))) throw httpError(403, "Ruxsat yo'q");
     const r = String(reason || '').trim().slice(0, 300);
     if (!r) throw httpError(400, 'Sabab majburiy');
-    await transition(pool, user, id, ['topshirildi'], 'menejerda', `reject_reason = $5, rejected_at = now(), rejected_by = $6, handed_at = NULL`, [r, actorName(user)], `Mos emas: ${r}`);
+    await transition(pool, user, id, ['topshirildi', 'menejerda'], 'menejerda', `reject_reason = $5, rejected_at = now(), rejected_by = $6, handed_at = NULL`, [r, actorName(user)], `Mos emas: ${r}`);
     return { ok: true };
 }
 
