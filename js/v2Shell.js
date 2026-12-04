@@ -159,6 +159,7 @@
                 const sec = ctx.salesSection || 'leads';
                 if (sec === 'leads') return { tab: 'leads2', ctx: {} };
                 if (sec === 'book-roadmap') return { tab: 'books2', ctx: {} };
+                if (sec === 'debtors' || sec === 'scripts') return { tab: 'leads2', ctx: {} }; // olib tashlangan bo'limlar
                 if (roleKey !== 'admin' && !allowedSalesSections().has(sec)) return defaultTarget();
             }
             return { tab, ctx };
@@ -175,7 +176,7 @@
         const secs = allowedSalesSections();
         document.querySelectorAll('[data-sales-section]').forEach(btn => {
             const s = btn.dataset.salesSection;
-            btn.style.display = (s === 'leads' || s === 'book-roadmap') ? 'none' : (roleKey === 'admin' || secs.has(s)) ? '' : 'none';
+            btn.style.display = (s === 'leads' || s === 'book-roadmap' || s === 'debtors' || s === 'scripts') ? 'none' : (roleKey === 'admin' || secs.has(s)) ? '' : 'none';
         });
     }
 
