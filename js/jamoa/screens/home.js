@@ -130,13 +130,17 @@ async function teacherHome() {
   const attPct = att?.percent ?? att?.summary?.percent;
   const nowM = new Date().getHours() * 60 + new Date().getMinutes(); const toM = t => Number((t || '0:0').slice(0, 2)) * 60 + Number((t || '0:0').slice(3, 5));
   const hw = (store.state.homeworkSubmissions || []).filter(h => h.status === 'pending' || h.status === 'submitted').length;
-  const lesson = g => { const st = toM(g.timeStart), past = nowM >= st; const [lbl, c, b] = past ? ['Davomat kerak', C.warn, T.warn] : ['Keyingi', C.brand, T.brand];
-    return `<a href="#/group/${encodeURIComponent(g.id)}?t=att" class="card g rise" style="flex-direction:row;align-items:center;gap:12px;padding:14px;color:${C.navy}"><div style="width:54px;text-align:center"><div style="font-weight:800;font-size:16px">${esc(g.timeStart || '')}</div><div style="font-size:11.5px;color:${C.muted}">${esc(endTime(g.timeStart, g.duration))}</div></div><div style="width:3px;align-self:stretch;border-radius:2px;background:${c}"></div><div style="flex:1;min-width:0"><div style="font-weight:700">${esc(g.name)}</div><div style="font-size:12.5px;color:${C.muted}">${esc([rooms.find(r => r.id === g.roomId)?.name, (g.counts?.active ?? '') + " o'quvchi"].filter(Boolean).join(' · '))}</div></div>${pill(lbl, c, b)}</a>`; };
-  const html = `${head()}
-    ${grid([kpi(today.length, 'Bugungi dars', C.brand, 'cal', T.brand), kpi(stuCount, "O'quvchilarim", C.vio, 'grad', T.vio, '#/students'), kpi(attPct != null ? Math.round(attPct) + '%' : '—', 'Davomat (oy)', C.ok, 'check', T.ok, '#/attendance')], 3)}
-    <div class="sect"><h2>Bugungi darslar</h2><a href="#/timetable" style="font-size:13px;font-weight:600">Jadval</a></div>
-    ${today.length ? today.map(lesson).join('') : empty("Bugun dars yo'q", 'calendar')}
-    ${listCard([todoRow('eye', C.vio, T.vio, "O'quvchini tekshirish", hw ? `${hw} ta uy vazifa tekshiruvni kutyapti` : "Tekshiruv kutayotgan vazifa yo'q", hw || null, '#/students')])}`;
+  const R = 'display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;box-sizing:content-box;padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px;color:#16233B';
+  const room = g => rooms.find(r => r.id === g.roomId)?.name || '—';
+  const lesson = g => { const past = nowM >= toM(g.timeStart); const tw = (g.tags || []).includes('2+6');
+    return `<a href="#/group/${encodeURIComponent(g.id)}?t=att" style="${R}"><span>${esc(g.timeStart || '—')} · ${esc(g.name || '—')} · ${esc(tw ? '2+6' : (g.level || g.courseName || '—'))}<div style="font-size:11.5px;color:#4A5873">${esc(room(g))} · ${tw ? 'Face ID avto' : `${g.counts?.active ?? 0} oʻquvchi`}</div></span><b>${past && !tw ? 'Davomat kerak' : 'Keyingi'} <span style="color:#9AA6BD">›</span></b></a>`; };
+  const box = (l, v, h) => `<a href="${h}" class="g" style="border-radius:18px;padding:12px;color:#16233B"><div style="font-size:11px;font-weight:700;color:#33415C;text-transform:uppercase">${l}</div><div class="h" style="font-size:20px;font-weight:700">${v}</div></a>`;
+  const WD = ['Yakshanba', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba']; const dt = new Date();
+  const html = `<style>.scr{gap:12px} .j2t>:last-child{border-bottom:none!important}</style>${wirehead(`${String(store.user?.name || '').split(' ')[0]} ustoz`, `${WD[dt.getDay()]}, ${dt.getDate()}-${monthName(dt.getMonth()).toLowerCase()}`, iconbtn('bell', 'Bildirishnomalar', '#/notif'))}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${box('Bugungi dars', today.length, '#/timetable')}${box('Davomat (oy)', attPct != null ? Math.round(attPct) + '%' : '—', '#/attendance')}</div>
+    <section class="g j2t" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">Bugungi darslar</b>${today.length ? today.map(lesson).join('') : `<div style="${R}"><span>Bugun dars yoʻq</span><a href="#/timetable" style="font-weight:700">Jadval ›</a></div>`}</section>
+    <section class="g" style="border-radius:20px;padding:14px"><a href="#/students" style="${R};border-bottom:none"><span>Uy vazifa tekshiruvi<div style="font-size:11.5px;color:#4A5873">tekshiruvni kutyapti</div></span><b>${hw} <span style="color:#9AA6BD">›</span></b></a></section>
+    <div style="font-size:12px;color:#33415C;line-height:1.45">Davomat: Keldi / Yoʻq / Sababli · boʻsh boshlanadi · 2+6 guruhlarida Face ID avtomatik.</div>`;
   return { html };
 }
 
