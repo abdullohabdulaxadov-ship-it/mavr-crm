@@ -56,7 +56,19 @@
             refresh();
         }, ms);
     }
-    window.addEventListener('mavr:lead-saved', () => scheduleRefresh());
+    // Faqat lid boshqa ustunga o'tgan bo'lsa (yoki doskada hali yo'q bo'lsa) qayta chiziladi.
+    // Izoh va boshqa maydonlar saqlanganda doska joyida qoladi — scroll va "yana" yuklangan kartalar saqlanadi.
+    window.addEventListener('mavr:lead-saved', ev => {
+        const d = ev?.detail || {};
+        try {
+            if (d.id && d.status) {
+                const card = document.querySelector(`.v2-lcard[data-lead="${CSS.escape(String(d.id))}"]`);
+                const curCol = card?.closest('.v2-col')?.dataset.col;
+                if (curCol && curCol === ST.statusColumnOf(d.status, d.lang)) return;
+            }
+        } catch { /* aniqlab bo'lmasa — baribir yangilanadi */ }
+        scheduleRefresh();
+    });
     hookCloseModal();
 
     function managers() {
