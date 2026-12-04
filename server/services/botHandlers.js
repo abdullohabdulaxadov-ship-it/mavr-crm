@@ -1175,6 +1175,7 @@ async function handleCallback(query) {
             await tg.sendMessage(from.id, `🎉 To'liq faollashdingiz! ${botUser.kind === 'student' ? "Ilova" : "CRM"} ochildi.\n\n${roleGreeting(botUser)}\n\n${helpText(botUser)}`, { reply_markup: menuFor(botUser.role) });
             return null;
         }
+        if (require('./metaSheetLeads').isOurCallback(data)) return await require('./metaSheetLeads').handleTake(query, botUser);
         if (data.startsWith('lv:')) return await handleLeaveCallback(query, botUser, data);
         if (data.startsWith('lva:') || data.startsWith('lvr:')) return await handleLeaveDecisionCallback(query, botUser, data);
     } catch (err) {

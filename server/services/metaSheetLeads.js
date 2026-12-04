@@ -1,0 +1,220 @@
+// Meta Lead Ads → Google Sheet → CRM + Telegram.
+//
+// Oqim (Abdulloh, 2026-12-05):
+//   1. Meta o'z integratsiyasi bilan formadagi lidni "2+6 Leadlar (Meta)" jadvaliga yozadi.
+//   2. Jadvaldagi Apps Script har daqiqada yangi qatorlarni POST /api/meta/sheet-lead ga yuboradi.
+//   3. Bu modul: CRM'da lid yaratadi (manba "Target", menejersiz), keyin
+//        • lidlar kanaliga tartib raqami bilan arxiv xabari,
+//        • "Sotuv bo'limi" guruhiga "✅ Men olaman" tugmasi bilan xabar yuboradi.
+//   4. Birinchi bosgan sotuv menejeri lidni oladi: CRM'da unga biriktiriladi,
+//      guruh va kanal xabari "→ Ism" deb yangilanadi, tugma yo'qoladi.
+//
+// Kanal: json_data.metaSheetLeads.channelId yoki META_LEADS_CHANNEL_ID.
+// Guruh: botRequiredChats → 'sotuv' (yoki json_data.metaSheetLeads.groupId).
+
+const { pool, insertLead, getLeadById, upsertLead } = require('../db');
+const tg = require('./telegramApi');
+const reqChats = require('./botRequiredChats');
+
+const CB_PREFIX = 'mlt:';
+const TAKER_ROLES = new Set(['sales', 'rop', 'admin']);
+
+let ready = null;
+function ensureSchema() {
+    if (!ready) {
+        ready = pool.query(`
+            CREATE TABLE IF NOT EXISTS meta_sheet_leads (
+                seq            SERIAL PRIMARY KEY,
+                meta_lead_id   TEXT UNIQUE NOT NULL,
+                lead_id        TEXT NOT NULL,
+                language       TEXT NOT NULL DEFAULT '',
+                summary        TEXT NOT NULL DEFAULT '',
+                channel_id     TEXT NOT NULL DEFAULT '',
+                channel_msg_id BIGINT,
+                group_id       TEXT NOT NULL DEFAULT '',
+                group_msg_id   BIGINT,
+                taken_by_tg    BIGINT,
+                taken_by_name  TEXT NOT NULL DEFAULT '',
+                taken_at       TIMESTAMPTZ,
+                created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )`).catch(err => { ready = null; throw err; });
+    }
+    return ready;
+}
+
+async function settings() {
+    const { rows } = await pool.query("SELECT data FROM json_data WHERE key = 'metaSheetLeads'").catch(() => ({ rows: [] }));
+    const d = rows[0]?.data && typeof rows[0].data === 'object' ? rows[0].data : {};
+    return d;
+}
+
+async function targets() {
+    const s = await settings();
+    let channelId = String(s.channelId || process.env.META_LEADS_CHANNEL_ID || '').trim();
+    if (!channelId) {
+        // Bot admin qilingan kanal nomida "lid/lead" bo'lsa — o'zi topadi
+        const { rows } = await pool.query('SELECT chat_id, title FROM bot_groups WHERE active = TRUE').catch(() => ({ rows: [] }));
+        const hit = rows.find(r => /l[ie]+a?d/i.test(String(r.title || '')) && String(r.chat_id).startsWith('-100'));
+        if (hit) channelId = String(hit.chat_id);
+    }
+    let groupId = String(s.groupId || process.env.META_LEADS_GROUP_ID || '').trim();
+    if (!groupId) {
+        const chats = await reqChats.resolvedChats().catch(() => []);
+        groupId = String(chats.find(c => c.key === 'sotuv')?.chatId || '');
+    }
+    return { channelId, groupId };
+}
+
+const LANGS = [
+    { re: /nemis|german|deutsch|\bde\b/i, code: 'german', label: '🇩🇪 Nemis' },
+    { re: /koreys|korean|\bkr\b/i, code: 'korean', label: '🇰🇷 Koreys' },
+    { re: /ingliz|english|\ben\b/i, code: 'english', label: '🇬🇧 Ingliz' },
+];
+function detectLanguage(...texts) {
+    const hay = texts.filter(Boolean).join(' ');
+    return LANGS.find(l => l.re.test(hay)) || { code: 'english', label: '🌐 Til noma\'lum' };
+}
+
+// Jadval sarlavhalari Meta tilida keladi (полное_имя, номер_телефона, yoshingiz_nechada ...)
+function pick(row, ...keys) {
+    const lower = {};
+    for (const [k, v] of Object.entries(row || {})) lower[String(k).toLowerCase().trim()] = v;
+    for (const k of keys) {
+        const hit = Object.keys(lower).find(x => x === k || x.includes(k));
+        if (hit && String(lower[hit] ?? '').trim()) return String(lower[hit]).trim();
+    }
+    return '';
+}
+
+function cleanPhone(raw) {
+    return String(raw || '').replace(/^p:/i, '').trim();
+}
+
+const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+function card(rec, extra = '') {
+    return `<b>#${rec.seq}</b> · ${esc(rec.language)}\n${rec.summary}${extra}`;
+}
+
+const takeKeyboard = seq => ({ inline_keyboard: [[{ text: '✅ Men olaman', callback_data: `${CB_PREFIX}${seq}` }]] });
+
+async function intake(row) {
+    await ensureSchema();
+    const metaId = String(pick(row, 'id') || '').replace(/^l:/i, '');
+    if (!metaId) return { ok: false, error: 'id yo\'q' };
+    const isTest = /test lead|dummy/i.test(JSON.stringify(row));
+
+    const existing = await pool.query('SELECT seq, lead_id FROM meta_sheet_leads WHERE meta_lead_id = $1', [metaId]);
+    if (existing.rows[0]) return { ok: true, duplicate: true, seq: existing.rows[0].seq };
+
+    const name = pick(row, 'полное_имя', 'full_name', 'full name', 'ism', 'name') || 'Meta lid';
+    const phone = cleanPhone(pick(row, 'номер_телефона', 'phone_number', 'phone', 'telefon'));
+    const age = pick(row, 'yoshingiz', 'возраст', 'age');
+    const adset = pick(row, 'adset_name');
+    const adName = pick(row, 'ad_name');
+    const campaign = pick(row, 'campaign_name');
+    const platform = pick(row, 'platform');
+    const lang = detectLanguage(adset, campaign, adName);
+
+    const noteParts = ['Meta forma (2+6)', lang.label.replace(/^\S+\s/, ''), age && `Yosh: ${age}`, adset && `To'plam: ${adset}`, adName && `Reklama: ${adName}`, platform && `Platforma: ${platform}`].filter(Boolean);
+
+    let leadId = '';
+    if (!isTest) {
+        const res = await insertLead({
+            name, phone, language: lang.code, source: 'Target', externalId: `meta:${metaId}`,
+            leadType: 'target', note: noteParts.join(' · '), fbLeadId: metaId,
+            utmSource: platform || 'meta', utmCampaign: campaign, utmContent: adName,
+        });
+        leadId = res.id;
+    }
+
+    const summary = [
+        `👤 ${esc(name)}`,
+        `📞 ${esc(phone || '—')}`,
+        age && `🎂 ${esc(age)}`,
+        adName && `🎬 ${esc(adName)}`,
+        isTest && '🧪 <i>Meta test lidi — CRM\'ga yozilmadi</i>',
+    ].filter(Boolean).join('\n');
+
+    const ins = await pool.query(
+        `INSERT INTO meta_sheet_leads (meta_lead_id, lead_id, language, summary) VALUES ($1, $2, $3, $4) RETURNING *`,
+        [metaId, leadId, lang.label, summary]);
+    const rec = ins.rows[0];
+
+    const { channelId, groupId } = await targets();
+    if (channelId) {
+        const m = await tg.sendMessage(channelId, card(rec, '\n\n⏳ <i>Menejer kutilmoqda</i>')).catch(err => { console.error('[metaSheetLeads] kanal:', err.message); return null; });
+        if (m?.message_id) await pool.query('UPDATE meta_sheet_leads SET channel_id = $1, channel_msg_id = $2 WHERE seq = $3', [channelId, m.message_id, rec.seq]);
+    }
+    if (groupId) {
+        const m = await tg.sendMessage(groupId, `🔥 <b>Yangi 2+6 lid</b>\n${card(rec)}`, { reply_markup: takeKeyboard(rec.seq) }).catch(err => { console.error('[metaSheetLeads] guruh:', err.message); return null; });
+        if (m?.message_id) await pool.query('UPDATE meta_sheet_leads SET group_id = $1, group_msg_id = $2 WHERE seq = $3', [groupId, m.message_id, rec.seq]);
+    }
+    console.log(`[metaSheetLeads] #${rec.seq} ${lang.code} lead=${leadId || 'test'} kanal=${channelId ? 'ha' : 'YO\'Q'} guruh=${groupId ? 'ha' : 'YO\'Q'}`);
+    return { ok: true, seq: rec.seq, leadId };
+}
+
+function isOurCallback(data) {
+    return String(data || '').startsWith(CB_PREFIX);
+}
+
+async function handleTake(query, botUser) {
+    await ensureSchema();
+    const seq = Number(String(query.data).slice(CB_PREFIX.length));
+    if (!TAKER_ROLES.has(botUser.role) || !botUser.employee_id) {
+        await tg.answerCallbackQuery(query.id, 'Lidni faqat sotuv bo\'limi xodimi oladi', true);
+        return null;
+    }
+    const who = botUser.name || query.from?.first_name || 'Menejer';
+    // Atomar: faqat birinchi bosgan oladi
+    const { rows } = await pool.query(
+        `UPDATE meta_sheet_leads SET taken_by_tg = $1, taken_by_name = $2, taken_at = NOW()
+         WHERE seq = $3 AND taken_by_tg IS NULL RETURNING *`,
+        [query.from.id, who, seq]);
+    const rec = rows[0];
+    if (!rec) {
+        const cur = await pool.query('SELECT taken_by_name FROM meta_sheet_leads WHERE seq = $1', [seq]);
+        await tg.answerCallbackQuery(query.id, cur.rows[0] ? `Bu lidni ${cur.rows[0].taken_by_name} oldi` : 'Lid topilmadi', true);
+        return null;
+    }
+
+    if (rec.lead_id) {
+        try {
+            const lead = await getLeadById(rec.lead_id);
+            if (lead && !lead.managerId) {
+                await upsertLead({ ...lead, managerId: String(botUser.employee_id) }, lead.language, { id: botUser.user_id || '', name: who });
+            }
+        } catch (err) {
+            console.error('[metaSheetLeads] CRM biriktirish:', err.message);
+        }
+    }
+
+    const time = new Date().toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tashkent' });
+    const tag = `\n\n✅ <b>${esc(who)}</b> oldi · ${time}`;
+    if (rec.group_id && rec.group_msg_id) await tg.editMessageText(rec.group_id, rec.group_msg_id, `🔥 <b>2+6 lid</b>\n${card(rec, tag)}`).catch(() => {});
+    if (rec.channel_id && rec.channel_msg_id) await tg.editMessageText(rec.channel_id, rec.channel_msg_id, card(rec, `\n\n→ <b>${esc(who)}</b> · ${time}`)).catch(() => {});
+    await tg.answerCallbackQuery(query.id, '✅ Lid sizga biriktirildi. CRM\'da ko\'rinadi.');
+    return null;
+}
+
+// 10 daqiqada hech kim olmasa — guruhga eslatma (bir marta)
+async function remindUntaken() {
+    await ensureSchema();
+    const { rows } = await pool.query(
+        `UPDATE meta_sheet_leads SET taken_by_name = taken_by_name
+         WHERE taken_by_tg IS NULL AND group_msg_id IS NOT NULL
+           AND created_at < NOW() - INTERVAL '10 minutes' AND created_at > NOW() - INTERVAL '11 minutes'
+         RETURNING seq, group_id, group_msg_id`);
+    for (const r of rows) {
+        await tg.sendMessage(r.group_id, `⏰ <b>#${r.seq}</b> lidni 10 daqiqadan beri hech kim olmadi!`, { reply_to_message_id: Number(r.group_msg_id) }).catch(() => {});
+    }
+}
+
+async function saveSettings(patch) {
+    const data = { ...(await settings()), ...patch };
+    await pool.query(`INSERT INTO json_data (key, data) VALUES ('metaSheetLeads', $1)
+        ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data`, [JSON.stringify(data)]);
+    return data;
+}
+
+module.exports = { intake, isOurCallback, handleTake, remindUntaken, settings, saveSettings, targets, detectLanguage, ensureSchema };
