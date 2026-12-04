@@ -306,13 +306,16 @@ route('/settings/bot/links', async ({ q }) => {
   const ok = people.filter(p => p.status === 'linked').length;
   const list = people.filter(p => f === 'all' ? true : f === 'none' ? p.status !== 'linked' : p.status === f);
   const ST = { linked: ['ulangan', C.ok, T.ok], none: ['ulanmagan', C.bad, T.bad], blocked: ['bloklagan', C.bad, T.bad], inactive: ['nofaol', C.warn, T.warn], chats: ["chatga a'zo emas", C.warn, T.warn] };
-  const html = `${backhead('Botga ulanish')}
-    ${grid([kpi(`${ok} / ${people.length}`, 'ULANGAN', C.ok), kpi(people.length - ok, 'ULANMAGAN', C.bad)])}
-    ${card(`<div style="font-size:13.5px;line-height:1.5">Ulanmagan xodim CRM yoki ilovaga kirganda qulf oynasi chiqadi: havola yoki QR → Telegram'da Start → ochiladi. Telefon raqam kerak emas.</div>`)}
-    ${seg([['none', `Ulanmaganlar (${people.length - ok})`], ['all', `Hammasi (${people.length})`]], f === 'all' ? 'all' : 'none', 'f')}
-    ${list.length ? card(list.map(p => { const s = ST[p.status] || ST.none; return row(avatar(p.name, 38), p.name, [roleL(p.role) || p.role, (p.missing || []).length ? (p.missing || []).map(m => m.title || m).join(', ') : ''].filter(Boolean).join(' · '), pill(s[0], s[1], s[2])); }).join(''), 'tight') : empty('Hamma ulangan 🎉', 'trophy')}
-    <div style="font-size:12px;color:${C.muted};text-align:center">Ro'yxat CRM'dagi har bir xodim hisobi bo'yicha</div>`;
-  return { nobar: true, html, mount(el) { el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => go('/settings/bot/links?f=' + b.dataset.f, true)); } };
+  const kc = (l, v, c) => `<div class="g" style="border-radius:18px;padding:12px"><div style="font-size:11px;font-weight:700;color:#33415C;text-transform:uppercase">${l}</div><div class="h" style="font-size:20px;font-weight:700;color:${c}">${v}</div></div>`;
+  const tg = (t, c, bg) => `<span style="font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:9px;background:${bg};color:${c};white-space:nowrap">${esc(t)}</span>`;
+  const pillS = on => `flex:1;height:34px;border-radius:12px;font-size:13px;font-weight:600;${on ? 'background:#fff;color:#16233B;box-shadow:0 2px 8px rgba(22,35,59,.10)' : 'background:transparent;color:#4B5870'}`;
+  const html = `<style>.scr{gap:12px} .j2b>:last-child{border-bottom:none!important}</style><div style="display:flex;align-items:center;gap:12px"><button type="button" class="ib g" data-back aria-label="Orqaga">${svg('back', 20)}</button><div style="flex:1;min-width:0"><div style="font-size:13px;color:${C.muted}">Sozlamalar</div><div style="font-size:19px;font-weight:700">Botga ulanish</div></div>${iconbtn('bell', 'Bildirishnomalar', '#/notif')}</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${kc('Ulangan', `${ok} / ${people.length}`, C.ok)}${kc('Ulanmagan', people.length - ok, C.bad)}</div>
+    <div class="g" style="border-radius:20px;padding:14px;font-size:13.5px;line-height:1.5">Ulanmagan xodim CRM yoki ilovaga kirganda qulf oynasi chiqadi: havola yoki QR Telegram'da Start ochiladi. Telefon raqam kerak emas.</div>
+    <div style="display:flex;gap:2px;padding:3px;border-radius:15px;background:rgba(22,35,59,.07)"><button type="button" data-f="none" style="${pillS(f !== 'all')}">Ulanmaganlar (${people.length - ok})</button><button type="button" data-f="all" style="${pillS(f === 'all')}">Hammasi (${people.length})</button></div>
+    ${list.length ? `<section class="g j2b" style="border-radius:24px;padding:4px 14px">${list.map(p => { const s = ST[p.status] || ST.none; return `<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07)"><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.name)}</div><div style="font-size:12.5px;color:${C.muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc([roleL(p.role) || p.role, p.status === 'blocked' ? 'botni bloklagan' : ''].filter(Boolean).join(' · '))}</div></div>${tg(s[0], s[1], s[2])}</div>`; }).join('')}</section>` : empty('Hamma ulangan 🎉', 'trophy')}
+    <div style="font-size:12px;color:${C.muted};text-align:center">Faqat admin · rollar: rahbar, boshqaruvchi, ROP, sotuv, ustoz, yordamchi, qabulxona, tozalovchi</div>`;
+  return { html, mount(el) { el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => go('/settings/bot/links?f=' + b.dataset.f, true)); } };
 });
 route('/settings/chats', async () => {
   const r = await api('/api/bot/required-chats').catch(e => ({ error: e.message }));
