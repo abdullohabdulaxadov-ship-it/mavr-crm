@@ -75,12 +75,25 @@ function payHtml(g, L, mname) {
     <div class="g" style="border-radius:20px;padding:8px;display:flex;flex-direction:column;gap:0;overflow:auto;min-height:0">${ent.map(e => { const cr = credit(e); const z = !Number(e.amount); return `<div style="display:flex;justify-content:space-between;gap:8px;font-size:13.5px;padding:7px 0;border-bottom:1px solid rgba(22,35,59,.07);${e.voided ? 'opacity:.45;text-decoration:line-through' : ''}"><span><b>${esc(entTitle(e))}</b><span style="color:${C.muted}"> · ${dm(e.date)}${e.note ? ' · ' + esc(e.note) : ''}</span></span><span style="font-weight:700;color:${z ? C.muted : cr ? C.ok : C.bad};white-space:nowrap">${z ? '+0' : (cr ? '+' : '−') + fmt(Math.abs(e.amount))}</span></div>`; }).join('') || `<div style="font-size:13px;color:${C.muted};padding:7px 0">Hali yozuv yo'q</div>`}</div>
     ${can() || store.cab === 'rec' ? `<button type="button" class="btn p" data-pay style="flex:none;height:50px;border-radius:16px">${svg('plus', 18)}To'lov qo'shish</button>` : ''}` };
 }
+
+// To'lov kiritish: yangi kassa (TASK9) yoqilmagan muhitda guruh ichidagi to'lov formasi (jonlidagidek).
+const balOf = L => { const sum = L?.summary || {}; return Number(sum.balance ?? ((sum.paid || 0) - (sum.charged || 0))); };
+function payForm(g, mid, mname, bal, studentId) {
+  open(`${shead("To'lov qo'shish", esc([mname, g.name].filter(Boolean).join(" · ")))}${field("Summa (so'm)", 'id="am" type="number" inputmode="numeric"', bal < 0 ? Math.abs(bal) : '')}
+    ${select("To'lov turi", PAY_METHODS, 'cash', 'id="mt"')}${field('Sana', `id="dt" type="date" value="${iso()}"`)}${field('Izoh (ixtiyoriy)', 'id="nt"')}<div data-ts hidden>${field('2+6 loyihasida qaysi sanadan faollashdi? *', `id="tsd" type="date" max="${iso()}"`)}</div>${foot()}`, (s, close) => {
+    s.querySelector('[data-ok]').onclick = e => { const amount = Number(s.querySelector('#am').value); if (!(amount > 0)) return toast('Summani kiriting', true);
+      const tsd = s.querySelector('#tsd').value; const tsBox = s.querySelector('[data-ts]');
+      if (!tsBox.hidden && !tsd) return toast('2+6 faollashish sanasini kiriting', true);
+      run(e, () => api(`${M(g.id, mid)}/payments`, { method: 'POST', body: { amount, method: s.querySelector('#mt').value, date: s.querySelector('#dt').value, note: s.querySelector('#nt').value.trim(), ...(tsd ? { twoSixActivatedAt: tsd } : {}) } })
+        .catch(err => { if (/kassa/i.test(err.message) && studentId) { close(); go(`/pay/${encodeURIComponent(studentId)}`); return; } if (/2\+6/.test(err.message)) tsBox.hidden = false; throw err; }), "To'lov saqlandi", close); };
+  });
+}
 async function paySheet(g, m) {
   const L = await api(`${M(g.id, m.id)}/ledger`).catch(e => (toast(e.message, true), null)); if (!L) return;
   const mname = m.name || L.member?.name || "O'quvchi"; const P = payHtml(g, L, mname);
   open(`${shead(mname, esc([g.name, g.courseName || g.course?.name].filter(Boolean).join(' · ')))}${P.html}`, (s, close) => {
     // Kanvas: «To'lov qo'shish» → kassa oynasi (server to'lovni faqat kassadan qabul qiladi)
-    s.querySelector('[data-pay]') && (s.querySelector('[data-pay]').onclick = () => { close(); go(`/pay/${encodeURIComponent(m.studentId)}`); });
+    s.querySelector('[data-pay]') && (s.querySelector('[data-pay]').onclick = () => { close(); payForm(g, m.id, mname, balOf(L), m.studentId || L.member?.studentId || ''); });
   }, 704);
 }
 route('/group/:id/m/:mid', async ({ id, mid }) => {
@@ -89,7 +102,7 @@ route('/group/:id/m/:mid', async ({ id, mid }) => {
   const mname = (d.members || []).find(x => x.id === mid)?.name || m.name || "O'quvchi";
   const P = payHtml(g, L, mname);
   return { nobar: true, html: `${backhead(mname)}<div style="font-size:13px;color:${C.muted};margin-top:-6px">${esc(g.name)}</div>${P.html}`,
-    mount(el) { el.querySelector('[data-pay]') && (el.querySelector('[data-pay]').onclick = () => go(`/pay/${encodeURIComponent(m.studentId || L.member?.studentId || '')}`)); } };
+    mount(el) { el.querySelector('[data-pay]') && (el.querySelector('[data-pay]').onclick = () => payForm(g, mid, mname, balOf(L), m.studentId || L.member?.studentId || '')); } };
 });
 
 // ── J-GroupFreeze ──────────────────────────────────────────────────────────
