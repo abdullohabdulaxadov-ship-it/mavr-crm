@@ -817,104 +817,129 @@ function showProfileDocsBanner() {
 }
 
 let _leadsPollTimer = null;
+const LEADS_POLL_MS = 30000;
+let _leadsPollBusy = false;
+let _leadsPollAt = 0;
 
-function getLeadPollFingerprint(leads) {
-    return LEAD_LANGS.flatMap(lang => (leads?.[lang] || []).map(lead => [
-        lang,
-        String(lead.id || ''),
-        String(lead.updatedAt || ''),
-        String(lead.status || ''),
-        String(lead.managerId || '')
-    ].join('|'))).sort().join('\n');
+// Lidlar o'zgarganda (fon yuklash tugaganda yoki sinxronda) ochiq ekranlarni yangilash
+function onLeadsChanged() {
+    // renderNotificationPanel o'zi syncNotifications'ni chaqiradi (avval ikki marta hisoblanardi)
+    const schoolsActive = document.getElementById('tab-sales')?.classList.contains('active')
+        && _tabContext.salesSection === 'schools';
+    if (schoolsActive) renderSchoolsModule({ preserveDraft: true });
+    else if (document.getElementById('tab-sales')?.classList.contains('active')) renderSales();
+    if (document.getElementById('tab-dashboard')?.classList.contains('active')) renderDashboard();
+    // Bildirishnomalar (SLA — minglab lid bo'yicha) alohida, brauzer bo'sh paytida: ekran avval chiziladi
+    scheduleNotificationSync();
+}
+
+let _notifSyncScheduled = false;
+function scheduleNotificationSync() {
+    if (_notifSyncScheduled) return;
+    _notifSyncScheduled = true;
+    const run = () => {
+        _notifSyncScheduled = false;
+        if (typeof renderNotificationPanel === 'function') renderNotificationPanel();
+        else if (typeof syncNotifications === 'function') syncNotifications();
+    };
+    if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(run, { timeout: 3000 });
+    else setTimeout(run, 50);
+}
+
+// Bitta inkremental tekshiruv: faqat o'zgargan/o'chirilgan lidlar (o'zgarish yo'q — 204, 0 bayt).
+// force — eksklyuziv mutatsiya ichidan (yozuvlar navbati tugagan) chaqirilganda.
+async function pollLeadsDelta({ force = false } = {}) {
+    if (!leadsAreReady() || !getLeadSyncCursor()) return false;
+    let changedAny = false;
+    for (let page = 0; page < 20; page++) {
+        // Lokal PATCH navbati tugamasdan server javobi optimistik o'zgarishni bosib yubormasin.
+        if (force ? _leadWriteQueues.size > 0 : hasPendingLeadChanges()) return changedAny;
+        const generation = getLeadMutationGeneration();
+        const data = await apiFetchLeadsPage(getLeadSyncCursor(), { limit: 400 });
+        if (!data) break; // 204 — o'zgarish yo'q
+        if (!Array.isArray(data.leads) || !Array.isArray(data.removed) || typeof data.cursor !== 'string') return changedAny; // jim: keyingi safar
+        if ((force ? _leadWriteQueues.size > 0 : hasPendingLeadChanges()) || generation !== getLeadMutationGeneration()) return changedAny;
+        if (applyLeadDelta(data.leads, data.removed)) changedAny = true;
+        data.leads.forEach(lead => { if (lead?.id && lead.updatedAt) _leadServerVersions.set(String(lead.id), lead.updatedAt); });
+        data.removed.forEach(id => _leadServerVersions.delete(String(id)));
+        setLeadSyncCursor(data.cursor);
+        if (!data.more) break;
+    }
+    return changedAny;
+}
+
+async function runLeadsPoll() {
+    if (_leadsPollBusy || document.hidden) return;
+    _leadsPollBusy = true;
+    _leadsPollAt = Date.now();
+    try {
+        const schoolsActive = document.getElementById('tab-sales')?.classList.contains('active')
+            && _tabContext.salesSection === 'schools';
+        // Contacts can change even when no lead changed.
+        if (schoolsActive) {
+            refreshSchoolDirectory();
+            if (typeof window !== 'undefined') window.SchoolFinance?.refresh();
+        }
+        if (await pollLeadsDelta()) onLeadsChanged();
+    } catch {
+        /* chala/xato javob — jim, keyingi safar qayta urinadi (toast yo'q) */
+    } finally {
+        _leadsPollBusy = false;
+    }
 }
 
 function startLeadsPolling() {
     if (_leadsPollTimer) return;
-    _leadsPollTimer = setInterval(async () => {
-        try {
-            // Lokal PATCH navbati tugamasdan server snapshoti optimistik
-            // o'zgarishni bosib yubormasin.
-            if (hasPendingLeadChanges()) return;
-            const mutationGeneration = getLeadMutationGeneration();
-            const prev = getLeadBuckets();
-            const prevFingerprint = getLeadPollFingerprint(prev);
-            const leads = await apiFetchLeads();
-            if (hasPendingLeadChanges() || mutationGeneration !== getLeadMutationGeneration()) return;
-            const changed = prevFingerprint !== getLeadPollFingerprint(leads);
-            setItem(STORAGE_KEYS.leads, leads);
-            syncLeadServerVersions(leads);
-            const newCount = allLeadsFlat(leads).length;
-            const schoolsActive = document.getElementById('tab-sales')?.classList.contains('active')
-                && _tabContext.salesSection === 'schools';
-            // Contacts can change even when the leads fingerprint stays identical.
-            if (schoolsActive) {
-                refreshSchoolDirectory();
-                if (typeof window !== 'undefined') window.SchoolFinance?.refresh();
-            }
-            if (changed) {
-                if (typeof syncNotifications === 'function') syncNotifications();
-                if (schoolsActive) renderSchoolsModule({ preserveDraft: true });
-                else if (document.getElementById('tab-sales')?.classList.contains('active')) renderSales();
-                if (document.getElementById('tab-dashboard')?.classList.contains('active')) renderDashboard();
-                if (typeof renderNotificationPanel === 'function') renderNotificationPanel();
-            }
-        } catch {
-            /* polling xatosini jim o'tkazamiz */
-        }
-    }, 30000);
+    // Birinchi yuklash fon rejimida: bosh sahifa lidlarni kutmaydi (server xulosasi bilan chiziladi)
+    loadAllLeads().then(ok => { if (ok) onLeadsChanged(); });
+    _leadsPollTimer = setInterval(runLeadsPoll, LEADS_POLL_MS);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && Date.now() - _leadsPollAt >= LEADS_POLL_MS) runLeadsPoll();
+    });
 }
 
 let _coreDataPollTimer = null;
-
-function getStudentsPollFingerprint(students) {
-    return (students || []).map(s => [
-        String(s.id || ''), s.frozen ? '1' : '0', String(s.status || ''),
-        String(s.teacherId || ''), String(s.assistantTeacherId || ''), String(s.subject || '')
-    ].join('|')).sort().join('\n');
-}
-
-function getTeachersPollFingerprint(teachers) {
-    return (teachers || []).map(t => [
-        String(t.id || ''), String(t.subject || ''), String(t.type || ''),
-        String(t.schedulePattern || ''), String(t.lessonDuration || '')
-    ].join('|')).sort().join('\n');
-}
+let _coreDataPollBusy = false;
+let _coreDataPollAt = 0;
 
 // 50-vazifa: bitta hodim (masalan admin) o'quvchini o'chirsa/muzlatsa/
 // boshqa ustozga o'tkazsa, bu amal BOSHQA hodimlarning (masalan ustozning
-// o'z kabineti) ochiq turgan sahifasida darhol ko'rinishi kerak edi —
-// avval bu faqat sahifa to'liq qayta yuklanganda yangilanardi. Lidlar
-// uchun avvaldan mavjud bo'lgan xuddi shu davriy tekshirish (polling)
-// mantig'i endi students/teachers uchun ham qo'llaniladi.
+// o'z kabineti) ochiq turgan sahifasida darhol ko'rinishi kerak edi.
+// Endi butun /api/state (7+ MB) emas, faqat o'quvchilar+ustozlar versiyasi
+// tekshiriladi: GET /api/state/core?v=... — o'zgarmagan bo'lsa 204 (0 bayt).
+async function runCoreDataPoll() {
+    if (_coreDataPollBusy || document.hidden) return;
+    _coreDataPollBusy = true;
+    _coreDataPollAt = Date.now();
+    try {
+        const v = _cache.coreV || '';
+        const data = await apiFetch('/api/state/core' + (v ? `?v=${encodeURIComponent(v)}` : ''), { timeout: 20000 });
+        if (!data) return; // 204 — o'zgarish yo'q
+        if (!Array.isArray(data.students) || !Array.isArray(data.teachers) || typeof data.v !== 'string') return; // jim
+        _cache.coreV = data.v;
+        // Faqat mahalliy keshni yangilaymiz — setItem() ishlatilmaydi,
+        // chunki u serverga PATCH yuborar edi (bu yerda faqat O'QISH kerak).
+        _cache.students = data.students;
+        _cache.teachers = data.teachers;
+        if (document.getElementById('tab-teachers-section')?.classList.contains('active')) {
+            const activeSection = _tabContext.teachersSection;
+            if (activeSection === 'attendance') renderMainAttendance();
+            else if (activeSection === 'cabinet') renderTeacherCabinet();
+        }
+        if (document.getElementById('tab-students')?.classList.contains('active')) renderStudents();
+    } catch {
+        /* polling xatosini jim o'tkazamiz */
+    } finally {
+        _coreDataPollBusy = false;
+    }
+}
+
 function startCoreDataPolling() {
     if (_coreDataPollTimer) return;
-    _coreDataPollTimer = setInterval(async () => {
-        try {
-            const prevStudents = getItem(STORAGE_KEYS.students, []);
-            const prevTeachers = getItem(STORAGE_KEYS.teachers, []);
-            const prevStudentsFp = getStudentsPollFingerprint(prevStudents);
-            const prevTeachersFp = getTeachersPollFingerprint(prevTeachers);
-            const state = await apiLoadState();
-            const studentsChanged = prevStudentsFp !== getStudentsPollFingerprint(state.students);
-            const teachersChanged = prevTeachersFp !== getTeachersPollFingerprint(state.teachers);
-            if (!studentsChanged && !teachersChanged) return;
-            // Faqat mahalliy keshni yangilaymiz — setItem() ishlatilmaydi,
-            // chunki u serverga PATCH yuborar edi (bu yerda faqat O'QISH kerak).
-            if (studentsChanged) _cache.students = state.students;
-            if (teachersChanged) _cache.teachers = state.teachers;
-
-            if (document.getElementById('tab-teachers-section')?.classList.contains('active')) {
-                const activeSection = _tabContext.teachersSection;
-                if (activeSection === 'attendance') renderMainAttendance();
-                else if (activeSection === 'cabinet') renderTeacherCabinet();
-            }
-            if (studentsChanged && document.getElementById('tab-students')?.classList.contains('active')) {
-                renderStudents();
-            }
-        } catch {
-            /* polling xatosini jim o'tkazamiz */
-        }
-    }, 30000);
+    _coreDataPollTimer = setInterval(runCoreDataPoll, 30000);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && Date.now() - _coreDataPollAt >= 30000) runCoreDataPoll();
+    });
 }
 
 function isMenuItemActive(el, tab, ctx) {
@@ -28891,8 +28916,13 @@ function parseLeadSlaTime(value) {
     return Number.isFinite(localDate.getTime()) ? localDate.getTime() : 0;
 }
 
+// Lid obyekti o'zgarganda yangi obyekt bo'ladi (sinxron/saqlash) — shu sabab WeakMap keshi xavfsiz
+const _leadSlaStartCache = new WeakMap();
 function getLeadSlaStageStartedAt(lead) {
-    return parseLeadSlaTime(lead.slaStageEnteredAt) || parseLeadSlaTime(lead.statusChangedAt) || parseLeadSlaTime(lead.updatedAt) || parseLeadSlaTime(lead.createdAt) || parseLeadSlaTime(lead.date) || Date.now();
+    if (lead && typeof lead === 'object' && _leadSlaStartCache.has(lead)) return _leadSlaStartCache.get(lead);
+    const v = parseLeadSlaTime(lead.slaStageEnteredAt) || parseLeadSlaTime(lead.statusChangedAt) || parseLeadSlaTime(lead.updatedAt) || parseLeadSlaTime(lead.createdAt) || parseLeadSlaTime(lead.date) || 0;
+    if (v && lead && typeof lead === 'object') _leadSlaStartCache.set(lead, v);
+    return v || Date.now();
 }
 
 function getLeadSlaBaseTime(lead, rule) {
@@ -28940,7 +28970,8 @@ function getLeadSlaAlerts(lead, lang, user = getCurrentUser()) {
     const now = Date.now();
     const baseTime = getLeadSlaBaseTime(lead, rule);
     const interpolate = text => text.replace('{name}', lead.name || 'Mijoz').replace('{manager}', getLeadSlaManagerName(lead));
-    const managerId = user.linkedManagerId || (typeof getDashboardManagerId === 'function' ? getDashboardManagerId(user) : '');
+    const managerId = user.role !== 'sales_manager' ? ''
+        : (user.__slaManagerId ?? (user.linkedManagerId || (typeof getDashboardManagerId === 'function' ? getDashboardManagerId(user) : '')));
     const isAssignedManager = user.role === 'sales_manager' && !!managerId && lead.managerId === managerId;
     const isLanguageRop = user.role === 'rop' && getCurrentUserLangs(user).includes(lang);
     const isMainAdmin = user.role === 'admin';
@@ -28957,8 +28988,22 @@ function getLeadSlaAlerts(lead, lang, user = getCurrentUser()) {
 }
 
 function getLeadSlaNotificationsForCurrentUser() {
+    // Minglab lidda tez: foydalanuvchi bir marta o'qiladi, faqat SLA qoidasi bor bosqichdagi lidlar
+    // ko'riladi va normalizeLeadExtras (izohlarni nusxalab saralash) chaqirilmaydi — SLA izohlarga qaramaydi.
     const leads = getLeadBuckets();
-    return LEAD_LANGS.flatMap(lang => (leads[lang] || []).flatMap(lead => getLeadSlaAlerts(normalizeLeadExtras(lead), lang).map(alert => ({ ...alert, leadId: lead.id, leadLang: lang, tab: 'sales' }))));
+    const current = getCurrentUser();
+    if (!current) return [];
+    const user = current.role === 'sales_manager'
+        ? { ...current, __slaManagerId: current.linkedManagerId || (typeof getDashboardManagerId === 'function' ? getDashboardManagerId(current) : '') }
+        : current;
+    const out = [];
+    for (const lang of LEAD_LANGS) {
+        for (const lead of leads[lang] || []) {
+            if (!lead || !LEAD_SLA_RULES[normalizeLeadStatus(lead.status)]) continue;
+            for (const alert of getLeadSlaAlerts(lead, lang, user)) out.push({ ...alert, leadId: lead.id, leadLang: lang, tab: 'sales' });
+        }
+    }
+    return out;
 }
 
 // Asosiy admin kartochka ichida menejerga yuborilgan buyruqlarni kuzatadi,
@@ -29615,17 +29660,15 @@ function newestLeadVersion(...versions) {
 }
 
 async function refreshSingleLeadFromApi(leadId, expectedMutationToken = null) {
-    const serverLeads = await apiFetchLeads();
+    // Bitta lid — /api/leads/item/:id (avval buning uchun butun lidlar ro'yxati, 7+ MB, yuklanardi)
     const id = String(leadId);
     let serverLead = null;
     let serverLang = '';
-    for (const lang of LEAD_LANGS) {
-        const found = (serverLeads?.[lang] || []).find(lead => String(lead.id) === id);
-        if (found) {
-            serverLead = found;
-            serverLang = lang;
-            break;
-        }
+    try {
+        const r = await apiFetchLeadItem(id);
+        if (r?.lead) { serverLead = r.lead; serverLang = leadLangKey(r.language || r.lead.language); }
+    } catch (err) {
+        if (err?.status !== 404) throw err;
     }
     // GET davomida shu lid uchun yangi optimistik tahrir boshlangan bo'lsa,
     // eskirgan server snapshoti yangi local qiymatlarni bosib yubormasin.
@@ -29638,7 +29681,7 @@ async function refreshSingleLeadFromApi(leadId, expectedMutationToken = null) {
     });
     _leadServerVersions.delete(id);
     if (serverLead) {
-        cached[serverLang].push(serverLead);
+        cached[serverLang].unshift(serverLead);
         if (serverLead.updatedAt) _leadServerVersions.set(id, serverLead.updatedAt);
     }
     setItem(STORAGE_KEYS.leads, cached);
@@ -29646,16 +29689,16 @@ async function refreshSingleLeadFromApi(leadId, expectedMutationToken = null) {
 }
 
 async function refreshAllLeadsAfterExclusiveMutation() {
-    // PATCH aynan GET davomida boshlansa, o'sha snapshotni qo'llamay qayta
-    // olamiz. Bu boshqa lidning optimistik o'zgarishini bosishdan saqlaydi.
+    // Eksklyuziv amal (masalan Meta tiklash) tugagach — faqat o'zgarganlar (inkremental sinxron).
+    // Server oxirgi 2 soniyadagi yozuvlarni keyingi so'rovga qoldiradi, shu sabab biroz kutiladi.
+    await whenLeadsReady();
     for (;;) {
         await waitForAllLeadPersistence();
+        await new Promise(resolve => setTimeout(resolve, 2200));
         const generation = getLeadMutationGeneration();
-        const leads = await apiFetchLeads();
+        await pollLeadsDelta({ force: true });
         if (_leadWriteQueues.size || generation !== getLeadMutationGeneration()) continue;
-        setItem(STORAGE_KEYS.leads, leads);
-        syncLeadServerVersions(leads);
-        return leads;
+        return getLeadBuckets();
     }
 }
 

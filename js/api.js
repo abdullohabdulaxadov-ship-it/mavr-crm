@@ -37,9 +37,9 @@ async function apiFetch(path, options = {}) {
 
     const timeoutMs = options.timeout || 15000;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let timer = setTimeout(() => controller.abort(), timeoutMs);
 
-    const { responseType, ...fetchOptions } = options;
+    const { responseType, timeout: _timeout, ...fetchOptions } = options;
     let res;
     try {
         res = await fetch(path, { ...fetchOptions, headers, signal: controller.signal });
@@ -49,11 +49,32 @@ async function apiFetch(path, options = {}) {
         if (e.name === 'AbortError') throw new Error('So\'rov vaqti tugadi. Internet aloqasini tekshiring.');
         throw e;
     }
+    // Sarlavhalar keldi — tana uchun alohida (uzunroq) muddat: sekin internetda katta javob uzilib,
+    // osilib qolmasin (avval tana o'qilishi hech qachon to'xtatilmasdi).
     clearTimeout(timer);
+    timer = setTimeout(() => controller.abort(), Math.max(timeoutMs, 60000));
 
-    if (res.ok && responseType === 'blob') return res.blob();
+    if (res.ok && responseType === 'blob') { try { return await res.blob(); } finally { clearTimeout(timer); } }
+    if (res.status === 204) { clearTimeout(timer); return null; }
     let data = {};
-    try { data = await res.json(); } catch { data = {}; }
+    let text = '';
+    try { text = await res.text(); }
+    catch (e) {
+        clearTimeout(timer);
+        // Javob tanasi chala keldi (aloqa uzildi / vaqt tugadi). Avval bu jimgina {} bo'lib qaytardi —
+        // lidlar uchun «ma'lumot buzilgan» xatosi va bo'sh ekranlar shundan edi.
+        if (res.ok) { const err = new Error("Serverdan javob to'liq kelmadi"); err.code = 'BAD_BODY'; throw err; }
+    }
+    clearTimeout(timer);
+    if (text) {
+        try { data = JSON.parse(text); }
+        catch {
+            if (res.ok && /json/i.test(res.headers.get('Content-Type') || '')) {
+                const err = new Error("Serverdan javob to'liq kelmadi"); err.code = 'BAD_BODY'; throw err;
+            }
+            data = {};
+        }
+    }
     if (!res.ok) {
         if (res.status === 423 && ['BOT_LINK_REQUIRED', 'BOT_CHATS_REQUIRED'].includes(data.error) && typeof window.showBotLock === 'function') {
             window.showBotLock(data);
@@ -105,8 +126,9 @@ async function apiRegister(payload) {
     });
 }
 
+// Boshlang'ich holat lidlarsiz (?lite=1): lidlar storage.js → loadAllLeads() orqali sahifalab keladi
 async function apiLoadState() {
-    return apiFetch('/api/state');
+    return apiFetch('/api/state?lite=1', { timeout: 30000 });
 }
 
 async function apiPatchState(partial) {
@@ -127,6 +149,18 @@ async function apiSaveTeacherAttendance(payload) {
 
 async function apiFetchLeads() {
     return apiFetch('/api/leads');
+}
+
+// Inkremental lid sinxroni: since bo'lmasa — boshlang'ich yuklash sahifasi (full=1). 204 → null.
+async function apiFetchLeadsPage(since, { full = false, limit = 400 } = {}) {
+    const qs = new URLSearchParams({ sync: '1', limit: String(limit) });
+    if (since) qs.set('since', since);
+    if (full) qs.set('full', '1');
+    return apiFetch('/api/leads?' + qs.toString(), { timeout: 30000 });
+}
+
+async function apiFetchLeadItem(id) {
+    return apiFetch(`/api/leads/item/${encodeURIComponent(id)}`);
 }
 
 async function apiFetchDeletedLeads() {

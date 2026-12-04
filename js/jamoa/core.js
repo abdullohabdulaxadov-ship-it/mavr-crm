@@ -32,7 +32,10 @@ export async function api(path, { method = 'GET', body, timeout = 20000, raw = f
   catch (e) { window.MavrStates?.fromApi(0); throw new ApiError(e.name === 'AbortError' ? "So'rov vaqti tugadi. Internetni tekshiring." : "Internet aloqasi yo'q", 0); }
   finally { clearTimeout(timer); }
   if (raw && res.ok) return res;
-  let data = {}; try { data = await res.json(); } catch { data = {}; }
+  if (res.status === 204) return null; // o'zgarish yo'q (masalan lidlar sinxroni)
+  let data = {}; let text = '';
+  try { text = await res.text(); } catch { if (res.ok) throw new ApiError("Serverdan javob to'liq kelmadi", 0); }
+  if (text) { try { data = JSON.parse(text); } catch { if (res.ok && /json/i.test(res.headers.get('Content-Type') || '')) throw new ApiError("Serverdan javob to'liq kelmadi", 0); data = {}; } }
   if (!res.ok) {
     if (res.status === 401 && !path.startsWith('/api/auth/login')) { clearSession(); location.hash = '#/login'; }
     if (res.status === 423 && /^BOT_/.test(data.error || '')) { bus.emit('botlock', data); }
@@ -56,10 +59,47 @@ export async function loadMe() {
   const r = await api('/api/auth/me'); store.user = r.user; store.impersonatedBy = r.impersonatedBy;
   localStorage.setItem('mv_currentUser', JSON.stringify(r.user)); return r.user;
 }
+// Holat lidlarsiz (?lite=1, ~0.4 MB o'rniga 7+ MB); lidlar — sahifalab bir marta, keyin faqat o'zgarganlari
+// (GET /api/leads?sync=1&since=…; o'zgarish yo'q — 204). Chala javob — jim, keyingi safar qayta urinadi.
+const LEAD_LANGS = ['english', 'russian', 'pmt', 'german', 'korean', 'math', 'native', 'homework', 'programming'];
+const leadSync = { cursor: '', denied: false };
+const emptyLeads = () => Object.fromEntries(LEAD_LANGS.map(l => [l, []]));
+const langOf = l => (LEAD_LANGS.includes(l?.language) ? l.language : 'english');
+async function syncLeads() {
+  if (leadSync.denied) return;
+  if (!leadSync.cursor) {
+    const fresh = emptyLeads(); let cursor = '';
+    for (let more = true; more;) {
+      const p = await api(`/api/leads?sync=1&full=1&limit=400${cursor ? `&since=${encodeURIComponent(cursor)}` : ''}`, { timeout: 30000 });
+      if (!p || !Array.isArray(p.leads)) throw new ApiError("Lidlar to'liq kelmadi", 0);
+      p.leads.forEach(l => fresh[langOf(l)].push(l)); cursor = p.cursor || cursor; more = Boolean(p.more);
+    }
+    const t = l => Date.parse(l.createdAt || '') || 0;
+    LEAD_LANGS.forEach(k => fresh[k].sort((a, b) => t(b) - t(a)));
+    store.state.leads = fresh; leadSync.cursor = cursor; return;
+  }
+  const L = store.state.leads;
+  for (let i = 0; i < 20; i++) {
+    const p = await api(`/api/leads?sync=1&limit=400&since=${encodeURIComponent(leadSync.cursor)}`, { timeout: 30000 });
+    if (!p) break;
+    if (!Array.isArray(p.leads) || !Array.isArray(p.removed)) return;
+    const drop = new Set([...p.removed, ...p.leads.map(l => l.id)].map(String));
+    for (const k of Object.keys(L)) if ((L[k] || []).some(x => drop.has(String(x.id)))) L[k] = L[k].filter(x => !drop.has(String(x.id)));
+    p.leads.forEach(l => (L[langOf(l)] ||= []).unshift(l));
+    leadSync.cursor = p.cursor || leadSync.cursor;
+    if (!p.more) break;
+  }
+}
 export async function loadState(force = false) {
   if (!force && store.state && Date.now() - store.loadedAt < 60000) return store.state;
-  store.state = await api('/api/state', { timeout: 30000 }); store.loadedAt = Date.now();
+  const prevLeads = store.state?.leads;
+  const st = await api('/api/state?lite=1', { timeout: 30000 });
+  if (!st || !Array.isArray(st.students)) throw new ApiError("Serverdan ma'lumot to'liq kelmadi", 0);
+  if (!st.leads) st.leads = prevLeads || emptyLeads();
+  else leadSync.denied = true; // eski server — lidlar holat ichida
+  store.state = st; store.loadedAt = Date.now();
   store.cab = cabinetOf(store.user, store.state);
+  try { await syncLeads(); } catch (e) { if (e?.status === 403 || e?.status === 401) leadSync.denied = true; /* aks holda jim — keyingi safar */ }
   return store.state;
 }
 // Bir martalik so'rovlar keshi (sahifa almashganda qayta yuklanmasin)

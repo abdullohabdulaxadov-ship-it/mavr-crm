@@ -178,16 +178,29 @@ function renderNotificationPanel() {
     renderNotifListInto('settingsNotifList', list);
 }
 
+// Ro'yxat faqat ko'rinib turgan joyga chiziladi (yopiq panelga minglab element chizilmaydi) va
+// birinchi NOTIF_RENDER_MAX tasi bilan cheklanadi; bosish — bitta delegatsiya handleri orqali.
+const NOTIF_RENDER_MAX = 150;
+let _notifDateFmt = null;
 function renderNotifListInto(targetId, list) {
     const body = document.getElementById(targetId);
     if (!body) return;
+    // Ko'rinmayotgan joyga chizilmaydi: qo'ng'iroq paneli ochilganda (openNotificationPanel) va
+    // Sozlamalar › Bildirishnomalar ochilganda (switchSettingsSection) qayta chiziladi
+    const visible = targetId === 'notifList'
+        ? Boolean(document.getElementById('notifPanel')?.classList.contains('open'))
+        : body.offsetParent !== null;
+    if (!visible) { body.dataset.dirty = '1'; return; }
+    body.dataset.dirty = '';
 
     if (!list.length) {
         body.innerHTML = '<div class="notif-empty">Bildirishnomalar yo\'q</div>';
         return;
     }
 
-    body.innerHTML = list.map(n => `
+    body._notifList = list;
+    const shown = list.length > NOTIF_RENDER_MAX ? list.slice(0, NOTIF_RENDER_MAX) : list;
+    body.innerHTML = shown.map(n => `
         <button type="button" class="notif-item ${n.read ? 'read' : ''}" data-notif-id="${n.id}" data-notif-tab="${n.tab || ''}">
             <div class="notif-icon notif-${n.type}">${notifIcon(n.type)}</div>
             <div class="notif-content">
@@ -197,11 +210,15 @@ function renderNotifListInto(targetId, list) {
             </div>
             ${!n.read ? '<span class="notif-dot"></span>' : ''}
         </button>
-    `).join('');
+    `).join('') + (list.length > shown.length ? `<div class="notif-empty">Yana ${list.length - shown.length} ta bildirishnoma</div>` : '');
 
-    body.querySelectorAll('.notif-item').forEach(item => {
-        item.addEventListener('click', () => {
-            const notif = list.find(x => x.id === item.dataset.notifId);
+    if (body.dataset.notifBound) return;
+    body.dataset.notifBound = '1';
+    body.addEventListener('click', e => {
+        const item = e.target.closest('.notif-item');
+        if (!item || !body.contains(item)) return;
+        {
+            const notif = (body._notifList || []).find(x => x.id === item.dataset.notifId);
             markNotificationRead(item.dataset.notifId);
             const tab = item.dataset.notifTab;
             if (tab && typeof switchTab === 'function') {
@@ -214,7 +231,7 @@ function renderNotifListInto(targetId, list) {
                     window.setTimeout(() => openLeadNotifyModal(notif.leadLang, notif.leadId), 0);
                 }
             }
-        });
+        }
     });
 }
 
@@ -228,7 +245,8 @@ function formatNotifTime(ts) {
     if (diff < 60000) return 'Hozirgina';
     if (diff < 3600000) return Math.floor(diff / 60000) + ' daq oldin';
     if (diff < 86400000) return Math.floor(diff / 3600000) + ' soat oldin';
-    return new Date(ts).toLocaleDateString('uz-UZ');
+    _notifDateFmt ||= new Intl.DateTimeFormat('uz-UZ');
+    return _notifDateFmt.format(new Date(ts));
 }
 
 function openNotificationPanel() {

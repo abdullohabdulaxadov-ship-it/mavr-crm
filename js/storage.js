@@ -342,10 +342,135 @@ async function refreshLeadsFromApi() {
     return leads;
 }
 
+// ── Lidlar: fon rejimida sahifalab yuklash + inkremental sinxron ───────────────────────────
+// Boshlang'ich /api/state endi lidlarsiz (?lite=1). Lidlar 400 tadan sahifalab keladi (har sahifa
+// kichik — JSON o'qish asosiy oqimni uzoq band qilmaydi), keyin har 30 soniyada faqat o'zgarganlar
+// (GET /api/leads?sync=1&since=kursor; o'zgarish bo'lmasa 204 — 0 bayt). Chala/xato javob — jim qayta urinish.
+const _leadSync = { cursor: '', ready: false, loading: null, denied: false };
+
+function emptyLeadBuckets() {
+    return Object.fromEntries(LEAD_LANGS.map(lang => [lang, []]));
+}
+
+function leadsAreReady() {
+    return _leadSync.ready;
+}
+
+function whenLeadsReady() {
+    return _leadSync.ready ? Promise.resolve(true) : loadAllLeads();
+}
+
+function getLeadSyncCursor() {
+    return _leadSync.cursor;
+}
+
+function setLeadSyncCursor(cursor) {
+    if (typeof cursor === 'string' && cursor) _leadSync.cursor = cursor;
+}
+
+const _sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+function loadAllLeads() {
+    if (_leadSync.loading) return _leadSync.loading;
+    _leadSync.loading = (async () => {
+        for (let attempt = 0; ; attempt++) {
+            try {
+                const fresh = emptyLeadBuckets();
+                let cursor = '';
+                for (let more = true; more;) {
+                    const page = await apiFetchLeadsPage(cursor, { full: true });
+                    if (!page || !Array.isArray(page.leads) || typeof page.cursor !== 'string') {
+                        const err = new Error('bad page'); err.code = 'BAD_BODY'; throw err;
+                    }
+                    for (const lead of page.leads) fresh[leadLangKey(lead.language)].push(lead);
+                    cursor = page.cursor || cursor;
+                    more = Boolean(page.more);
+                    if (more) await _sleep(0); // sahifalar orasida brauzer chizishga ulgursin
+                }
+                // Avvalgi tartib (yangi yaratilgan — birinchi) saqlanadi
+                for (const lang of LEAD_LANGS) {
+                    const keyed = fresh[lang].map(l => [Date.parse(l.createdAt || '') || 0, String(l.date || ''), l]);
+                    keyed.sort((a, b) => b[0] - a[0] || (b[1] < a[1] ? -1 : b[1] > a[1] ? 1 : 0));
+                    fresh[lang] = keyed.map(x => x[2]);
+                }
+                // Yuklash davomida lokal yaratilgan (hali serverga yetmagan) lidlar yo'qolmasin
+                const cached = _cache.leads;
+                if (cached && typeof cached === 'object') {
+                    const ids = new Set(LEAD_LANGS.flatMap(lang => fresh[lang].map(l => String(l.id))));
+                    for (const lang of LEAD_LANGS) {
+                        for (const l of cached[lang] || []) if (l?.id && !ids.has(String(l.id)) && !l.updatedAt) fresh[lang].unshift(l);
+                    }
+                }
+                _cache.leads = fresh;
+                _leadSync.cursor = cursor;
+                _leadSync.ready = true;
+                if (typeof syncLeadServerVersions === 'function') syncLeadServerVersions(fresh);
+                try { window.dispatchEvent(new CustomEvent('mavr:leads-ready')); } catch { /* eski brauzer */ }
+                return true;
+            } catch (err) {
+                if (err?.status === 401 || err?.status === 403) {
+                    // Bu rolga lidlar ko'rinmaydi — bo'sh ro'yxat, so'rovlar takrorlanmaydi
+                    _leadSync.denied = true;
+                    _leadSync.ready = true;
+                    return false;
+                }
+                await _sleep(Math.min(30000, 1500 * 2 ** Math.min(attempt, 5)));
+            }
+        }
+    })();
+    return _leadSync.loading;
+}
+
+// Server o'zgarishlarini keshga qo'llash. true — ekranda biror narsa o'zgardi.
+function applyLeadDelta(changed, removed) {
+    const buckets = _cache.leads && typeof _cache.leads === 'object' ? _cache.leads : (_cache.leads = emptyLeadBuckets());
+    for (const lang of LEAD_LANGS) if (!Array.isArray(buckets[lang])) buckets[lang] = [];
+    const where = new Map();
+    for (const lang of LEAD_LANGS) buckets[lang].forEach((l, i) => { if (l?.id) where.set(String(l.id), [lang, i]); });
+    const drop = new Set((removed || []).map(String).filter(id => where.has(id)));
+    const add = [];
+    let changedAny = drop.size > 0;
+    for (const lead of changed || []) {
+        if (!lead?.id) continue;
+        const id = String(lead.id);
+        const lang = leadLangKey(lead.language);
+        const at = where.get(id);
+        if (at && at[0] === lang) {
+            const cur = buckets[lang][at[1]];
+            if (cur && cur.updatedAt === lead.updatedAt && cur.status === lead.status && cur.managerId === lead.managerId) continue;
+            buckets[lang][at[1]] = lead;
+        } else {
+            if (at) drop.add(id);
+            add.push([lang, lead]);
+        }
+        changedAny = true;
+    }
+    if (drop.size) for (const lang of LEAD_LANGS) buckets[lang] = buckets[lang].filter(l => !drop.has(String(l?.id)));
+    for (const [lang, lead] of add) buckets[lang].unshift(lead);
+    return changedAny;
+}
+
 async function initStorage() {
     try {
-        const state = await apiLoadState();
+        let state = null;
+        // Sekin/uzilgan aloqada jim qayta urinish (avval chala javob bo'sh {} holat bo'lib qolardi)
+        for (let attempt = 0; ; attempt++) {
+            try { state = await apiLoadState(); break; }
+            catch (err) {
+                if (err?.status === 401 || err?.status === 403 || attempt >= 2) throw err;
+                await _sleep(1500 * (attempt + 1));
+            }
+        }
+        if (!state || typeof state !== 'object' || !Array.isArray(state.students)) {
+            const err = new Error("Serverdan ma'lumot to'liq kelmadi"); err.code = 'BAD_BODY'; throw err;
+        }
         _cache = { ...state };
+        if (isValidLeadsShape(state.leads)) {
+            _leadSync.ready = true; // eski server (lite'ni bilmaydi) — lidlar holat ichida keldi
+        } else {
+            _cache.leads = emptyLeadBuckets();
+            delete _cache.leadsDeferred;
+        }
         _apiReady = true;
         // Ketma-ket await qilinadi — bir nechtasi bir vaqtda "teachers" (yoki
         // boshqa) kalitiga PATCH yuborsa, tarmoqda poyga bo'lib, birining
