@@ -1,9 +1,9 @@
 // Admin-only ma'lumot migratsiyalari (idempotent): avval preview, keyin faqat preview'dagi id'lar bilan apply.
 const express = require('express');
-const { pool } = require('../db');
+const { pool, upsertLeadWithClient } = require('../db');
 const { authRequired } = require('../middleware/auth');
 const sg = require('../services/studyGroups');
-const pmt = require('../services/pmtMemberMigration').createService({ pool, groups: sg });
+const pmt = require('../services/pmtMemberMigration').createService({ pool, groups: sg, upsertLeadWithClient });
 const staffDemo = require('../services/staffDemo');
 
 const r = express.Router();
@@ -20,5 +20,6 @@ r.get('/pmt-members/preview', h('GET pmt preview', async () => { await sg.ensure
 r.post('/pmt-members/apply', h('POST pmt apply', async req => { await sg.ensureStudyTables(); return pmt.apply(ids(req), req.user); }));
 r.get('/staff-demo/preview', h('GET staff-demo preview', () => staffDemo.preview(pool)));
 r.post('/staff-demo/apply', h('POST staff-demo apply', req => staffDemo.apply(pool, ids(req), req.user)));
+r.post('/staff-demo/unhide', h('POST staff-demo unhide', req => staffDemo.unhide(pool, ids(req), req.user)));
 
 module.exports = r;

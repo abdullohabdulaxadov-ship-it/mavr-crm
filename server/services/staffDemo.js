@@ -8,9 +8,28 @@
 // apply ularga isStaffDemo belgisini qo'yadi (o'chirmaydi).
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 
-const staffDemoSql = (a = 's') => `(COALESCE(${a}.extra_data->>'isStaffDemo', '') = 'true'
+// staffDemoUnhidden = true — admin «unhide» qilgan (haqiqiy o'quvchi): hech qaysi belgi bilan yashirilmaydi.
+const staffDemoSql = (a = 's') => `(COALESCE(${a}.extra_data->>'staffDemoUnhidden', '') <> 'true' AND (
+    COALESCE(${a}.extra_data->>'isStaffDemo', '') = 'true'
     OR COALESCE(${a}.extra_data->>'demoForEmployeeId', '') <> ''
-    OR (${a}.id LIKE 'demo\\_%' AND EXISTS (SELECT 1 FROM hr_employees demo_he WHERE 'demo_' || demo_he.id = ${a}.id)))`;
+    OR (${a}.id LIKE 'demo\\_%' AND EXISTS (SELECT 1 FROM hr_employees demo_he WHERE 'demo_' || demo_he.id = ${a}.id))))`;
+
+// Haqiqiy o'quvchi dalili (QA 2026-12-05): birortasi bo'lsa — nomzod EMAS. Har biri sabab nomi bilan.
+const REAL_EVIDENCE = [
+    ['leadRef', "s.extra_data->'leadRef' IS NOT NULL"],
+    ['lid (telefon)', `COALESCE(s.phone, '') <> '' AND length(mavr_phone9(s.phone)) = 9 AND EXISTS (SELECT 1 FROM leads l
+        WHERE l.deleted_at IS NULL AND mavr_phone9(l.phone) = mavr_phone9(s.phone))`],
+    ["guruh a'zoligi", 'EXISTS (SELECT 1 FROM study_group_members m WHERE m.student_id = s.id)'],
+    ['sinov', 'EXISTS (SELECT 1 FROM study_trial_slots t WHERE t.student_id = s.id)'],
+    ['study_ledger', 'EXISTS (SELECT 1 FROM study_ledger x WHERE x.student_id = s.id)'],
+    ['payments', 'EXISTS (SELECT 1 FROM payments x WHERE x.student_id = s.id)'],
+    ['twosix_faceid', 'EXISTS (SELECT 1 FROM twosix_faceid x WHERE x.student_id = s.id)'],
+    ['main_attendance', 'EXISTS (SELECT 1 FROM main_attendance x WHERE x.student_id = s.id)'],
+    ['study_attendance', 'EXISTS (SELECT 1 FROM study_attendance x WHERE x.student_id = s.id)'],
+    ['bot_users', "EXISTS (SELECT 1 FROM bot_users x WHERE x.student_id = s.id AND x.student_id <> '')"],
+    ['debt/paidAmount', `COALESCE(NULLIF(regexp_replace(COALESCE(s.extra_data->>'debtAmount', ''), '[^0-9]', '', 'g'), ''), '0')::numeric <> 0
+        OR COALESCE(NULLIF(regexp_replace(COALESCE(s.extra_data->>'paidAmount', ''), '[^0-9]', '', 'g'), ''), '0')::numeric <> 0`],
+];
 
 const norm = v => String(v || '').toLowerCase().replace(/[ʻʼ‘’`´']/g, '').replace(/\s+/g, ' ').trim();
 
@@ -27,20 +46,31 @@ async function preview(pool) {
         const variants = [e.name, `${e.first_name || ''} ${e.last_name || ''}`, `${e.last_name || ''} ${e.first_name || ''}`];
         const parts = String(e.name || '').trim().split(/\s+/);
         if (parts.length === 2) variants.push(`${parts[1]} ${parts[0]}`);
-        variants.map(norm).filter(v => v.includes(' ') || v.length > 3).forEach(v => { if (!byName.has(v)) byName.set(v, e); });
+        // Faqat ism + familiya (kamida 2 so'z, har biri 2+ harf): bir so'zli ism bo'yicha moslik olinmaydi
+        variants.map(norm).filter(v => v.split(' ').filter(w => w.length >= 2).length >= 2)
+            .forEach(v => { if (!byName.has(v)) byName.set(v, e); });
     }
-    const { rows: loose } = await pool.query(`SELECT s.id, s.name, s.phone FROM students s
-        WHERE NOT ${staffDemoSql('s')} AND s.extra_data->'leadRef' IS NULL
-          AND NOT EXISTS (SELECT 1 FROM study_group_members m WHERE m.student_id = s.id)
-          AND NOT EXISTS (SELECT 1 FROM study_trial_slots t WHERE t.student_id = s.id)
-          AND NOT EXISTS (SELECT 1 FROM study_ledger l WHERE l.student_id = s.id)
+    const evidenceCols = REAL_EVIDENCE.map(([, sql], i) => `(${sql}) AS ev${i}`).join(',\n            ');
+    const { rows: loose } = await pool.query(`SELECT s.id, s.name, s.phone,
+            ${evidenceCols}
+        FROM students s
+        WHERE NOT ${staffDemoSql('s')} AND COALESCE(s.extra_data->>'staffDemoUnhidden', '') <> 'true'
         ORDER BY s.name`);
-    const candidates = loose.map(s => ({ s, e: byName.get(norm(s.name)) })).filter(x => x.e)
-        .map(({ s, e }) => ({ id: s.id, name: s.name, employeeId: e.id, employeeName: e.name,
-            reason: "ism xodim ismiga mos, lid/guruh/to'lov yo'q", action: 'isStaffDemo belgisi qo\'yiladi (yashiriladi, o\'chirilmaydi)' }));
+    const candidates = [], realMatches = [];
+    for (const s of loose) {
+        const e = byName.get(norm(s.name));
+        if (!e) continue;
+        const evidence = REAL_EVIDENCE.filter((_, i) => s[`ev${i}`]).map(([label]) => label);
+        if (evidence.length) { realMatches.push({ id: s.id, name: s.name, employeeName: e.name, reason: `haqiqiy o'quvchi: ${evidence.join(', ')}` }); continue; }
+        candidates.push({ id: s.id, name: s.name, employeeId: e.id, employeeName: e.name,
+            reason: "ism+familiya xodimnikiga mos; lid, guruh, sinov, to'lov, davomat, Face ID, bot yozuvi yo'q",
+            action: 'isStaffDemo belgisi qo\'yiladi (yashiriladi, o\'chirilmaydi)' });
+    }
     return {
         hidden: flagged.map(r => ({ id: r.id, name: r.name, employeeId: r.employee_id || (r.id.startsWith('demo_') ? r.id.slice(5) : null), reason: r.reason })),
         candidates,
+        // Ismi xodimga mos, lekin haqiqiy o'quvchi dalili bor — nomzod emas (faqat ma'lumot uchun)
+        notCandidates: realMatches,
     };
 }
 
@@ -70,4 +100,31 @@ async function apply(pool, ids, user) {
     } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
 }
 
-module.exports = { staffDemoSql, preview, apply };
+// Xato yashirilgan haqiqiy o'quvchini qaytarish (admin): belgilar olib tashlanadi, staffDemoUnhidden = true —
+// id = demo_<xodim> bo'lsa ham boshqa yashirilmaydi; apply/preview uni qayta nomzod qilmaydi.
+async function unhide(pool, ids, user) {
+    if (!Array.isArray(ids) || !ids.length || ids.length > 500 || ids.some(id => typeof id !== 'string')) throw fail("ids ro'yxati noto'g'ri");
+    const unique = [...new Set(ids)];
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const { rows } = await client.query(`SELECT id, name, extra_data->>'demoForEmployeeId' AS employee_id FROM students s
+            WHERE s.id = ANY($1::text[]) AND ${staffDemoSql('s')} FOR UPDATE`, [unique]);
+        const found = new Set(rows.map(r => r.id));
+        const bad = unique.filter(id => !found.has(id));
+        if (bad.length) throw fail(`Yashirilgan ro'yxatda yo'q: ${bad.slice(0, 5).join(', ')}`, 409);
+        const actor = String(user?.name || user?.id || '').slice(0, 120);
+        for (const r of rows) {
+            await client.query(`UPDATE students SET extra_data = (COALESCE(extra_data, '{}'::jsonb) - 'demoForEmployeeId') || $2::jsonb
+                WHERE id = $1`, [r.id, JSON.stringify({ isStaffDemo: false, staffDemoUnhidden: true,
+                staffDemoUnhiddenAt: new Date().toISOString(), staffDemoUnhiddenBy: actor, staffDemoUnhiddenFrom: r.employee_id || null })]);
+            await client.query(`INSERT INTO study_group_events (group_id, student_id, kind, text, data, actor)
+                VALUES (NULL, $1, 'migration', $2, $3::jsonb, $4)`, [r.id, `${r.name} — xodim demo belgisi olib tashlandi (ro'yxatlarda ko'rinadi)`,
+                JSON.stringify({ migration: 'staff-demo-unhide', employeeId: r.employee_id || null }), actor]);
+        }
+        await client.query('COMMIT');
+        return { unhidden: rows.length, items: rows.map(r => ({ id: r.id, name: r.name })) };
+    } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
+}
+
+module.exports = { staffDemoSql, preview, apply, unhide };
