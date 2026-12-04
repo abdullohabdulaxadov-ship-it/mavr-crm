@@ -453,6 +453,35 @@ ${sect('Kirim usullari', kv('Naqd', so(meth(/naqd|cash/i))) + kv('Karta', so(met
         el.querySelector('#v2HgAdd').onclick = () => old('yoriqnomalar');
     }
 
+
+    // ── D-A4: Darslik (Mavr English 1-qism) — data/textbook/en-part1.json ──
+    async function textbook() {
+        const el = takeRoot('tab-teachers-section'); if (!el) return;
+        shell().setTitle('Akademik boʻlim', "Mavr English — kitob, kurs rejasi, Student App bilan bogʻliq");
+        let d; try { d = await (await fetch('data/textbook/en-part1.json', { cache: 'no-cache' })).json(); } catch (e) { el.innerHTML = `<div class="g v2-placeholder"><b>—</b>${esc(e.message)}</div>`; return; }
+        const n = v => v == null ? '—' : esc(v);
+        const TABS = [['Sinov darslari', 'teachers-section', {}], ["Yordamchi mashg'ulotlari", 'assistant-sessions', {}], ['Ustozlar reytingi', 'teachers-section', { teachersSection: 'rating' }], ['Darslik', 'teachers-section', { teachersSection: 'textbook' }]];
+        const tab = (t, i) => `<a href="#" role="tab" data-tb="${i}" aria-selected="${i === 3}" style="height: 36px; padding: 0 14px; border-radius: 12px; display: flex; align-items: center; gap: 6px; font-size: 13.5px; ${i === 3 ? 'font-weight: 700; background: #16233B; color: #FFFFFF' : 'font-weight: 500; color: #33415C'}">${t[0]}</a>`;
+        const gbtn = (t, id) => `<button type="button" class="g" id="${id}" style="height: 44px; padding: 0 16px; border-radius: 14px; font-weight: 600; font-size: 14px; color: #16233B; display: flex; align-items: center; gap: 8px">${t}</button>`;
+        const chev = '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
+        const fb = t => `<button type="button" class="g" style="height: 40px; padding: 0 14px; border-radius: 13px; font-size: 13.5px; font-weight: 600; color: #16233B; display: flex; align-items: center; gap: 6px">${t}${chev}</button>`;
+        const th = t => `<th scope="col" style="padding: 12px 14px; text-align: left; position: sticky; top: 0; background: rgba(244,247,253,0.96)">${t}</th>`;
+        const td = v => `<td style="padding: 8px 14px; text-align: left">${v}</td>`;
+        const badge = mix => mix ? '<span style="font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; background: rgba(194,65,12,0.10); color: #9A3412; white-space: nowrap">Mix</span>' : '<span style="font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; background: rgba(21,128,61,0.10); color: #15803D; white-space: nowrap">Tayyor</span>';
+        const L = d.lessons; const mixN = L.filter(x => x.mix).length;
+        const stat = (v, l) => `<div><b class="h" style="font-size: 20px">${v}</b><div style="color: #4A5873">${l}</div></div>`;
+        el.innerHTML = `<div class="g" role="tablist" style="display: flex; gap: 4px; padding: 5px; border-radius: 16px; align-self: flex-start; flex-wrap: wrap">${TABS.map(tab).join('')}</div>
+<section class="g rise" style="border-radius: 26px; padding: 22px; display: grid; grid-template-columns: 170px 1fr auto; gap: 24px; align-items: center"><div class="fl" style="width: 150px; height: 206px; border-radius: 6px 14px 14px 6px; background: linear-gradient(160deg,#27519F,#16233B); box-shadow: 0 18px 40px rgba(22,35,59,.35), inset 6px 0 0 rgba(255,255,255,.12); position: relative; overflow: hidden; color: #FFFFFF; padding: 16px; display: grid; align-content: space-between; box-sizing: content-box"><img src="${IMG}book-en1.jpg" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .35"><b class="h" style="position: relative; font-size: 18px; letter-spacing: .08em">MAVR</b><div style="position: relative"><span style="display: inline-block; background: #FFFFFF; color: #16233B; border-radius: 14px; padding: 4px 10px; font-weight: 700; font-size: 15px">English</span><div style="font-size: 11px; margin-top: 6px; color: #D5E1F7">Let's talk! · ${esc(d.level)} · ${d.part}-qism</div></div></div>
+<div style="display: grid; gap: 8px"><span style="font-size: 12px; font-weight: 700; color: #27519F; text-transform: uppercase; letter-spacing: .05em">Student's Book · ${esc(d.level)}</span><h2 class="h" style="margin: 0; font-size: 26px; color: #16233B">${esc(d.course)} — ${d.part}-qism</h2><div style="font-size: 13.5px; color: #33415C">${L.length} dars · ${n(d.pages)} bet · audio QR orqali · uy vazifasi Student App'da</div><div style="display: flex; gap: 24px; margin-top: 6px; font-size: 13px">${stat(`${L.length}/${L.length}`, 'dars tayyor')}${stat('—', 'ilovaga ulangan')}${stat('—', 'audio tayyor')}${stat(mixN, 'Mix dars')}</div></div>
+<div style="display: grid; gap: 8px"><button type="button" id="tbOld" style="height: 44px; padding: 0 18px; border-radius: 14px; border: 0; background: #27519F; color: #FFFFFF; font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 8px; box-shadow: 0 8px 18px rgba(39,81,159,0.28)">✓ PDF yuklash</button>${gbtn('Muqova (PNG)', 'tbOld2')}${gbtn('Word list', 'tbOld3')}${gbtn('Yangi qism yuklash', 'tbOld4')}</div></section>
+<div style="display: flex; align-items: center; justify-content: space-between"><h2 class="h" style="margin: 0; font-size: 18px">Kurs rejasi — 8 oy, 4 qism</h2></div><div style="display: grid; grid-template-columns: repeat(4,1fr); gap: 14px">${d.plan.map(p => `<div class="g" style="border-radius: 20px; padding: 16px"><span style="font-size: 12px; color: #4A5873">${esc(p.months)}-oy</span><h3 class="h" style="margin: 4px 0; font-size: 16px">${p.part}-qism${p.range ? ` · ${esc(p.range)}` : ''}</h3><div style="font-size: 12.5px; color: #33415C">${esc(p.state)}${p.part === d.part ? ` · ${n(d.pages)} bet` : ''}</div></div>`).join('')}</div>
+<div style="display: flex; align-items: center; justify-content: space-between"><h2 class="h" style="margin: 0; font-size: 18px">${d.part}-qism darslari</h2><div style="display: flex; gap: 8px">${fb('Hammasi')}${fb('Mix')}${fb('Guruh joriy darsi')}</div></div>
+<section class="g" style="border-radius: 24px; padding: 4px 6px; "><table style="width: 100%; border-collapse: collapse; font-size: 13.5px"><thead><tr style="font-size: 11.5px; color: #4A5873; text-transform: uppercase; letter-spacing: .04em">${th('Dars')}${th('Mavzu · grammatika')}${th('Student App')}${th('Audio')}${th('Bet')}${th('Holat')}</tr></thead><tbody>${L.map(x => `<tr style="border-top: 1px solid rgba(22,35,59,0.07); height: 48px">${td(`<b>${esc(x.id)}</b>`)}${td(`<b>${esc(x.title)}</b><div style="font-size: 12px; color: #4A5873">${esc(x.note || '—')}</div>`)}${td("so'zlar · mashqlar · uy vazifasi")}${td(n(x.audio))}${td(n(x.page))}${td(badge(x.mix))}</tr>`).join('')}</tbody></table></section>
+<p style="margin: 0; font-size: 13px; color: #4A5873">Dars bosilsa: so'zlar (EN/UZ), mashqlar va javob kaliti, audio QR, ilovadagi uy vazifasi va qaysi guruh shu darsda ekani ochiladi. Ustoz guruhining joriy darsini belgilaydi — Student App shu darsni ochadi.</p>`;
+        el.querySelectorAll('[data-tb]').forEach(a => a.onclick = e => { e.preventDefault(); const t = TABS[a.dataset.tb]; window.switchTab(t[1], t[2]); });
+        el.querySelectorAll('[id^="tbOld"]').forEach(b => b.onclick = () => { window.__v2tbOld = true; window.switchTab('teachers-section', { teachersSection: 'textbook' }); window.__v2tbOld = false; });
+    }
+
     // Bosh sahifa: Boshqaruvchi va Tozalovchi o'z kabinetini ko'radi (app.js → renderDashboard)
 
     // ── Admin bosh sahifa tanasi (D-B1) — kanvas markupi, real ma'lumot bilan ──
@@ -629,5 +658,5 @@ ${sect('Bugun darslar', lessons.map(l => `<div style="display: flex; gap: 12px; 
         pollToasts(); setInterval(pollToasts, 30000);
     }
 
-    window.V2Ops = { hrStructure, financeHome, hrStaff, myCabinet, timetableWeek, salesPlan, teacherAttendance, takeRoot, leaveRoot, rating, salesLeave, kommunal, managerHome, cleanerHome, renderHome, openOffice, closeOffice, checkLock, syncLock, isLocked, init, _officeHtml: officeHtml };
+    window.V2Ops = { textbook, hrStructure, financeHome, hrStaff, myCabinet, timetableWeek, salesPlan, teacherAttendance, takeRoot, leaveRoot, rating, salesLeave, kommunal, managerHome, cleanerHome, renderHome, openOffice, closeOffice, checkLock, syncLock, isLocked, init, _officeHtml: officeHtml };
 })();

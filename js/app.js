@@ -10630,11 +10630,12 @@ function switchTeachersSection(section) {
     });
     // V2 (D-T1): ustoz — guruh darsi davomati kartochkalarda (v2Ops.teacherAttendance)
     const _v2TeachAtt = section === 'attendance' && document.body.classList.contains('v2') && getCurrentUser()?.role === 'teacher' && window.V2Ops?.teacherAttendance;
-    if (!_v2TeachAtt) window.V2Ops?.leaveRoot?.('tab-teachers-section');
+    if (!_v2TeachAtt && !(section === 'textbook' && document.body.classList.contains('v2') && !window.__v2tbOld)) window.V2Ops?.leaveRoot?.('tab-teachers-section');
     if (_v2TeachAtt) window.V2Ops.teacherAttendance();
     else if (section === 'attendance') renderMainAttendance();
     else if (section === 'trial') renderTpTrial();
     else if (section === 'rating') renderTpRating();
+    else if (section === 'textbook' && document.body.classList.contains('v2') && window.V2Ops?.textbook && !window.__v2tbOld) window.V2Ops.textbook();
     else if (section === 'textbook') renderTpTextbook();
     else if (section === 'whiteboard') renderTpWhiteboard();
     else if (section === 'cabinet') renderTeacherCabinet();
