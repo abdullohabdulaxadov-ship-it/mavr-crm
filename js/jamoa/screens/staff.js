@@ -129,7 +129,7 @@ const capM = (d = new Date()) => { const n = monthName(d.getMonth()) || ''; retu
 // Kanvas: filtrlar — gorizontal «pill» qatori (ichida ko'rinmas select)
 const fsel = (name, opts, val, first = false) => { const cur = opts.find(([v]) => String(v) === String(val)) || opts[0]; const on = first || String(val) !== '';
   return `<label style="position:relative;flex-shrink:0;display:inline-flex;align-items:center;height:36px;padding:0 14px;border-radius:18px;font-size:13px;font-weight:600;white-space:nowrap;${on ? 'background:#16233B;color:#fff;border:1px solid #16233B' : 'background:rgba(255,255,255,.6);color:#16233B;border:1px solid rgba(255,255,255,.9)'}">${esc(cur[1])}<select data-f="${name}" aria-label="${esc(opts[0][1])}" style="position:absolute;inset:0;opacity:0;width:100%;height:100%">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(val) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`; };
-const frow = cells => `<div style="display:flex;gap:8px;overflow:hidden;flex-shrink:0">${cells.join('')}</div>`;
+const frow = cells => `<div class="hs" style="flex-shrink:0">${cells.join('')}</div>`;
 const filterMount = (el, base, q) => el.querySelectorAll('[data-f]').forEach(s => s.onchange = () => { const p = new URLSearchParams(); const cur = { ...q, [s.dataset.f]: s.value }; Object.entries(cur).forEach(([k, v]) => v && p.set(k, v)); go(`${base}${p.toString() ? '?' + p : ''}`, true); });
 const hint = t => `<div style="font-size:12.5px;color:${C.muted};text-align:center">${esc(t)}</div>`;
 route('/hr/leaves', async ({ q }) => {
