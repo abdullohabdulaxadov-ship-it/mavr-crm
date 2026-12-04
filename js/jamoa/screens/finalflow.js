@@ -35,7 +35,7 @@ route('/appadmin', async ({ q }) => {
     const prods = mc.shopProducts || [];
     if (sub === 'shop') body = `${card(sect('Mavriyat Shop', `${prods.length} ta`) + (prods.length ? prods.map(p => row(tile('box', C.warn, T.warn, 36), p.name || p.title || 'Mahsulot', [p.category, p.price != null ? fmt(p.price) + " so'm" : ''].filter(Boolean).join(' · '))).join('') : `<div style="font-size:13px;color:${C.muted}">Mahsulotlar yo'q</div>`), 'tight')}${note("Mahsulot qo'shish va narxlarni o'zgartirish — CRM kompyuter versiyasida (Mobil ilova → Asosiy oyna → Mavriyat Shop)")}`;
     else if (sub === 'radio') body = `${card(sect('Radio') + `<div style="font-size:13.5px;color:${C.muted};line-height:1.5">Radio stansiyalari ro'yxati ilovaga biriktirilgan. Efir jadvali va izohlar CRM kompyuter versiyasida boshqariladi.</div>`)}`;
-    else body = card(sect("Bosh sahifa bo'limlari") + row(tile('box', C.warn, T.warn, 40), 'Mavriyat Shop', 'Mahsulotlar, narxlar va kategoriyalar', chev(), '', 'data-sub="shop"') + row(tile('mic', C.brand, T.brand, 40), 'Radio', 'Barcha radio stansiyalar', chev(), '', 'data-sub="radio"'), 'tight');
+    else body = card(sect("Bosh sahifa bo'limlari") + row(tile('box', C.brand, T.brand, 40), 'Mavriyat Shop', 'Mahsulotlar, narxlar va kategoriyalar', chev(), '', 'data-sub="shop"') + row(tile('mic', C.vio, T.vio, 40), 'Radio', 'Barcha radio stansiyalar', chev(), '', 'data-sub="radio"'), 'tight');
   } else if (tab === 'res') {
     const vids = (mc.videos || []).filter(v => !v.lang || v.lang === lang), docs = (mc.documents || []).filter(d => !d.lang || d.lang === lang);
     body = `${card(sect('Videodarslar', `${vids.length} ta`) + (vids.slice(0, 30).map(v => row(tile('eye', C.vio, T.vio, 36), v.title || v.name || 'Video', v.category || '')).join('') || `<div style="font-size:13px;color:${C.muted}">Ma'lumot yo'q</div>`), 'tight')}
@@ -47,8 +47,8 @@ route('/appadmin', async ({ q }) => {
   }
   return { html: `${tophead('Mobil ilova', top === 'stats' ? 'Mobil ilova statistikasi' : 'Mobil ilovani tahrirlash')}
     <div class="chips"><button type="button" class="chip ${top === 'edit' ? 'on' : ''}" data-v="edit">Mobil ilovani tahrirlash</button><button type="button" class="chip ${top === 'stats' ? 'on' : ''}" data-v="stats">Mobil ilova statistikasi</button><a class="chip" href="${APP_URL}" target="_blank" rel="noopener">Ilovani ko'rish</a></div>
-    ${top === 'edit' ? `<div class="chips">${MLANGS.map(([k, l]) => `<button type="button" class="chip ${k === lang ? 'on' : ''}" data-l="${k}">${l}</button>`).join('')}</div>
-    <div class="seg" style="overflow-x:auto;flex-wrap:nowrap">${SCREENS.map(([k, l]) => `<button type="button" class="${k === tab ? 'on' : ''}" data-t="${k}" style="white-space:nowrap;padding:0 12px">${l}</button>`).join('')}</div>` : ''}${body}`,
+    ${top === 'edit' ? `<div class="seg">${MLANGS.map(([k, l]) => `<button type="button" class="${k === lang ? 'on' : ''}" data-l="${k}">${l}</button>`).join('')}</div>
+    <div class="chips">${SCREENS.map(([k, l]) => `<button type="button" class="chip ${k === tab ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}</div>` : ''}${body}`,
     mount(el) {
       const nav = p => go('/appadmin?' + new URLSearchParams({ v: top, t: tab, l: lang, ...p }), true);
       el.querySelectorAll('[data-v]').forEach(b => b.onclick = () => nav({ v: b.dataset.v }));
