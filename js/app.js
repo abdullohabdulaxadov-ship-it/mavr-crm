@@ -25220,7 +25220,7 @@ async function openCanonicalPromotionModal(lang, leadId) {
         const LBL = 'display: grid; gap: 6px; font-size: 13.5px; font-weight: 700; color: #16233B';
         const INP = 'height: 46px; border-radius: 12px; border: 1px solid rgba(22,35,59,0.14); padding: 0 12px; font: inherit; font-size: 14px; font-weight: 400; background: #FFFFFF; box-sizing: border-box; min-width: 0';
         body.style.cssText = 'display: grid; gap: 12px';
-        body.innerHTML = `<div style="${LBL}">1. Guruh<div data-cards style="display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; max-height: 150px; overflow: auto; padding: 2px"></div></div>
+        body.innerHTML = `<div style="${LBL}">1. Guruh<div data-cards style="display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; max-height: 106px; overflow: auto; padding: 2px"></div></div>
             <div data-bar style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: rgba(39,81,159,0.08)"></div>
             <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px"><label style="${LBL}">2. Boshlanish sanasi<input id="canonicalPromotionDate" type="date" required style="${INP}"></label><label style="${LBL}">3. Tarif<input data-tarif readonly style="${INP}"></label><label style="${LBL}">Birinchi oy<input data-first readonly style="${INP}"></label></div>
             <p id="canonicalPromotionError" role="alert" tabindex="-1" style="margin: 0; color: #B42318; font-size: 13px; font-weight: 600"></p>

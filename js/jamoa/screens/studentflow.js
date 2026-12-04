@@ -48,13 +48,13 @@ export async function attTab(id, mk) {
 
 // J-StuLeadHistory, StuCalls, StuSms — sahifalanadigan ro'yxatlar
 const pageQ = before => before ? `?before=${encodeURIComponent(before)}` : '';
-const LEAD_IC = e => { const t = String(e.kind || e.type || e.title || e.status || '').toLowerCase(); return /pay|to.?lov|aylantir|student|paid/.test(t) ? ['coin', C.ok, T.ok] : /test|ball/.test(t) ? ['file', C.vio, T.vio] : /trial|tashrif|sinov|visit/.test(t) ? ['cal', C.vio, T.vio] : ['chat', C.brand, T.brand]; };
+const LEAD_IC = e => { const t = String(e.kind || e.type || e.title || e.status || e.action || '').toLowerCase(); return /pay|to.?lov|aylantir|student|paid/.test(t) ? ['coin', C.ok, T.ok] : /test|ball/.test(t) ? ['file', C.vio, T.vio] : /trial|tashrif|sinov|visit/.test(t) ? ['cal', C.vio, T.vio] : ['chat', C.brand, T.brand]; };
 export async function leadTab(id, before) {
   const r = await api(`${S(id)}/lead-history${pageQ(before)}`).catch(e => ({ error: e.message, items: [] }));
   if (r.error) return LEMPTY(r.error);
   if (r.relation === 'not-linked' && !r.items?.length) return LEMPTY("Bu o'quvchi lid bilan bog'lanmagan");
   const items = r.items || [];
-  return (items.length ? LCARD(items.map(e => { const [ic, c, b] = LEAD_IC(e); return LROW(TL(ic, c, b), e.title || e.label || e.statusLabel || e.text || e.status || e.kind || 'Hodisa', [dm(e.at || e.createdAt || e.date), e.actor || e.author || e.managerName].filter(Boolean).join(' · ')); }).join('')) : LEMPTY("Yozuv yo'q")) + LMORE(r.nextBefore, 'Oldingi lid yozuvlari');
+  return (items.length ? LCARD(items.map(e => { const [ic, c, b] = LEAD_IC(e); return LROW(TL(ic, c, b), e.title || e.label || e.statusLabel || e.text || e.status || e.kind || ({ created: 'Yangi lid', updated: 'Lid yangilandi', converted: "O'quvchiga aylantirildi", deleted: "Lid o'chirildi" }[e.action]) || 'Hodisa', [dm(e.at || e.createdAt || e.date), e.actor || e.author || e.managerName].filter(Boolean).join(' · ')); }).join('')) : LEMPTY("Yozuv yo'q")) + LMORE(r.nextBefore, 'Oldingi lid yozuvlari');
 }
 export async function callsTab(id, before) {
   const r = await api(`${S(id)}/calls${pageQ(before)}`).catch(e => ({ error: e.message, items: [] }));
