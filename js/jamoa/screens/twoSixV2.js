@@ -24,12 +24,14 @@ route('/twosix', async ({ q }) => {
   const cat = TS.CATEGORY_IDS.includes(q.t) ? q.t : '';
   const d = await list(cat);
   const risk = d.items.filter(i => i.risk).length;
-  const html = `${tophead('2+6 dasturi', `Toifa: ${(TS.CATEGORIES.find(c => c.id === cat) || TS.CATEGORIES[0]).label} · Kanban | Jadval`, bell)}
-    ${chips(TS.CATEGORIES.map(c => [c.id || 'all', c.label]), cat || 'all', 't')}
-    ${card(h3('Bosqichlar') + TS.STAGES.map(s => line(s.label, d.counts[s.id], `#/twosix/list?st=${s.id}&t=${cat}`)).join(''), '', 'gap:0')}
-    ${card(h3('Xavf · 70% qoidasi') + `<div style="font-size:13.5px;color:${C.navy};margin-top:4px">3-oyga subsidiya xavfida</div>` + line("1–2-oy Face ID davomati 70% dan past → 3-oydan subsidiya 0", risk, `#/twosix/list?risk=1&t=${cat}`), '', 'gap:0')}
-    <a href="#/twosix/list?t=${cat}" class="btn s" style="width:100%">Jadval koʻrinishi</a>
-    <a href="#/twosix/face" class="btn s" style="width:100%">Face ID · Platformadan belgilash</a>`;
+  const R = 'display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;box-sizing:content-box;padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px;color:' + C.navy;
+  const wl = (l, v, h, sub = '') => `<a href="${h}" style="${R}"><span>${esc(l)}${sub ? `<div style="font-size:11.5px;color:#4A5873">${esc(sub)}</div>` : ''}</span><b style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">${esc(String(v ?? 0))} <span style="color:#9AA6BD">›</span></b></a>`;
+  const chip = c => `<button type="button" data-t="${c.id || 'all'}" style="flex:none;border:0;cursor:pointer;white-space:nowrap;padding:7px 11px;border-radius:12px;font:700 12px Inter,system-ui,sans-serif;background:${(c.id || '') === cat ? '#16233B' : 'rgba(255,255,255,.7)'};color:${(c.id || '') === cat ? '#FFFFFF' : '#33415C'}">${esc(c.label)}</button>`;
+  const html = `<style>.j2ts>a:last-child{border-bottom:none!important}</style><div style="display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start">${wirehead('2+6 dasturi', `Toifa: ${(TS.CATEGORIES.find(c => c.id === cat) || TS.CATEGORIES[0]).label} ▾ · Kanban | Jadval`, bell)}
+    <div style="display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)">${TS.CATEGORIES.map(chip).join('')}</div>
+    <section class="g j2ts" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">Bosqichlar</b>${TS.STAGES.map(st => wl(st.label, d.counts[st.id], `#/twosix/list?st=${st.id}&t=${cat}`)).join('')}</section>
+    <section class="g j2ts" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">Xavf · 70% qoidasi</b>${wl('3-oyga subsidiya xavfida', risk, `#/twosix/list?risk=1&t=${cat}`, '1–2-oy Face ID davomati 70% dan past → 3-oydan subsidiya 0')}</section>
+    <a href="#/twosix/list?t=${cat}" style="display:block;text-align:center;padding:12px;border-radius:14px;background:rgba(39,81,159,.1);color:#27519F;font-weight:700;font-size:13.5px">Jadval koʻrinishi</a></div>`;
   return { html, mount(el) { el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => go('/twosix?t=' + (b.dataset.t === 'all' ? '' : b.dataset.t), true)); } };
 });
 
@@ -56,7 +58,8 @@ route('/twosix/:id', async ({ id }) => {
     ${card(h3("Toʻlovlar") + `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px">${MONTHS.map((m, k) => box(MONTH_L[k], d.months?.[m]?.sum ? fmt(d.months[m].sum) : '—')).join('')}</div>` + line('Qarz', d.debt == null ? '—' : fmt(d.debt), '', d.debt ? C.bad : ''), '', 'gap:0')}
     ${card(h3('Davomat (Face ID)') + line(MONTH_L[MONTHS.indexOf(dec?.month)] || '—', dec ? `${dec.faceLessons ?? '—'} / ${dec.monthLessons} (kalendardan) dars` : '—') + line('70% belgisi', d.subsidy?.rate == null ? '—' : d.subsidy.risk ? 'xavf' : 'yaxshi', '', d.subsidy?.risk ? C.bad : C.ok) + line('Test yechgan', d.test ? `${esc(d.test.byName)}${d.test.score != null ? ' · ' + d.test.score + ' ball' : ''}` : '—'), '', 'gap:0')}
     ${card(h3('Izohlar') + (d.comments.slice(0, 20).map(c => `<div style="font-size:13.5px;padding:8px 0;border-bottom:1px solid rgba(22,35,59,.07)">${esc(c.text)} · <span style="color:${C.muted}">${esc(c.author || '')} · ${d8(c.createdAt)}</span></div>`).join('') || `<div style="font-size:13px;color:${C.muted}">—</div>`), '', 'gap:0')}
-    ${can && d.stage !== 'tolov' ? btn('Bosqichni oʻzgartirish', 'right', 'p', 'data-stg') : ''}`;
+    ${can && d.stage !== 'tolov' ? btn('Bosqichni oʻzgartirish', 'right', 'p', 'data-stg') : ''}
+    <a href="#/twosix/face" class="btn s" style="width:100%">Face ID · Platformadan belgilash</a>`;
   return { nobar: true, html, mount(el) {
     el.querySelector('[data-stg]') && (el.querySelector('[data-stg]').onclick = () => sheet(`<h3>Bosqich</h3>${TS.STAGES.filter(s => s.id !== 'tolov').map(s => `<button type="button" class="opt ${s.id === d.stage ? 'on' : ''}" data-s="${s.id}"><span style="flex:1">${esc(s.label)}</span></button>`).join('')}`, {
       onMount: (s, close) => s.querySelectorAll('[data-s]').forEach(b => b.onclick = async () => {

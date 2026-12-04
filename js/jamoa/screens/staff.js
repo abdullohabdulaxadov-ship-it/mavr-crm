@@ -63,18 +63,22 @@ route('/hr/attendance', async ({ q }) => {
   const d0 = new Date(); const wk = iso(new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() - ((d0.getDay() + 6) % 7))); const mo = today.slice(0, 8) + '01';
   const [from, to] = per === 'today' ? [today, today] : per === 'yday' ? [yd, yd] : per === 'week' ? [wk, today] : per === 'month' ? [mo, today] : [q.f || today, q.t || today];
   const single = from === to;
-  const ST = { onTime: ["O'z vaqtida", C.ok, T.ok], ok: ["O'z vaqtida", C.ok, T.ok], late: ['Kech', C.warn, T.warn], absent: ['Kelmadi', C.bad, T.bad], left: ['Ketdi', C.muted, T.grey], lunch: ['Tushlikda', C.brand, T.brand], dayOff: ['Dam olish', C.muted, T.grey], leave: ['Ruxsatda', C.vio, T.vio], atWork: ['Ishda', C.ok, T.ok] };
+  const ST = { onTime: ["O'z vaqtida", C.ok, T.ok], ok: ["O'z vaqtida", C.ok, T.ok], late: ['Kech', C.warn, T.warn], absent: ['Kelmadi', C.bad, T.bad], left: ['Ketdi', C.muted, T.grey], lunch: ['Tushlikda', C.brand, T.brand], dayOff: ['Dam olish', C.muted, T.grey], leave: ['Ruxsatda', C.vio, T.vio], atWork: ['Ishda', C.ok, T.ok], notYet: ['Kutilmoqda', C.muted, T.grey] };
   let tiles, rowsHtml, exportRows;
   const emp = id => (store.state.hrEmployees || []).find(e => e.id === id) || {};
   if (single) {
     const d = await api('/api/attendance/day?date=' + from).catch(e => ({ error: e.message }));
     const b = d.board || {}; const rows = d.rows || [];
     tiles = [[`${b.atWork ?? b.arrived ?? 0} / ${b.expected ?? b.total ?? 0}`, 'Bugun ishda / jami', C.brand], [b.onTime ?? 0, "O'z vaqtida", C.ok], [b.late ?? 0, 'Kechikkanlar', C.warn], [b.absent ?? 0, 'Kelmaganlar', C.bad]];
-    rowsHtml = rows.map(r => { const k = r.state || r.status; const s = ST[k] || [r.statusLabel || k || '—', C.muted, T.grey]; const lbl = k === 'late' && r.lateMinutes ? `Kech ${r.lateMinutes} daq` : s[0];
+    // API qatori: { employee, summary } — tekis ko'rinishga keltiramiz (aks holda ism «Xodim» bo'lib qolardi)
+    const flat = r => { const e = r.employee || {}, sm = r.summary || {}; const mk = (sm.marks || []).find(m => m.kind === 'in' || m.type === 'in') || (sm.marks || [])[0] || {};
+      return { ...sm, ...e, ...r, id: e.id || r.id, employeeId: e.id || r.employeeId, name: e.name || r.name || emp(e.id || r.employeeId).name || 'Xodim', avatar: e.avatar || r.avatar || '', department: e.deptLabel || r.department,
+        state: r.state || r.status || ({ 'on-time': 'onTime', 'day-off': 'dayOff', 'not-arrived': 'notYet', 'no-data': 'notYet' }[sm.result] || sm.result), firstIn: sm.firstIn || r.firstIn, lastOut: sm.lastOut || r.lastOut, lateMinutes: sm.lateMinutes ?? r.lateMinutes, source: mk.source || r.source }; };
+    rowsHtml = rows.map(flat).map(r => { const k = r.state || r.status; const s = ST[k] || [r.statusLabel || k || '—', C.muted, T.grey]; const lbl = k === 'late' && r.lateMinutes ? `Kech ${r.lateMinutes} daq` : s[0];
       const dept = r.department || r.deptLabel || emp(r.employeeId || r.id).department || roleL(r.role);
-      const sub = [dept, (r.firstIn || r.in) ? `keldi ${r.firstIn || r.in}` : "belgi yo'q", (r.firstIn || r.in) ? (r.source === 'manual' || r.manual ? "qo'lda" : 'Face ID') : ''].filter(Boolean).join(' · ');
+      const sub = [dept, (r.firstIn || r.in) ? `keldi ${r.firstIn || r.in}` : "belgi yo'q", (r.firstIn || r.in) ? (r.source === 'manual' || r.manual ? 'admin belgisi' : 'Face ID') : ''].filter(Boolean).join(' · ');
       return row(avatar(r.name, 40, { src: r.avatar || '' }), r.name, sub, pill(lbl, s[1], s[2])); });
-    exportRows = rows.map(r => ({ Xodim: r.name, Holat: (ST[r.state || r.status] || [r.state])[0], Keldi: r.firstIn || r.in || '', Ketdi: r.lastOut || r.out || '', 'Kechikish (daq)': r.lateMinutes || 0 }));
+    exportRows = rows.map(flat).map(r => ({ Xodim: r.name, Holat: (ST[r.state || r.status] || [r.state])[0], Keldi: r.firstIn || r.in || '', Ketdi: r.lastOut || r.out || '', 'Kechikish (daq)': r.lateMinutes || 0 }));
   } else {
     const d = await api(`/api/attendance/range?from=${from}&to=${to}`).catch(e => ({ error: e.message, rows: [], employees: [] }));
     const rs = d.rows || []; const by = {};
@@ -85,12 +89,14 @@ route('/hr/attendance', async ({ q }) => {
     rowsHtml = tot.sort((a, b) => b.late + b.absent - a.late - a.absent).map(x => row(avatar(nm(x.id), 40), nm(x.id), `${x.n} kun · ${x.ok} o'z vaqtida${x.lateMin ? ` · ${x.lateMin} daq kech` : ''}`, pill(x.absent ? `${x.absent} kelmadi` : x.late ? `${x.late} kech` : "A'lo", x.absent ? C.bad : x.late ? C.warn : C.ok, x.absent ? T.bad : x.late ? T.warn : T.ok)));
     exportRows = tot.map(x => ({ Xodim: nm(x.id), Kunlar: x.n, "O'z vaqtida": x.ok, Kech: x.late, 'Kechikish (daq)': x.lateMin, Kelmadi: x.absent }));
   }
-  const adm = ['admin', 'hr'].includes(store.cab);
-  const html = `${tophead('Davomat', 'Face ID · yuz + Mavr binosi lokatsiyasi', adm ? iconbtn('note', 'Sozlamalar', '#/hr/face-settings') : '')}
+  // Qo'lda belgi va yuz tasdig'i — faqat admin (boshqaruvchi ham admin kabinetida); HR faqat ko'radi
+  const adm = store.cab === 'admin'; const hrv = store.cab === 'hr';
+  const html = `${wirehead('Davomat', 'Face ID · yuz + Mavr binosi lokatsiyasi', adm ? iconbtn('note', 'Sozlamalar', '#/hr/face-settings') : iconbtn('bell', 'Bildirishnomalar', '#/notif'))}
     ${statCard('', tiles.map(([v, l, c]) => statBox(l, v, c)))}
     ${chips([['today', 'Bugun'], ['yday', 'Kecha'], ['week', 'Hafta'], ['month', 'Oy'], ['range', 'Oraliq']], per, 'ap')}
     ${card(sect(single ? (per === 'yday' ? 'Kechagi belgilar' : per === 'today' ? 'Bugungi belgilar' : dateLabel(from) + ' belgilari') : `${from.split('-').reverse().join('.')} — ${to.split('-').reverse().join('.')}`, 'Excel', '', 'data-xls') + (rowsHtml.join('') || `<div style="font-size:13px;color:${C.muted}">Bu davrda belgi yo'q</div>`), 'tight')}
-    ${adm ? `<div class="grid2">${btn("+ Qo'lda belgi", '', 'g', 'data-man style="background:rgba(255,255,255,.85);color:var(--navy)"')}${btn('Xodimlar havolasi', 'send', 'g', 'data-link style="background:rgba(255,255,255,.85);color:var(--navy)"')}</div>` : ''}`;
+    ${adm ? `<div class="grid2">${btn("+ Qo'lda belgi", '', 'g', 'data-man style="background:rgba(255,255,255,.85);color:var(--navy)"')}${btn('Xodimlar havolasi', 'send', 'g', 'data-link style="background:rgba(255,255,255,.85);color:var(--navy)"')}</div>`
+    : hrv ? `${btn('Xodimlar havolasi', 'send', 'g', 'data-link style="background:rgba(255,255,255,.85);color:var(--navy)"')}<div style="font-size:12px;color:${C.muted};line-height:1.5">🔒 Qoʻlda Face ID belgisi va yuz tasdigʻi — <b style="color:${C.navy}">faqat admin</b> (sabab va tarix bilan). HR faqat koʻradi.</div>` : ''}`;
   return { html, mount(el) {
     el.querySelectorAll('[data-ap]').forEach(b => b.onclick = () => b.dataset.ap === 'range'
       ? sheet(`<h3>Oraliq</h3><div class="grid2">${field('Boshlanish', `id="f" type="date" value="${from}" max="${today}"`)}${field('Tugash', `id="t" type="date" value="${to}" max="${today}"`)}</div>${btn("Ko'rish", 'check', 'p', 'data-ok')}`, { onMount: (s2, c) => s2.querySelector('[data-ok]').onclick = () => { c(); go(`/hr/attendance?p=range&f=${s2.querySelector('#f').value}&t=${s2.querySelector('#t').value}`, true); } })
