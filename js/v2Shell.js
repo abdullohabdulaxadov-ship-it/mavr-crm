@@ -132,7 +132,9 @@
             if (sc > score) { score = sc; best = id; }
         });
         if (!best && tab === 'v2page' && ['kommunal', 'salary'].includes(ctx.v2page) && document.querySelector('[data-v2-item="finance"]')) best = 'finance';
+        if (!best && tab === 'v2page' && ctx.v2page === 'staff') best = ['hr', 'staff'].find(id => document.querySelector(`[data-v2-item="${id}"]`)) || null;
         if (!best && tab === 'twosix' && ctx.twosixView === 'subsidy' && document.querySelector('[data-v2-item="finance"]')) best = 'finance';
+        if (!best && tab === 'books2') best = (MENU.MENUS[roleKey] || []).flatMap(([, ids]) => ids).find(id => itemTarget(id)?.tab === 'leads2') || null;
         if (!best && tab === 'assistant-sessions' && document.querySelector('[data-v2-item="academic"]')) best = 'academic';
         document.querySelectorAll('[data-v2-item]').forEach(el => {
             const on = el.dataset.v2Item === best;

@@ -109,7 +109,7 @@ async function list(pool, user, query = {}) {
     };
     const parts = TS.BOOK_PARTS.map(p => ({ ...p, given: orders.filter(o => o.part === p.id && o.state === 'berildi').length, stock: null }));
     return { rows: shown, stats, parts, price: TS.BOOK_PRICE, role: key,
-        can: { take: ['admin', 'sotuv', 'rop'].includes(key), accept: CASHIER_ROLES.includes(key), give: CASHIER_ROLES.includes(key) } };
+        can: { own: ['sotuv', 'rop'].includes(key), take: ['admin', 'sotuv', 'rop'].includes(key), accept: CASHIER_ROLES.includes(key), give: CASHIER_ROLES.includes(key) } };
 }
 
 // Menejer pulni oldi

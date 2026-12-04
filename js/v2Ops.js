@@ -403,23 +403,28 @@ ${sect('Bot va kanallar', [['@mavriy_bot', u.telegramChatId || u.botLinked ? 'Ul
 
 
     // ── D-F0: Moliya · Umumiy ──
-    function financeHome() {
+    async function financeHome() {
         const el = takeRoot('tab-finance'); if (!el) return;
+        const monX = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
+        const exps = ((await api(`/api/v2/expenses?month=${monX}`).catch(() => null))?.items || []).filter(x => !x.auto);
         const now = new Date(); const mon = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
         shell().setTitle('Moliya', `${MONTHS[now.getMonth()][0].toUpperCase()}${MONTHS[now.getMonth()].slice(1)} · pul qayerdan keldi, qayerga ketdi, qancha qoldi`);
         let pays = []; try { const v = getItem(STORAGE_KEYS.payments, []); pays = Array.isArray(v) ? v : (v?.items || []); } catch { /* yo'q */ }
         const pd = p => String(p.date || p.createdAt || '').slice(0, 10);
         const mp = pays.filter(p => pd(p).startsWith(mon));
-        const sum = xs => xs.reduce((a, p) => a + (Number(p.amount) || 0), 0);
+        const sum = xs => xs.reduce((a, p) => a + (Number(p.amount ?? p.paid) || 0), 0);
         const inc = sum(mp);
         const so = n => n ? `${fmt(n)} so'm` : '—';
         const meth = re => sum(mp.filter(p => re.test(String(p.method || p.paymentMethod || p.type || ''))));
         const kp = (img, d, l, v, sub, c) => `<div class="g rise" style="position: relative; border-radius: 22px; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow: hidden"><img src="${IMG}${img}" alt="" class="fl" style="position: absolute; right: 12px; top: 10px; width: 54px; height: 54px; animation-delay: -${d}s"><span style="font-size: 12px; font-weight: 600; color: #4A5873; text-transform: uppercase; letter-spacing: .04em; padding-right: 56px">${l}</span><span class="h" style="font-size: 28px; font-weight: 700; color: #16233B">${esc(v)}</span><span style="font-size: 12.5px; color: ${c}; font-weight: 600">${sub}</span></div>`;
         const kv = (a, b, c = '#16233B') => `<div style="display: flex; justify-content: space-between; padding: 10px 0; border-top: 1px solid rgba(22,35,59,0.07); font-size: 13.5px"><span>${a}</span><b style="color: ${c}">${b}</b></div>`;
         const sect = (t, body, extra = '') => `<section class="g" style="border-radius: 24px; padding: 20px 22px; "><div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px"><h2 class="h" style="margin: 0; font-size: 18px">${t}</h2>${extra}</div>${body}</section>`;
-        const days = now.getDate(); const byDay = Array.from({ length: days }, (_, i) => sum(mp.filter(p => Number(pd(p).slice(8, 10)) === i + 1)));
-        const mx = Math.max(1, ...byDay);
-        const bars = byDay.map((v, i) => `<div style="flex: 1; display: grid; gap: 3px; align-items: end"><div style="height: ${Math.round(v / mx * 160)}px; border-radius: 6px 6px 0 0; background: #15803D"></div><div style="height: 0; border-radius: 0 0 6px 6px; background: #DC2626; opacity: .8"></div><span style="font-size: 11px; color: #4A5873; text-align: center">${i + 1}</span></div>`).join('');
+        const dayOf = d => Number(String(d || '').slice(8, 10));
+        const lastDay = Math.max(1, ...mp.map(p => dayOf(pd(p))), ...exps.map(x => dayOf(x.date)));
+        const days = Math.min(now.getDate(), lastDay); const byDay = Array.from({ length: days }, (_, i) => sum(mp.filter(p => dayOf(pd(p)) === i + 1)));
+        const outDay = Array.from({ length: days }, (_, i) => sum(exps.filter(x => dayOf(x.date) === i + 1)));
+        const mx = Math.max(1, ...byDay, ...outDay);
+        const bars = byDay.map((v, i) => `<div style="flex: 1; display: grid; gap: 3px; align-items: end"><div style="height: ${Math.round(v / mx * 160)}px; border-radius: 6px 6px 0 0; background: #15803D"></div><div style="height: ${Math.round(outDay[i] / mx * 160)}px; border-radius: 0 0 6px 6px; background: #DC2626; opacity: .8"></div><span style="font-size: 11px; color: #4A5873; text-align: center">${i + 1}</span></div>`).join('');
         el.innerHTML = `${finTabsSeg('Umumiy')}<div style="display: grid; grid-template-columns: repeat(4,1fr); gap: 14px">${kp('coins.png', 1, 'Tushum', so(inc), 'oy boshidan', '#15803D')}${kp('wallet.png', 2, 'Xarajat', '—', 'maosh + rasxod', '#B42318')}${kp('chart.png', 3, 'Sof foyda', '—', 'tushum − xarajat', '#27519F')}${kp('wallet.png', 4, 'Kassadagi pul', '—', 'naqd qoldiq · hozir', '#27519F')}</div>
 <div style="display: grid; grid-template-columns: 1.5fr 1fr; gap: 14px">${sect(`Kunlik oqim · ${MONTHS[now.getMonth()]}`, `<div style="display: flex; align-items: flex-end; gap: 8px; height: 220px">${bars}${days < 12 ? `<div style="flex: ${12 - days}; align-self: center; text-align: center; color: #4A5873; font-size: 13px">oy davomida toʻladi</div>` : ''}</div>`, '<span style="font-size: 12px; color: #4A5873"><span style="color: #15803D">■</span> kirim <span style="color: #B42318">■</span> chiqim</span>')}
 ${sect('Kirim usullari', kv('Naqd', so(meth(/naqd|cash/i))) + kv('Karta', so(meth(/karta|card|terminal/i))) + kv('Click / Payme / Uzum', so(meth(/click|payme|uzum/i))) + kv('Yonda (2+6)', so(meth(/yonda/i))) + kv('Davlat subsidiyasi', '—'))}</div>
@@ -582,7 +587,7 @@ ${sect('Bugun darslar', lessons.map(l => `<div style="display: flex; gap: 12px; 
     const FILTERS = [['all', 'Hammasi'], ['sotuv', 'Sotuv'], ['talim', 'Taʻlim'], ['ofis', 'Ofis']];
     const WD = ['Yakshanba', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba'];
     const initials = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase();
-    const personHtml = (p, i) => `<button type="button" class="pp" data-pid="${i}" style="animation-delay:-${(i % 5) * 0.7}s" aria-label="${esc(p.name)} — ${p.status === 'ofis' ? 'ofisda' : 'uyda'}"><span class="im"><img src="${IMG}sp${p.sprite}.png" alt="" loading="lazy"><i class="${p.status}"></i></span><span class="nm">${esc(p.name.split(' ')[0])}</span><span class="bub">${esc(p.bubble)}</span></button>`;
+    const personHtml = (p, i) => `<button type="button" class="pp" data-pid="${i}" style="animation-delay:-${(i % 5) * 0.7}s" aria-label="${esc(p.name)} — ${p.status === 'ofis' ? 'ofisda' : 'uyda'}"><span class="im"><img src="${IMG}sp${p.sprite}.png" alt="" loading="lazy"><i class="${p.status}"></i></span><span class="nm">${esc(p.short || p.name.split(' ')[0])}</span><span class="bub">${esc(p.bubble)}</span></button>`;
     const BUB = { sotuv: '📞 sotuvda', rop: '📊 reyting', admin: '👀 onlayn ofis', boshqaruvchi: '💰 kassa', ustoz: '☕ darsi yoʻq', yordamchi: '🧪 test', qabulxona: '💰 kitob puli', hr: '🗂 HR', target: '📈 target', tozalovchi: '🧹 tozalash' };
 
     function officeHtml(d) {

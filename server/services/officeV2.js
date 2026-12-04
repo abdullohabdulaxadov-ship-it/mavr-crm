@@ -113,6 +113,10 @@ async function snapshot(pool, deps) {
         people.push({ id: '', empId: e.id, name: e.name, role: MENU.ROLES[key], roleKey: key, avatar: '', gender, sprite: spriteOf(key, gender), room: roomOf(key, e.id),
             status: 'ofis', since: s.firstIn || '', late: s.lateMinutes || 0, dept: ['sotuv', 'rop'].includes(key) ? 'sotuv' : ['ustoz', 'yordamchi'].includes(key) ? 'talim' : 'ofis' });
     }
+    // Xaritadagi qisqa ism: ism; bir xil ismlilar bo'lsa «Ism F.» (Abdulloh A. / Abdulloh R.)
+    const firstOf = n => String(n || '').trim().split(/\s+/)[0] || '—';
+    const firstCount = people.reduce((m, p) => m.set(firstOf(p.name), (m.get(firstOf(p.name)) || 0) + 1), new Map());
+    people.forEach(p => { const [f, l] = String(p.name || '').trim().split(/\s+/); p.short = firstCount.get(firstOf(p.name)) > 1 && l ? `${f} ${l[0]}.` : firstOf(p.name); });
     const userOfEmp = new Map(people.filter(p => p.empId).map(p => [p.empId, p]));
     const events = [];
     for (const r of board.rows) {
