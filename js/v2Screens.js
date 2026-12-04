@@ -365,13 +365,20 @@
 
     // ── D-O1: O'quvchilar (StudentRoster bilan bir manba; amallar roster dialoglari orqali) ──
     const STU = { lc: 'active', page: 1, q: {} };
+    // +998931122470 → +998 93 112 24 70 (kanvas ko'rinishi)
+    const phoneFmt = p => { const d = String(p || '').replace(/\D/g, ''); return d.length === 12 && d.startsWith('998') ? `+${d.slice(0, 3)} ${d.slice(3, 5)} ${d.slice(5, 8)} ${d.slice(8, 10)} ${d.slice(10)}` : String(p || ''); };
+    const openStudent = id => window.switchTab('v2page', { v2page: 'student', v2id: id });
     const LC = [['active', 'Faol'], ['trial', 'Sinovda'], ['frozen', 'Muzlatilgan'], ['left', 'Tark etgan'], ['graduated', 'Tamomlagan'], ['unassigned', 'Guruhsiz']];
     // Global qidiruv (yuqoridagi «Lid, o'quvchi, guruh qidirish») shu ro'yxatni serverda filtrlaydi
     function searchStudents(q) { const v = String(q || '').trim().slice(0, 80); if (v) STU.q.q = v; else delete STU.q.q; STU.page = 1; return students(); }
     async function students() {
         const seq = (STU.seq = (STU.seq || 0) + 1);
+        // D-R1b: sotuv menejeri — «Men olib kelgan o'quvchilar» (server faqat o'z o'quvchilarini beradi)
+        if (roleKey() === 'sotuv' && window.V2Stu) { const r = window.V2Ops?.takeRoot('tab-students'); if (r) return window.V2Stu.myStudents(r); }
         const el = mount('tab-students', 'O1'); if (!el) return;
-        const tb0 = el.querySelector('tbody'); if (tb0) tb0.innerHTML = '<tr><td colspan="7" style="padding: 16px 14px; color: #4A5873">Yuklanmoqda…</td></tr>';
+        // Kanvas qatori (uslub namunasi) yuklanish qatoridan oldin saqlanadi — aks holda qatorlar 16px paddingli bo'lib qoladi
+        const tb0 = el.querySelector('tbody'); const tpl0 = tb0?.rows[0]?.cloneNode(true);
+        if (tb0) tb0.innerHTML = '<tr><td colspan="7" style="padding: 16px 14px; color: #4A5873">Yuklanmoqda…</td></tr>';
         const qs = o => new URLSearchParams({ page: String(o.page || 1), pageSize: String(o.size || 20), lifecycle: o.lc, ...STU.q }).toString();
         const { balanceState: _bs, ...cq } = STU.q;
         // 3 ta so'rov (avval 8 ta): sahifa, filtr variantlari (bir marta), bo'limlar soni (bitta so'rovda)
@@ -382,6 +389,7 @@
         const tl = el.querySelector('[role=tablist]');
         tl?.querySelectorAll('[role=tab]').forEach((a, i) => { const [k] = LC[i] || []; if (!k) return; setTab(a, k === STU.lc); const n = a.querySelector('span'); if (n) n.textContent = counts && counts[k] != null ? String(counts[k]) : '—'; a.onclick = e => { e.preventDefault(); STU.lc = k; STU.page = 1; document.querySelector(`#studentRosterRoot [data-roster-lifecycle="${k}"]`)?.click(); students(); }; });
         const data = main?.data || []; const pg = main?.pagination || { page: 1, totalItems: 0, totalPages: 1, pageSize: 20 };
+        if (tb0 && tpl0) tb0.replaceChildren(tpl0);
         const chip = (ok, title, d) => `<span title="${esc(title)}" style="height: 26px; padding: 0 8px; border-radius: 8px; display: flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 700; ${ok == null ? TAG.grey : ok ? 'background: rgba(21,128,61,0.12); color: #15803D' : 'background: rgba(180,35,24,0.10); color: #B42318'}"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>${ok == null ? '—' : ok ? '✓' : '✗'}</span>`;
         const bal = b => { const a = b?.amount; if (a == null) return '<b>—</b><div style="font-size: 11.5px; color: #4A5873">Aniqlanmagan</div>'; return b.state === 'debt' ? `<b style="color: #B42318">−${fmt(Math.abs(a))} so'm</b><div style="font-size: 11.5px; color: #4A5873">Qarzdor</div>` : b.state === 'credit' ? `<b style="color: #15803D">+${fmt(a)} so'm</b><div style="font-size: 11.5px; color: #4A5873">Avans</div>` : `<b>0 so'm</b><div style="font-size: 11.5px; color: #4A5873">To'langan</div>`; };
         const local = new Map(gi('students').map(s => [s.id, s]));
@@ -389,7 +397,7 @@
         rows(el.querySelector('table'), data.map(s => ({ ...s, __attr: ` data-stu="${esc(s.id)}"` })), s => {
             const g = s.groups?.[0]; const ls = local.get(s.id) || {}; const app = ls.appLinked || ls.appLastSeen || ls.studentAppLogin;
             return [`<div style="display: flex; gap: 12px; align-items: center">${shell().studentAvatar(s.name, s.avatarUrl || '', 38)}<div><b>${esc(s.name)}</b><div style="font-size: 11.5px; font-weight: 600; color: ${app ? '#15803D' : '#4A5873'}">${app ? `● Ilovada${ls.coins != null ? ` · ${fmt(ls.coins)} coin` : ''}` : '○ Ilovaga ulanmagan'}</div></div></div>`,
-                esc(s.phone || '—'), g ? `<b>${esc(g.name)}</b> · ${esc(/eng/.test(g.courseId || s.subject) ? 'Ingliz tili' : /pmt/i.test(g.courseId || '') ? 'PMT' : (g.courseId || '—'))}` : s.subject === 'pmt' && s.groupName ? `<b>${esc(s.groupName)}</b> · PMT` : '—',
+                esc(phoneFmt(s.phone) || '—'), g ? `<b>${esc(g.name)}</b> · ${esc(/eng/.test(g.courseId || s.subject) ? 'Ingliz tili' : /pmt/i.test(g.courseId || '') ? 'PMT' : (g.courseId || '—'))}` : s.subject === 'pmt' && s.groupName ? `<b>${esc(s.groupName)}</b> · PMT` : '—',
                 `${esc((g?.teacherName || '—').split(' ')[0])}<div style="font-size: 11.5px; color: #4A5873">${esc((s.managerName || '—').split(' ')[0])}</div>`,
                 `<div style="display: flex; gap: 6px">${chip(ls.bookGiven ?? null, 'Kitob', '<path d="M5 4h11v16H5z"/>')}${chip(app ? true : ls.appLinked === false ? false : null, 'Ilova', '<rect x="7" y="3" width="10" height="18" rx="2"/>')}${chip(ls.login || ls.studentAppLogin ? true : null, 'Login', '<circle cx="12" cy="8" r="4"/>')}</div>`,
                 bal(s.balance), `<button type="button" aria-label="Amallar" data-stu-act="${esc(s.id)}" style="width: 32px; height: 32px; border: 0; border-radius: 10px; background: rgba(22,35,59,0.05)">${dots}</button>`];
@@ -402,28 +410,34 @@
             tbl.addEventListener('click', e => {
                 const b = e.target.closest('[data-stu-act]');
                 if (b) { e.stopPropagation(); const id = b.dataset.stuAct; const rb = document.querySelector(`#studentRosterRoot [data-roster-action][data-id="${CSS.escape(id)}"]`); if (rb) rb.click(); else location.assign(`/students/${encodeURIComponent(id)}`); return; }
-                const tr = e.target.closest('[data-stu]'); if (tr) location.assign(`/students/${encodeURIComponent(tr.dataset.stu)}`);
+                const tr = e.target.closest('[data-stu]'); if (tr) openStudent(tr.dataset.stu);
             });
         }
         el.querySelectorAll('[data-stu]').forEach(tr => { tr.style.cursor = 'pointer'; });
+        // Kanvasdagidek: jadval ekran balandligida (ichida aylanadi), sahifalash pastda ko'rinib turadi
+        const sec = tbl?.closest('section'); if (sec) sec.style.maxHeight = 'max(320px, calc(100vh - 286px))';
         // Filtrlar (API bilan bir xil kalitlar)
         const o = opts || {};
         const mk = (text, key, list) => { const b = byText(el, 'button', text); if (b) dropdown(b, text.split(':')[0], list, STU.q[key] || '', v => { if (v) STU.q[key] = v; else delete STU.q[key]; STU.page = 1; students(); }); };
-        // Kurs (students.subject — PMT ham; PMT guruhlari eski modelda bo'lgani uchun «Tarif» filtrida chiqmasdi)
-        const tarifBtn = byText(el, 'button', 'Tarif: 2+6');
-        if (tarifBtn && !el.querySelector('[data-v2-kurs]')) {
-            const kb = tarifBtn.cloneNode(true); kb.dataset.v2Kurs = '1'; kb.firstChild.nodeValue = 'Kurs';
-            tarifBtn.parentNode.insertBefore(kb, tarifBtn);
-        }
+        // Tarif (kanvasdagi bitta tugma): kurslar (students.subject — PMT ham, eski modeldagi PMT guruhlari bilan) + tariflar (courseId)
         const subN = counts?.subjects?.[STU.lc] || {};
         const SUBJ = [['english', 'Ingliz tili'], ['pmt', 'PMT'], ['russian', 'Rus tili'], ['german', 'Nemis tili'], ['korean', 'Koreys tili'], ['math', 'Matematika'], ['native', 'Ona tili'], ['homework', 'Vazifaga yordam'], ['programming', 'Dasturlash']];
-        dropdown(el.querySelector('[data-v2-kurs]'), 'Kurs', SUBJ.map(([v, l]) => [v, `${l} · ${subN[v] || 0}`]), STU.q.subject || '', v => { if (v) STU.q.subject = v; else delete STU.q.subject; STU.page = 1; students(); });
-        mk('Tarif: 2+6', 'courseId', (o.courses || []).map(c => [c.id, `Tarif: ${c.name || c.title || c.id}`]));
+        const tb = byText(el, 'button', 'Tarif: 2+6');
+        const tarifOpts = [...SUBJ.filter(([v]) => subN[v] || STU.q.subject === v).map(([v, l]) => ['s:' + v, `${l} · ${subN[v] || 0}`]),
+            ...(o.courses || []).map(c => ['c:' + c.id, `Tarif: ${c.name || c.title || c.id}`]), ['cats', 'Toifalar (2+6 / naqd) →']];
+        dropdown(tb, 'Tarif', tarifOpts, STU.q.subject ? 's:' + STU.q.subject : STU.q.courseId ? 'c:' + STU.q.courseId : '', v => {
+            if (v === 'cats') { window.switchTab('v2page', { v2page: 'student-cats' }); return; }
+            delete STU.q.subject; delete STU.q.courseId;
+            if (v.startsWith('s:')) STU.q.subject = v.slice(2); else if (v.startsWith('c:')) STU.q.courseId = v.slice(2);
+            STU.page = 1; students();
+        });
+        if (tb && !STU.q.subject && !STU.q.courseId) tb.firstChild.nodeValue = 'Tarif';
+        else if (tb) tb.firstChild.nodeValue = (tarifOpts.find(x => x[0] === (STU.q.subject ? 's:' + STU.q.subject : 'c:' + STU.q.courseId))?.[1] || 'Tarif').replace(/ · \d+$/, '');
         mk('Guruh', 'groupId', (o.groups || []).map(g => [g.id, g.name || g.id]));
         mk('Ustoz', 'teacherId', (o.teachers || []).map(t => [t.id, t.name || t.id]));
         mk('Balans', 'balanceState', [['debt', 'Qarzdorlar'], ['zero', "Qarzi yo'qlar"], ['credit', 'Avansdagilar'], ['unknown', 'Aniqlanmagan']]);
-        const tb = byText(el, 'button', 'Tarif: 2+6'); if (tb && !STU.q.courseId) tb.firstChild.nodeValue = 'Tarif';
         ['Kitob: berilmagan', "Ilova: o'rnatmagan"].forEach(t => { const b = byText(el, 'button', t); if (b) b.onclick = () => { b.dataset.on = b.dataset.on ? '' : '1'; b.style.outline = b.dataset.on ? '2px solid #27519F' : ''; }; });
+        const addB = byText(el, 'button', "O'quvchi qo'shish"); if (addB && !['admin', 'rop', 'qabulxona'].includes(roleKey())) addB.style.visibility = 'hidden';
         onBtn(el, "O'quvchi qo'shish", () => { const c = document.querySelector('#studentRosterRoot [data-roster-create]'); if (c) c.click(); else document.getElementById('addStudentBtn')?.click(); });
         onBtn(el, 'Excel', () => csv(`oquvchilar-${STU.lc}.csv`, ["O'quvchi", 'Telefon', 'Guruh', 'Ustoz', 'Menejer', 'Balans'], data.map(s => [s.name, s.phone, s.groups?.[0]?.name, s.groups?.[0]?.teacherName, s.managerName, s.balance?.amount])));
         // Sahifalash
@@ -432,11 +446,11 @@
         if (info) info.textContent = `${from}–${to} / ${pg.totalItems} · zich ko'rinish`;
         const pb = [...el.querySelectorAll('button')].filter(b => /^(‹|›|\d+|…)$/.test(b.textContent.trim()));
         if (pb.length) {
-            const nav = pb[0].parentElement; const st = pb[1]?.getAttribute('style') || pb[0].getAttribute('style'); const stOn = pb.find(b => /#16233B/.test(b.getAttribute('style') || ''))?.getAttribute('style') || st;
+            const nav = pb[0].parentElement; const st = (pb[0].getAttribute('style') || '').replace(/font-weight:\s*\d+/, 'font-weight: 500'); const stOn = st.replace('font-weight: 500', 'font-weight: 700');
             const pages = Array.from({ length: Math.max(1, pg.totalPages) }, (_, i) => i + 1).filter(p => p <= 3 || p === pg.totalPages || Math.abs(p - pg.page) <= 1);
-            let html = `<button type="button" data-pg="${pg.page - 1}" aria-label="Oldingi" style="${pb[0].getAttribute('style')}">‹</button>`; let last = 0;
-            pages.forEach(p => { if (p - last > 1) html += `<button type="button" disabled style="${st}">…</button>`; html += `<button type="button" data-pg="${p}" style="${p === pg.page ? stOn : st}">${p}</button>`; last = p; });
-            html += `<button type="button" data-pg="${pg.page + 1}" aria-label="Keyingi" style="${pb[pb.length - 1].getAttribute('style')}">›</button>`;
+            let html = `<button type="button" class="g" data-pg="${pg.page - 1}" aria-label="Oldingi" style="${st}">‹</button>`; let last = 0;
+            pages.forEach(p => { if (p - last > 1) html += `<button type="button" class="g" disabled style="${st}">…</button>`; html += `<button type="button" class="g" data-pg="${p}" style="${p === pg.page ? stOn : st}">${p}</button>`; last = p; });
+            html += `<button type="button" class="g" data-pg="${pg.page + 1}" aria-label="Keyingi" style="${st}">›</button>`;
             pb.forEach(b => b.remove()); nav.insertAdjacentHTML('beforeend', html);
             nav.querySelectorAll('[data-pg]').forEach(b => b.onclick = () => { const p = Number(b.dataset.pg); if (p < 1 || p > pg.totalPages || p === pg.page) return; STU.page = p; students(); });
         }
@@ -534,7 +548,7 @@
         'teachers:trial': trials, students, 'marketing:target': target, 'student-app': studentApp, analitika: analytics, settings,
     };
     // Admin ekranining o'zi boshqa rollarga ham (eski ekran o'rniga): Marketing — ROP va targetolog, Akademik — ROP
-    const ALSO_FOR = { 'marketing:target': ['rop', 'target'], 'teachers:trial': ['rop'] };
+    const ALSO_FOR = { 'marketing:target': ['rop', 'target'], 'teachers:trial': ['rop'], students: ['rop', 'qabulxona', 'sotuv'] };
     const ADMIN_ONLY = new Set(['students', 'marketing:target', 'student-app', 'analitika', 'settings', 'teachers:trial']);
     function route(key) {
         if (!isV2() || window.__v2old) return false;
