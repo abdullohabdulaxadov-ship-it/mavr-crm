@@ -228,3 +228,35 @@ body.v2 .sr-count { font-size: 12.5px; }
 .v2-lcard:hover { box-shadow: inset 0 1px 0 rgba(255,255,255,0.95), 0 12px 28px rgba(22,35,59,0.12); }
 .v2-lcard:focus-visible { outline: 2px solid #27519F; outline-offset: 2px; }
 .v2-lcard { content-visibility: auto; contain-intrinsic-size: auto 96px; } /* ekrandan tashqaridagi kartalar chizilmaydi */
+/* D-G2 guruh profili · Davomat jadvali — kanvas: 26px kvadrat, keldi = ko'k ✓, kelmadi = qizil ×, belgilanmagan = «·» */
+.grp-v2 .grp-v2sec .grp-att-head{margin-bottom:10px}
+.grp-v2 .grp-v2sec .grp-att-head h3{font-size:18px;font-family:'Space Grotesk',Inter,sans-serif;font-weight:700;color:#16233B}
+.grp-v2 .grp-att-nav .btn-ghost{padding:3px 8px;font-size:12px}
+.grp-v2 .grp-att-legend{font-size:12.5px;color:#16233B}
+.grp-v2 .grp-att-scroll{border:0;border-radius:0}
+.grp-v2 .grp-att{font-size:12px;width:100%}
+.grp-v2 .grp-att th,.grp-v2 .grp-att td{padding:4px;border-bottom:0;background:transparent}
+.grp-v2 .grp-att tbody tr{box-shadow:inset 0 1px 0 rgba(22,35,59,.07)}
+.grp-v2 .grp-att thead th{background:transparent;color:#4A5873;padding:8px 2px;font-weight:700}
+.grp-v2 .grp-att .grp-att-name{background:transparent;padding:6px 12px;font-size:13px;font-weight:700;color:#16233B;min-width:200px}
+.grp-v2 .grp-att thead .grp-att-name{color:#4A5873;font-size:12px}
+.grp-v2 .grp-att-mark{min-width:26px;width:26px;height:26px;padding:0;border-radius:8px;border:0;background:transparent;font-size:0;color:#B42318}
+.grp-v2 .grp-att-mark:not([class*="--"])::after{content:'·';font-size:14px}
+.grp-v2 .grp-att-mark--present,.grp-v2 .grp-att-mark--late{background:#27519F center/14px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6L9 17l-5-5'/%3E%3C/svg%3E")}
+.grp-v2 .grp-att-mark--late{background-color:#B45309}
+.grp-v2 .grp-att-mark--absent{background:rgba(180,35,24,.14)}
+.grp-v2 .grp-att-mark--absent::after{content:'×';font-size:13px;color:#B42318}
+.grp-v2 .grp-att-mark--excused{background:rgba(180,83,9,.14)}
+.grp-v2 .grp-att-mark--excused::after{content:'s';font-size:11px;font-weight:700;color:#B45309}
+.grp-v2 .grp-att-mark--frozen{font-size:12px;color:#3568C4;background:rgba(53,104,196,.12)}
+.grp-v2 .grp-att-mark.is-future{background:transparent;border:0}
+.grp-v2 .grp-att-legend .grp-att-mark{width:14px;min-width:14px;height:14px;border-radius:4px}
+.grp-v2 .grp-att-all{font-size:9px;padding:0 4px}
+.grp-v2-extra{margin-top:6px}
+/* D-G3 «Guruh ochish» — kanvas kartasi (780px, 28px burchak, 26px ichki chet); modal sarlavha/futeri yashirin */
+.modal.modal--g3{width:780px;max-width:calc(100vw - 40px);border-radius:28px;padding:26px;background:rgba(255,255,255,.95);box-shadow:0 30px 80px rgba(22,35,59,.22)}
+.modal.modal--g3 .modal-header,.modal.modal--g3 .modal-footer{display:none}
+.modal.modal--g3 .modal-body{padding:0;overflow:visible;max-height:none}
+.modal-overlay:has(.modal--g3){background:rgba(22,35,59,.30);backdrop-filter:none;-webkit-backdrop-filter:none}
+body.g3-open #groupsRoot{visibility:hidden}
+.grp-g3 select{-webkit-appearance:none;appearance:none}

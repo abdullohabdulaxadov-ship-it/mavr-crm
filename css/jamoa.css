@@ -153,3 +153,15 @@ nav.tb a{min-height:44px}
 /* Uzun ro'yxatlarda blur kamaytiriladi (qotmasin) */
 .card.tight{backdrop-filter:blur(10px) saturate(160%);-webkit-backdrop-filter:blur(10px) saturate(160%)}
 @media (prefers-reduced-motion:reduce){.row:active,.btn:active,.chip:active,nav.tb a:active{transform:none}}
+/* Kanvas J-Group* sheet: 30px burchak, shisha fon, 18px chet, 14px oraliq */
+.sheet.cs{border-radius:30px 30px 0 0;background:rgba(248,250,254,.96);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);box-shadow:0 -10px 40px rgba(22,35,59,.18),inset 0 1px 0 rgba(255,255,255,.95);padding:10px 18px calc(var(--safe-b) + 22px);gap:14px}
+.sheet.cs .grab{margin:0 auto;flex-shrink:0}
+.sheet.cs input::placeholder,.sheet.cs textarea::placeholder{color:#4B5870;opacity:1}
+#sheet-root:has(.sheet.cs) .sheet-bg{background:rgba(22,35,59,.38)}
+.sheet.cs span:has(>input[type=date]),.sheet.cs span:has(>input[type=datetime-local]),.sheet.cs span:has(>input[type=time]){position:relative}
+.sheet.cs span>input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:auto;height:auto;opacity:0;cursor:pointer}
+/* J2-GroupCreate qatorlari: qiymat — qalin, o'ngda; tizim ikonkalari yashirin (bosilsa tanlagich ochiladi) */
+.j2c input::placeholder{color:#16233B;opacity:1;font-weight:700}
+.j2c input{position:relative}
+.j2c input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:auto;height:auto;opacity:0;cursor:pointer}
+.j2c input::-webkit-datetime-edit{padding:0}

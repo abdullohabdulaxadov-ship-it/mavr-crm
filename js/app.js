@@ -6776,6 +6776,7 @@ function openModal(title, bodyHtml, footerHtml, options = {}) {
     if (_groupModalKeyHandler) document.removeEventListener('keydown', _groupModalKeyHandler, true);
     _groupModalKeyHandler = null;
     if (modal) modal.classList.toggle('modal--wide', !!options.wide);
+    if (modal) modal.classList.toggle('modal--g3', !!options.g3);
     document.getElementById('modalTitle').textContent = title;
     document.getElementById('modalBody').innerHTML = bodyHtml;
     document.getElementById('modalFooter').innerHTML = footerHtml || '';
@@ -6810,6 +6811,7 @@ function closeModal() {
     overlay?.querySelectorAll('[data-parent-secret]').forEach(input => { input.value = ''; });
     const modal = overlay?.querySelector('.modal');
     if (modal) modal.classList.remove('modal--wide');
+    if (modal?.classList.contains('modal--g3')) { modal.classList.remove('modal--g3'); document.body.classList.remove('g3-open'); if (typeof paintGroups === 'function' && _groupsView.mode === 'list') paintGroups(); }
     if (overlay) overlay.style.display = 'none';
     document.body.classList.remove('modal-open');
     if (_groupModalKeyHandler) document.removeEventListener('keydown', _groupModalKeyHandler, true);
@@ -38580,7 +38582,7 @@ function paintGroups() {
     const focusSearch = active && active.matches?.('[data-grp-filter="q"]') && root.contains(active);
     const caret = focusSearch ? active.selectionStart : null;
     if (_groupsView.mode === 'settings' && canManageStudyGroups()) root.innerHTML = renderGroupSettingsHtml();
-    else if (_groupsView.mode === 'profile' && _groupsView.detail) root.innerHTML = renderGroupProfileHtml();
+    else if (_groupsView.mode === 'profile' && _groupsView.detail) root.innerHTML = document.body.classList.contains('v2') ? renderGroupProfileHtmlV2() : renderGroupProfileHtml();
     else {
         _groupsView.mode = 'list';
         root.innerHTML = document.body.classList.contains('v2') ? renderGroupsListHtmlV2() : renderGroupsListHtml();
@@ -38796,6 +38798,11 @@ function handleGroupAction(action, el) {
             Object.assign(v, { status: 'active', teacher: 'all', days: 'all', course: 'all', tag: 'all', from: '', to: '', q: '' });
             return paintGroups();
         case 'edit-group': return openStudyGroupForm(v.groupId);
+        case 'copy-tg': {
+            const link = v.detail?.group?.telegramLink;
+            if (!link) return showMiniToast("Telegram havola kiritilmagan — «Tahrirlash» orqali qo'shing", 3500);
+            return navigator.clipboard?.writeText(link).then(() => showMiniToast('Havola nusxalandi', 2000), () => showMiniToast(link, 5000));
+        }
         case 'delete-group': return deleteStudyGroup(v.groupId);
         case 'sms-group': return openGroupSmsModal(v.groupId);
         case 'add-member': return openGroupAddMemberModal(v.groupId);
@@ -38889,7 +38896,32 @@ async function openStudyGroupForm(groupId, preset = {}) {
         const label = `${r.name}${r.capacity ? ` · ${r.capacity} kishilik` : ''}${conflict ? ` — band (${conflict.name} ${conflict.timeStart})` : ''}`;
         return `<option value="${escapeHtml(r.id)}"${r.id === candidate.roomId ? ' selected' : ''}>${escapeHtml(label)}</option>`;
     })].join('');
-    openModal(existing ? 'Guruhni tahrirlash' : 'Yangi guruh',
+    // D-G3 (V2, yangi guruh): kanvas — 780px karta, 3 ustunli maydonlar, Telegram havola, bo'sh xona/vaqt holati
+    const g3 = !existing && document.body.classList.contains('v2');
+    const g3f = (label, ctl) => `<label style="display: grid; gap: 5px; font-size: 12.5px; font-weight: 600; min-width: 0">${label}${ctl}</label>`;
+    const g3c = 'height: 44px; border-radius: 12px; border: 1px solid rgba(22,35,59,0.14); padding: 0 12px; font-size: 14px; background: #FFFFFF; color: #16233B; width: 100%; min-width: 0; box-sizing: border-box; font-weight: 400';
+    if (g3) openModal('Guruh ochish', `<form class="grp-form grp-g3" id="grpForm" autocomplete="off" style="display: grid; gap: 14px">
+            <div style="display: flex; justify-content: space-between"><div><h2 class="h" style="margin: 0; font-size: 21px">Guruh ochish</h2><div style="font-size: 13px; color: #4A5873; margin-top: 4px">Faqat boʻsh sinf xonasi va vaqt taklif qilinadi</div></div><button type="button" aria-label="Yopish" data-g3-close style="width: 36px; height: 36px; border: 0; border-radius: 12px; background: rgba(22,35,59,0.06); color: #16233B; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px">
+                ${g3f('Nomi', `<input name="name" maxlength="40" value="${escapeHtml(g.name)}" placeholder="A-4" style="${g3c}">`)}
+                ${g3f('Kurs', `<select name="courseId" style="${g3c}"><option value="">— Tanlang —</option>${courses.map(c => `<option value="${escapeHtml(c.id)}" data-lang="${escapeHtml(c.lang)}"${c.id === g.courseId ? ' selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}</select>`)}
+                ${g3f('Ustoz', `<select name="teacherId" style="${g3c}">${teacherOpts(course?.lang, g.teacherId)}</select>`)}
+                ${g3f('Kunlar', `<select name="days" style="${g3c}">${GROUP_DAYS_OPTIONS.map(([id, label]) => `<option value="${id}"${id === g.days ? ' selected' : ''}>${({ toq: 'Du-Chor-Ju', juft: 'Se-Pay-Sha', daily: 'Har kuni', custom: 'Maxsus grafik' })[id] || label}</option>`).join('')}</select>`)}
+                ${g3f('Vaqt', `<input type="time" name="timeStart" value="${escapeHtml(g.timeStart)}" list="grpG3Slots" style="${g3c}"><datalist id="grpG3Slots">${['09:00', '10:30', '14:00', '15:30', '17:00'].map(t => `<option value="${t}">`).join('')}</datalist>`)}
+                ${g3f('Davomiyligi', `<select name="duration" style="${g3c}">${GROUP_DURATIONS.map(n => `<option value="${n}"${n === Number(g.duration || GROUP_DEFAULT_DURATION) ? ' selected' : ''}>${n} daq</option>`).join('')}</select>`)}
+                ${g3f('Xona (faqat sinf xonalari)', `<select name="roomId" data-room-select style="${g3c}">${roomOptions({ ...g, id: '' })}</select>`)}
+                ${g3f('Boshlanish', `<input type="date" name="startDate" value="${escapeHtml(g.startDate || '')}" style="${g3c}">`)}
+                ${g3f('Sigʻim', `<input data-g3-cap readonly value="" style="${g3c}">`)}
+            </div>
+            <div class="form-group grp-weekdays" data-weekdays hidden><label>Hafta kunlari</label><div>${GROUP_WEEKDAYS.map(([n, label]) => `<label class="grp-chip-check"><input type="checkbox" name="weekday" value="${n}"> ${label}</label>`).join('')}</div></div>
+            ${g3f('Telegram guruh havolasi *', `<div style="display: flex; align-items: center; gap: 10px; height: 46px; border-radius: 12px; border: 1px solid rgba(34,158,217,.5); padding: 0 12px; background: #FFFFFF"><span style="width: 22px; height: 22px; border-radius: 11px; background: #229ED9; color: #fff; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.5 3.5 2.8 10.7c-1.3.5-1.3 1.2-.2 1.6l4.8 1.5 1.8 5.6c.2.6.4.8.9.8.4 0 .6-.2.8-.4l2.4-2.3 4.9 3.6c.9.5 1.5.2 1.8-.8L23.4 5c.3-1.3-.5-1.9-1.9-1.5z"/></svg></span><input name="telegramLink" required placeholder="https://t.me/+[havola]" value="${escapeHtml(g.telegramLink || '')}" style="flex: 1; min-width: 0; border: 0; outline: 0; font-size: 14px; background: transparent; color: #16233B"><span data-g3-tg style="font-size: 12px; font-weight: 700; white-space: nowrap"></span></div>`)}
+            <input type="hidden" name="secondTeacherId" value=""><input type="hidden" name="tags" value=""><input type="hidden" name="endDate" value="${escapeHtml(g.endDate || '')}">
+            <div data-g3-ok style="padding: 12px; border-radius: 14px; background: rgba(21,128,61,0.08); color: #15803D; font-size: 13px"></div>
+            <p class="grp-form-warning" data-room-warning hidden></p>
+            <div style="display: flex; justify-content: flex-end; gap: 10px"><button type="button" class="g" data-g3-close style="height: 44px; padding: 0 16px; border-radius: 14px; font-weight: 600; font-size: 14px; color: #16233B; display: flex; align-items: center; gap: 8px; border: 0">Bekor</button><button type="button" id="grpFormSave" style="height: 44px; padding: 0 18px; border-radius: 14px; border: 0; background: #27519F; color: #FFFFFF; font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 8px; box-shadow: 0 8px 18px rgba(39,81,159,0.28)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>Guruh ochish</button></div>
+        </form>`, '', { g3: true });
+    if (g3) { document.body.classList.add('g3-open'); window.MavrShell?.setTitle('Guruhlar', 'Yangi guruh'); }
+    else openModal(existing ? 'Guruhni tahrirlash' : 'Yangi guruh',
         `<form class="grp-form" id="grpForm" autocomplete="off">
             <div class="form-group"><label>Nomi</label><input class="form-control" name="name" maxlength="40" value="${escapeHtml(g.name)}" placeholder="Masalan: A-4">
                 <p class="grp-hint">«A-4», «PMT-1», «R-3» kabi nom sotuv bo'limidagi raqamli guruh bilan bog'lanadi — sinov darsi va to'lovda shu guruh tanlanadi.</p></div>
@@ -38978,6 +39010,22 @@ async function openStudyGroupForm(groupId, preset = {}) {
         refresh();
     }));
     refresh();
+    if (g3) {
+        form.querySelectorAll('[data-g3-close]').forEach(b => b.addEventListener('click', () => closeModal()));
+        const okBox = form.querySelector('[data-g3-ok]');
+        const g3upd = () => {
+            const d = read(); const room = groupRoom(d); const conflict = groupRoomConflict(d);
+            form.querySelector('[data-g3-cap]').value = room?.capacity || '';
+            const tg = form.querySelector('[data-g3-tg]'); const okTg = /^https?:\/\/(t\.me|telegram\.me)\/.+/i.test(d.telegramLink);
+            tg.textContent = d.telegramLink ? (okTg ? '✓ tekshirildi' : 't.me havola emas') : ''; tg.style.color = okTg ? '#15803D' : '#B42318';
+            const tBusy = d.teacherId && d.timeStart && (_groupsData.groups || []).some(x => (x.teacherId === d.teacherId || x.secondTeacherId === d.teacherId) && groupRoomConflict({ ...d, roomId: 'z' }, [{ ...x, roomId: 'z' }]));
+            const free = (_groupsData.settings.rooms || []).filter(r => !groupRoomConflict({ ...d, roomId: r.id })).map(r => (r.name || '').replace(/\D+/g, '') || r.name);
+            const tName = (groupTeacherName(d.teacherId) || '').split(' ')[0];
+            okBox.style.background = conflict || tBusy ? 'rgba(180,35,24,0.08)' : 'rgba(21,128,61,0.08)'; okBox.style.color = conflict || tBusy ? '#B42318' : '#15803D';
+            okBox.textContent = [room && d.timeStart ? `${conflict ? '✕' : '✓'} ${room.name} ${groupDaysLabel(d)} ${d.timeStart} da ${conflict ? 'band' : 'boʻsh'}` : '', tName && d.timeStart ? `${tBusy ? '✕' : '✓'} ${tName} bu vaqtda ${tBusy ? 'band' : 'boʻsh'}` : '', `xonalar: ${free.join(', ') || '—'}`, 'vaqtlar: 09:00, 10:30, 14:00, 15:30, 17:00'].filter(Boolean).join(' · ');
+        };
+        form.addEventListener('change', g3upd); form.addEventListener('input', g3upd); g3upd();
+    }
 
     const save = async (force = false) => {
         const data = read();
@@ -39188,6 +39236,64 @@ function renderGroupProfileHtml() {
         <div class="grp-tabs" role="tablist">${tabs.map(([id, label]) => `<button type="button" role="tab" class="grp-tab${v.tab === id ? ' is-active' : ''}" data-grp-action="tab" data-tab="${id}">${label}</button>`).join('')}</div>
         <section class="card grp-card grp-tab-panel">${v.tab === 'attendance' ? renderGroupAttendanceHtml(v.detail) : v.tab === 'grades' ? renderGroupGradesHtml(v.detail) : v.tab === 'materials' ? renderGroupMaterialsHtml(v.detail) : v.tab === 'exams' ? renderGroupExamsHtml(v.detail) : v.tab === 'discounts' ? renderGroupDiscountsHtml(v.detail) : v.tab === 'notes' ? renderGroupNotesHtml(events, memberName) : renderGroupHistoryHtml(events, memberName)}</section>
     </div>`;
+}
+
+// ── D-G2/G4/G5: guruh profili (V2 kanvas) — sarlavha, 5 KPI, tablar + amallar, tab paneli.
+// Eski blok (pasport, o'quvchilar ro'yxati va ⋮ amallari, eslatma, vazifalar) Davomat tabida pastda qoladi.
+function renderGroupProfileHtmlV2() {
+    const v = _groupsView;
+    const { group, members, events } = v.detail;
+    const course = groupCourse(group);
+    const room = groupRoom(group);
+    const live = members.filter(m => m.status !== 'archived');
+    const activeCount = live.filter(m => m.status === 'active').length;
+    const canManage = canManageStudyGroups();
+    const memberName = sid => members.find(m => m.studentId === sid)?.name || '';
+    const SUB = { grades: 'baholar va imtihonlar', history: "Kim nima qildi — o'zgarmas tarix", materials: 'onlayn darslar va materiallar', discounts: 'chegirmali narxlar', exams: 'imtihonlar', notes: 'izohlar' };
+    const teacher = groupTeacherName(group.teacherId) || "O'qituvchi tanlanmagan";
+    window.MavrShell?.setTitle(`${group.name} · ${course?.name || 'Kurs tanlanmagan'}`, v.tab === 'attendance' ? `${teacher} · ${groupDaysLabel(group)} ${group.timeStart || ''} · ${activeCount} o'quvchi` : `${teacher} · ${SUB[v.tab] || ''}`);
+    const month = groupAttMonth(v.detail);
+    const att = _groupAtt.key === `${group.id}|${month}` ? _groupAtt.data : null;
+    const att2 = att ? (att.marks || []).filter(mk => mk.date <= (att.today || groupToday())) : [];
+    const attPct = att2.length ? `${Math.round(att2.filter(mk => mk.status === 'present' || mk.status === 'late').length / att2.length * 100)}%` : '—';
+    const debtors = live.filter(m => m.hasLedger && Number(m.balance) < 0).length;
+    const MON = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+    const kpi = (l, val, sub, img, d, col = '#27519F') => `<div class="g rise" style="position: relative; border-radius: 22px; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow: hidden">${img ? `<img src="images/v2/${img}" alt="" class="fl" style="position: absolute; right: 12px; top: 10px; width: 54px; height: 54px; animation-delay: -${d}s">` : ''}<span style="font-size: 12px; font-weight: 600; color: #4A5873; text-transform: uppercase; letter-spacing: .04em; padding-right: 56px">${escapeHtml(l)}</span><span class="h" style="font-size: 28px; font-weight: 700; color: #16233B">${escapeHtml(val)}</span><span style="font-size: 12.5px; color: ${col}; font-weight: 600">${escapeHtml(sub)}</span></div>`;
+    const cap = room?.capacity || 0;
+    const kpis = `<div style="display: grid; grid-template-columns: repeat(5,1fr); gap: 12px">
+        ${kpi('Narx', course?.price ? Number(course.price).toLocaleString('ru-RU').replace(/,/g, ' ') : '—', (group.tags || []).includes('2+6') ? '2+6 tarifi' : 'oylik', '', 0)}
+        ${kpi("O'quvchilar", `${activeCount}${cap ? '/' + cap : ''}`, "sig'im", 'cap.png', 1)}
+        ${kpi(`Davomat · ${MON[Number(month.slice(5, 7)) - 1] || ''}`, attPct, 'kelgan / dars', 'calendar.png', 1)}
+        ${kpi('Qarzdorlar', String(debtors), 'kassa jurnali', 'wallet.png', 4, '#B42318')}
+        ${kpi('Ilovada', `—/${activeCount}`, 'Student App', 'phone.png', 17)}
+    </div>`;
+    const TABS = [['attendance', 'Davomat'], ['grades', 'Baholash'], ['materials', 'Materiallar'], ['discounts', 'Chegirmalar'], ['exams', 'Imtihonlar'], ['history', 'Tarix'], ['notes', 'Izohlar']];
+    const tabs = `<div class="g" role="tablist" style="display: flex; gap: 4px; padding: 5px; border-radius: 16px; align-self: flex-start; flex-wrap: wrap; flex: 0 1 auto; min-width: 0">${TABS.map(([id, label]) => `<button type="button" role="tab" aria-selected="${v.tab === id}" data-grp-action="tab" data-tab="${id}" style="height: 36px; padding: 0 14px; border-radius: 12px; border: 0; display: flex; align-items: center; gap: 6px; font-size: 13.5px; ${v.tab === id ? 'font-weight: 700; background: #16233B; color: #FFFFFF' : 'font-weight: 500; background: transparent; color: #33415C'}">${label}</button>`).join('')}</div>`;
+    const acts = v.tab !== 'attendance' ? '' : `<span style="margin-left: auto"></span>
+        ${group.telegramLink ? `<a href="${escapeHtml(group.telegramLink)}" target="_blank" rel="noopener" title="${escapeHtml(group.name)} Telegram guruhiga o'tish" style="display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px 5px 5px; border-radius: 999px; background: rgba(34,158,217,0.10); color: #0B6FA4; font-size: 12.5px; font-weight: 700; text-decoration: none"><span style="width: 22px; height: 22px; border-radius: 11px; background: #229ED9; color: #fff; display: inline-flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.5 3.5 2.8 10.7c-1.3.5-1.3 1.2-.2 1.6l4.8 1.5 1.8 5.6c.2.6.4.8.9.8.4 0 .6-.2.8-.4l2.4-2.3 4.9 3.6c.9.5 1.5.2 1.8-.8L23.4 5c.3-1.3-.5-1.9-1.9-1.5z"/></svg></span>${escapeHtml(group.name)} Telegram guruhi</a>` : `<span style="font-size: 12.5px; font-weight: 700; color: #B42318">Telegram havola yo'q</span>`}
+        <button type="button" class="g" data-grp-action="copy-tg" style="height: 44px; padding: 0 16px; border-radius: 14px; font-weight: 600; font-size: 14px; color: #16233B; display: flex; align-items: center; gap: 8px">Havolani nusxalash</button>
+        ${canManage ? `<button type="button" data-grp-action="add-member" style="flex-shrink: 0; height: 44px; padding: 0 18px; border-radius: 14px; border: 0; background: #27519F; color: #FFFFFF; font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 8px; box-shadow: 0 8px 18px rgba(39,81,159,0.28)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>O'quvchi qo'shish</button>` : ''}`;
+    const sec = (inner, pad = '20px 22px') => `<section class="g grp-v2sec" style="border-radius: 24px; padding: ${pad}; min-width: 0">${inner}</section>`;
+    let panel;
+    if (v.tab === 'attendance') {
+        const MS = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
+        panel = sec(renderGroupAttendanceHtml(v.detail).replace('<h3>Davomat</h3>', `<h3>${MS[Number(month.slice(5, 7)) - 1] || ''} ${month.slice(0, 4)}</h3>`), '18px 18px');
+    } else if (v.tab === 'grades') {
+        panel = `<div style="display: grid; grid-template-columns: 1.4fr 1fr; gap: 14px; align-items: start">${sec(renderGroupGradesHtml(v.detail), '16px 18px')}${sec(renderGroupExamsHtml(v.detail))}${sec(renderGroupMaterialsHtml(v.detail))}</div>`;
+    } else if (v.tab === 'history') {
+        const h2 = t => `<div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px"><h2 class="h" style="margin: 0; font-size: 18px">${t}</h2></div>`;
+        panel = `<div style="display: grid; grid-template-columns: 1.4fr 1fr; gap: 14px; align-items: start">${sec(h2('Tarix') + renderGroupHistoryHtml(events, memberName))}${sec(renderGroupDiscountsHtml(v.detail).replace('Chegirmali narx', 'Chegirmalar / maxsus narx'))}</div>`;
+    } else {
+        panel = sec(v.tab === 'materials' ? renderGroupMaterialsHtml(v.detail) : v.tab === 'exams' ? renderGroupExamsHtml(v.detail) : v.tab === 'discounts' ? renderGroupDiscountsHtml(v.detail) : renderGroupNotesHtml(events, memberName));
+    }
+    // Eski funksional bloklar (o'quvchi amallari, pasport, eslatmalar) — faqat Davomat tabida, kanvas ostida
+    let extra = '';
+    if (v.tab === 'attendance') {
+        const old = renderGroupProfileHtml();
+        const a = old.indexOf('<div class="grp-profile-grid">'); const b = old.indexOf('<div class="grp-tabs"');
+        if (a >= 0 && b > a) extra = `<div class="grp-wrap grp-v2-extra"><button type="button" class="btn-ghost grp-back" data-grp-action="back">← Guruhlar</button>${old.slice(a, b)}</div>`;
+    }
+    return `<div class="grp-v2" style="display: flex; flex-direction: column; gap: 14px">${v.tab === 'attendance' ? kpis : ''}<div style="display: flex; gap: 10px; align-items: center">${tabs}${acts}</div>${panel}${extra}</div>`;
 }
 
 function renderGroupHistoryHtml(events, memberName) {
