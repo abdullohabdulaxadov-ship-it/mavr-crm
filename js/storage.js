@@ -480,6 +480,15 @@ async function initStorage() {
         // kirishda "Saqlash xatoligi" (BULK_DELETE_BLOCKED, STUDENT_CASH_LOCKED,
         // 403) toast'lari chiqardi. Eski ustoz yozuvlari o'chirilmaydi —
         // ro'yxatlar baribir HR bo'yicha filtrlanadi (filterTeachersByTypeAndSubject).
+        // Keshdagi foydalanuvchi (ism, avatar) eskirib qolmasin — fonda yangilanadi.
+        try {
+            const oldAv = getItem(STORAGE_KEYS.currentUser, null)?.avatar || '';
+            if (typeof apiMe === 'function') apiMe().then(u => {
+                if (u && oldAv && u.avatar && u.avatar !== oldAv && typeof document !== 'undefined') {
+                    document.querySelectorAll('img').forEach(img => { if (img.getAttribute('src') === oldAv) img.setAttribute('src', u.avatar); });
+                }
+            }).catch(() => {});
+        } catch { /* jim */ }
         _bootLocalOnly = true;
         try {
             await migrateTeachers();
