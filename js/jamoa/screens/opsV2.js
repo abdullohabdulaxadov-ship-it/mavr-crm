@@ -8,7 +8,7 @@ const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avg
 const mName = ym => MONTHS[Number(String(ym).slice(5, 7)) - 1] || '';
 const hm = iso => iso ? new Date(iso).toLocaleTimeString('en-GB', { timeZone: 'Asia/Tashkent', hour: '2-digit', minute: '2-digit' }) : '';
 const refresh = () => dispatchEvent(new HashChangeEvent('hashchange'));
-const RB = 'width:44px;height:44px;border-radius:22px;color:#16233B;display:flex;align-items:center;justify-content:center;text-decoration:none;flex-shrink:0';
+const RB = 'box-sizing:content-box;width:44px;height:44px;border-radius:22px;color:#16233B;display:flex;align-items:center;justify-content:center;text-decoration:none;flex-shrink:0';
 const bell = `<a href="#/notif" class="g" aria-label="Bildirishnomalar" style="${RB}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 003.4 0"></path></svg></a>`;
 const head = (sub, title) => `<div style="display:flex;align-items:center;gap:12px"><div style="flex:1;min-width:0"><div style="font-size:13px;color:#4B5870;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(sub)}</div><div style="font-size:19px;font-weight:700">${esc(title)}</div></div>${bell}</div>`;
 const sec = (inner, title = '', st = '') => `<section class="g j2s" style="border-radius:20px;padding:14px;${st}">${title ? `<b class="h" style="font-size:15px">${esc(title)}</b>` : ''}${inner}</section>`;
