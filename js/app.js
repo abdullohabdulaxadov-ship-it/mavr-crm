@@ -15679,9 +15679,9 @@ function botSectionVisible() {
 // O'quvchi avatari (Mavr English ilovasidagi bilan bir xil) — bo'lmasa bosh harflar
 function studentAvatarMini(s, initials) {
     // Student App'da tanlangan avatar (ilova havolasi yoki CRM /uploads[/avatars]/ fayli)
-    const url = String(s?.avatarUrl || '');
+    const url = String(s?.avatarUrl || (/^[bg]\d{1,2}$/.test(s?.avatarAuto || '') ? `/images/students/${s.avatarAuto}.webp` : ''));
     const fb = `<div class="student-avatar-mini">${escapeHtml(initials || '?')}</div>`;
-    if (/^\/uploads\/(avatars\/)?[A-Za-z0-9_-]+\.(png|jpe?g|webp)$/i.test(url)
+    if (/^\/uploads\/(avatars\/)?[A-Za-z0-9_-]+\.(png|jpe?g|webp)$/i.test(url) || /^\/images\/students\/[bg]\d{1,2}\.webp$/.test(url)
         || /^https:\/\/[a-z0-9.-]+\/api\/public\/avatar\/\d+\/[A-Za-z0-9_-]+(\?v=[0-9a-f]+)?$/i.test(url)) {
         return `<img class="student-avatar-mini" src="${escapeHtml(url)}" alt="" loading="lazy" style="object-fit:cover" onerror="this.outerHTML=this.dataset.fb" data-fb="${escapeHtml(fb)}">`;
     }
@@ -39279,7 +39279,7 @@ function renderGroupProfileHtmlV2() {
     const cap = room?.capacity || 0;
     // «Ilovada» — Student App'ga ulangan faol o'quvchilar (appLinked / appLastSeen / login; ilovada tanlangan avatar ham belgi)
     const localStu = new Map((getItem(STORAGE_KEYS.students, []) || []).map(s => [s.id, s]));
-    const appCount = localStu.size ? live.filter(m => m.status === 'active').filter(m => { const s = localStu.get(m.studentId) || {}; return s.appLinked || s.appLastSeen || s.studentAppLogin || m.avatarUrl; }).length : null;
+    const appCount = localStu.size ? live.filter(m => m.status === 'active').filter(m => { const s = localStu.get(m.studentId) || {}; return s.appLinked || s.appLastSeen || s.studentAppLogin || (m.avatarUrl && !/^\/images\/students\//.test(m.avatarUrl)); }).length : null;
     const kpis = `<div style="display: grid; grid-template-columns: repeat(5,1fr); gap: 12px">
         ${kpi('Narx', course?.price ? Number(course.price).toLocaleString('ru-RU').replace(/,/g, ' ') : '—', (group.tags || []).includes('2+6') ? '2+6 tarifi' : 'oylik', '', 0)}
         ${kpi("O'quvchilar", `${activeCount}${cap ? '/' + cap : ''}`, "sig'im", 'cap.png', 1)}

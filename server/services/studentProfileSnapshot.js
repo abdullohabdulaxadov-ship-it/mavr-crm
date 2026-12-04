@@ -1,8 +1,7 @@
 'use strict';
 const { createHash } = require('node:crypto');
 const error = (message, status = 400) => Object.assign(new Error(message), { status });
-const { safeStudentAvatar } = require('./studentAvatar');
-const safeAvatar = safeStudentAvatar;
+const { effectiveStudentAvatar } = require('./studentAvatar');
 
 function attendanceSummary(group, members, marks, month, today, billing, lifecycleKnown, now = new Date()) {
     const counts = { present: 0, late: 0, absent: 0, excused: 0, unmarked: 0 };
@@ -97,7 +96,7 @@ function createReader({ pool, groups, scopedBalance, timestamp, validateQuick, l
                 teacher: names.get(t.group_data?.teacherId) || null, date: t.trial_date,
                 time: t.time_start, attendance: t.attendance || null }));
             const result = { student: { id: student.id, name: student.name, phone: student.phone || '', createdAt: timestamp(student.extra_data?.createdAt),
-                avatarUrl: safeAvatar(student.extra_data?.avatarUrl) }, month, today, groups: visible, trials,
+                avatarUrl: effectiveStudentAvatar(student.extra_data, student.id, student.name) }, month, today, groups: visible, trials,
                 // 2+6 faollashish sanasi (yagona manba: extra_data.twoSixActivatedAt); admin tahrirlaydi
                 twoSix: require('./twoSixActivation').is26(student.extra_data, rows.map(m => m.data)) ? (() => {
                     const lg = Array.isArray(student.extra_data?.twoSixActivationLog) ? student.extra_data.twoSixActivationLog : [];

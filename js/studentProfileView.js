@@ -65,7 +65,7 @@
         // Server avatarUrl'ni allaqachon tekshirgan (studentAvatar.safeStudentAvatar); bo'lmasa — bosh harflar
         const ini = String(data.student.name || '?').trim().split(/\s+/).map(w => w[0] || '').slice(0, 2).join('').toUpperCase();
         const fb = `<span class="sp-avatar sp-avatar--empty" aria-hidden="true">${esc(ini)}</span>`;
-        const avatar = /^(\/uploads\/|https:\/\/)/.test(data.student.avatarUrl || '')
+        const avatar = /^(\/uploads\/|https:\/\/|\/images\/students\/)/.test(data.student.avatarUrl || '')
             ? `<img class="sp-avatar" src="${esc(data.student.avatarUrl)}" alt="Talaba surati" onerror="this.outerHTML=this.dataset.fb" data-fb="${esc(fb)}">` : fb;
         return `<section class="sp-card sp-passport"><div class="sp-person">${avatar}<div><h1 tabindex="-1" data-sp-heading>${esc(data.student.name)}</h1><p class="sp-muted">ID: ${esc(data.student.id)}</p></div></div>
             <div class="sp-balance-line">${badge(data.balance)}</div><p class="sp-muted">Faqat sizga ko‘rinadigan guruhlar bo‘yicha. Har bir guruhning hisoblash asosi quyida ko‘rsatilgan.</p>

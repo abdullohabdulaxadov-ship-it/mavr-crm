@@ -2341,6 +2341,10 @@ async function getDemoStudentProfile(studentId) {
         gender: student.gender || '',
         address: student.address || '',
         avatarUrl: student.avatarUrl || '',
+        // CRM tayinlagan avtomatik avatar (Student App to'plamidagi kalit: 'b1'..'b32' / 'g1'..'g32').
+        // Ilova o'quvchida avatar yo'q bo'lsa shuni qo'yishi kerak: /img/av/<avatarPreset>.webp
+        avatarPreset: require('./services/studentAvatar').AUTO_AVATAR_RE.test(String(student.avatarAuto || ''))
+            ? student.avatarAuto : require('./services/studentAvatar').autoAvatarKey(id, student.name, student.gender),
     };
 }
 

@@ -126,7 +126,9 @@
             const row = (attr, title, sub) => `<button type="button" ${attr} style="display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; border: 0; background: none; padding: 8px 12px; border-radius: 10px; text-align: left; font: inherit; color: #16233B; cursor: pointer"><b style="font-size: 13.5px">${esc(title)}</b><span style="font-size: 12px; color: #4A5873">${esc(sub)}</span></button>`;
             const head = l => `<div style="font-size: 11px; font-weight: 700; color: #4A5873; letter-spacing: .06em; padding: 8px 12px 2px">${l}</div>`;
             const html = (li.length ? head('LIDLAR') + li.map(x => row(`data-gs-lead="${esc(x.name)}"`, x.name, [x.phone, x.stage].filter(Boolean).join(' · '))).join('') : '')
-                + (st.length ? head("O'QUVCHILAR") + st.map(x => row(`data-gs-stu="${esc(x.id)}"`, x.name, [x.phone, x.groups?.[0]?.name].filter(Boolean).join(' · '))).join('') : '')
+                + (st.length ? head("O'QUVCHILAR") + st.map(x => row(`data-gs-stu="${esc(x.id)}"`, x.name, [x.phone, x.groups?.[0]?.name].filter(Boolean).join(' · '))
+                    .replace('flex-direction: column; align-items: flex-start; gap: 2px', 'align-items: center; gap: 10px')
+                    .replace('<b ', `${studentAvatar(x.name, x.avatarUrl || '', 30)}<span style="display: flex; flex-direction: column; gap: 2px; min-width: 0"><b `).replace(/<\/button>$/, '</span></button>')).join('') : '')
                 || `<div style="padding: 12px; font-size: 13px; color: #4A5873">Hech narsa topilmadi</div>`;
             let p = document.getElementById('v2GsPanel');
             if (!p) {
