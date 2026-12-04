@@ -220,7 +220,9 @@ app.use(express.json({
 const { getClientVersion } = require('./services/clientVersion');
 app.get('/api/version', (req, res) => {
     res.set('Cache-Control', 'no-store');
-    res.json({ version: getClientVersion() });
+    let release = null;
+    try { release = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'release.json'), 'utf8')); } catch { /* izohsiz */ }
+    res.json({ version: getClientVersion(), release });
 });
 
 app.get('/api/health', (req, res) => {

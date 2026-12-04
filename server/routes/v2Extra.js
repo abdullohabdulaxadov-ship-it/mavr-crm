@@ -148,6 +148,40 @@ r.get('/my-day', authRequired, h('GET my-day', async req => {
     const mine = e ? sal?.rows?.find(x => x.id === e.id) : null;
     return { in: day?.summary?.firstIn || '', out: day?.summary?.lastOut || '', penalty: pen?.employee ? pen.total : null, salary: mine?.net ?? mine?.gross ?? null, payDate: sal?.payDate || '' };
 }));
+// D-K6: Face ID qulfi (desktop). Kompyuterda Face ID yo'q — faqat holat va telefonga eslatma.
+// Rahbariyat (admin/boshqaruvchi) va xodim yozuvi yo'q akkauntlar uchun qulf yo'q.
+const FACE_LOCK_FREE = ['admin', 'boshqaruvchi'];
+r.get('/face-lock', authRequired, h('GET face lock', async req => {
+    const key = require('../../js/roleMenu').roleKeyOf(req.user);
+    if (FACE_LOCK_FREE.includes(key)) return { mode: 'none', exempt: true };
+    const { rows: [e] } = await pool.query(`SELECT id FROM hr_employees WHERE login <> '' AND LOWER(login) = LOWER($1) AND COALESCE(status, 'active') <> 'inactive' LIMIT 1`, [String(req.user.email || '')]);
+    if (!e) return { mode: 'none' };
+    const aq = require('../services/attendanceQuery');
+    const day = await aq.employeeDay(e.id, davomat.localNow().date).catch(() => null);
+    const sm = day?.summary; if (!sm || sm.isDayOff || sm.onLeave || !sm.schedule?.start) return { mode: 'none' };
+    const nm = davomat.localNow().minutes; const now = `${String(Math.floor(nm / 60)).padStart(2, '0')}:${String(nm % 60).padStart(2, '0')}`;
+    const st = sm.schedule.start, en = sm.schedule.end;
+    const url = `${req.protocol}://${req.get('host')}/jamoa#/myday`;
+    const base = { start: st, end: en, now, in: sm.firstIn || '', out: sm.lastOut || '', url, qr: require('../services/botLinkRequests').qrPath(url) };
+    if (!sm.firstIn) return { ...base, mode: now >= st ? 'in' : 'early' };
+    if (!sm.lastOut && en && now >= en) return { ...base, mode: 'out' };
+    return { ...base, mode: 'none' };
+}));
+const remindAt = new Map();
+r.post('/face-lock/remind', ...w, h('POST face remind', async req => {
+    const last = remindAt.get(req.user.id) || 0;
+    if (Date.now() - last < 5 * 60e3) return { ok: true, sent: 0, throttled: true };
+    remindAt.set(req.user.id, Date.now());
+    const { rows: [e] } = await pool.query(`SELECT id FROM hr_employees WHERE login <> '' AND LOWER(login) = LOWER($1) LIMIT 1`, [String(req.user.email || '')]);
+    if (!e) return { ok: true, sent: 0 };
+    try {
+        const to = await require('../services/botIdentity').recipientByEmployeeId(e.id);
+        if (!to?.chat_id) return { ok: true, sent: 0 };
+        const kind = req.body?.kind === 'out' ? '«Ketdim»' : '«Keldim»';
+        await require('../services/telegramApi').sendMessage(to.chat_id, `📱 Mavr Jamoa'ni oching va Face ID — ${kind} belgisini qo'ying. Kompyuterdagi CRM shundan keyin o'zi ochiladi.`);
+        return { ok: true, sent: 1 };
+    } catch { return { ok: true, sent: 0 }; }
+}));
 // Qabulxona kunlik kassasi (J-RecCash)
 const cashDay = require('../services/cashDay');
 r.get('/cash/day', authRequired, h('GET cash day', req => cashDay.day(pool, req.user, req.query.date)));

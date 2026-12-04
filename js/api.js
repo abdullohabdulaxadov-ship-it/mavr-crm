@@ -45,6 +45,7 @@ async function apiFetch(path, options = {}) {
         res = await fetch(path, { ...fetchOptions, headers, signal: controller.signal });
     } catch (e) {
         clearTimeout(timer);
+        window.MavrStates?.fromApi(0);
         if (e.name === 'AbortError') throw new Error('So\'rov vaqti tugadi. Internet aloqasini tekshiring.');
         throw e;
     }
@@ -62,6 +63,7 @@ async function apiFetch(path, options = {}) {
         if (res.status === 409 && data.code === 'CLIENT_OUTDATED' && typeof window.markCrmOutdated === 'function') {
             window.markCrmOutdated();
         }
+        window.MavrStates?.fromApi(res.status, data, data.error);
         const err = new Error(data.error || `HTTP ${res.status}`);
         err.status = res.status;
         if (data.code) err.code = data.code;

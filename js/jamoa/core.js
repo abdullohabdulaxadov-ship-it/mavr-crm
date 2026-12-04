@@ -29,7 +29,7 @@ export async function api(path, { method = 'GET', body, timeout = 20000, raw = f
   const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), timeout);
   let res;
   try { res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: ctl.signal }); }
-  catch (e) { throw new ApiError(e.name === 'AbortError' ? "So'rov vaqti tugadi. Internetni tekshiring." : "Internet aloqasi yo'q", 0); }
+  catch (e) { window.MavrStates?.fromApi(0); throw new ApiError(e.name === 'AbortError' ? "So'rov vaqti tugadi. Internetni tekshiring." : "Internet aloqasi yo'q", 0); }
   finally { clearTimeout(timer); }
   if (raw && res.ok) return res;
   let data = {}; try { data = await res.json(); } catch { data = {}; }
@@ -38,6 +38,7 @@ export async function api(path, { method = 'GET', body, timeout = 20000, raw = f
     if (res.status === 423 && /^BOT_/.test(data.error || '')) { bus.emit('botlock', data); }
     if (res.status === 423 && data.error === 'KOMMUNAL_LOCKED' && !location.hash.startsWith('#/kommunal')) { location.hash = '#/kommunal'; }
     if (res.status === 409 && data.code === 'CLIENT_OUTDATED') { await loadClientVersion(); }
+    window.MavrStates?.fromApi(res.status, data, data.message || data.error);
     throw new ApiError(data.message || data.error || `Xatolik (${res.status})`, res.status, data);
   }
   return data;
