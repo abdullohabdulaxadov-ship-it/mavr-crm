@@ -124,6 +124,12 @@ async function lateAmountForEmployee(rule, employeeId, date, minutes) {
     return lateAmount(rule, minutes, row.n);
 }
 
+// 5-band: avto kechikish jarimasi sozlamasi o'chiq bo'lsa — late yozuvlar ko'rsatilmaydi va hisobga kirmaydi
+async function lateEnabled() {
+    try { return Boolean((await botSettings.getBotSettings()).penalties?.lateEnabled); } catch { return false; }
+}
+const lateSql = on => on ? '' : " AND kind <> 'late'";
+
 async function writePenalty(employeeId, action) {
     const client = await pool.connect();
     try {
@@ -144,6 +150,7 @@ async function listPenalties({ month, employeeId = '', kind = '', status = '' } 
     const { start, end } = monthBounds(month || todayTashkent().slice(0, 7));
     const params = [start, end];
     const where = ['date BETWEEN $1 AND $2'];
+    if (!(await lateEnabled())) where.push("kind <> 'late'");
     if (employeeId) { params.push(employeeId); where.push(`employee_id = $${params.length}`); }
     if (PENALTY_KINDS.includes(kind)) { params.push(kind); where.push(`kind = $${params.length}`); }
     if (PENALTY_STATUSES.includes(status)) { params.push(status); where.push(`status = $${params.length}`); }
@@ -249,6 +256,7 @@ async function recordLatePenalty({ employeeId, date, minutes, amount, rule, note
     await ensurePenaltyTable();
     if (!employeeId || !isDate(date) || !Number.isFinite(Number(minutes))) return null;
     if (await isExcusedDay(employeeId, date)) return null;
+    if (rule ? !rule.lateEnabled : !(await lateEnabled())) return null;
     return writePenalty(employeeId, async (client, tables) => {
         const { rows: [previous] } = await client.query(`SELECT * FROM staff_penalties
             WHERE employee_id=$1 AND date=$2::date AND kind='late'
@@ -327,7 +335,7 @@ async function dayTotals(date = todayTashkent()) {
     await ensurePenaltyTable();
     if (!isDate(date)) throw badRequest("Sana noto'g'ri");
     const { rows } = await pool.query(
-        "SELECT COALESCE(SUM(amount), 0)::bigint AS sum, COUNT(*)::int AS n FROM staff_penalties WHERE date = $1 AND status = 'active'",
+        `SELECT COALESCE(SUM(amount), 0)::bigint AS sum, COUNT(*)::int AS n FROM staff_penalties WHERE date = $1 AND status = 'active'${lateSql(await lateEnabled())}`,
         [date]
     );
     return { date, sum: Number(rows[0]?.sum) || 0, count: rows[0]?.n || 0 };
@@ -338,7 +346,7 @@ async function employeeMonth(employeeId, month = todayTashkent().slice(0, 7)) {
     await ensurePenaltyTable();
     const { start, end } = monthBounds(month);
     const { rows } = await pool.query(
-        `SELECT * FROM staff_penalties WHERE employee_id = $1 AND date BETWEEN $2 AND $3 ORDER BY date DESC, id DESC`,
+        `SELECT * FROM staff_penalties WHERE employee_id = $1 AND date BETWEEN $2 AND $3${lateSql(await lateEnabled())} ORDER BY date DESC, id DESC`,
         [employeeId, start, end]
     );
     const list = rows.map(rowToPenalty);
@@ -365,6 +373,6 @@ async function markManualNotificationSent(id) {
 module.exports = {
     PENALTY_KINDS, PENALTY_STATUSES, PENALTY_REASONS, PENALTY_MAX,
     ensurePenaltyTable, lateAmount, lateAmountForEmployee, listPenalties, addManualPenalty, cancelPenalty,
-    recordLatePenalty, recalcLatePenalties, isExcusedDay, startPenaltyScheduler, employeeMonth, dayTotals,
+    recordLatePenalty, recalcLatePenalties, lateEnabled, lateSql, isExcusedDay, startPenaltyScheduler, employeeMonth, dayTotals,
     pendingManualNotifications, markManualNotificationSent, todayTashkent, monthBounds,
 };

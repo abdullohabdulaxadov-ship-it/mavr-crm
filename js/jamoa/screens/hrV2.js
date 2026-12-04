@@ -29,7 +29,7 @@ const STYLE = '<style>section.j2s > div:last-child{border-bottom:none!important}
 const mount = fn => el => { el.querySelector('[data-back]') && (el.querySelector('[data-back]').onclick = () => history.back()); fn && fn(el); };
 
 const ruleSub = r => r.kind === 'late'
-  ? (r.id === 'late-first' ? `ish boshidan +5 daq · hamma · avto${r.enabled ? '' : ' (oʻchiq)'}` : `har biri · hamma · avto${r.enabled ? '' : ' (oʻchiq)'}`)
+  ? (r.id === 'late-first' ? `ish boshidan +5 daq · hamma · ${r.enabled ? 'doim avto' : 'yoqilmagan — rahbar yoqadi'}` : `har biri · hamma · ${r.enabled ? 'doim avto' : 'yoqilmagan — rahbar yoqadi'}`)
   : `${r.mode === 'auto' ? 'Avto' : 'Qoʻlda · sabab + dalil'} · ${esc(r.rolesLabel)}${r.effectiveFrom ? ' · ' + esc(r.effectiveFrom) + 'dan' : ''}`;
 const ruleTitle = r => r.id === 'late-first' ? 'Kechikish · oyda 1-chi' : r.id === 'late-next' ? 'Kechikish · keyingilari' : esc(r.title);
 

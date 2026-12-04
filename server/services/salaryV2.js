@@ -32,6 +32,7 @@ const monthIndex = (start, month) => { const [y1, m1] = start.slice(0, 7).split(
 async function compute(pool, month) {
     if (!/^\d{4}-\d{2}$/.test(month)) throw httpError(400, "Oy noto'g'ri");
     const { start, end } = sg.monthBounds(month);
+    const lateOn = Boolean((await require('./botSettings').getBotSettings().catch(() => ({}))).penalties?.lateEnabled);
     const [emps, groupsR, membersR, attR, ledR, faceR, stuR, penR, rates, ropRules, teams] = await Promise.all([
         pool.query(`SELECT id, name, role, status FROM hr_employees WHERE COALESCE(status,'active') <> 'fired'`),
         pool.query(`SELECT id, data FROM study_groups WHERE deleted_at IS NULL`),
@@ -40,7 +41,7 @@ async function compute(pool, month) {
         pool.query(`SELECT student_id, member_id, kind, amount, period_index, date::text AS date FROM study_ledger WHERE voided_at IS NULL AND date <= $1::date`, [end]),
         pool.query(`SELECT student_id, date::text AS date FROM twosix_faceid WHERE revoked_at IS NULL AND date BETWEEN $1::date AND $2::date`, [start, end]),
         pool.query(`SELECT s.id, s.extra_data, l.manager_id FROM students s LEFT JOIN leads l ON l.id = s.extra_data->'leadRef'->>'id'`),
-        pool.query(`SELECT employee_id, SUM(amount)::bigint AS sum FROM staff_penalties WHERE status = 'active' AND date BETWEEN $1::date AND $2::date GROUP BY employee_id`, [start, end]).catch(() => ({ rows: [] })),
+        pool.query(`SELECT employee_id, SUM(amount)::bigint AS sum FROM staff_penalties WHERE status = 'active'${lateOn ? '' : " AND kind <> 'late'"} AND date BETWEEN $1::date AND $2::date GROUP BY employee_id`, [start, end]).catch(() => ({ rows: [] })),
         json(pool, 'teacherRates', {}), json(pool, 'ropSalaryRules', {}), leadBoard.getTeams(pool),
     ]);
     const groups = new Map(groupsR.rows.map(r => [r.id, { id: r.id, ...(r.data || {}) }]));

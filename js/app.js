@@ -40504,7 +40504,7 @@ function paintPenalties() {
             <div class="pen-kpi"><small>Kechikish (avtomatik)</small><b>${escapeHtml(penaltySum(data.summary.late))}</b></div>
             <div class="pen-kpi"><small>Qo'lda qo'yilgan</small><b>${escapeHtml(penaltySum(data.summary.manual))}</b></div>
             <div class="pen-kpi"><small>Bekor qilingan</small><b>${data.summary.cancelled} ta</b></div>
-            <div class="pen-kpi pen-kpi--rule"><small>Qoida (Sozlamalar → Bot)</small><b>${rule.lateEnabled ? 'Yoqilgan' : "O'chiq"}</b><em>${rule.lateEnabled ? (rule.mode === 'monthly-tier'
+            <div class="pen-kpi pen-kpi--rule"><small>Qoida (Sozlamalar → Bot)</small><b>${rule.lateEnabled ? 'Doim avto' : 'Yoqilmagan — rahbar yoqadi'}</b><em>${rule.lateEnabled ? (rule.mode === 'monthly-tier'
                 ? `${rule.graceMinutes} daq dan keyin · birinchi ${penaltySum(rule.firstAmount)}, keyingilari ${penaltySum(rule.nextAmount)}`
                 : `${rule.graceMinutes} daq dan keyin · ${penaltySum(rule.perMinute)}/daq${rule.fixed ? ` + ${penaltySum(rule.fixed)}` : ''}${rule.maxPerDay ? ` · kuniga ${penaltySum(rule.maxPerDay)}gacha` : ''}`)
                 : 'kechikish jarimasi hisoblanmaydi'}</em></div>
