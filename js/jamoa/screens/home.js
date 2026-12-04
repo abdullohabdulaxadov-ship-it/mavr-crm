@@ -259,7 +259,8 @@ async function salesMenu() {
 }
 route('/menu', async () => {
   if (store.cab === 'sales') return salesMenu();
-  const groups = menuGroups();
+  // Bir xil nomli guruhlar (masalan ikkita «Boshqaruv») bitta kartaga birlashtiriladi
+  const groups = menuGroups().reduce((acc, [t, it]) => { const g = acc.find(x => x[0] === t); if (g) g[1].push(...it); else acc.push([t, [...it]]); return acc; }, []);
   const html = `${tophead("Bo'limlar", "Rolingizga ochiq bo'limlar", iconbtn('search', 'Qidirish', '#/search'))}
     ${groups.map(([t, items]) => { const main = items.filter(x => !EXTRA_M.includes(x[2])); return main.length ? `${sect(t)}${card(main.map(([ic, l, h, c, b]) => row(tile(ic, c || C.brand, b || T.brand, 36), l, '', chev(), h)).join(''), 'tight')}` : ''; }).join('')}
     ${sect('Shaxsiy')}
