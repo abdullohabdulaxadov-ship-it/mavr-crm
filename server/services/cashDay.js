@@ -17,6 +17,66 @@ async function getShifts(pool) {
     return d && typeof d === 'object' && !Array.isArray(d) ? d : {};
 }
 
+async function getMoves(pool) {
+    const { rows } = await pool.query(`SELECT data FROM json_data WHERE key = 'cashMoves'`);
+    const d = rows[0]?.data;
+    return d && typeof d === 'object' && !Array.isArray(d) ? d : {};
+}
+
+const MOVE_TYPES = ['open', 'expense', 'collection'];
+// Idempotent: mijoz yuborgan id (Idempotency-Key) bilan qayta yuborilsa — o'sha yozuv qaytadi
+async function addMove(pool, user, body, byName, key) {
+    access(user);
+    const type = String(body?.type || '');
+    if (!MOVE_TYPES.includes(type)) throw httpError(400, "Harakat turi noto'g'ri");
+    const amount = Math.round(Number(body?.amount));
+    if (!Number.isFinite(amount) || amount < 0 || (type !== 'open' && amount <= 0) || amount > 1e10) throw httpError(400, "Summa noto'g'ri");
+    const note = String(body?.note || '').trim().slice(0, 200);
+    if (type === 'expense' && !note) throw httpError(400, 'Chiqim sababini yozing');
+    const d = sg.todayTashkent();
+    const id = /^[A-Za-z0-9_-]{8,80}$/.test(String(key || '')) ? String(key) : `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        await client.query(`INSERT INTO json_data (key, data) VALUES ('cashMoves', '{}'::jsonb) ON CONFLICT (key) DO NOTHING`);
+        const { rows } = await client.query(`SELECT data FROM json_data WHERE key = 'cashMoves' FOR UPDATE`);
+        const all = rows[0]?.data || {}; const list = Array.isArray(all[d]) ? all[d] : [];
+        const dup = list.find(m => m.id === id);
+        if (dup) { await client.query('COMMIT'); return { move: dup, duplicate: true }; }
+        const shifts = await getShifts(client);
+        if (shifts[d]) throw httpError(409, 'Smena yopilgan');
+        if (type === 'open' && list.some(m => m.type === 'open')) throw httpError(409, 'Smena allaqachon ochilgan');
+        if (type !== 'open' && !list.some(m => m.type === 'open')) throw httpError(409, 'Avval smenani oching');
+        if (type !== 'open') {
+            const cur = await day(pool, user, d);
+            if (amount > cur.drawer) throw httpError(409, `Kassada yetarli naqd yo'q (${cur.drawer})`);
+        }
+        const move = { id, type, amount, note, at: new Date().toISOString(), by: user.id, byName: String(byName || '').slice(0, 120) };
+        await client.query(`UPDATE json_data SET data = data || jsonb_build_object($1::text, $2::jsonb) WHERE key = 'cashMoves'`, [d, JSON.stringify([...list, move])]);
+        await client.query('COMMIT');
+        return { move };
+    } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
+}
+
+// Davr (bugun/kecha/hafta) bo'yicha kassa harakatlari: to'lovlar, kitob puli, smena, chiqim, inkassatsiya
+async function moves(pool, user, range) {
+    access(user);
+    const t = sg.todayTashkent();
+    const add = (s, k) => { const x = new Date(s + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + k); return x.toISOString().slice(0, 10); };
+    const days = range === 'kecha' ? [add(t, -1)] : range === 'hafta' ? [0, 1, 2, 3, 4, 5, 6].map(k => add(t, -k)) : [t];
+    const out = [];
+    for (const d of days) {
+        const x = await day(pool, user, d);
+        x.payments.forEach(p => out.push({ at: p.at, date: d, kind: 'payment', what: `To'lov: ${p.studentName}`, type: p.method, amount: p.amount }));
+        x.books.forEach(b => out.push({ at: b.at, date: d, kind: 'book', what: `Kitob: ${b.studentName}`, type: 'Naqd', amount: b.amount }));
+        x.moves.forEach(m => out.push({ at: m.at, date: d, kind: m.type, what: m.type === 'open' ? "Smena ochildi · boshlang'ich qoldiq" : m.type === 'collection' ? `Inkassatsiya → ${m.note || 'bank'}` : m.note,
+            type: m.type === 'expense' ? 'Xarajat' : m.type === 'collection' ? 'Inkassatsiya' : '', amount: m.type === 'open' ? m.amount : -m.amount, by: m.byName }));
+        if (x.shift) out.push({ at: x.shift.closedAt, date: d, kind: 'close', what: 'Smena yopildi', type: '', amount: 0, by: x.shift.closedByName });
+    }
+    out.sort((a, b) => new Date(b.at) - new Date(a.at));
+    return { range: range || 'bugun', days, items: out };
+}
+
 async function day(pool, user, date) {
     access(user);
     const d = isDate(date) ? date : sg.todayTashkent();
@@ -36,7 +96,13 @@ async function day(pool, user, date) {
     // Naqd pul (kassa qutisi): naqd to'lovlar + kitob puli (book_cash — doim naqd). Smena yopilsa — topshirilgan, qutida 0.
     const cashTotal = inc.items.filter(x => require('./revenue').methodGroup(x.methodRaw) === 'naqd').reduce((a, x) => a + x.amount, 0) + bookTotal;
     const shift = shifts[d] || null;
-    return { date: d, payments, books, total, bookTotal, cashTotal, drawer: shift ? 0 : cashTotal, shift };
+    // D-F1: smena ochilishi, chiqim (xarajat) va inkassatsiya — json_data 'cashMoves' → { 'YYYY-MM-DD': [move] }
+    const moves = (await getMoves(pool))[d] || [];
+    const open = moves.find(m => m.type === 'open') || null;
+    const opening = open ? open.amount : 0;
+    const outflow = moves.filter(m => m.type === 'expense' || m.type === 'collection').reduce((a, m) => a + m.amount, 0);
+    const drawer = shift ? 0 : opening + cashTotal - outflow;
+    return { date: d, payments, books, total, bookTotal, cashTotal, drawer, shift, opening, open, outflow, moves };
 }
 
 // D-F0 «Kassadagi pul» / «Kutilmoqda»: oy ichida yopilmagan smenalar (bugundan oldingi kunlar) — topshirilmagan naqd
@@ -73,4 +139,4 @@ async function closeShift(pool, user, date, closedByName) {
     return { ...cur, shift: rec };
 }
 
-module.exports = { day, closeShift, shiftStatus, ROLES };
+module.exports = { day, closeShift, shiftStatus, addMove, moves, ROLES };

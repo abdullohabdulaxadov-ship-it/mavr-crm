@@ -152,6 +152,10 @@ r.get('/my-day', authRequired, h('GET my-day', async req => {
 const cashDay = require('../services/cashDay');
 r.get('/cash/day', authRequired, h('GET cash day', req => cashDay.day(pool, req.user, req.query.date)));
 r.get('/cash/shifts', authRequired, h('GET cash shifts', req => cashDay.shiftStatus(pool, req.user, String(req.query.month || ''))));
+const cashActor = (req, res, next) => req.headers['x-cash-actor-id'] === req.user?.id ? next()
+    : res.status(409).json({ error: 'Kassa akkaunti almashgan yoki aniqlanmagan. Sahifani yangilang.', code: 'CASH_ACTOR_CHANGED' });
+r.get('/cash/moves', authRequired, h('GET cash moves', req => cashDay.moves(pool, req.user, String(req.query.range || ''))));
+r.post('/cash/moves', ...w, cashActor, h('POST cash move', async req => cashDay.addMove(pool, req.user, req.body, await actor(req), req.headers['idempotency-key'])));
 r.post('/cash/close', ...w, h('POST cash close', async req => cashDay.closeShift(pool, req.user, req.body?.date, await actor(req))));
 // Qabulxona «Tashrif» (J-RecWalkin)
 const walkin = require('../services/walkin');

@@ -89,33 +89,75 @@
     // Eski ko'rinishga havola (kanvas ohangida, kichik)
     const oldLink = (label, attr) => `<a href="#" ${attr} style="font-size: 13px; font-weight: 600; align-self: center">${esc(label)}</a>`;
 
-    // ── D-F1: Moliya · Kassa ─────────────────────────────────────────────────
+    // ── D-F1: Moliya · Kassa (naqd qoldiq, smena, chiqim, inkassatsiya) ─────
+    // Kichik shisha oyna: summa + izoh. Natija — {amount, note} yoki null
+    function askMove(title, { note = '', notePh = '', needNote = false, amount = '' } = {}) {
+        return new Promise(res => {
+            const w = document.createElement('div');
+            w.style.cssText = 'position: fixed; inset: 0; z-index: 9000; display: flex; align-items: center; justify-content: center; background: rgba(22,35,59,0.28)';
+            w.innerHTML = `<form class="g" style="width: 380px; border-radius: 24px; padding: 22px; display: flex; flex-direction: column; gap: 12px; background: rgba(255,255,255,0.94)">
+              <h2 class="h" style="margin: 0; font-size: 19px">${esc(title)}</h2>
+              <label style="font-size: 12.5px; font-weight: 600; color: #4A5873">Summa (so'm)<input name="a" inputmode="numeric" required value="${esc(amount)}" style="display: block; width: 100%; box-sizing: border-box; margin-top: 6px; height: 44px; border-radius: 13px; border: 1px solid rgba(22,35,59,0.14); padding: 0 12px; font-size: 15px"></label>
+              ${notePh ? `<label style="font-size: 12.5px; font-weight: 600; color: #4A5873">${esc(note)}<input name="n" ${needNote ? 'required' : ''} placeholder="${esc(notePh)}" style="display: block; width: 100%; box-sizing: border-box; margin-top: 6px; height: 44px; border-radius: 13px; border: 1px solid rgba(22,35,59,0.14); padding: 0 12px; font-size: 14px"></label>` : ''}
+              <div style="display: flex; gap: 8px; justify-content: flex-end"><button type="button" class="g" data-x style="height: 42px; padding: 0 16px; border-radius: 13px; font-weight: 600">Bekor</button><button style="height: 42px; padding: 0 18px; border-radius: 13px; font-weight: 700; background: #16233B; color: #fff; border: 0">Saqlash</button></div></form>`;
+            const done = v => { w.remove(); res(v); };
+            w.querySelector('[data-x]').onclick = () => done(null);
+            w.onclick = e => { if (e.target === w) done(null); };
+            w.querySelector('form').onsubmit = e => { e.preventDefault(); const f = e.target; const n = Number(String(f.a.value).replace(/\D/g, '')); if (!Number.isFinite(n)) return; done({ amount: n, note: f.n ? f.n.value.trim() : '' }); };
+            document.body.appendChild(w); w.querySelector('input').focus();
+        });
+    }
+    const CASH = { range: 'bugun' };
+    async function cashMove(type, body) {
+        const me = window.getCurrentUser?.() || {};
+        const key = 'cm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+        return api('/api/v2/cash/moves', { method: 'POST', headers: { 'X-Cash-Actor-Id': me.id || '', 'Idempotency-Key': key }, body: JSON.stringify({ type, ...body }) });
+    }
     async function cash() {
         const el = mount('tab-finance', 'F1'); if (!el) return;
         finTabs(el);
-        const mon = curMonth(); const mName = MONTHS[Number(mon.slice(5)) - 1];
-        const [day, led, meth] = await Promise.all([api('/api/v2/cash/day').catch(() => null), api('/api/v2/finance/ledger?month=' + mon).catch(() => null), api('/api/v2/finance/methods?month=' + mon).catch(() => null)]);
+        el.querySelector(':scope > p')?.remove(); // kanvasdagi dizayn izohi
+        const [day, mv] = await Promise.all([api('/api/v2/cash/day').catch(() => null), api('/api/v2/cash/moves?range=' + CASH.range).catch(() => null)]);
         if (!el.isConnected) return;
-        const kp = el.querySelectorAll('.rise');
-        if (kp[1]) kp[1].querySelector('span').textContent = `${cap(mName)} tushumi`;
-        kpis(el, [[day ? som(day.total) : '—', day ? `${day.payments.length} ta to'lov` : '—'], [led ? som(led.total) : '—'], [led ? som(led.debt) : '—'], [led?.refunds == null ? '—' : String(led.refunds)]]);
-        const secs = el.querySelectorAll('section');
-        const h2a = secs[0]?.querySelector('h2'); if (h2a) h2a.textContent = `Usullar bo'yicha · ${mName}`;
-        const vals = meth ? [meth.naqd, meth.karta, meth.online, meth.yonda] : [];
-        secs[0]?.querySelectorAll(':scope > div:not(:first-child) b').forEach((b, i) => { b.textContent = meth ? som(vals[i] || 0) : '—'; });
-        const items = (led?.items || []).slice(0, 8);
-        rows(secs[1]?.querySelector('table'), items, x => [`${dShort(x.date)} ${hm(x.at)}`, `<b>${esc(x.studentName)}</b>`, esc(x.method), `<b style="color: #15803D">+${fmt(x.amount)}</b>`, esc(x.by || '—')]);
-        // Smena: bugungi kassa yopilishi (/api/v2/cash/close)
-        const head = secs[1]?.querySelector('div');
-        if (head && day) {
-            const sh = day.shift;
-            head.lastElementChild.insertAdjacentHTML('beforebegin', sh ? `<span style="margin-left: auto; margin-right: 14px">${tag(`Smena yopildi · ${hm(sh.closedAt)}`, 'green')}</span>` : '<button type="button" id="v2CashClose" class="g" style="margin-left: auto; margin-right: 14px; height: 34px; padding: 0 12px; border-radius: 11px; font-weight: 600; font-size: 13px; color: #16233B">Smenani yopish</button>');
-            el.querySelector('#v2CashClose')?.addEventListener('click', async () => {
-                if (!confirm(`Bugungi smena yopilsinmi? Jami: ${fmt(day.total)} so'm`)) return;
-                try { await api('/api/v2/cash/close', { method: 'POST', body: JSON.stringify({ date: day.date, name: window.getCurrentUser?.()?.name || '' }) }); toast('Smena yopildi'); cash(); } catch (e) { toast(e.message, 3500); }
-            });
+        // Qora karta: kassada hozir (naqd)
+        const hero = el.querySelector('section.gd');
+        if (hero) {
+            hero.querySelector('.h').textContent = day ? som(day.drawer) : '—';
+            const sp = hero.querySelectorAll(':scope > span')[1];
+            if (sp) sp.textContent = !day ? '—' : day.shift ? `Smena yopildi · ${hm(day.shift.closedAt)}` : day.open ? `Smena: ${day.open.byName || 'qabulxona'} · ${hm(day.open.at)} dan` : 'Smena ochilmagan';
         }
-        onBtn(el, 'Excel', () => csv(`kassa-${mon}.csv`, ['Sana', 'Vaqt', "O'quvchi", 'Guruh', 'Usul', 'Summa', 'Kassir'], (led?.items || []).map(x => [x.date, hm(x.at), x.studentName, x.group, x.method, x.amount, x.by])));
+        const inAll = day ? day.total + day.bookTotal : null;
+        kpis(el, [[day ? som(inAll) : '—', 'naqd + boshqa'], [day ? som(day.outflow) : '—', 'xarajat + inkassatsiya'], [day ? som(day.opening) : '—', day?.open ? hm(day.open.at) : 'smena ochilmagan']]);
+        // Davr tablari
+        const seg = el.querySelectorAll('[role=tablist]')[1];
+        if (seg) seg.querySelectorAll('[role=tab]').forEach(a => { const k = a.textContent.trim().toLowerCase(); setTab(a, k === CASH.range); a.onclick = e => { e.preventDefault(); CASH.range = k; cash(); }; });
+        const items = mv?.items || [];
+        const multi = CASH.range !== 'bugun';
+        rows(el.querySelector('table'), items.slice(0, 60), x => [multi ? `${dShort(x.date)} ${hm(x.at)}` : hm(x.at), `<b>${esc(x.what)}</b>`, esc(x.type || ''),
+            `<b style="color: ${x.amount < 0 ? '#B42318' : x.kind === 'open' || x.kind === 'close' ? '#16233B' : '#15803D'}">${x.amount < 0 ? '−' + fmt(-x.amount) : (x.kind === 'payment' || x.kind === 'book' ? '+' : '') + fmt(x.amount)}</b>`, esc(x.by || 'Qabulxona')], 'Harakat yo‘q');
+        const closed = !!day?.shift; const opened = !!day?.open;
+        const fail = e => toast(e.message || 'Xato', 3500);
+        // Smena ochilmagan — asosiy tugma «Smenani ochish»
+        const closeBtn = onBtn(el, 'Smenani yopish', async () => {
+            if (!opened) {
+                const r = await askMove("Smenani ochish — boshlang'ich qoldiq", { amount: '0' }); if (!r) return;
+                try { await cashMove('open', { amount: r.amount }); toast('Smena ochildi'); cash(); } catch (e) { fail(e); }
+                return;
+            }
+            if (!confirm(`Smena yopilsinmi? Kassada: ${som(day.drawer)}`)) return;
+            try { await api('/api/v2/cash/close', { method: 'POST', body: JSON.stringify({ date: day.date, name: window.getCurrentUser?.()?.name || '' }) }); toast('Smena yopildi'); cash(); } catch (e) { fail(e); }
+        });
+        if (closeBtn) { if (closed) { closeBtn.disabled = true; closeBtn.textContent = 'Smena yopildi'; closeBtn.style.opacity = '.6'; } else if (!opened) closeBtn.textContent = 'Smenani ochish'; }
+        const guard = b => { if (b && (closed || !opened)) { b.disabled = true; b.style.opacity = '.55'; b.title = closed ? 'Smena yopilgan' : 'Avval smenani oching'; } };
+        guard(onBtn(el, 'Chiqim (xarajat)', async () => {
+            const r = await askMove('Chiqim (xarajat)', { note: 'Nima uchun', notePh: 'masalan: kitob chop etish', needNote: true }); if (!r) return;
+            try { await cashMove('expense', r); toast('Chiqim yozildi'); cash(); } catch (e) { fail(e); }
+        }));
+        guard(onBtn(el, 'Inkassatsiya', async () => {
+            const r = await askMove('Inkassatsiya', { amount: String(day?.drawer || ''), note: 'Kimga / qayerga', notePh: 'bank' }); if (!r) return;
+            try { await cashMove('collection', r); toast('Inkassatsiya yozildi'); cash(); } catch (e) { fail(e); }
+        }));
+        onBtn(el, "To'lov qabul qilish", () => window.switchTab('students'));
     }
 
     // ── D-F4: Moliya · Tushumlar ─────────────────────────────────────────────
@@ -203,13 +245,57 @@
             return { e, inn, brk, out, teacher, late, sc, lunch: lastK === 'break', absent: !inn };
         });
         const total = staff.length;
-        kpis(el, [[`${per.filter(x => x.inn).length}/${total}`], [String(per.filter(x => x.inn && !x.late).length)], [String(per.filter(x => x.late).length)], [String(per.filter(x => x.lunch).length)], [String(per.filter(x => x.absent).length)]]);
-        const st = x => x.out ? tag('Ketdi', 'grey') : x.lunch ? tag('Tushlikda', 'blue') : x.late ? tag(`Kechikdi · ${x.inn.time}`, 'amber') : x.inn ? tag('Ishda', 'green') : ATT.day === 0 ? tag('Face ID kutilmoqda', 'grey') : tag('Kelmagan', 'red');
-        rows(el.querySelector('table'), per.sort((a, b) => Number(!!b.inn) - Number(!!a.inn) || String(a.e.name).localeCompare(String(b.e.name))), x => [`<div style="display: flex; gap: 10px; align-items: center">${avatarImg(x.e.name, x.e.id, x.e.avatar)}<b>${esc(x.e.name)}</b></div>`, x.sc ? `${x.sc.start}–${x.sc.end}` : (x.teacher ? 'Dars jadvali' : '—'), x.inn?.time || '—', x.brk?.time || '—', x.out?.time || '—', st(x)]);
+        // «Bugungi vaqt chizig'i»: 07:00–19:00 o'qi; ishda (in→out/hozir), tushlik (break→in), chegara (grafik boshi)
+        const T0 = 7 * 60, SPAN = 12 * 60;
+        const mins = t => { const m = /^(\d{1,2}):(\d{2})/.exec(String(t || '')); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+        const pc = v => `${Math.max(0, Math.min(100, (v - T0) / SPAN * 100)).toFixed(1)}%`;
+        const nowM = ATT.day === 0 ? mins(tz(Date.now()).slice(11, 16)) : 19 * 60;
+        const bar = (from, to, css) => `<div style="position: absolute; left: ${pc(from)}; width: calc(${pc(Math.max(from, to))} - ${pc(from)}); top: 8px; height: 22px; border-radius: 8px; ${css}"></div>`;
+        const LUNCH = 'background: repeating-linear-gradient(45deg,#FFFFFF,#FFFFFF 4px,#C7D3EA 4px,#C7D3EA 8px)';
+        const sec = el.querySelectorAll('section')[0];
+        const legend = sec?.querySelector('h2')?.nextElementSibling;
+        if (sec) sec.querySelector('h2').textContent = ATT.day === 0 ? "Bugungi vaqt chizig'i" : "Kechagi vaqt chizig'i";
+        const lim = mins(per.find(x => x.sc)?.sc?.start) ?? 9 * 60;
+        if (legend) legend.textContent = `■ ishda · ▨ tushlik · | ${String(Math.floor(lim / 60)).padStart(2, '0')}:${String(lim % 60).padStart(2, '0')} chegara`;
+        [...(sec?.children || [])].slice(2).forEach(n => n.remove());
+        const st = x => x.out ? tag('Ketdi', 'grey') : x.lunch ? tag('Tushlikda', 'blue') : x.late ? tag(`Kechikdi ${x.sc.lateMinutes} daq`, 'amber') : x.inn ? tag('Ishda', 'green') : ATT.day === 0 ? tag('Face ID kutilmoqda', 'grey') : tag('Kelmadi', 'red');
+        const sorted = per.sort((a, b) => Number(!!b.inn) - Number(!!a.inn) || String(a.e.name).localeCompare(String(b.e.name)));
+        sec?.insertAdjacentHTML('beforeend', sorted.map(x => {
+            const m = marks.filter(k => k.employeeId === x.e.id).sort((p, q) => p.time.localeCompare(q.time));
+            let bars = '';
+            if (x.inn) {
+                const s0 = mins(x.inn.time), e0 = x.out ? mins(x.out.time) : nowM;
+                bars += bar(s0, e0, `background: ${x.late ? '#F59E0B' : '#27519F'}; opacity: ${x.out ? 1 : 0.55}`);
+                m.forEach((k, i) => { if (k.status === 'break') { const back = m.slice(i + 1).find(z => z.status === 'in'); bars += bar(mins(k.time), back ? mins(back.time) : (x.out ? mins(x.out.time) : nowM), LUNCH); } });
+            }
+            const sl = mins(x.sc?.start) ?? lim;
+            const sub = `${ROLE(x.e.role)} · keldi ${x.inn?.time || '—'}${x.out ? ` · ketdi ${x.out.time}` : ''}`;
+            return `<div style="display: grid; grid-template-columns: 230px 1fr 160px; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid rgba(22,35,59,0.07)"><div style="display: flex; gap: 10px; align-items: center">${avatarImg(x.e.name, x.e.id, x.e.avatar, 36)}<div><b style="font-size: 13.5px">${esc(x.e.name)}</b><div style="font-size: 12px; color: #4A5873">${esc(sub)}</div></div></div><div style="position: relative; height: 38px; border-radius: 10px; background: rgba(22,35,59,0.04)">${bars}<div style="position: absolute; left: ${pc(sl)}; top: 0; bottom: 0; width: 2px; background: rgba(180,35,24,0.5)"></div></div><div style="text-align: right">${st(x)}</div></div>`;
+        }).join('') || '<div style="padding: 14px 0; color: #4A5873; font-size: 13px">Xodim yo‘q</div>');
+        // «Jonli»: Face ID belgilari (eng yangisi tepada)
+        const live = el.querySelectorAll('section')[1];
+        if (live) {
+            [...live.children].slice(1).forEach(n => n.remove());
+            const byId = new Map(emps().map(e => [e.id, e]));
+            const ev = marks.filter(k => byId.has(k.employeeId)).sort((p, q) => q.time.localeCompare(p.time)).slice(0, 8);
+            const txt = (k, i, all) => {
+                if (k.status === 'break') return 'tushlikka chiqdi';
+                if (k.status === 'out') return 'ketdi · Face ID ✓';
+                const prev = all.filter(z => z.employeeId === k.employeeId && z.time < k.time);
+                if (prev.some(z => z.status === 'break')) return 'tushlikdan qaytdi';
+                const sc = sched.get(String(k.employeeId));
+                return sc?.lateMinutes > 0 ? `keldi · ${sc.lateMinutes} daq kechikdi` : 'keldi · Face ID ✓ · binoda';
+            };
+            live.insertAdjacentHTML('beforeend', ev.map((k, i) => { const e = byId.get(k.employeeId); return `<div style="display: flex; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid rgba(22,35,59,0.07)">${avatarImg(e.name, e.id, e.avatar, 30)}<div style="flex: 1; font-size: 13px"><b>${esc(String(e.name).split(' ')[0])}</b> ${esc(txt(k, i, marks))}</div><span style="font-size: 12px; color: #4A5873">${esc(k.time)}</span></div>`; }).join('') || '<div style="padding: 9px 0; border-top: 1px solid rgba(22,35,59,0.07); font-size: 13px; color: #4A5873">Hozircha Face ID belgisi yo‘q</div>');
+        }
+        const late1 = per.filter(x => x.late)[0], abs1 = per.filter(x => x.absent)[0];
+        kpis(el, [[`${per.filter(x => x.inn).length}/${total}`, 'Face ID belgisi'], [String(per.filter(x => x.inn && !x.late).length), `${String(Math.floor(lim / 60)).padStart(2, '0')}:${String(lim % 60).padStart(2, '0')} gacha`], [String(per.filter(x => x.late).length), late1 ? `${String(late1.e.name).split(' ')[0]} · ${late1.sc.lateMinutes} daq` : '—'], [String(per.filter(x => x.lunch).length), 'hozir'], [String(per.filter(x => x.absent).length), abs1 ? `${String(abs1.e.name).split(' ')[0]}${ATT.day === 0 ? ' · hali kelmagan' : ' · sababi yo‘q'}` : '—']]);
         const seg = el.querySelectorAll('[role=tablist]')[1];
         if (seg) seg.querySelectorAll('[role=tab]').forEach((a, i) => { setTab(a, i === ATT.day); a.onclick = e => { e.preventDefault(); if (i < 2) { ATT.day = i; attendance(); } else old('hr', { hrSection: 'davomat' }); }; });
         dropdown(byText(el, 'button', "Bo'lim"), "Bo'lim", [...new Set(emps().map(e => ROLE(e.role)))].map(v => [v, v]), ATT.dept, v => { ATT.dept = v; attendance(); });
-        onBtn(el, 'Sozlamalar: bino, radius', () => old('hr', { hrSection: 'davomat' }));
+        // Excel eksport (CSV, Excel ochadi)
+        onBtn(el, 'Excel', () => csv(`davomat-${date}.csv`, ['Xodim', "Bo'lim", 'Grafik', 'Keldi', 'Tushlik', 'Ketdi', 'Kechikish (daq)', 'Holat'], sorted.map(x => [x.e.name, ROLE(x.e.role), x.sc ? `${x.sc.start}-${x.sc.end}` : '', x.inn?.time || '', x.brk?.time || '', x.out?.time || '', x.late ? x.sc.lateMinutes : 0, x.out ? 'Ketdi' : x.lunch ? 'Tushlikda' : x.late ? 'Kechikdi' : x.inn ? 'Ishda' : 'Kelmadi'])));
+        onBtn(el, 'Bino va radius', () => old('hr', { hrSection: 'davomat' }));
     }
 
     // ── D-H4: HR · Ruxsatlar ─────────────────────────────────────────────────
