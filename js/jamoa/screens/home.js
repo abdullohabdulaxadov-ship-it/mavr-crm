@@ -69,9 +69,9 @@ async function ropHome() {
   const closedToday = L.filter(l => l.status === 'tolov-yopildi' && isToday(l.paymentClosedSurvey?.closedDate || l.closedDate));
   const stale = L.filter(l => l.status === 'yangi-lidlar' && l.createdAt && Date.now() - new Date(l.createdAt) > 2 * 3600e3);
   const st = mgrStats();
-  const att = await cached('home:att', () => api('/api/attendance/day').catch(() => null));
-  const recs = att?.records || att?.employees || att?.items || [];
-  const stOf = m => { const r = recs.find(x => x.employeeId === m.id || x.name === m.name || x.employeeName === m.name); const v = String(r?.status || r?.state || '').toLowerCase();
+  const att = await cached('home:ropatt', () => api('/api/attendance/team-day').catch(() => null));
+  const recs = att?.rows || [];
+  const stOf = m => { const r = recs.find(x => x.employee?.id === m.id || x.employee?.name === m.name); const v = String(r?.summary?.liveStatus || '').toLowerCase();
     return /leave|ruxsat/.test(v) ? ['Ruxsat', C.vio, T.vio, 'Ruxsatda'] : /late|kech/.test(v) ? ['Kechikdi', C.warn, T.warn] : /absent|kelmadi/.test(v) ? ['Kelmadi', C.bad, T.bad] : ['Faol', C.ok, T.ok]; };
   const f = await api('/api/leads/funnel?' + new URLSearchParams({ course: '', from: `${monthKey()}-01`, to: iso() })).catch(() => null);
   const stp = id => f?.steps?.find(x => x.id === id)?.now ?? '—';
@@ -283,8 +283,9 @@ route('/notif', async ({ q }) => {
     (lv?.pending || []).forEach(r => items.push({ k: 'hr', at: r.createdAt, ic: 'brief', c: C.warn, t: T.warn, title: "Ruxsat so'rovi", sub: `${r.employeeName || ''} · ${r.from}`, href: '#/hr/leaves' }));
   }
   const sys = [];
-  const gr = await groupsList().catch(() => ({ groups: [] }));
-  if (['admin', 'rop', 'teacher', 'asst'].includes(store.cab) && (gr.groups || []).some(g => g.status === 'active' && (g.weekdays || []).includes(todayWd()))) sys.push({ id: 'att_' + iso(), ic: 'check', c: C.brand, t: T.brand, title: 'Davomat eslatmasi', sub: 'Bugun dars kuni — davomatni belgilashni unutmang', href: '#/attendance' });
+  const ATT_CABS = ['admin', 'rop', 'teacher', 'asst'];
+  const gr = ATT_CABS.includes(store.cab) ? await groupsList().catch(() => ({ groups: [] })) : { groups: [] };
+  if (ATT_CABS.includes(store.cab) && (gr.groups || []).some(g => g.status === 'active' && (g.weekdays || []).includes(todayWd()))) sys.push({ id: 'att_' + iso(), ic: 'check', c: C.brand, t: T.brand, title: 'Davomat eslatmasi', sub: 'Bugun dars kuni — davomatni belgilashni unutmang', href: '#/attendance' });
   if (['admin', 'rop', 'target'].includes(store.cab)) { const lb = store.state.leads || {}; const tot = Object.values(lb).reduce((a, v) => a + (v || []).length, 0); if (tot) sys.push({ id: 'leads_summary', ic: 'chat', c: C.ok, t: T.ok, title: 'Lidlar hisoboti', sub: `Jami ${fmt(tot)} ta lid (${(lb.english || []).length} ingliz, ${(lb.russian || []).length} rus, ${(lb.pmt || []).length} PMT)`, href: '#/leads' }); }
   if (['admin', 'rop'].includes(store.cab)) (store.state.teachers || []).filter(t => t.expectedLessons != null).forEach(t => { const exp = Number(t.expectedLessons), done = Number(t.completedLessons || 0); if (exp && done / exp < .5) sys.push({ id: 'kpi_' + t.id + monthKey(), ic: 'alert', c: C.warn, t: T.warn, title: 'Davomat belgilanmagan', sub: `${t.name}: ${done}/${exp} (kalendardan) dars (${Math.round(done / exp * 100)}%)`, href: '#/salary' }); });
   let read = []; try { read = JSON.parse(localStorage.getItem('jm_notif_read') || '[]'); } catch {}

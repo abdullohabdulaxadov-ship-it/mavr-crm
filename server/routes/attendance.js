@@ -39,6 +39,60 @@ const {
 const dateParam = (value, fallback) => (calc.isValidDate(value) ? String(value) : fallback);
 const LIVE_ORDER = ['late', 'working', 'lunch', 'left', 'not-arrived', 'absent', 'leave', 'day-off'];
 
+// ── Rolga cheklangan yengil ko'rinishlar (HR davomat bo'limiga kirish bermaydi) ──
+// ROP bosh sahifasi: faqat sotuv xodimlarining bugungi holati (id, ism, liveStatus).
+// Qabulxona: faqat «davomat belgilanmagan guruhlar» soni. Boshqalar: bo'sh javob (403 emas).
+const SALES_ROLES = new Set(['sotuv-menejeri', 'sales_manager', 'sales-manager', 'rop']);
+router.get('/team-day', authRequired, async (req, res) => {
+    try {
+        const role = req.user?.role; const real = req.user?.realRole || role;
+        const now = davomat.localNow();
+        if (role === 'rop') {
+            const { settings, staff, dataSince } = await loadContext();
+            const sales = staff.filter(s => s.faceState === 'approved' && SALES_ROLES.has(String(s.role || '')));
+            const grouped = groupMarks(await loadMarks(now.date, now.date, sales.map(s => s.trackId)));
+            const rows = sales.map(s => ({ employee: { id: s.id, name: s.name }, summary: { liveStatus: daySummary(s, grouped, now.date, now, settings.dedupeSeconds, dataSince).liveStatus } }));
+            return res.json({ date: now.date, rows });
+        }
+        if (real === 'administrator' || role === 'administrator') {
+            const wd = ((new Date(now.date + 'T00:00:00Z').getUTCDay()) || 7);
+            const hhmm = `${String(Math.floor(now.minutes / 60)).padStart(2, '0')}:${String(now.minutes % 60).padStart(2, '0')}`;
+            const { rows } = await pool.query(
+                `SELECT COUNT(*)::int AS n FROM study_groups g
+                  WHERE g.deleted_at IS NULL AND COALESCE(g.data->>'status','active') = 'active'
+                    AND COALESCE(g.data->'weekdays','[]'::jsonb) @> to_jsonb($1::int)
+                    AND NOT COALESCE(g.data->'tags','[]'::jsonb) ? '2+6'
+                    AND COALESCE(g.data->>'timeStart','99:99') <= $2
+                    AND NOT EXISTS (SELECT 1 FROM study_attendance a WHERE a.group_id = g.id AND a.date = $3::date)`,
+                [wd, hhmm, now.date]);
+            return res.json({ date: now.date, unmarkedGroups: rows[0].n });
+        }
+        res.json({ date: now.date, rows: [] });
+    } catch (err) {
+        console.error('GET /api/attendance/team-day', err);
+        res.status(500).json({ error: "Davomat ma'lumotini olishda xatolik" });
+    }
+});
+
+// Ustoz bosh sahifasi: o'z guruhlaridagi o'quvchilar davomati (oy bo'yicha %), faqat o'ziniki.
+router.get('/teacher-summary', authRequired, async (req, res) => {
+    try {
+        const month = /^\d{4}-\d{2}$/.test(String(req.query.month || '')) ? String(req.query.month) : davomat.localNow().date.slice(0, 7);
+        let ids = [];
+        if (req.user?.role === 'teacher') ids = await require('../services/studyGroups').hrIdsForUser(pool, req.user.id);
+        if (!ids.length) return res.json({ month, percent: null, total: 0 });
+        const { rows } = await pool.query(
+            `SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE a.status IN ('present','late'))::int AS came
+               FROM study_attendance a JOIN study_groups g ON g.id = a.group_id
+              WHERE g.data->>'teacherId' = ANY($1) AND to_char(a.date, 'YYYY-MM') = $2`, [ids, month]);
+        const { total, came } = rows[0];
+        res.json({ month, total, came, percent: total ? Math.round(came / total * 1000) / 10 : null });
+    } catch (err) {
+        console.error('GET /api/attendance/teacher-summary', err);
+        res.status(500).json({ error: "Davomat ma'lumotini olishda xatolik" });
+    }
+});
+
 router.use(authRequired, attendanceAccess);
 
 router.get('/status', async (req, res) => {

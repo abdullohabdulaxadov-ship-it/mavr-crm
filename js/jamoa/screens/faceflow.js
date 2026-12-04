@@ -20,6 +20,7 @@ const set = html => { if (root) root.querySelector('[data-face]').innerHTML = ht
 async function home() {
   set(`<div class="skel" style="height:260px"></div>`);
   let me; try { me = await F('/me'); } catch (e) { return set(center('!', C.bad, 'Ochib bo\'lmadi', `<div style="color:${C.muted}">${esc(e.message)}</div>`, btn('Qayta urinish', '', 's', 'data-re'))) || wire({ re: home }); }
+  if (me.linked === false) return set(center('i', C.muted, 'Akkaunt HR xodimiga biriktirilmagan', `<div style="color:${C.muted}">${esc(me.message || 'Rahbariyat bilan bogʻlaning')}</div>`, ''));
   if (me.face === 'none' || me.face === 'rejected') {
     set(`${css}<div class="lock-hero"><img src="${IMG('facescan')}" alt=""><h1 class="h" style="margin:0;font-size:21px">${me.face === 'rejected' ? 'Yuz namunasi qayta kerak' : "Avval yuzingizni ro'yxatdan o'tkazing"}</h1></div>
       ${me.face === 'rejected' ? `<div style="text-align:center">${pill('Oldingi rasm rad etilgan', C.bad, T.bad)}</div>` : ''}

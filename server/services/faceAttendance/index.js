@@ -246,8 +246,10 @@ async function lastOkMark(db, employeeId, date) {
 }
 
 async function me(pool, user, now = new Date()) {
-    const emp = await requireEmployee(pool, user);
     const date = t.tashkentDate(now);
+    // Bog'lanmagan akkaunt: 403 o'rniga bo'sh holat (UI «HR xodimiga biriktirilmagan» kartasini ko'rsatadi)
+    const emp = await employeeOf(pool, user);
+    if (!emp) return { employee: null, linked: false, face: 'none', date, last: null, next: [], today: [], message: 'Sizning akkauntingiz HR xodimiga biriktirilmagan. Rahbariyat bilan bog‘laning' };
     const [face, last, settings, todays] = await Promise.all([
         pool.query('SELECT state FROM face_att_faces WHERE employee_id=$1', [emp.id]).then(r => r.rows[0]),
         lastOkMark(pool, emp.id, date),

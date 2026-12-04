@@ -101,6 +101,7 @@
                 <button class="btn quiet" onclick="location.reload()">Qayta urinish</button></div>`;
             return;
         }
+        if (me.linked === false) { who.textContent = ''; app.innerHTML = `<div class="card center"><div class="big">i</div><h2>Akkaunt biriktirilmagan</h2><p>${esc(me.message || '')}</p></div>`; return; }
         who.textContent = me.employee.name;
         if (me.face === 'none' || me.face === 'rejected') return renderEnroll(me);
         if (me.face === 'pending') {
