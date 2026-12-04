@@ -258,6 +258,8 @@
     // ── D-A1: Akademik · Sinov darslari ──────────────────────────────────────
     async function trials() {
         const el = mount('tab-teachers-section', 'A1'); if (!el) return;
+        // ROP: faqat «Sinov darslari» (qolgan tablar admin bo'limlari)
+        if (roleKey() === 'rop') [...el.querySelectorAll('[role=tab]')].filter(b => ["Yordamchi mashg'ulotlari", 'Ustozlar reytingi', 'Darslik'].includes(b.textContent.trim())).forEach(b => { b.style.display = 'none'; });
         tabs(el, { 'Sinov darslari': () => window.switchTab('teachers-section', { teachersSection: 'trial' }), "Yordamchi mashg'ulotlari": () => window.switchTab('assistant-sessions'), 'Ustozlar reytingi': () => window.switchTab('teachers-section', { teachersSection: 'rating' }), 'Darslik': () => window.switchTab('teachers-section', { teachersSection: 'textbook' }) });
         // Guruh va vaqt — sinov yozuvi (study_trial_slots) va lid yozuvidan (/api/v2/trials)
         const r = await api('/api/v2/trials').catch(() => null);
@@ -420,11 +422,13 @@
         'hr:davomat': attendance, 'hr:ruxsatlar': leaves, 'hr:vakansiya': vacancies,
         'teachers:trial': trials, students, 'marketing:target': target, 'student-app': studentApp, analitika: analytics, settings,
     };
+    // Admin ekranining o'zi boshqa rollarga ham (eski ekran o'rniga): Marketing — ROP va targetolog, Akademik — ROP
+    const ALSO_FOR = { 'marketing:target': ['rop', 'target'], 'teachers:trial': ['rop'] };
     const ADMIN_ONLY = new Set(['students', 'marketing:target', 'student-app', 'analitika', 'settings', 'teachers:trial']);
     function route(key) {
         if (!isV2() || window.__v2old) return false;
         const f = ROUTES[key]; if (!f) return false;
-        if (ADMIN_ONLY.has(key) && roleKey() !== 'admin') return false;
+        if (ADMIN_ONLY.has(key) && roleKey() !== 'admin' && !(ALSO_FOR[key] || []).includes(roleKey())) return false;
         Promise.resolve(f()).catch(e => { const r = document.querySelector('[id^="v2Root-"]'); if (r) r.innerHTML = `<div class="g v2-placeholder"><b>—</b>${esc(e.message)}</div>`; });
         return true;
     }

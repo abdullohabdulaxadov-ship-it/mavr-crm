@@ -10585,6 +10585,8 @@ function renderTeachersSection() {
     const restrictedAllowed = new Set(['attendance', 'cabinet']);
     // 11-vazifa: "PMT guruhlari" — admin / ROP / boshliq (ROP uchun ham ochiladi, ustozga emas)
     if (cu?.role === 'rop') restrictedAllowed.add('pmt-groups');
+    // ROP Akademik — V2 «Sinov darslari» ekrani (admin bilan bir xil, js/v2Screens.js ALSO_FOR)
+    if (cu?.role === 'rop' && document.body.classList.contains('v2')) restrictedAllowed.add('trial');
     // 24-vazifa: "Ingliz tili guruhlari" — xuddi shunday (admin / ROP / boshliq)
     if (cu?.role === 'rop') restrictedAllowed.add('english-groups');
     // 9-vazifa: ustoz (ROP emas — bu so'rov faqat ustoz kabineti haqida)
@@ -10621,7 +10623,7 @@ function renderTeachersSection() {
     }
 
     const sec = restrictedToCabinet
-        ? (restrictedAllowed.has(_tabContext.teachersSection) ? _tabContext.teachersSection : 'cabinet')
+        ? (restrictedAllowed.has(_tabContext.teachersSection) ? _tabContext.teachersSection : (restrictedAllowed.has('trial') ? 'trial' : 'cabinet'))
         : (_tabContext.teachersSection || (document.body.classList.contains('v2') && cu?.role !== 'teacher' ? 'trial' : 'attendance'));
     switchTeachersSection(sec);
 }
