@@ -67,7 +67,12 @@ const safe = value => require('../services/telegramApi').escapeHtml(String(value
 // O'z-o'ziga xizmat (Jamoa App «Jarimalarim»): xodim faqat o'zining jarimalarini ko'radi
 router.get('/me', authRequired, handle('GET /api/penalties/me', async req => {
     const emp = await require('../services/faceAttendance').employeeOf(require('../db').pool, req.user);
-    if (!emp) throw Object.assign(new Error('Sizning akkauntingiz HR xodimiga biriktirilmagan'), { status: 403 });
+    // HR yozuviga (login) bog'lanmagan akkaunt (masalan yangi HR/targetolog): 403 o'rniga bo'sh ro'yxat —
+    // o'z ma'lumotini o'qish, boshqalarnikini emas.
+    if (!emp) {
+        const month = String(req.query.month || '') || new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 7);
+        return { month, penalties: [], unlinked: true, summary: { total: 0, count: 0, late: 0, manual: 0, cancelled: 0, byEmployee: [] } };
+    }
     return penalties.listPenalties({ month: String(req.query.month || ''), employeeId: emp.id, kind: '', status: '' });
 }));
 
