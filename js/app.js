@@ -671,9 +671,8 @@ async function bootApp() {
                         schedulePattern: 'mwf',
                         lessonDuration: 15
                     }];
-                await apiPatchState({ teachers: updated }).then(() => {
-                    _cache.teachers = updated;
-                }).catch(err => console.error('Ustoz subject tuzatishda xatolik:', err.message));
+                // Faqat lokal kesh: yuklanishda serverga yozilmaydi.
+                _cache.teachers = updated;
             }
         }
     }
@@ -782,7 +781,8 @@ async function bootApp() {
     setUiLang(getUiLang());
     initUserUI(currentUser);
     syncHrLoginRoles(currentUser);
-    ensureStaffDemoStudents(currentUser);
+    // ensureStaffDemoStudents yuklanishda chaqirilmaydi: u eski /api/state
+    // orqali butun o'quvchilar ro'yxatini yozardi (STUDENT_CASH_LOCKED).
     renderDashboard();
     renderCalendarWidget();
     startLeadsPolling();
@@ -25549,12 +25549,8 @@ async function backfillAllTeacherSubjectsFromHr() {
         }
     });
     if (!changed) return;
-    try {
-        await apiPatchState({ teachers: updated });
-        _cache.teachers = updated;
-    } catch (err) {
-        console.error('backfillAllTeacherSubjectsFromHr:', err.message);
-    }
+    // Yuklanishda chaqiriladi — faqat lokal kesh, serverga PATCH yo'q.
+    _cache.teachers = updated;
 }
 
 // 11-vazifa (qayta ish): "To'lov jarayonida"/"To'lov yopildi" bosqichidagi

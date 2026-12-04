@@ -87,6 +87,8 @@ const PATCH_KEY_MAP = Object.fromEntries(
 
 let _cache = {};
 let _apiReady = false;
+// initStorage migratsiyalari vaqtida true — setItem faqat keshga yozadi.
+let _bootLocalOnly = false;
 
 const SALARY_RATES = {
     60: 300000,
@@ -163,7 +165,7 @@ function setItem(key, value) {
         // Lidlar generic /api/state snapshoti orqali yuborilmaydi. Har bir
         // lid apiSaveLead/apiDeleteLead bilan row-level saqlanadi.
         if (key === STORAGE_KEYS.leads) return;
-        if (_apiReady) {
+        if (_apiReady && !_bootLocalOnly) {
             // Qaytarilgan promise — bir xil kalit (masalan "teachers") uchun
             // ketma-ket bir necha joyda saqlash chaqirilsa (initStorage
             // ichidagi migratsiyalar kabi), chaqiruvchi buni kutib, keyingi
@@ -348,10 +350,19 @@ async function initStorage() {
         // Ketma-ket await qilinadi — bir nechtasi bir vaqtda "teachers" (yoki
         // boshqa) kalitiga PATCH yuborsa, tarmoqda poyga bo'lib, birining
         // natijasi ikkinchisinikini bosib qo'yishining oldi olinadi.
-        await migrateTeachers();
-        await migrateStudents();
-        await migrateSalesManagersHREmployees();
-        await cleanOrphanTeachers();
+        // Yuklanishda serverga HECH NARSA yozilmaydi (PATCH /api/state yo'q):
+        // migratsiyalar faqat lokal keshni normallashtiradi. Aks holda har
+        // kirishda "Saqlash xatoligi" (BULK_DELETE_BLOCKED, STUDENT_CASH_LOCKED,
+        // 403) toast'lari chiqardi. Eski ustoz yozuvlari o'chirilmaydi —
+        // ro'yxatlar baribir HR bo'yicha filtrlanadi (filterTeachersByTypeAndSubject).
+        _bootLocalOnly = true;
+        try {
+            await migrateTeachers();
+            await migrateStudents();
+            await migrateSalesManagersHREmployees();
+        } finally {
+            _bootLocalOnly = false;
+        }
     } catch (err) {
         console.error('API ulanmadi:', err.message);
         _apiReady = false;
