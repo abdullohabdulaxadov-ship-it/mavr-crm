@@ -33,9 +33,8 @@ function wideBg(path) {
   return WIDE_BG.test(path);
 }
 function tabbar(path) {
-  // Boshqaruvchi: huquqlari admin, lekin pastki panel kanvasdagidek (Bugun·Kassa·Kommunal·Kabinet·Ko'proq)
-  const isBosh = String(store.user?.role || '').toLowerCase() === 'boshqaruvchi';
-  const tabs = (isBosh ? TABS.manager : TABS[store.cab]) || TABS.teacher;
+  // Boshqaruvchi (BOSHQARUVCHI_AS='admin') — admin bilan bir xil pastki panel; Kassa/Kommunal «Ko'proq»da
+  const tabs = TABS[store.cab] || TABS.teacher;
   // Eng uzun mos keluvchi yo'l faol bo'ladi
   let best = -1, bestLen = -1;
   // «/hr» tabi faqat xodimlar bo'limida faol (HR ichki sahifalari kanvasda «Ko'proq» ostida)

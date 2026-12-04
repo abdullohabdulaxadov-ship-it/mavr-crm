@@ -20,7 +20,6 @@ const notifCount = () => allLeads().filter(l => isToday(l.createdAt) && (store.c
 
 route('/', async () => {
   const cab = store.cab;
-  if (String(store.user?.realRole || store.user?.role || '').toLowerCase() === 'boshqaruvchi') return managerHome();
   if (cab === 'admin') return adminHome();
   if (cab === 'rop') return ropHome();
   if (cab === 'sales') return salesHome();
@@ -241,8 +240,11 @@ function menuGroups() {
   const key = CAB_TO_ROLE[store.cab] || 'tozalovchi';
   // Jamoa App'dagi nomlar (desktop yon menyusiga tegmaydi)
   const JL = store.cab === 'asst' ? { '#/slots': "Bo'sh vaqtlarim", '#/certs': 'Testlar va sertifikatlar' } : {};
-  return window.MAVR_ROLE_MENU.jamoaMoreFor(key).map(([t, items]) => [t, items.map(it => { const h = '#' + it.jamoa; const [ic, c, b] = colors[h] || [it.ic]; return [ic || it.ic, JL[h] || it.label, h, c, b]; })]);
+  const isBosh = String(store.user?.realRole || store.user?.role || '').toLowerCase() === 'boshqaruvchi';
+  const boshG = isBosh ? [['Boshqaruvchi', [{ ic: 'sun', label: 'Oyni yopish', jamoa: '/manager' }, { ic: 'wallet', label: 'Kassa', jamoa: '/cash' }, { ic: 'bolt', label: 'Kommunal', jamoa: '/kommunal' }]]] : [];
+  return [...boshG, ...window.MAVR_ROLE_MENU.jamoaMoreFor(key)].map(([t, items]) => [t, items.map(it => { const h = '#' + it.jamoa; const [ic, c, b] = colors[h] || [it.ic]; return [ic || it.ic, JL[h] || it.label, h, c, b]; })]);
 }
+route('/manager', async () => managerHome());
 route('/home/more', async () => { const F2 = await import('./finalflow.js'); return { nobar: true, html: backhead('Batafsil statistika') + F2.adminHome2() }; });
 // J2-Menu-Sales: sotuv menejeri uchun ro'yxat ko'rinishi (Sotuv / Men)
 async function salesMenu() {
