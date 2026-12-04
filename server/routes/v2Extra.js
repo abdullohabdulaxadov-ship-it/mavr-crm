@@ -190,6 +190,8 @@ r.get('/my-day', authRequired, h('GET my-day', async req => {
 // Rahbariyat (admin/boshqaruvchi) va xodim yozuvi yo'q akkauntlar uchun qulf yo'q.
 const FACE_LOCK_FREE = ['admin', 'boshqaruvchi'];
 r.get('/face-lock', authRequired, h('GET face lock', async req => {
+    // Qulf faqat FACE_LOCK_ENABLED=1 bo'lsa yoqiladi (rahbar qaroridan keyin).
+    if (process.env.FACE_LOCK_ENABLED !== '1') return { mode: 'none', disabled: true };
     const key = require('../../js/roleMenu').roleKeyOf(req.user);
     if (FACE_LOCK_FREE.includes(key)) return { mode: 'none', exempt: true };
     const { rows: [e] } = await pool.query(`SELECT id FROM hr_employees WHERE login <> '' AND LOWER(login) = LOWER($1) AND COALESCE(status, 'active') <> 'inactive' LIMIT 1`, [String(req.user.email || '')]);
