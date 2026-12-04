@@ -61,7 +61,6 @@ router.get('/team-day', authRequired, async (req, res) => {
                 `SELECT COUNT(*)::int AS n FROM study_groups g
                   WHERE g.deleted_at IS NULL AND COALESCE(g.data->>'status','active') = 'active'
                     AND COALESCE(g.data->'weekdays','[]'::jsonb) @> to_jsonb($1::int)
-                    AND NOT COALESCE(g.data->'tags','[]'::jsonb) ? '2+6'
                     AND COALESCE(g.data->>'timeStart','99:99') <= $2
                     AND NOT EXISTS (SELECT 1 FROM study_attendance a WHERE a.group_id = g.id AND a.date = $3::date)`,
                 [wd, hhmm, now.date]);

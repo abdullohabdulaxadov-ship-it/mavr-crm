@@ -908,11 +908,13 @@ function rowToMember(r) {
     };
 }
 
-// 2+6 davomati: guruh tegi '2+6' yoki o'quvchining o'zi 2+6 (twoSixActivation.is26) — belgi Face ID dan keladi
+// 2+6 o'quvchi: guruh tegi '2+6' yoki o'quvchining o'zi 2+6 (twoSixActivation.is26) — ekranda alohida bo'lim + Face ID belgisi
 const isTwoSixGroup = group => (group?.tags || []).includes('2+6');
 const isTwoSixMember = (group, member) => isTwoSixGroup(group) || Boolean(member?.twoSix);
-// Ustoz roli 2+6 o'quvchi belgisini qo'lda o'zgartira olmaydi (admin/boshqaruvchi/qabulxona/sotuv — mavjud qoida bo'yicha)
-const twoSixLockedFor = user => user?.role === 'teacher';
+// Rahbar qarori: 2+6 o'quvchiga ham ustoz/yordamchi dars davomatini (study_attendance) belgilaydi — dars shu bilan yopiladi
+// va maosh hisoblanadi. Face ID (twosix_faceid) — alohida belgi, uni faqat /api/v2/twosix/faceid/* (platforma, sotuv,
+// qabulxona, admin) yozadi; ustoz ekranida u faqat ko'rish uchun. Shu sabab Face ID ustoz uchun doim «qulflangan».
+const twoSixFaceLockedFor = user => ['teacher', 'assistant', 'yordamchi'].includes(user?.role);
 
 // ── A'zolik amallari ──
 
@@ -1352,7 +1354,7 @@ async function getAttendance(groupId, month, user) {
         } catch (e) { if (e.code !== '42P01') throw e; }
     }
     return { month, lessons: lessonDates(group, month), marks: rows.map(rowToMark), today: todayTashkent(),
-        twoSix: { groupTag: isTwoSixGroup(group), studentIds: twoSixIds, face, locked: twoSixLockedFor(user) } };
+        twoSix: { groupTag: isTwoSixGroup(group), studentIds: twoSixIds, face, faceLocked: twoSixFaceLockedFor(user), locked: false } };
 }
 
 async function missedCount(client, groupId, studentId, today = todayTashkent()) {
@@ -1405,9 +1407,6 @@ async function markAttendance(groupId, { studentId, date, status, note }, user, 
         const members = await loadMembersOfStudent(client, groupId, text(studentId, 100));
         const member = members.find(m => memberCoversDate(m, date));
         if (!member) throw badRequest("O'quvchi bu sanada guruhda bo'lmagan", 404);
-        if (twoSixLockedFor(user) && isTwoSixMember(group, member)) {
-            throw badRequest("2+6 o'quvchi davomati Face ID dan keladi — ustoz o'zgartira olmaydi", 403, { code: 'TWOSIX_FACEID_ONLY' });
-        }
         if (!clear && isFrozenOn(member, date)) throw badRequest("O'quvchi bu sanada muzlatilgan");
         const { rows: prevRows } = await client.query(
             `SELECT * FROM study_attendance WHERE group_id = $1 AND student_id = $2 AND date = $3`, [groupId, member.studentId, date]
@@ -1456,9 +1455,8 @@ async function markAllPresent(groupId, { date }, user, actor) {
             `SELECT m.*, s.name AS student_name, s.phone AS student_phone, s.extra_data AS student_extra
              FROM study_group_members m JOIN students s ON s.id = m.student_id WHERE m.group_id = $1`, [groupId]
         );
-        // Ustoz «Hammasi keldi» bosganda 2+6 o'quvchilar o'tkazib yuboriladi (ularning belgisi Face ID dan)
-        const eligible = new Map(rows.map(rowToMember).filter(m => memberCoversDate(m, date) && !isFrozenOn(m, date)
-            && !(twoSixLockedFor(user) && isTwoSixMember(group, m))).map(m => [m.studentId, m]));
+        // «Hammasi keldi» 2+6 o'quvchilarni ham belgilaydi (faqat study_attendance; Face ID — twosix_faceid ga tegmaydi)
+        const eligible = new Map(rows.map(rowToMember).filter(m => memberCoversDate(m, date) && !isFrozenOn(m, date)).map(m => [m.studentId, m]));
         let count = 0;
         for (const m of eligible.values()) {
             const res = await client.query(

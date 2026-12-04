@@ -137,16 +137,16 @@ async function attendanceScreen(id, q, d) {
   const mem = (d.members || []).filter(m => m.status !== 'archived' && (!m.startDate || m.startDate <= date) && (!m.endDate || m.endDate >= date));
   const marks = Object.fromEntries((a.marks || []).filter(m => m.date === date).map(m => [m.studentId, m.status]));
   const can = ['admin', 'rop', 'teacher', 'asst', 'rec'].includes(store.cab);
-  // 2+6 o'quvchi: belgi Face ID dan — ustozga tugmalar o'chiq (server ham 403 qaytaradi)
-  const ts26 = new Set(a.twoSix?.studentIds || []); const lock26 = sid => ['teacher', 'asst'].includes(store.cab) && ts26.has(sid);
+  // 2+6 o'quvchi: davomat (Keldi/Yo'q/Sababli) hammaga oddiydek; Face ID (twosix_faceid) — alohida belgi, faqat ko'rish
+  const ts26 = new Set(a.twoSix?.studentIds || []);
   const face = Object.fromEntries((a.twoSix?.face || []).filter(f => f.date === date).map(f => [f.studentId, f.source]));
   const done = mem.filter(m => marks[m.studentId]).length;
   const html = `${backhead('Davomat')}
     <div class="top"><div class="t"><div class="sub">${esc([g.name, g.courseName || g.course?.name, g.timeStart].filter(Boolean).join(' · '))}</div><h1 class="h" style="font-size:22px">${esc(dateLabel(date))}</h1></div>${pill(`${done}/${mem.length}`, done === mem.length && mem.length ? C.ok : C.warn, done === mem.length && mem.length ? T.ok : T.warn)}</div>
     ${chips(past.slice(-8).reverse().map(x => [x, dateLabel(x)]), date, 'dt')}
     ${can && mem.length ? btn('Hammasi bor edi', 'check', 's', 'data-all') : ''}
-    ${card(mem.map(m => `<div style="padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07);display:flex;flex-direction:column;gap:8px"><div style="display:flex;align-items:center;gap:10px">${avatar(m.name, 36, { bg: STU_G, src: m.avatarUrl || '' })}<div style="flex:1;font-weight:600;font-size:14.5px">${esc(m.name)}</div>${m.status === 'frozen' ? pill('Muzlatilgan', '#0E7490', 'rgba(14,116,144,.12)') : ''}${ts26.has(m.studentId) ? pill(face[m.studentId] ? '2+6 · Face ID ✓' : '2+6 · Face ID', face[m.studentId] ? C.ok : '#1D3E7D', face[m.studentId] ? T.ok : 'rgba(39,81,159,.12)') : ''}</div>
-      ${lock26(m.studentId) ? '<div style="font-size:12px;color:#4A5873">avtomatik · faqat koʻrish</div>' : `<div class="att" data-s="${esc(m.studentId)}">${ATT.map(([v, l, c]) => `<button type="button" class="${c} ${marks[m.studentId] === v ? 'on' : ''}" data-v="${v}" ${!can || m.status === 'frozen' ? 'disabled' : ''}>${l}</button>`).join('')}</div>`}</div>`).join('') || empty("Bu kunda o'quvchi yo'q"), '', 'padding:6px 14px;gap:0')}
+    ${[[mem.filter(m => !ts26.has(m.studentId)), ''], [mem.filter(m => ts26.has(m.studentId)), '2+6 oʻquvchilar']].filter(([list], i) => list.length || (i === 0 && !mem.length)).map(([list, title]) => `${title ? `<b class="h" style="font-size:15px;margin:2px 4px -4px">${title}</b>` : ''}${card(list.map(m => `<div style="padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07);display:flex;flex-direction:column;gap:8px"><div style="display:flex;align-items:center;gap:10px">${avatar(m.name, 36, { bg: STU_G, src: m.avatarUrl || '' })}<div style="flex:1;font-weight:600;font-size:14.5px;min-width:0">${esc(m.name)}${ts26.has(m.studentId) ? `<div style="display:flex;flex-wrap:wrap;column-gap:6px;row-gap:2px;align-items:center;margin-top:3px;font-size:11.5px;font-weight:500;color:#4A5873">${face[m.studentId] ? pill('Face ID ✓', C.ok, T.ok) : pill('Face ID kutilmoqda', '#4A5873', 'rgba(22,35,59,.06)')}faqat koʻrish</div>` : ''}</div>${m.status === 'frozen' ? pill('Muzlatilgan', '#0E7490', 'rgba(14,116,144,.12)') : ''}</div>
+      <div class="att" data-s="${esc(m.studentId)}">${ATT.map(([v, l, c]) => `<button type="button" class="${c} ${marks[m.studentId] === v ? 'on' : ''}" data-v="${v}" ${!can || m.status === 'frozen' ? 'disabled' : ''}>${l}</button>`).join('')}</div></div>`).join('') || empty("Bu kunda o'quvchi yo'q"), '', 'padding:6px 14px;gap:0')}`).join('')}
     ${can && mem.length ? `<div class="g" style="position:sticky;bottom:12px;border-radius:22px;padding:10px 10px 10px 16px;display:flex;align-items:center;gap:10px;z-index:3"><span data-sum style="flex:1;font-size:13.5px;font-weight:600">Keldi ${mem.filter(m => ['present', 'late'].includes(marks[m.studentId])).length}/${mem.length} · muzlatilgan ${mem.filter(m => m.status === 'frozen').length}</span>${btn('Saqlash', 'check', 'p sm', 'data-save')}</div>` : ''}`;
   return { nobar: true, html, mount(el) {
     el.querySelectorAll('[data-dt]').forEach(b => b.onclick = () => go(`/group/${encodeURIComponent(id)}?t=att&date=${b.dataset.dt}`, true));
@@ -172,7 +172,7 @@ async function attendanceList() {
   const mine = (d.groups || []).filter(g => g.status === 'active');
   const today = mine.filter(g => (g.weekdays || []).includes(wd)).sort((a, b) => (a.timeStart || '').localeCompare(b.timeStart || ''));
   const R = 'display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:28px;box-sizing:content-box;padding:8px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px;color:#16233B';
-  const ln = g => `<a href="#/group/${encodeURIComponent(g.id)}?t=att" style="${R}"><span>${esc(g.name)}<div style="font-size:11.5px;color:#4A5873">${esc(`${g.timeStart || '—'}–${endTime(g.timeStart, g.duration)} · ${(g.tags || []).includes('2+6') ? 'Face ID avto' : `${g.counts?.active ?? 0} oʻquvchi`}`)}</div></span><b>Ochish <span style="color:#9AA6BD">›</span></b></a>`;
+  const ln = g => `<a href="#/group/${encodeURIComponent(g.id)}?t=att" style="${R}"><span>${esc(g.name)}<div style="font-size:11.5px;color:#4A5873">${esc(`${g.timeStart || '—'}–${endTime(g.timeStart, g.duration)} · ${g.counts?.active ?? 0} oʻquvchi${(g.tags || []).includes('2+6') ? ' · 2+6' : ''}`)}</div></span><b>Ochish <span style="color:#9AA6BD">›</span></b></a>`;
   const others = mine.filter(g => !today.includes(g));
   const html = `<style>.scr{gap:12px} .j2at>:last-child{border-bottom:none!important}</style>${wirehead('Davomat', todayStr(), iconbtn('cal', 'Oylik jadval', '#/timetable/month'))}
     <div style="padding:10px 12px;border-radius:14px;background:rgba(39,81,159,.08);color:#1D3E7D;font-size:12.5px;font-weight:600;line-height:1.45">2+6 guruhi — davomat Face ID dan avtomatik keladi. Ustoz faqat koʻradi, oʻzgartira olmaydi.</div>
@@ -190,7 +190,6 @@ route('/attendance', async ({ q }) => {
   const today = mine.filter(g => (g.weekdays || []).includes(wd) && g.timeStart).sort((a, b) => (a.timeStart || '').localeCompare(b.timeStart || ''));
   // Ustoz va qabulxona (qarorga ko'ra davomatni BELGILAYDI) — bitta (hozirgi) dars ekrani; boshqalar — guruhlar ro'yxati
   if (!['teacher', 'rec'].includes(store.cab) || q.v === 'list' || (!q.g && !today.length)) return attendanceList();
-  const isT = store.cab === 'teacher';
   const now = new Date(); const hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   const g = mine.find(x => x.id === q.g) || today.find(x => x.timeStart <= hm && endTime(x.timeStart, x.duration) > hm) || today.find(x => x.timeStart > hm) || today[today.length - 1];
   const [det, a, rm] = await Promise.all([api(`/api/groups/${encodeURIComponent(g.id)}`), api(`/api/groups/${encodeURIComponent(g.id)}/attendance?month=${iso().slice(0, 7)}`), api('/api/v2/rooms').catch(() => ({ rooms: [] }))]);
@@ -208,13 +207,13 @@ route('/attendance', async ({ q }) => {
   const on = (sid, v) => marks[sid] === v || (v === 'present' && marks[sid] === 'late');
   const bt = (sid, [v, l, c]) => `<button type="button" data-v="${v}" aria-pressed="${on(sid, v)}" style="display:inline-block;padding:11px 9px;border-radius:11px;font:inherit;font-weight:700;font-size:13px;line-height:normal;${on(sid, v) ? `border:1.5px solid ${c};background:${c};color:#FFFFFF` : 'border:1.5px solid rgba(22,35,59,.14);background:transparent;color:#33415C'}">${l}</button>`;
   const R = 'display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;box-sizing:content-box;padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px';
-  const FSRC = { faceid: 'Face ID', manual: 'qoʻlda', platform: 'platforma', import: 'import' };
-  const f26 = sid => face[sid] ? `<span style="padding:6px 10px;border-radius:10px;background:rgba(21,128,61,.1);color:#15803D">Keldi · ${esc(FSRC[face[sid]] || 'Face ID')}</span>`
-    : `<span style="padding:6px 10px;border-radius:10px;background:rgba(22,35,59,.06);color:#4A5873">${date === a.today ? 'Face ID kutilmoqda' : 'Face ID yoʻq'}</span>`;
+  // 2+6: Face ID (twosix_faceid) — alohida belgi, bu ekranda faqat ko'rish; uni platforma/sotuv/qabulxona/admin qo'yadi
+  const f26 = sid => `<span style="display:flex;flex-wrap:wrap;white-space:normal;column-gap:6px;row-gap:2px;align-items:center;margin-top:4px;font-size:11.5px;color:#4A5873">${face[sid] ? '<span style="padding:3px 8px;border-radius:8px;background:rgba(21,128,61,.1);color:#15803D;font-weight:700">Face ID ✓</span>' : '<span style="padding:3px 8px;border-radius:8px;background:rgba(22,35,59,.06);color:#4A5873;font-weight:700">Face ID kutilmoqda</span>'}faqat koʻrish</span>`;
+  const row = (m, extra = '') => `<div style="${R}"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(m.name)}${extra}</span><b data-s="${esc(m.studentId)}" style="text-align:right;white-space:nowrap;display:flex;gap:4px">${B3.map(x => bt(m.studentId, x)).join('')}</b></div>`;
   const html = `<style>.scr{gap:12px} .j2ta>:last-child{border-bottom:none!important}</style>${wirehead('Davomat', '', iconbtn('bell', 'Bildirishnomalar', '#/notif'))}
-    <section class="g j2ta" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">Oddiy guruh · qoʻlda</b>${mem.map(m => `<div style="${R}"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(m.name)}</span><b data-s="${esc(m.studentId)}" style="text-align:right;white-space:nowrap;display:flex;gap:4px">${B3.map(x => bt(m.studentId, x)).join('')}</b></div>`).join('') || `<div style="${R}"><span>Bu kunda oʻquvchi yoʻq</span><b>—</b></div>`}</section>
-    ${mem26.length ? `<section class="g j2ta" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">2+6 oʻquvchilar · Face ID${isT ? ' (faqat koʻrish)' : ''}</b>${mem26.map(m => `<div style="${R}"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(m.name)}<div style="font-size:11.5px;color:#4A5873">avtomatik · ${isT ? 'faqat koʻrish' : 'Face ID'}</div></span><b style="text-align:right;white-space:nowrap;display:flex;gap:4px;align-items:center">${f26(m.studentId)}${isT ? '' : `</b></div><div style="display:flex;justify-content:flex-end;padding:0 0 9px;border-bottom:1px solid rgba(22,35,59,.07)"><b data-s="${esc(m.studentId)}" style="display:flex;gap:4px">${B3.map(x => bt(m.studentId, x)).join('')}`}</b></div>`).join('')}</section>` : ''}
-    <section class="g" style="border-radius:20px;padding:14px"><div style="font-size:12.5px;color:#33415C">Hammasi boʻsh boshlanadi: Keldi / Yoʻq / Sababli · 2+6 guruhlarida belgi Face ID dan keladi, ustoz oʻzgartira olmaydi</div></section>
+    ${mem.length || !mem26.length ? `<section class="g j2ta" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">Oddiy guruh · qoʻlda</b>${mem.map(m => row(m)).join('') || `<div style="${R}"><span>Bu kunda oʻquvchi yoʻq</span><b>—</b></div>`}</section>` : ''}
+    ${mem26.length ? `<section class="g j2ta" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">2+6 oʻquvchilar</b>${mem26.map(m => row(m, f26(m.studentId))).join('')}</section>` : ''}
+    <section class="g" style="border-radius:20px;padding:14px"><div style="font-size:12.5px;color:#33415C">Hammasi boʻsh boshlanadi: Keldi / Yoʻq / Sababli · 2+6 oʻquvchilarda Face ID alohida belgi — uni platforma qoʻyadi</div></section>
     <button type="button" data-save style="display:block;width:100%;text-align:center;padding:12px;border:0;border-radius:14px;background:#27519F;color:#FFFFFF;font-weight:700;font-size:13.5px">Saqlash</button>`;
   return { html, mount(el) {
     // Sarlavha ustidagi qator (kanvas: «A1 · kunlar · soat · xona») — bosilsa boshqa guruh tanlanadi
@@ -229,7 +228,7 @@ route('/attendance', async ({ q }) => {
       catch (e) { toast(e.message, true); }
     });
     el.querySelectorAll('[data-s]').forEach(bind);
-    el.querySelector('[data-save]').onclick = () => { const left = (isT ? mem : memAll).filter(m => !marks[m.studentId] && !(ts26.has(m.studentId) && face[m.studentId])).length; if (left) return toast(`${left} ta oʻquvchi belgilanmagan`, true); toast('Davomat saqlandi ✓'); };
+    el.querySelector('[data-save]').onclick = () => { const left = memAll.filter(m => !marks[m.studentId]).length; if (left) return toast(`${left} ta oʻquvchi belgilanmagan`, true); toast('Davomat saqlandi ✓'); };
   } };
 });
 

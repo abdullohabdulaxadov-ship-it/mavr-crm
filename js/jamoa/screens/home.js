@@ -133,14 +133,14 @@ async function teacherHome() {
   const R = 'display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;box-sizing:content-box;padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px;color:#16233B';
   const room = g => rooms.find(r => r.id === g.roomId)?.name || '—';
   const lesson = g => { const past = nowM >= toM(g.timeStart); const tw = (g.tags || []).includes('2+6');
-    return `<a href="#/group/${encodeURIComponent(g.id)}?t=att" style="${R}"><span>${esc(g.timeStart || '—')} · ${esc(g.name || '—')} · ${esc(tw ? '2+6' : (g.level || g.courseName || '—'))}<div style="font-size:11.5px;color:#4A5873">${esc(room(g))} · ${tw ? 'Face ID avto' : `${g.counts?.active ?? 0} oʻquvchi`}</div></span><b>${past && !tw ? 'Davomat kerak' : 'Keyingi'} <span style="color:#9AA6BD">›</span></b></a>`; };
+    return `<a href="#/group/${encodeURIComponent(g.id)}?t=att" style="${R}"><span>${esc(g.timeStart || '—')} · ${esc(g.name || '—')} · ${esc(tw ? '2+6' : (g.level || g.courseName || '—'))}<div style="font-size:11.5px;color:#4A5873">${esc(room(g))} · ${g.counts?.active ?? 0} oʻquvchi${tw ? ' · Face ID alohida' : ''}</div></span><b>${past ? 'Davomat kerak' : 'Keyingi'} <span style="color:#9AA6BD">›</span></b></a>`; };
   const box = (l, v, h) => `<a href="${h}" class="g" style="border-radius:18px;padding:12px;color:#16233B"><div style="font-size:11px;font-weight:700;color:#33415C;text-transform:uppercase">${l}</div><div class="h" style="font-size:20px;font-weight:700">${v}</div></a>`;
   const WD = ['Yakshanba', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba']; const dt = new Date();
   const html = `<style>.scr{gap:12px} .j2t>:last-child{border-bottom:none!important}</style>${wirehead(`${String(store.user?.name || '').split(' ')[0]} ustoz`, `${WD[dt.getDay()]}, ${dt.getDate()}-${monthName(dt.getMonth()).toLowerCase()}`, iconbtn('bell', 'Bildirishnomalar', '#/notif'))}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${box('Bugungi dars', today.length, '#/timetable')}${box('Davomat (oy)', attPct != null ? Math.round(attPct) + '%' : '—', '#/attendance')}</div>
     <section class="g j2t" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">Bugungi darslar</b>${today.length ? today.map(lesson).join('') : `<div style="${R}"><span>Bugun dars yoʻq</span><a href="#/timetable" style="font-weight:700">Jadval ›</a></div>`}</section>
     <section class="g" style="border-radius:20px;padding:14px"><a href="#/students" style="${R};border-bottom:none"><span>Uy vazifa tekshiruvi<div style="font-size:11.5px;color:#4A5873">tekshiruvni kutyapti</div></span><b>${hw} <span style="color:#9AA6BD">›</span></b></a></section>
-    <div style="font-size:12px;color:#33415C;line-height:1.45">Davomat: Keldi / Yoʻq / Sababli · boʻsh boshlanadi · 2+6 guruhlarida Face ID avtomatik.</div>`;
+    <div style="font-size:12px;color:#33415C;line-height:1.45">Davomat: Keldi / Yoʻq / Sababli · boʻsh boshlanadi · 2+6 oʻquvchilarni ham ustoz belgilaydi, Face ID — alohida belgi.</div>`;
   return { html };
 }
 
