@@ -25568,6 +25568,10 @@ async function backfillAllTeacherSubjectsFromHr() {
 // o'quvchi yozuvini avtomatik yaratadi, shunda ikki bo'lim doim to'liq
 // mos keladi.
 function backfillMissingStudentsFromActiveLeads() {
+    // Talaba va to'lov dalili endi serverdagi kanonik oqim orqali yaratiladi.
+    // Eski klient backfill server qo'riqchisiga (STUDENT_CASH_LOCKED) urilib,
+    // har yuklanishda "Saqlash xatoligi" chiqarardi.
+    return;
     const students = getItem(STORAGE_KEYS.students, []);
     const studentByLeadId = new Map();
     students.forEach(s => { if (s.leadRef?.id) studentByLeadId.set(s.leadRef.id, s); });
