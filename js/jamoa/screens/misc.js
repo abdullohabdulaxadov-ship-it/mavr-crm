@@ -141,6 +141,12 @@ function mmAgg(roleKey, def, p, empId) {
 const box = (label, value, color) => statBox(label, value, color);
 const mbox = (roleKey, def, p) => { const a = mmAgg(roleKey, def, p); const canAdd = ['admin', 'rop'].includes(store.cab);
   return `<div style="background:rgba(255,255,255,.75);border-radius:16px;padding:11px 12px;position:relative"><div style="font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:${C.muted};padding-right:${canAdd ? 26 : 0}px">${esc(def.label)}</div><div style="font-size:${a === null ? 15 : 19}px;font-weight:800;margin-top:3px;color:${a === null ? C.muted : C.navy}">${a === null ? 'Kiritilmagan' : esc(a + ' ' + def.unit)}</div>${canAdd ? `<button type="button" aria-label="Qo'lda kiritish" data-mm-add='${esc(JSON.stringify({ r: roleKey, ...def }))}' style="position:absolute;top:8px;right:8px;width:24px;height:24px;border-radius:12px;border:0;background:${T.brand};color:${C.brand};font-weight:800">+</button>` : ''}</div>`; };
+// Hisobotlar (kanvas J-Analytics): bitta ustunli ikonkali qatorlar
+const RIC = [['summa|tushum|budjet|refund|prognoz|reja|plan|fakt', 'coin', C.warn, T.warn], ["qo'ng'iroq", 'phone', C.warn, T.warn], ['daqiqa|tezlig|vaqt', 'clock', C.warn, T.warn]];
+const ricOf = l => RIC.find(([re]) => new RegExp(re, 'i').test(l)) || ['', 'flag', C.warn, T.warn];
+const rbox = (label, value) => { const [, ic, c, t] = ricOf(label); return `<div style="background:rgba(255,255,255,.75);border-radius:16px;padding:11px 12px;display:flex;align-items:center;gap:10px">${tile(ic, c, t, 34)}<div style="min-width:0"><div style="font-size:12px;color:${C.muted}">${esc(label)}</div><div style="font-size:15px;font-weight:800">${value}</div></div></div>`; };
+const rmbox = (roleKey, def, p) => { const a = mmAgg(roleKey, def, p); const canAdd = ['admin', 'rop'].includes(store.cab); const [, ic, c, t] = ricOf(def.label);
+  return `<div style="background:rgba(255,255,255,.75);border-radius:16px;padding:11px 12px;display:flex;align-items:center;gap:10px">${tile(ic, c, t, 34)}<div style="flex:1;min-width:0"><div style="font-size:12px;color:${C.muted}">${esc(def.label)}</div><div style="font-size:15px;font-weight:800">${a === null ? '—' : esc(a + ' ' + def.unit)}</div></div>${canAdd ? `<button type="button" aria-label="Qo'lda kiritish" data-mm-add='${esc(JSON.stringify({ r: roleKey, ...def }))}' style="width:24px;height:24px;border-radius:12px;background:${T.brand};color:${C.brand};font-weight:800">+</button>` : ''}</div>`; };
 const boxes = arr => `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${arr.join('')}</div>`;
 const bars = (rows, emptyTxt, color = C.brand) => rows.length ? rows.map(r => `<div style="display:flex;align-items:center;gap:10px;font-size:13px"><span style="flex:0 0 38%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600">${esc(r[0])}</span><div style="flex:1">${bar(r[1], r[3] || color, 8)}</div><b style="white-space:nowrap;font-size:12px">${esc(r[2])}</b></div>`).join('') : `<div style="font-size:13px;color:${C.muted}">${esc(emptyTxt)}</div>`;
 function attStats(p) {
@@ -158,46 +164,46 @@ function hbRole(role, p) {
   const o = [];
   if (role === 'sotuv-menejeri') {
     if (p === 'kunlik') { const sp = L.filter(l => l.firstContactAt && l.date).map(l => (l.firstContactAt - new Date(l.date).getTime()) / 36e5).filter(h => h >= 0);
-      o.push(box('Kunlik yopilgan sotuv summasi', som(rev)), mbox(role, MM('calls', "Bajarilgan qo'ng'iroqlar soni", 'ta', 'sum'), p), mbox(role, MM('call-minutes', 'Gaplashilgan daqiqalar', 'daqiqa', 'sum'), p), box("Yangi lidlar bilan bog'lanish tezligi", sp.length ? (sp.reduce((a, b) => a + b, 0) / sp.length).toFixed(1) + ' soat' : "To'planmoqda")); }
-    else if (p === 'haftalik') o.push(box('Shaxsiy rejaning bajarilishi', pct(target ? rev / target * 100 : 0, 0)), box('Voronka konversiyasi', pct(L.length ? cl.length / L.length * 100 : 0)));
-    else o.push(box('Jami olib kelingan sof tushum', som(rev)), box('Oylik shaxsiy KPI yakuni', pct(target ? rev / target * 100 : 0, 0)));
+      o.push(rbox('Kunlik yopilgan sotuv summasi', som(rev)), rmbox(role, MM('calls', "Bajarilgan qo'ng'iroqlar soni", 'ta', 'sum'), p), rmbox(role, MM('call-minutes', 'Gaplashilgan daqiqalar', 'daqiqa', 'sum'), p), rbox("Yangi lidlar bilan bog'lanish tezligi", sp.length ? (sp.reduce((a, b) => a + b, 0) / sp.length).toFixed(1) + ' soat' : "To'planmoqda")); }
+    else if (p === 'haftalik') o.push(rbox('Shaxsiy rejaning bajarilishi', pct(target ? rev / target * 100 : 0, 0)), rbox('Voronka konversiyasi', pct(L.length ? cl.length / L.length * 100 : 0)));
+    else o.push(rbox('Jami olib kelingan sof tushum', som(rev)), rbox('Oylik shaxsiy KPI yakuni', pct(target ? rev / target * 100 : 0, 0)));
   } else if (role === 'rop') {
     if (p === 'kunlik') { const per = mg.map(m => L.filter(l => l.managerId === m.id).length); const rc = {}; L.filter(l => l.status === 'muvaffaqiyatsiz-sotuv' && l.failedSaleReason?.label).forEach(l => rc[l.failedSaleReason.label] = (rc[l.failedSaleReason.label] || 0) + 1); const top = Object.entries(rc).sort((a, b) => b[1] - a[1])[0];
-      o.push(box('Jami sotuv summasi (Fakt)', som(rev)), box('Kunlik reja (Plan)', som(target)), box('Lidlar taqsimlanishi (max/min)', per.length ? `${Math.max(...per)} / ${Math.min(...per)}` : '0 / 0'), box("Eng ko'p uchragan rad sababi", top ? esc(`${top[0]} (${top[1]})`) : "Yo'q")); }
+      o.push(rbox('Jami sotuv summasi (Fakt)', som(rev)), rbox('Kunlik reja (Plan)', som(target)), rbox('Lidlar taqsimlanishi (max/min)', per.length ? `${Math.max(...per)} / ${Math.min(...per)}` : '0 / 0'), rbox("Eng ko'p uchragan rad sababi", top ? esc(`${top[0]} (${top[1]})`) : "Yo'q")); }
     else if (p === 'haftalik') { const perf = mg.map(m => ({ n: m.name, r: L.filter(l => l.managerId === m.id && l.status === 'tolov-yopildi').reduce((s, l) => s + anRev(l), 0) })).sort((a, b) => b.r - a.r); const mx = perf[0]?.r || 0;
       const st = COLS('english').map(([id, lb]) => ({ lb, c: L.filter(l => l.status === id).length })); const cum = []; let run = 0; for (let i = st.length - 1; i >= 0; i--) { run += st[i].c; cum[i] = run; } let bn = null, worst = 101; for (let i = 1; i < st.length; i++) if (cum[i - 1] > 0) { const r = cum[i] / cum[i - 1] * 100; if (r < worst) { worst = r; bn = st[i].lb; } }
-      return `${card(sect('Menejerlar Liderboard') + bars(perf.map((m, i) => [`${i + 1}. ${m.n}`, mx ? m.r / mx * 100 : 0, fmt(m.r)]), "Ma'lumot yo'q"), '', 'gap:8px')}${boxes([box('Voronkadagi tiqilib qolgan bosqich', bn ? esc(`${bn} (${worst.toFixed(0)}%)`) : NA)])}`; }
+      return `${card(sect('Menejerlar Liderboard') + bars(perf.map((m, i) => [`${i + 1}. ${m.n}`, mx ? m.r / mx * 100 : 0, fmt(m.r)]), "Ma'lumot yo'q"), '', 'gap:8px')}${boxes([rbox('Voronkadagi tiqilib qolgan bosqich', bn ? esc(`${bn} (${worst.toFixed(0)}%)`) : NA)])}`; }
     else { const ref = cfTx().filter(t => t.type === 'chiqim' && t.purpose === REFUND && inPer(t.date, p)).reduce((s, t) => s + (Number(t.amount) || 0), 0); const now = new Date(); const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-      o.push(box('Oylik reja yakuni', pct(target ? rev / target * 100 : 0, 0)), box('Refund summasi', som(ref)), box('Kelgusi oy uchun prognoz', som(Math.round(rev / Math.max(1, now.getDate()) * dim)))); }
+      o.push(rbox('Oylik reja yakuni', pct(target ? rev / target * 100 : 0, 0)), rbox('Refund summasi', som(ref)), rbox('Kelgusi oy uchun prognoz', som(Math.round(rev / Math.max(1, now.getDate()) * dim)))); }
   } else if (role === 'marketolog') {
     const sp = mkSpend(p);
-    if (p === 'kunlik') o.push(box('Sarflangan reklama budjeti', som(sp)), box('Jami lidlar soni', L.length), box('Bitta lidning tannarxi (CPL)', L.length ? som(Math.round(sp / L.length)) : NA));
-    else if (p === 'haftalik') { const tl = L.filter(l => (l.source || 'Organik') === 'Target').length; o.push(box('Jami lidlar (davr fakti)', L.length), box('"Maqsadli" arizalar foizi', pct(L.length ? tl / L.length * 100 : 0))); }
+    if (p === 'kunlik') o.push(rbox('Sarflangan reklama budjeti', som(sp)), rbox('Jami lidlar soni', L.length), rbox('Bitta lidning tannarxi (CPL)', L.length ? som(Math.round(sp / L.length)) : NA));
+    else if (p === 'haftalik') { const tl = L.filter(l => (l.source || 'Organik') === 'Target').length; o.push(rbox('Jami lidlar (davr fakti)', L.length), rbox('"Maqsadli" arizalar foizi', pct(L.length ? tl / L.length * 100 : 0))); }
     else { const nc = closedIn(p); const tr = nc.filter(l => (l.source || 'Organik') === 'Target').reduce((s, l) => s + anRev(l), 0); const romi = sp > 0 ? (tr - sp) / sp * 100 : null;
-      o.push(box('CAC', nc.length ? som(Math.round(sp / nc.length)) : NA), box('ROMI', romi !== null ? (romi >= 0 ? '+' : '') + romi.toFixed(0) + '%' : NA)); }
+      o.push(rbox('CAC', nc.length ? som(Math.round(sp / nc.length)) : NA), rbox('ROMI', romi !== null ? (romi >= 0 ? '+' : '') + romi.toFixed(0) + '%' : NA)); }
   } else if (role === 'oqituvchi') {
-    if (p === 'kunlik') { const s = attStats(p); o.push(box("O'tilgan (belgilangan) darslar soni", s.tot), box('Davomat (Attendance Rate)', pct(s.rate)), mbox(role, MM('student-rating', "O'quvchilar bergan kunlik reyting", 'ball (1-5)', 'avg'), p)); }
-    else if (p === 'haftalik') o.push(box('Umumiy faollik koeffitsiyenti', pct(attStats(p).rate)), mbox(role, MM('syllabus-progress', "Syllabus bo'yicha ketish", '%', 'avg'), p), mbox(role, MM('quiz-score', 'Oraliq nazorat (Quiz) natijasi', '%', 'avg'), p));
-    else o.push(box("O'quvchilarni saqlab qolish (Retention)", pct(retention())), box("Maosh uchun o'tilgan darslar soni", attStats('oylik').tot));
+    if (p === 'kunlik') { const s = attStats(p); o.push(rbox("O'tilgan (belgilangan) darslar soni", s.tot), rbox('Davomat (Attendance Rate)', pct(s.rate)), rmbox(role, MM('student-rating', "O'quvchilar bergan kunlik reyting", 'ball (1-5)', 'avg'), p)); }
+    else if (p === 'haftalik') o.push(rbox('Umumiy faollik koeffitsiyenti', pct(attStats(p).rate)), rmbox(role, MM('syllabus-progress', "Syllabus bo'yicha ketish", '%', 'avg'), p), rmbox(role, MM('quiz-score', 'Oraliq nazorat (Quiz) natijasi', '%', 'avg'), p));
+    else o.push(rbox("O'quvchilarni saqlab qolish (Retention)", pct(retention())), rbox("Maosh uchun o'tilgan darslar soni", attStats('oylik').tot));
   } else if (role === 'yordamchi') {
     const d = p === 'kunlik' ? [MM('hw-checked', 'Tekshirilgan uy vazifalari soni', 'ta', 'sum'), MM('hw-sla', 'Tekshirish tezligi (SLA)', 'soat', 'avg'), MM('chat-activity', 'Chatlardagi faollik', 'xabar', 'sum')]
       : p === 'haftalik' ? [MM('risky-students', '"Xavfli guruh" o\'quvchilari soni', 'ta', 'sum'), MM('hw-completion', 'Haftalik vazifa topshirish foizi', '%', 'avg')] : [MM('hw-completion-month', "Oylik o'rtacha topshirish koeffitsiyenti", '%', 'avg'), MM('csat', 'Kurator CSAT', 'ball (1-5)', 'avg')];
-    d.forEach(x => o.push(mbox(role, x, p)));
+    d.forEach(x => o.push(rmbox(role, x, p)));
   } else if (role === 'akademik-rahbar') {
-    if (p === 'kunlik') { const s = attStats(p); o.push(box('Umumiy davomat', pct(s.rate)), box('Qolib ketgan darslar', Math.max(0, s.tot - s.pr)), mbox(role, MM('late-hw', 'Kechikayotgan uy vazifalari', 'ta', 'sum'), p)); }
-    else if (p === 'haftalik') o.push(box('Umumiy faollik koeffitsiyenti', pct(attStats(p).rate)), mbox(role, MM('problem-cases', 'Akademik muammoli keyslar', 'ta', 'sum'), p));
-    else o.push(box('Churn Rate', pct(100 - retention())), mbox(role, MM('level-up', 'Level Up qilgan talabalar', 'ta', 'sum'), p), box('Akademik tarkib KPI (davomat asosida)', pct(attStats('oylik').rate)));
+    if (p === 'kunlik') { const s = attStats(p); o.push(rbox('Umumiy davomat', pct(s.rate)), rbox('Qolib ketgan darslar', Math.max(0, s.tot - s.pr)), rmbox(role, MM('late-hw', 'Kechikayotgan uy vazifalari', 'ta', 'sum'), p)); }
+    else if (p === 'haftalik') o.push(rbox('Umumiy faollik koeffitsiyenti', pct(attStats(p).rate)), rmbox(role, MM('problem-cases', 'Akademik muammoli keyslar', 'ta', 'sum'), p));
+    else o.push(rbox('Churn Rate', pct(100 - retention())), rmbox(role, MM('level-up', 'Level Up qilgan talabalar', 'ta', 'sum'), p), rbox('Akademik tarkib KPI (davomat asosida)', pct(attStats('oylik').rate)));
   } else if (role === 'bosh-nazoratchi') {
     const d = p === 'kunlik' ? [MM('audio-reviewed', "Eshitilgan audio-qo'ng'iroqlar", 'ta', 'sum'), MM('feedback-quality', 'Kuratorlar fikrlarining sifati', 'ball (1-5)', 'avg'), MM('system-errors', 'Tizim xatolari', 'ta', 'sum')]
       : p === 'haftalik' ? [MM('violations', 'Qoidabuzarliklar', 'ta', 'sum'), MM('quality-score', 'Sifat Indeksi (Quality Score)', '%', 'avg')] : [MM('service-quality', "Xizmat ko'rsatish sifati", '%', 'avg'), MM('penalty-bonus', "Jarima/rag'batlantirish soni", 'ta', 'sum')];
-    d.forEach(x => o.push(mbox(role, x, p)));
+    d.forEach(x => o.push(rmbox(role, x, p)));
   } else if (role === 'hr-menejer') {
-    if (p === 'kunlik') o.push(mbox(role, MM('resumes', "Ko'rib chiqilgan rezyumelar", 'ta', 'sum'), p), mbox(role, MM('interviews', 'Suhbatlar soni', 'ta', 'sum'), p));
-    else if (p === 'haftalik') o.push(mbox(role, MM('open-vacancies', 'Ochiq vakansiyalar', 'ta', 'avg'), p), mbox(role, MM('onboarding', 'Yangi xodimlar adaptatsiyasi', '%', 'avg'), p));
+    if (p === 'kunlik') o.push(rmbox(role, MM('resumes', "Ko'rib chiqilgan rezyumelar", 'ta', 'sum'), p), rmbox(role, MM('interviews', 'Suhbatlar soni', 'ta', 'sum'), p));
+    else if (p === 'haftalik') o.push(rmbox(role, MM('open-vacancies', 'Ochiq vakansiyalar', 'ta', 'avg'), p), rmbox(role, MM('onboarding', 'Yangi xodimlar adaptatsiyasi', '%', 'avg'), p));
     else { const by = {}; (store.state.hrEmployees || []).filter(e => e.status !== 'inactive').forEach(e => { const k = roleL(e.role) || e.role || 'Boshqa'; by[k] = (by[k] || 0) + 1; });
-      return `${boxes([box("Xodimlar qo'nimdorligi (Turnover)", pct(turnover())), mbox(role, MM('recruiting-plan', 'Kelgusi oy rekruting rejasi', 'ta', 'sum'), p)])}${card(sect('Shtat jadvali') + (Object.keys(by).length ? Object.entries(by).map(([k, v]) => kv(k, v + ' ta')).join('') : `<div style="font-size:13px;color:${C.muted}">Xodimlar topilmadi</div>`), '', 'gap:8px')}`; }
+      return `${boxes([rbox("Xodimlar qo'nimdorligi (Turnover)", pct(turnover())), rmbox(role, MM('recruiting-plan', 'Kelgusi oy rekruting rejasi', 'ta', 'sum'), p)])}${card(sect('Shtat jadvali') + (Object.keys(by).length ? Object.entries(by).map(([k, v]) => kv(k, v + ' ta')).join('') : `<div style="font-size:13px;color:${C.muted}">Xodimlar topilmadi</div>`), '', 'gap:8px')}`; }
   }
-  return boxes(o);
+  return `<div style="display:grid;gap:10px">${o.join('')}</div>`;
 }
 const HB_ROLES = [['sotuv-menejeri', 'Sotuv menejerlari'], ['rop', 'ROP'], ['marketolog', 'Marketolog'], ['oqituvchi', 'Ustozlar'], ['yordamchi', 'Kuratorlar'], ['akademik-rahbar', 'Akademik rahbar'], ['bosh-nazoratchi', 'Bosh nazoratchi'], ['hr-menejer', 'HR menejer']];
 route('/analytics', async ({ q }) => {
@@ -248,7 +254,8 @@ route('/analytics', async ({ q }) => {
       ${card(sect('Pul qaytarish (Refund)') + kv('Operatsiyalar', rf.length + ' ta') + kv('Summa', fmt(ra) + " so'm", ra ? C.bad : '') + kv('Sotuv yozuvlariga nisbatan', rr !== null ? pct(rr) : NA), '', 'gap:8px')}
       <div style="font-size:12px;color:${C.muted};line-height:1.45;padding:0 4px">Bu ko'rsatkichlar eski to'lov va Cash Flow yozuvlari hamda sotuv qaydlaridan olingan; yangi guruh kassasi kirmaydi.</div>`;
   }
-  const html = `${tophead(title, sub, ['admin', 'rop'].includes(store.cab) ? iconbtn('plus', "Ko'rsatkich kiritish", '', false, 'data-mm') : '')}${chips([['rep', 'Hisobotlar'], ['sales', 'Sotuv va Marketing'], ['acad', 'Akademik'], ['staff', 'Xodimlar analitikasi'], ['fin', "Moliyaviy ko'rsatkichlar"]], tab, 't')}${body}`;
+  if (tab === 'rep') { title = 'Analitika'; sub = 'Hisobotlar'; }
+  const html = `${tab === 'rep' ? `<style>.scr{gap:12px}</style>${wirehead(title, sub, iconbtn('bell', 'Bildirishnomalar', '#/notif'))}` : tophead(title, sub, ['admin', 'rop'].includes(store.cab) ? iconbtn('plus', "Ko'rsatkich kiritish", '', false, 'data-mm') : '')}${chips([['rep', 'Hisobotlar'], ['sales', 'Sotuv va Marketing'], ['acad', 'Akademik'], ['staff', 'Xodimlar analitikasi'], ['fin', "Moliyaviy ko'rsatkichlar"]], tab, 't')}${body}`;
   const nav = o => go('/analytics?' + new URLSearchParams({ t: tab, p, r: role, ...o }), true);
   return { html, mount(el) {
     el.querySelector('[data-mm]') && (el.querySelector('[data-mm]').onclick = async () => (await import('./extraflow.js')).manualMetric());
