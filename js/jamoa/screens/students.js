@@ -187,6 +187,55 @@ async function payFlow(id) {
     }
   });
 }
+// J-Cash: to'lov qabul qilish — to'liq ekran (payFlow bilan bir xil API va tekshiruvlar)
+const PAY_IC = { cash: 'wallet', card: 'cardw', clickpayme: 'mobile', bank: 'send' };
+route('/pay/:id', async ({ id, q }) => {
+  const [o, prof, rcs] = await Promise.all([api(`/api/students/${encodeURIComponent(id)}/payment-options`), api(`/api/students/${encodeURIComponent(id)}`).catch(() => ({})), api('/api/receipt-delivery/settings').catch(e => ({ error: e.message }))]);
+  const mem = (o.memberships || []).filter(m => m.canPay);
+  const nm = o.student?.name || prof.student?.name || "O'quvchi";
+  if (!mem.length) return { nobar: true, html: `${backhead("To'lov qabul qilish")}${empty("To'lov qabul qilinadigan guruh yo'q", 'wallet')}` };
+  const allowed = new Set((o.methods || []).map(m => m.id));
+  const grp = gid => (prof.groups || []).find(g => g.id === gid) || {};
+  const subOf = m => [grp(m.groupId).course || m.groupName, `${monthName()} oyi`].filter(Boolean).join(' · ');
+  const st = rcs?.settings || rcs || {};
+  const ms = PAY_M.filter(([k]) => k === 'clickpayme' ? ['click', 'payme', 'uzum', 'humo'].some(x => allowed.has(x)) : allowed.has(k));
+  const m0 = mem.find(m => m.memberId === q.m) || mem[0];
+  const due = Number(m0.balance?.amount) < 0 ? Math.abs(Number(m0.balance.amount)) : (Number(m0.monthlyPrice || m0.price) || 0);
+  const mb = (k, l, on) => `<button type="button" data-mt="${k}" style="height:56px;border-radius:16px;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;${on ? `background:${C.navy};color:#fff;border:0` : `background:rgba(255,255,255,.7);color:${C.navy};border:1px solid rgba(22,35,59,.10)`}">${svg(PAY_IC[k] || 'wallet', 18)}${esc(l)}</button>`;
+  const html = `<div style="display:flex;flex-direction:column;gap:14px;min-height:calc(100dvh - var(--safe-t) - var(--safe-b) - 48px)">${backhead("To'lov qabul qilish")}
+    <div class="g" style="border-radius:22px;padding:12px"><div style="display:flex;align-items:center;gap:12px;padding:10px 0">${stuAvatar({ name: nm, avatarUrl: prof.student?.avatarUrl }, 40)}<div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(nm)}</div><div data-sub style="font-size:12.5px;color:${C.muted};margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(subOf(m0))}</div></div>${pill('Oylik')}</div>
+      ${mem.length > 1 ? select('Guruh', mem.map(m => [m.memberId, `${m.groupName || 'Guruh'} · ${fmt(m.balance?.amount ?? 0)}`]), m0.memberId, 'id="mm"') : ''}</div>
+    <label style="text-align:center;padding:6px 0;display:block"><div style="font-size:13px;color:${C.muted};font-weight:600">Summa</div><div style="display:inline-flex;align-items:baseline;gap:6px;font-size:40px;font-weight:800;letter-spacing:-1px"><input id="am" inputmode="numeric" placeholder="0" value="${due ? fmt(due) : ''}" aria-label="Summa" style="width:${Math.max(2, (due ? fmt(due) : '0').length) * 0.62}em;max-width:260px;border:0;background:transparent;outline:none;font:inherit;letter-spacing:inherit;color:${C.navy};text-align:right"><span style="font-size:18px;color:${C.muted}">so'm</span></div></label>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">${ms.map(([k, l], i) => mb(k, l, i === 0)).join('')}</div>
+    <div data-cp style="display:none;gap:8px">${['click', 'payme', 'uzum', 'humo'].filter(k => allowed.has(k)).map((k, i) => `<button type="button" class="chip ${i === 0 ? 'on' : ''}" data-cpm="${k}">${PM[k]}</button>`).join('')}</div>
+    <label style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:${C.muted}">Izoh<span style="display:flex;align-items:center;gap:10px;height:50px;box-sizing:content-box;padding:0 14px;border-radius:16px;background:rgba(255,255,255,.8);border:1px solid rgba(22,35,59,.10)"><span style="color:${C.muted};display:flex">${svg('note', 18)}</span><input id="nt" value="${esc(cap(monthName()))} oyi uchun" aria-label="Izoh" style="flex:1;min-width:0;width:100%;border:0;outline:0;background:transparent;font-size:15px;color:#16233B;font-weight:500"></span></label>
+    <div class="g" style="border-radius:20px;padding:14px"><div style="display:flex;justify-content:space-between;gap:8px;font-size:14px"><span style="color:${C.muted}">Chek</span><span style="font-weight:600">${rcs?.error ? '—' : st.enabled === false ? "O'chirilgan" : 'Telegram + SMS orqali ota-onaga'}</span></div></div>
+    <div id="pe" style="color:var(--bad);font-size:13px;font-weight:600"></div><div style="flex:1"></div>
+    ${btn("To'lovni qabul qilish", 'check', 'p', 'data-ok')}</div>`;
+  return { nobar: true, html, mount(sh) {
+    let method = ms[0]?.[0]; let cp = sh.querySelector('[data-cpm]')?.dataset.cpm || ''; const key = crypto.randomUUID();
+    const cur = () => mem.find(x => x.memberId === (sh.querySelector('#mm')?.value || m0.memberId));
+    sh.querySelector('#mm') && (sh.querySelector('#mm').onchange = () => { sh.querySelector('[data-sub]').textContent = subOf(cur()); });
+    const am = sh.querySelector('#am'); am.oninput = e => { const d = e.target.value.replace(/\D/g, ''); e.target.value = d ? fmt(Number(d)) : ''; e.target.style.width = Math.max(2, e.target.value.length) * 0.62 + 'em'; };
+    sh.querySelectorAll('[data-mt]').forEach(b => b.onclick = () => { method = b.dataset.mt; sh.querySelectorAll('[data-mt]').forEach(x => { const on = x === b; x.style.background = on ? C.navy : 'rgba(255,255,255,.7)'; x.style.color = on ? '#fff' : C.navy; x.style.border = on ? '0' : '1px solid rgba(22,35,59,.10)'; }); sh.querySelector('[data-cp]').style.display = method === 'clickpayme' ? 'flex' : 'none'; });
+    sh.querySelectorAll('[data-cpm]').forEach(b => b.onclick = () => { sh.querySelectorAll('[data-cpm]').forEach(x => x.classList.remove('on')); b.classList.add('on'); cp = b.dataset.cpm; });
+    sh.querySelector('[data-ok]').onclick = async e => {
+      const m = cur(); const pe = sh.querySelector('#pe');
+      const amount = Number(String(am.value).replace(/\D/g, ''));
+      if (!amount || amount < (o.minPaymentAmount || 1000)) return pe.textContent = `Summani kiriting (kamida ${fmt(o.minPaymentAmount || 1000)})`;
+      if (m.maxPaymentAmount && amount > m.maxPaymentAmount) return pe.textContent = `Ko'pi bilan ${fmt(m.maxPaymentAmount)} so'm`;
+      const realMethod = method === 'clickpayme' ? cp : method; if (!realMethod) return pe.textContent = "To'lov usulini tanlang";
+      e.currentTarget.disabled = true; const bt = e.currentTarget;
+      try {
+        const body = { groupId: m.groupId, memberId: m.memberId, amount, method: realMethod, date: o.today };
+        const note = sh.querySelector('#nt').value.trim(); if (note) body.note = note;
+        await api(`/api/students/${encodeURIComponent(id)}/payments`, { method: 'POST', body, headers: { 'X-Cash-Actor-Id': o.actorId || store.user.id, 'Idempotency-Key': key } });
+        toast(`${money(amount)} qabul qilindi ✓`); dropCache('cash'); await applyPaidPrefs(id); history.back();
+      } catch (err) { pe.textContent = err.message; bt.disabled = false; }
+    };
+  } };
+});
+const cap = t => String(t || '').charAt(0).toUpperCase() + String(t || '').slice(1);
 export { payFlow };
 
 // ── Tahrirlash: profil ustida «Talabani tahrirlash» pastki oynasi ─────────────

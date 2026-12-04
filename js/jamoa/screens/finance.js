@@ -2,7 +2,6 @@
 import { route, store, api, esc, toast, sheet, go, fmt, money, dateLabel, iso, monthKey, monthName, debounce } from '../core.js';
 import { pickRow, tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, avatar, tile, svg, C, T, btn, field, select, kv, chev, iconbtn, bar, soon, STU_G, wirehead } from '../ui.js';
 import { allLeads, closedAmount, inMonth } from './sales.js';
-import { payFlow, balPill } from './students.js';
 
 const cf = () => store.state.cashFlow || [];
 const cfMonth = (mk = monthKey()) => cf().filter(x => String(x.date || '').slice(0, 7) === mk);
@@ -128,6 +127,6 @@ route('/cash', async ({ q }) => {
   return { html, mount(el) {
     const i = el.querySelector('[data-search]'); if (t) { i.focus(); i.setSelectionRange(t.length, t.length); }
     i.oninput = debounce(e => go('/cash?pay=1&s=' + encodeURIComponent(e.target.value), true), 400);
-    el.querySelectorAll('[data-pay]').forEach(b => b.onclick = () => payFlow(b.dataset.pay));
+    el.querySelectorAll('[data-pay]').forEach(b => b.onclick = () => go('/pay/' + encodeURIComponent(b.dataset.pay)));
   } };
 });
