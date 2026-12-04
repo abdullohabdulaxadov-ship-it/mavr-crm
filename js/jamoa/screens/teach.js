@@ -175,7 +175,7 @@ async function attendanceList() {
   const ln = g => `<a href="#/group/${encodeURIComponent(g.id)}?t=att" style="${R}"><span>${esc(g.name)}<div style="font-size:11.5px;color:#4A5873">${esc(`${g.timeStart || '—'}–${endTime(g.timeStart, g.duration)} · ${g.counts?.active ?? 0} oʻquvchi${(g.tags || []).includes('2+6') ? ' · 2+6' : ''}`)}</div></span><b>Ochish <span style="color:#9AA6BD">›</span></b></a>`;
   const others = mine.filter(g => !today.includes(g));
   const html = `<style>.scr{gap:12px} .j2at>:last-child{border-bottom:none!important}</style>${wirehead('Davomat', todayStr(), iconbtn('cal', 'Oylik jadval', '#/timetable/month'))}
-    <div style="padding:10px 12px;border-radius:14px;background:rgba(39,81,159,.08);color:#1D3E7D;font-size:12.5px;font-weight:600;line-height:1.45">2+6 guruhi — davomat Face ID dan avtomatik keladi. Ustoz faqat koʻradi, oʻzgartira olmaydi.</div>
+    <div style="padding:10px 12px;border-radius:14px;background:rgba(39,81,159,.08);color:#1D3E7D;font-size:12.5px;font-weight:600;line-height:1.45">2+6 guruhi — ustoz Keldi/Yoʻq/Sababli belgilaydi; Face ID alohida keladi, uni ustoz oʻzgartira olmaydi.</div>
     <section class="g j2at" style="border-radius:20px;padding:14px">${today.length ? today.map(ln).join('') : `<div style="${R}"><span>Bugun dars yoʻq<div style="font-size:11.5px;color:#4A5873">jadval boʻyicha</div></span><b>—</b></div>`}</section>
     <section class="g j2at" style="border-radius:20px;padding:14px">${others.length ? others.map(ln).join('') : `<div style="${R}"><span>Boshqa guruhlar</span><b>—</b></div>`}</section>
     <div style="font-size:12px;color:#33415C;line-height:1.45">Oddiy guruhlarda: hammasi boʻsh boshlanadi, ustoz Keldi / Yoʻq / Sababli belgilaydi.</div>`;
