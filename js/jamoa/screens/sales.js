@@ -13,7 +13,16 @@ export const stPill = s => { const [c, b] = ST_COLOR(s); return pill(stLabel(s),
 
 export const allLeads = () => Object.entries(store.state?.leads || {}).flatMap(([lang, arr]) => (arr || []).map(l => ({ ...l, language: l.language || lang })));
 export const managers = () => store.state?.salesManagers || [];
-export const mgrName = id => managers().find(m => m.id === id)?.name || '';
+// Ism manbasi: salesManagers → hrEmployees (id/linkedManagerId) → lid ichidagi managerName (desktop bilan bir xil zanjir)
+export const mgrName = id => {
+  if (!id) return '';
+  const st = store.state || {};
+  const m = managers().find(x => x.id === id); if (m?.name) return m.name;
+  const e = (st.hrEmployees || []).find(x => x.id === id || x.linkedManagerId === id || x.managerId === id);
+  const en = e && (e.name || [e.firstName, e.lastName].filter(Boolean).join(' ')); if (en) return en;
+  const u = (st.users || []).find(x => x.id === id || x.linkedManagerId === id); if (u?.name) return u.name;
+  const l = allLeads().find(x => x.managerId === id && x.managerName); return l?.managerName || '';
+};
 export const myManagerId = () => store.user?.linkedManagerId || '';
 const leadDate = l => l.createdAt || l.date;
 const inMonth = (v, mk = monthKey()) => { if (!v) return false; const d = new Date(v); return !isNaN(d) && iso(d).slice(0, 7) === mk; };

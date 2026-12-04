@@ -18,6 +18,8 @@ const w = [authRequired, clientVersionRequired];
 
 const two = express.Router();
 two.get('/list', authRequired, h('GET twosix/list', req => twoSix.list(pool, req.user, req.query)));
+// Jamoa App admin bosh sahifasi: «2+6 dasturi — N oʻquvchi» (list bilan bir manba/scope)
+two.get('/summary', authRequired, h('GET twosix/summary', async req => { const r = await twoSix.list(pool, req.user, {}); return { total: r.total, counts: r.counts, certStock: r.certStock }; }));
 two.get('/lead/:id', authRequired, h('GET twosix/lead', req => twoSix.detail(pool, req.user, req.params.id)));
 two.post('/lead/:id/stage', ...w, h('POST twosix/stage', req => twoSix.setStage(pool, db, req.user, req.params.id, req.body)));
 two.post('/lead/:id/category', ...w, h('POST twosix/category', req => twoSix.setCategory(pool, db, req.user, req.params.id, req.body?.category)));
