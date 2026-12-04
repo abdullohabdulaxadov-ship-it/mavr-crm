@@ -12,6 +12,14 @@ test('Jamoa avatari: jins ism/familiyadan', () => {
     assert.strictEqual(T.guessGender('Ilyosbek Karimov'), 'm');
     assert.strictEqual(T.guessGender('Dilnoza'), 'f');
     assert.strictEqual(T.guessGender('t2v_s1'), '');
+    // Rahbar ro'yxati ustun ("-xon" ikkala jinsda)
+    assert.strictEqual(T.guessGender('Kozimxon'), 'm');
+    assert.strictEqual(T.guessGender('Kozimxon Axmadbekov', 'female'), 'm');
+    assert.strictEqual(T.guessGender('Zilolaxon'), 'f');
+    assert.strictEqual(T.guessGender('Xojigul'), 'f');
+    assert.strictEqual(T.guessGender('Shokirbek'), 'm');
+    assert.strictEqual(T.guessGender('Abdulloh'), 'm');
+    assert.strictEqual(T.guessGender('Maxliyo Soyibnazarova'), 'f');
     assert.strictEqual(T.guessGender('X', 'female'), 'f');
 });
 
@@ -31,4 +39,25 @@ test("O'quvchi avatari: ruxsat etilgan yo'llar", () => {
     assert.ok(S.safeStudentAvatar('https://mavr-app-production.up.railway.app/api/public/avatar/12/abcdefghijkl?v=1a2b'));
     assert.strictEqual(S.safeStudentAvatar('javascript:alert(1)'), null);
     assert.strictEqual(S.safeStudentAvatar('/uploads/../x.png'), null);
+});
+
+test('Jamoa avatari: jins tuzatish bir martalik, yuklangan rasmga tegmaydi', async () => {
+    const db = { emps: [{ id: 'e1', name: 'Kozimxon Axmadbekov', login: 'koz', gender: 'male', avatar: '/images/team/f05.webp' },
+        { id: 'e2', name: 'Bonu', login: '', gender: '', avatar: '/uploads/a.png' }, { id: 'e3', name: 'Zz', login: '', gender: '', avatar: '/images/team/f01.webp' }],
+        users: [{ id: 'u1', name: 'Kozim', email: 'koz', avatar: '/images/team/f05.webp' }], json: new Map() };
+    const pool = { query: async (sql, p = []) => {
+        if (/FROM json_data/.test(sql)) return { rows: db.json.has(p[0]) ? [{}] : [] };
+        if (/INSERT INTO json_data/.test(sql)) { db.json.set(p[0], p[1]); return { rows: [] }; }
+        if (/FROM hr_employees/.test(sql)) return { rows: db.emps };
+        if (/FROM users/.test(sql)) return { rows: db.users };
+        const t = /UPDATE hr_employees/.test(sql) ? db.emps : db.users; const r = t.find(x => x.id === p[1] && x.avatar === p[2]);
+        if (r) r.avatar = p[0]; return { rowCount: r ? 1 : 0 };
+    } };
+    const r = await T.fixTeamAvatarGender(pool);
+    assert.strictEqual(r.changed, 2);
+    assert.match(db.emps[0].avatar, /\/m\d\d\.webp$/); assert.strictEqual(db.users[0].avatar, db.emps[0].avatar);
+    assert.strictEqual(db.emps[1].avatar, '/uploads/a.png'); assert.strictEqual(db.emps[2].avatar, '/images/team/f01.webp');
+    db.emps[0].avatar = '/images/team/f02.webp'; // xodim keyin o'zi tanladi
+    assert.deepStrictEqual(await T.fixTeamAvatarGender(pool), { skipped: true });
+    assert.strictEqual(db.emps[0].avatar, '/images/team/f02.webp');
 });

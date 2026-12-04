@@ -348,6 +348,9 @@ async function initSchema() {
     // Xodim avatari: users.avatar (login bor) yoki hr_employees.avatar (login yo'q) — bo'sh bo'lsa tayyor jamoa avatari
     await require('./services/teamAvatar').ensureTeamAvatars(pool)
         .then(r => { if (r.users || r.employees) console.log('[teamAvatar] berildi:', r); })
+        // Bir martalik: jinsga mos kelmagan tayyor avatarlarni almashtirish (teamAvatarGenderFix_v1)
+        .then(() => require('./services/teamAvatar').fixTeamAvatarGender(pool))
+        .then(r => { if (r.changed) console.log('[teamAvatar] jins tuzatildi:', r.changed); })
         .catch(err => console.error('[teamAvatar] migratsiya:', err.message));
 
     // Migration: leads va students jadvallariga extra_data qo'shish
