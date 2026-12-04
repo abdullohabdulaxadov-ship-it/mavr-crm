@@ -182,7 +182,11 @@
     }
     async function setStage(id, stage, reason) {
         const it = findItem(id);
-        await api(`/api/leads/${encodeURIComponent(id)}/stage`, { method: 'POST', body: JSON.stringify({ stage, reason, updatedAt: it?.updatedAt }) });
+        // Kartada izoh yozilgan bo'lsa, mahalliy keshdagi versiya yangiroq (avval 409 Conflict chiqardi)
+        if (it && typeof window.waitForLeadPersistence === 'function') await window.waitForLeadPersistence(id);
+        const local = it && typeof window.getLeadById === 'function' ? window.getLeadById(it.language, id) : null;
+        const ver = typeof window.newestLeadVersion === 'function' ? window.newestLeadVersion(it?.updatedAt, local?.updatedAt) : (local?.updatedAt || it?.updatedAt);
+        await api(`/api/leads/${encodeURIComponent(id)}/stage`, { method: 'POST', body: JSON.stringify({ stage, reason, updatedAt: ver || it?.updatedAt }) });
         window.showMiniToast?.(stage === 'bekor' ? 'Lid bekor qilindi' : `Bosqich: ${ST.LABELS[stage]}`);
         await refresh();
     }
@@ -333,7 +337,9 @@ ${!converted && shell()?.can('leads.convert') ? `<button type="button" data-dcon
                 const author = window.getCurrentUser?.()?.name || 'Admin';
                 const saved = window.updateLeadInStorage?.(it.language, it.id, l => ({ ...l, comments: [...(l.comments || []), window.createLeadComment({ text, author, type: 'manual' })] }));
                 if (!saved) throw new Error('Lid topilmadi');
+                await window.waitForLeadPersistence?.(it.id);
                 lead = window.getLeadById?.(it.language, it.id) || lead;
+                if (lead?.updatedAt) it.updatedAt = lead.updatedAt;
                 it.lastComment = text;
                 if (el.isConnected) { paintDrawer(); el.querySelector('[data-dcomment]')?.focus(); }
                 window.showMiniToast?.("Izoh qo'shildi");
@@ -586,5 +592,12 @@ ${!converted && shell()?.can('leads.convert') ? `<button type="button" data-dcon
         return refresh();
     }
 
-    window.LeadsV2 = { render, refresh, search, closeDrawer, _state: S };
+    // Boshqa bo'limga o'tilganda ochiq qolgan filtr paneli / lid kartasi yopiladi (avval ustida qolib ketardi)
+    function closeOverlays() {
+        closeDrawer();
+        document.getElementById('v2Filter')?.remove();
+        document.getElementById('v2FilterBg')?.remove();
+    }
+
+    window.LeadsV2 = { render, refresh, search, closeDrawer, closeOverlays, _state: S };
 })();

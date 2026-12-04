@@ -961,6 +961,8 @@ function updateSidebarActiveState(tab, ctx) {
 }
 
 function switchTab(tab, ctx = {}) {
+    window.LeadsV2?.closeOverlays?.();
+    document.getElementById('v2GsPanel')?.remove();
     if (tab === 'leads') {
         tab = 'sales';
         ctx.salesSection = ctx.salesSection || 'leads';

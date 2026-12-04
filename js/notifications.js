@@ -187,9 +187,10 @@ function renderNotifListInto(targetId, list) {
     if (!body) return;
     // Ko'rinmayotgan joyga chizilmaydi: qo'ng'iroq paneli ochilganda (openNotificationPanel) va
     // Sozlamalar › Bildirishnomalar ochilganda (switchSettingsSection) qayta chiziladi
+    // (offsetParent emas — u katta DOM'da majburiy layout chaqirardi)
     const visible = targetId === 'notifList'
         ? Boolean(document.getElementById('notifPanel')?.classList.contains('open'))
-        : body.offsetParent !== null;
+        : Boolean(body.closest('.tab-content')?.classList.contains('active') && body.closest('.settings-panel')?.classList.contains('active') !== false);
     if (!visible) { body.dataset.dirty = '1'; return; }
     body.dataset.dirty = '';
 

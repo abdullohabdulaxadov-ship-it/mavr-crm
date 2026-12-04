@@ -566,7 +566,7 @@ ${sect('Kirim usullari', kv('Naqd', so(meth('naqd'))) + kv('Karta', so(meth('kar
         const HS = adminHome.sum && adminHome.sum.data;
         const now = window.tkDate(); const today = window.tkIso(); const mon = today.slice(0, 7);
         const MON = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
-        const fmtS = n => `${Math.round(n || 0).toLocaleString('ru-RU').replace(/,/g, ' ')} soʻm`;
+        const fmtS = n => `${(adminHome.nf ||= new Intl.NumberFormat('ru-RU')).format(Math.round(n || 0)).replace(/,/g, ' ')} soʻm`;
         const twoSix = students.filter(s => /2\+6|twosix|2-6/i.test(`${s.program || ''} ${s.course || ''} ${s.category || ''}`)).length;
         const wait = '…';
         const todayLeadsN = HS ? HS.leads.today : wait;
