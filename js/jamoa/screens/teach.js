@@ -146,7 +146,32 @@ route('/attendance', async () => {
 });
 
 // ── Dars jadvali (hafta) ────────────────────────────────────────────────────
+// J-Timetable: guruh darslari jadvali (kanvas) — slotlar × tanlangan kun; eski individual jadval: ?v=ind
+async function groupTimetable(q) {
+  const LG = [['english', 'Ingliz'], ['german', 'Nemis'], ['korean', 'Koreys'], ['russian', 'Rus'], ['math', 'Matematika'], ['pmt', 'PMT']];
+  const lang = q.l || 'english';
+  const [d, rm] = await Promise.all([groupsList(), api('/api/v2/rooms').catch(() => ({ slots: ['09:00', '10:30', '14:00', '15:30', '17:00'], rooms: [] }))]);
+  const tid = store.cab === 'teacher' ? (d.groups || []).find(g => g.teacherId && (store.state.teachers || []).some(t => t.id === g.teacherId && String(t.login || '').toLowerCase() === String(store.user?.email || '').toLowerCase()))?.teacherId || '' : '';
+  const langOf = g => { const c = String(g.courseId || g.salesLang || g.courseName || '').toLowerCase(); return LG.find(([k]) => c.includes(k.slice(0, 4)))?.[0] || (c.includes('ingliz') || c.includes('engl') ? 'english' : 'english'); };
+  const base = new Date(); const mon = new Date(base); mon.setDate(base.getDate() - ((base.getDay() + 6) % 7));
+  const wd = Number(q.d || Math.min(todayWd(), 6));
+  const wdS = ['', 'Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh'];
+  const gs = (d.groups || []).filter(g => g.status === 'active' && (g.weekdays || []).map(Number).includes(wd) && langOf(g) === lang && (!tid || g.teacherId === tid || g.secondTeacherId === tid));
+  const room = g => (rm.rooms || []).find(r => r.id === g.roomId)?.name?.replace('-xona', '') || '—';
+  const R = 'display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:28px;box-sizing:content-box;padding:8px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px';
+  const pill = (attr, on, l) => `<button type="button" ${attr} style="white-space:nowrap;flex-shrink:0;padding:7px 11px;border-radius:12px;font-size:12px;font-weight:700;${on ? 'background:#16233B;color:#FFFFFF' : 'background:rgba(255,255,255,.7);color:#33415C'}">${l}</button>`;
+  const MN = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
+  const tname = tid ? (store.state.teachers || []).find(t => t.id === tid)?.name : '';
+  const html = `<style>.scr{gap:12px} .j2tt>:last-child{border-bottom:none!important}</style>${wirehead('Dars jadvali', `${MN[base.getMonth()]} ${base.getFullYear()} · ${tname || 'barcha ustozlar'} · guruhlar`, iconbtn('bell', 'Bildirishnomalar', '#/notif'))}
+    <div style="display:flex;gap:6px;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)">${LG.map(([k, l]) => pill(`data-l="${k}"`, k === lang, l)).join('')}</div>
+    <div style="display:flex;gap:6px;overflow:hidden">${[1, 2, 3, 4, 5, 6].map(i => { const x = new Date(mon); x.setDate(mon.getDate() + i - 1); return pill(`data-d="${i}"`, i === wd, `${wdS[i]} ${x.getDate()}`); }).join('')}</div>
+    <section class="g j2tt" style="border-radius:20px;padding:14px">${(rm.slots || []).map(sl => { const at = gs.filter(g => String(g.timeStart || '').slice(0, 5) === sl); return `<div style="${R}"><span>${sl}<div style="font-size:11.5px;color:#4A5873">${at[0]?.duration || 90} daq</div></span><b style="text-align:right">${at.length ? at.map(g => `<a href="#/group/${encodeURIComponent(g.id)}" style="color:#16233B">${esc(g.name)} · ${esc(room(g))}</a>`).join(', ') : '—'}</b></div>`; }).join('')}</section>
+    <div style="font-size:12px;color:#33415C">Xonalar: ${(rm.rooms || []).map(r => esc(String(r.name).replace('-xona', ''))).join(', ') || '—'} · har biri ${(rm.rooms || [])[0]?.capacity || 16} oʻrin · 17 — Domwork · <a href="#/timetable?v=ind">Individual jadval ›</a></div>`;
+  return { html, mount(el) { const nav = p => go('/timetable?' + new URLSearchParams({ l: lang, d: String(wd), ...p }), true);
+    el.querySelectorAll('[data-l]').forEach(b => b.onclick = () => nav({ l: b.dataset.l })); el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => nav({ d: b.dataset.d })); } };
+}
 route('/timetable', async ({ q }) => {
+  if (q.v !== 'ind') return groupTimetable(q);
   const lang = q.l || 'english';
   const LANGS = [['english', 'Ingliz tili'], ['russian', 'Rus tili'], ['pmt', 'PMT']];
   const subjOf = x => String(x.subject || x.language || x.direction || 'english').toLowerCase();
@@ -188,7 +213,7 @@ route('/timetable', async ({ q }) => {
     ${t ? pickRow('Ustoz', `${t.name}${workDays.length ? ' · ' + workDays.map(n => wdShort[n]).join(', ') : ''}`, 'data-tpick') : ''}
     <div style="display:flex;gap:6px">${dayBtns}</div>
     ${!t ? empty("Bu yo'nalishda ustoz yo'q", 'calendar') : rows.length ? `<div class="card g" style="padding:10px;gap:0">${rows.join('')}</div>` : empty("Bu kunda ish vaqti belgilanmagan", 'calendar')}`;
-  return { html, mount(el) { const nav = p => go('/timetable?' + new URLSearchParams({ l: lang, t: t?.id || '', d: wd, ...p }), true);
+  return { html, mount(el) { const nav = p => go('/timetable?' + new URLSearchParams({ v: 'ind', l: lang, t: t?.id || '', d: wd, ...p }), true);
     el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => nav({ d: b.dataset.d }));
     el.querySelectorAll('[data-l]').forEach(b => b.onclick = () => nav({ l: b.dataset.l, t: '' }));
     el.querySelector('[data-tpick]') && (el.querySelector('[data-tpick]').onclick = () => sheet(`<h3>Ustoz</h3>${tsL.map(x => `<button type="button" class="opt ${x.id === t.id ? 'on' : ''}" data-tp="${esc(x.id)}">${esc(x.name)}</button>`).join('')}`, { onMount: (s2, close) => s2.querySelectorAll('[data-tp]').forEach(x => x.onclick = () => { close(); nav({ t: x.dataset.tp }); }) }));

@@ -118,7 +118,7 @@ route('/profile/activity', async () => {
   const act = store.state.studentActivity || {}; const stu = id => (store.state.students || []).find(s => s.id === id)?.name;
   const items = (Array.isArray(act) ? act : Object.entries(act).flatMap(([sid, arr]) => (Array.isArray(arr) ? arr : arr?.events || []).map(e => ({ ...e, studentId: e.studentId || sid }))))
     .sort((a, b) => new Date(b.at || b.createdAt || b.date || 0) - new Date(a.at || a.createdAt || a.date || 0)).slice(0, 80);
-  return { nobar: true, html: `${backhead("O'quvchi faoliyati")}${items.length ? card(items.map(e => row(avatar(e.studentName || stu(e.studentId) || "O'quvchi", 38), `${e.studentName || stu(e.studentId) || "O'quvchi"} — ${e.text || e.action || e.type || 'faollik'}`, `${dateLabel(e.at || e.createdAt || e.date)} · ${e.source || 'ilova'}`)).join(''), 'tight') : empty("Hozircha faollik yo'q", 'bell')}` };
+  return { nobar: true, html: `${backhead("O'quvchi faoliyati")}${items.length ? card(items.map(e => row(/vazifa|homework/i.test(`${e.type} ${e.text}`) ? tile('check', C.ok, T.ok, 34) : tile('mobile', C.vio, T.vio, 34), `${e.studentName || stu(e.studentId) || "O'quvchi"} — ${e.text || e.action || e.type || 'faollik'}`, `${dateLabel(e.at || e.createdAt || e.date)} · ${e.source || 'ilova'}`)).join(''), 'tight') : empty("Hozircha faollik yo'q", 'bell')}` };
 });
 
 // ── J-ProfileNotifs: bildirishnoma sozlamalari (CRM bilan bir xil kalit) ───
