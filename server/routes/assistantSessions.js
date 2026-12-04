@@ -77,6 +77,13 @@ router.patch('/bookings/:id', async (req, res) => {
     } catch (err) { send(res, err, 'PATCH /api/assistant-sessions/bookings/:id'); }
 });
 
+router.post('/bookings/:id/confirm', async (req, res) => {
+    try {
+        const id = await scope(req);
+        res.json({ booking: await svc.confirmBooking({ bookingId: req.params.id, assistantId: isAssistant(req) ? id : null }) });
+    } catch (err) { send(res, err, 'POST /api/assistant-sessions/bookings/:id/confirm'); }
+});
+
 // Bo'sh vaqtlar (qabulxona o'quvchini telefon orqali yozib qo'yishi uchun)
 router.get('/free', async (req, res) => {
     try {

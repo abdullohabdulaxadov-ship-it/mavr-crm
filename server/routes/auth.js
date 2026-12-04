@@ -379,6 +379,11 @@ router.post('/avatar-for/:userLogin', authRequired, async (req, res) => {
         if (req.user.role !== 'admin')
             return res.status(403).json({ error: 'Faqat admin boshqa foydalanuvchiga rasm o\'rnatishi mumkin' });
         const { dataUrl } = req.body || {};
+        // Jamoa avatarlari (images/team/m01..f15) — faqat shu qat'iy yo'l qabul qilinadi
+        if (typeof dataUrl === 'string' && /^\/images\/team\/[mf](0[1-9]|1[0-5])\.webp$/.test(dataUrl)) {
+            await updateUser(req.user.id, { avatar: dataUrl });
+            return res.json({ url: dataUrl, user: publicUser(await findUserById(req.user.id)) });
+        }
         if (!dataUrl || !dataUrl.startsWith('data:image/'))
             return res.status(400).json({ error: 'Yaroqsiz rasm formati' });
         if (dataUrl.length > 2 * 1024 * 1024)

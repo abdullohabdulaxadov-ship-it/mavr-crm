@@ -1,6 +1,6 @@
 // Bosh sahifalar (har kabinet), Ko'proq (menyu), bildirishnomalar, qidiruv
 import { route, store, api, esc, go, fmt, money, dateLabel, todayStr, iso, monthKey, monthName, debounce, CAB_NAMES, CAB_TO_ROLE, cached } from '../core.js';
-import { statBox, statCard, card, sect, row, pill, kpi, grid, avatar, tile, svg, C, T, btn, bar, kv, chev, iconbtn, mtile, empty, IMG, tophead, backhead, search, STU_G } from '../ui.js';
+import { statBox, statCard, card, sect, row, pill, kpi, grid, avatar, tile, svg, C, T, btn, bar, kv, chev, iconbtn, mtile, empty, IMG, tophead, backhead, search, STU_G, wirehead } from '../ui.js';
 import { allLeads, mgrStats, stPill, closedAmount, inMonth, myManagerId, mgrName, COLS, stLabel } from './sales.js';
 import { groupsList, daysLabel, endTime, todayWd, staffName } from './teach.js';
 
@@ -52,7 +52,7 @@ async function adminHome() {
   ]);
   const st = mgrStats().slice(0, 3); const mSold = L.filter(l => l.status === 'tolov-yopildi' && inMonth(l.paymentClosedSurvey?.closedDate || l.closedDate || l.updatedAt));
   // J-AdminHome kanvasi: sarlavha, 2 KPI, «Sotuv · yopilgan», boshqaruv qatorlari
-  const r2 = (a, sub, b, h) => `<a href="${h || '#'}" style="display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:28px;padding:8px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px;color:#16233B"><span style="min-width:0">${a}<div style="font-size:11.5px;color:#4A5873">${sub}</div></span><b style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">${b}${h ? ` <span style="color:#9AA6BD">›</span>` : ''}</b></a>`;
+  const r2 = (a, sub, b, h) => `<a href="${h || '#'}" style="display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:28px;box-sizing:content-box;padding:8px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px;color:#16233B"><span style="min-width:0">${a}<div style="font-size:11.5px;color:#4A5873">${sub}</div></span><b style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">${b}${h ? ` <span style="color:#9AA6BD">›</span>` : ''}</b></a>`;
   const k2 = (l, v, sub) => `<div class="g" style="border-radius:18px;padding:12px"><div style="font-size:11px;font-weight:700;color:#33415C;text-transform:uppercase">${l}</div><div class="h" style="font-size:20px;font-weight:700">${esc(v)}</div><div style="font-size:11.5px;color:#27519F;font-weight:600">${esc(sub)}</div></div>`;
   const ts = (await cached('home:ts', () => api('/api/twosix/summary').catch(() => null)));
   const html = `<div style="display:flex;align-items:center;gap:12px"><div style="flex:1;min-width:0"><div style="font-size:13px;color:#4B5870;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(todayStr())} · rahbariyat</div><div style="font-size:19px;font-weight:700">${esc(titleLine())}</div></div>${iconbtn('bell', 'Bildirishnomalar', '#/notif', notifCount() > 0)}</div>
@@ -74,14 +74,18 @@ async function ropHome() {
   const recs = att?.records || att?.employees || att?.items || [];
   const stOf = m => { const r = recs.find(x => x.employeeId === m.id || x.name === m.name || x.employeeName === m.name); const v = String(r?.status || r?.state || '').toLowerCase();
     return /leave|ruxsat/.test(v) ? ['Ruxsat', C.vio, T.vio, 'Ruxsatda'] : /late|kech/.test(v) ? ['Kechikdi', C.warn, T.warn] : /absent|kelmadi/.test(v) ? ['Kelmadi', C.bad, T.bad] : ['Faol', C.ok, T.ok]; };
-  const ML = L.filter(l => inMonth(l.createdAt)); const order = id => Math.max(COLS('english').findIndex(c => c[0] === id), COLS('pmt').findIndex(c => c[0] === id));
-  const reach = id => ML.filter(l => !['muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar'].includes(l.status) && order(l.status) >= order(id)).length;
-  const funnel = [['Lidlar', ML.length], ['Level test', reach('test-topshirdi')], ['Sinov darsi', reach('sinov-darsida')], ["To'lov", ML.filter(l => l.status === 'tolov-yopildi').length]]; const fm = Math.max(funnel[0][1], 1);
-  const html = `${head()}
-    ${grid([kpi(today.length, 'Bugun lid', C.brand, 'chat', T.brand, '#/leads'), kpi(closedToday.length, 'Bugun sotuv', C.ok, 'check', T.ok), kpi(stale.length, 'Javobsiz 2 soat+', C.bad, 'alert', T.bad, '#/leads?st=yangi-lidlar')], 3)}
-    ${card(sect('Jamoa · bugun', 'Jonli', '#/rating') + (st.map(m => { const [l, c, b, sub] = stOf(m); const calls = (m.calls ?? L.filter(x => x.managerId === m.id && isToday(x.lastCallAt)).length);
-      return row(avatar(m.name, 36, { src: m.avatar }), m.name, sub || `${calls} qo'ng'iroq · ${L.filter(x => x.managerId === m.id && x.status === 'tolov-yopildi' && isToday(x.paymentClosedSurvey?.closedDate || x.closedDate)).length} sotuv`, pill(l, c, b)); }).join('') || `<div style="font-size:13px;color:${C.muted}">Menejerlar yo'q</div>`), 'tight')}
-    ${card(sect(`Voronka · ${monthName()}`) + funnel.map(([l, n]) => `<div style="display:flex;align-items:center;gap:10px;font-size:13px"><span style="width:110px;color:${C.muted}">${esc(l)}</span><div style="flex:1">${bar(n / fm * 100, C.brand, 9)}</div><b style="width:30px;text-align:right">${n}</b></div>`).join(''))}`;
+  const f = await api('/api/leads/funnel?' + new URLSearchParams({ course: '', from: `${monthKey()}-01`, to: iso() })).catch(() => null);
+  const stp = id => f?.steps?.find(x => x.id === id)?.now ?? '—';
+  const R = 'display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;box-sizing:content-box;padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px;color:#16233B';
+  const box = (l, v, h) => `<a href="${h || '#/'}" class="g" style="border-radius:18px;padding:12px;color:#16233B"><div style="font-size:11px;font-weight:700;color:#33415C;text-transform:uppercase">${l}</div><div class="h" style="font-size:20px;font-weight:700">${v}</div></a>`;
+  const tileF = (l, v) => `<div style="padding:7px 8px;border-radius:11px;background:rgba(39,81,159,.07)"><div style="font-size:10.5px;color:#4A5873;font-weight:600;white-space:nowrap">${l}</div><b style="font-size:15px">${v}</b></div>`;
+  const html = `<style>.scr{gap:12px} .j2r>:last-child{border-bottom:none!important}</style>${wirehead(store.user?.name || 'ROP', "ROP · faqat oʻz jamoasi", iconbtn('bell', 'Bildirishnomalar', '#/notif', stale.length > 0))}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${box('Bugun lid', today.length, '#/leads')}${box('Bugun sotuv', closedToday.length, '#/rating')}</div>
+    <section class="g j2r" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">Jamoa · bugun</b>${st.map(m => { const [l] = stOf(m); const calls = (m.calls ?? L.filter(x => x.managerId === m.id && isToday(x.lastCallAt)).length);
+      const sold = L.filter(x => x.managerId === m.id && x.status === 'tolov-yopildi' && isToday(x.paymentClosedSurvey?.closedDate || x.closedDate)).length;
+      return `<a href="#/rating" style="${R}"><span>${esc(m.name)}<div style="font-size:11.5px;color:#4A5873">${calls} qoʻngʻiroq · ${sold} sotuv</div></span><b>${esc(l)}</b></a>`; }).join('') || `<div style="${R}"><span>—</span><b>—</b></div>`}</section>
+    <section class="g" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">Voronka · ${monthName().toLowerCase()}</b><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px">${tileF('Yangi', stp('yangi'))}${tileF('Urinilmoqda', stp('urinilmoqda'))}${tileF('Tashrifga yoz.', stp('tashrif'))}${tileF('Oʻquvchi', stp('aylandi'))}</div>
+      <a href="#/sales/stats" style="${R};border-bottom:none"><span>Chiqib ketganlar (Bekor)<div style="font-size:11.5px;color:#4A5873">sabablari bilan</div></span><b>${f?.dropped?.count ?? '—'} <span style="color:#9AA6BD">›</span></b></a></section>`;
   return { html };
 }
 
@@ -126,13 +130,17 @@ async function teacherHome() {
   const attPct = att?.percent ?? att?.summary?.percent;
   const nowM = new Date().getHours() * 60 + new Date().getMinutes(); const toM = t => Number((t || '0:0').slice(0, 2)) * 60 + Number((t || '0:0').slice(3, 5));
   const hw = (store.state.homeworkSubmissions || []).filter(h => h.status === 'pending' || h.status === 'submitted').length;
-  const lesson = g => { const st = toM(g.timeStart), past = nowM >= st; const [lbl, c, b] = past ? ['Davomat kerak', C.warn, T.warn] : ['Keyingi', C.brand, T.brand];
-    return `<a href="#/group/${encodeURIComponent(g.id)}?t=att" class="card g rise" style="flex-direction:row;align-items:center;gap:12px;padding:14px;color:${C.navy}"><div style="width:54px;text-align:center"><div style="font-weight:800;font-size:16px">${esc(g.timeStart || '')}</div><div style="font-size:11.5px;color:${C.muted}">${esc(endTime(g.timeStart, g.duration))}</div></div><div style="width:3px;align-self:stretch;border-radius:2px;background:${c}"></div><div style="flex:1;min-width:0"><div style="font-weight:700">${esc(g.name)}</div><div style="font-size:12.5px;color:${C.muted}">${esc([rooms.find(r => r.id === g.roomId)?.name, (g.counts?.active ?? '') + " o'quvchi"].filter(Boolean).join(' · '))}</div></div>${pill(lbl, c, b)}</a>`; };
-  const html = `${head()}
-    ${grid([kpi(today.length, 'Bugungi dars', C.brand, 'cal', T.brand), kpi(stuCount, "O'quvchilarim", C.vio, 'grad', T.vio, '#/students'), kpi(attPct != null ? Math.round(attPct) + '%' : '—', 'Davomat (oy)', C.ok, 'check', T.ok, '#/attendance')], 3)}
-    <div class="sect"><h2>Bugungi darslar</h2><a href="#/timetable" style="font-size:13px;font-weight:600">Jadval</a></div>
-    ${today.length ? today.map(lesson).join('') : empty("Bugun dars yo'q", 'calendar')}
-    ${listCard([todoRow('eye', C.vio, T.vio, "O'quvchini tekshirish", hw ? `${hw} ta uy vazifa tekshiruvni kutyapti` : "Tekshiruv kutayotgan vazifa yo'q", hw || null, '#/students')])}`;
+  const R = 'display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;box-sizing:content-box;padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px;color:#16233B';
+  const room = g => rooms.find(r => r.id === g.roomId)?.name || '—';
+  const lesson = g => { const past = nowM >= toM(g.timeStart); const tw = (g.tags || []).includes('2+6');
+    return `<a href="#/group/${encodeURIComponent(g.id)}?t=att" style="${R}"><span>${esc(g.timeStart || '—')} · ${esc(g.name || '—')} · ${esc(tw ? '2+6' : (g.level || g.courseName || '—'))}<div style="font-size:11.5px;color:#4A5873">${esc(room(g))} · ${tw ? 'Face ID avto' : `${g.counts?.active ?? 0} oʻquvchi`}</div></span><b>${past && !tw ? 'Davomat kerak' : 'Keyingi'} <span style="color:#9AA6BD">›</span></b></a>`; };
+  const box = (l, v, h) => `<a href="${h}" class="g" style="border-radius:18px;padding:12px;color:#16233B"><div style="font-size:11px;font-weight:700;color:#33415C;text-transform:uppercase">${l}</div><div class="h" style="font-size:20px;font-weight:700">${v}</div></a>`;
+  const WD = ['Yakshanba', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba']; const dt = new Date();
+  const html = `<style>.scr{gap:12px} .j2t>:last-child{border-bottom:none!important}</style>${wirehead(`${String(store.user?.name || '').split(' ')[0]} ustoz`, `${WD[dt.getDay()]}, ${dt.getDate()}-${monthName(dt.getMonth()).toLowerCase()}`, iconbtn('bell', 'Bildirishnomalar', '#/notif'))}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${box('Bugungi dars', today.length, '#/timetable')}${box('Davomat (oy)', attPct != null ? Math.round(attPct) + '%' : '—', '#/attendance')}</div>
+    <section class="g j2t" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">Bugungi darslar</b>${today.length ? today.map(lesson).join('') : `<div style="${R}"><span>Bugun dars yoʻq</span><a href="#/timetable" style="font-weight:700">Jadval ›</a></div>`}</section>
+    <section class="g" style="border-radius:20px;padding:14px"><a href="#/students" style="${R};border-bottom:none"><span>Uy vazifa tekshiruvi<div style="font-size:11.5px;color:#4A5873">tekshiruvni kutyapti</div></span><b>${hw} <span style="color:#9AA6BD">›</span></b></a></section>
+    <div style="font-size:12px;color:#33415C;line-height:1.45">Davomat: Keldi / Yoʻq / Sababli · boʻsh boshlanadi · 2+6 guruhlarida Face ID avtomatik.</div>`;
   return { html };
 }
 
@@ -187,9 +195,11 @@ async function targetHome() {
 async function hrHome() {
   const [att, cand] = await Promise.all([api('/api/attendance/day').catch(() => null), api('/api/hr/candidates').catch(() => null)]);
   const b = att?.board || {};
-  const html = `${head()}
-    ${statCard('', [statBox('Bugun ishda / jami', `${b.atWork ?? b.arrived ?? 0} / ${b.expected ?? b.total ?? (store.state.hrEmployees || []).length}`), statBox('Kechikkanlar', b.late ?? 0, C.warn), statBox('Yuz tasdiq kutmoqda', att?.status?.facesPending ?? 0, C.bad), statBox('Yangi nomzodlar', (cand?.candidates || []).length, C.brand)])}
-    ${listCard([['users', C.brand, T.brand, 'Xodimlar', '#/hr'], ['clock', C.ok, T.ok, 'Face ID davomat', '#/hr/attendance'], ['fingerprint', '#0E7490', 'rgba(14,116,144,0.12)', 'Yuz namunalari', '#/hr/faces'], ['brief', C.warn, T.warn, 'Vakansiya', '#/hr/vacancy'], ['alert', C.bad, T.bad, 'Jarimalar', '#/hr/penalties'], ['cal', C.vio, T.vio, 'Ruxsatlar', '#/hr/leaves']].map(([ic, c, bg, t, h]) => todoRow(ic, c, bg, t, '', null, h)))}`;
+  const box = (l, v, sub = '') => `<div class="g" style="border-radius:18px;padding:12px 14px"><div style="font-size:11.5px;font-weight:700;color:#33415C">${esc(l)}</div><div class="h" style="font-size:28px;font-weight:700;color:#16233B;line-height:1.15;margin-top:2px">${esc(String(v))}</div><div style="font-size:11.5px;color:#4A5873">${esc(sub)}</div></div>`;
+  const ln = (t, h) => `<a href="${h}" style="display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;box-sizing:content-box;padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px;color:#16233B"><span>${esc(t)}</span><b style="color:#9AA6BD">›</b></a>`;
+  const html = `<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start">${wirehead('Bosh sahifa', 'HR menejer', iconbtn('bell', 'Bildirishnomalar', '#/notif'))}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${box('Bugun ishda / jami', `${b.atWork ?? b.arrived ?? 0} / ${b.expected ?? b.total ?? (store.state.hrEmployees || []).length}`)}${box('Kechikkanlar', b.late ?? 0)}${box('Yuz tasdigʻi', att?.status?.facesPending ?? 0, 'faqat admin tasdiqlaydi')}${box('Yangi nomzodlar', (cand?.candidates || []).length)}</div>
+    <section class="g j2h" style="border-radius:20px;padding:14px">${[['Xodimlar', '#/hr'], ['Face ID davomat', '#/hr/attendance'], ['Yuz namunalari', '#/hr/faces'], ['Vakansiya', '#/hr/vacancy'], ['Jarimalar', '#/hr/penalties'], ['Ruxsatlar', '#/hr/leaves']].map(([t, h]) => ln(t, h)).join('')}</section></div><style>.j2h>a:last-child{border-bottom:none!important}</style>`;
   return { html };
 }
 

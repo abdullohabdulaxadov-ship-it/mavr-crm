@@ -8,12 +8,12 @@ const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avg
 const mName = ym => MONTHS[Number(String(ym).slice(5, 7)) - 1] || '';
 const hm = iso => iso ? new Date(iso).toLocaleTimeString('en-GB', { timeZone: 'Asia/Tashkent', hour: '2-digit', minute: '2-digit' }) : '';
 const refresh = () => dispatchEvent(new HashChangeEvent('hashchange'));
-const RB = 'width:44px;height:44px;border-radius:22px;color:#16233B;display:flex;align-items:center;justify-content:center;text-decoration:none;flex-shrink:0';
+const RB = 'box-sizing:content-box;width:44px;height:44px;border-radius:22px;color:#16233B;display:flex;align-items:center;justify-content:center;text-decoration:none;flex-shrink:0';
 const bell = `<a href="#/notif" class="g" aria-label="Bildirishnomalar" style="${RB}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 003.4 0"></path></svg></a>`;
 const head = (sub, title) => `<div style="display:flex;align-items:center;gap:12px"><div style="flex:1;min-width:0"><div style="font-size:13px;color:#4B5870;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(sub)}</div><div style="font-size:19px;font-weight:700">${esc(title)}</div></div>${bell}</div>`;
 const sec = (inner, title = '', st = '') => `<section class="g j2s" style="border-radius:20px;padding:14px;${st}">${title ? `<b class="h" style="font-size:15px">${esc(title)}</b>` : ''}${inner}</section>`;
-const row = (l, sub, r, attrs = '') => `<div ${attrs} style="${attrs ? 'cursor:pointer;' : ''}display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px"><span>${l}${sub ? `<div style="font-size:11.5px;color:#4A5873">${sub}</div>` : ''}</span><b style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">${r}</b></div>`;
-const STYLE = '<style>section.j2s > div:last-child{border-bottom:none!important}</style>';
+const row = (l, sub, r, attrs = '') => `<div ${attrs} style="${attrs ? 'cursor:pointer;' : ''}display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;box-sizing:content-box;padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px"><span>${l}${sub ? `<div style="font-size:11.5px;color:#4A5873">${sub}</div>` : ''}</span><b style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">${r}</b></div>`;
+const STYLE = '<style>section.j2s > div:last-child{border-bottom:none!important} .scr{gap:12px}</style>';
 
 async function upload(file) {
   const fd = new FormData(); fd.append('file', file);
@@ -88,6 +88,18 @@ route('/office', async () => {
     #jOf .sc{flex:1;overflow:auto;-webkit-overflow-scrolling:touch}
     #jOf .map{position:relative;aspect-ratio:1156/649;width:max(100vw,calc((100dvh - 120px)*1.78));background:url(images/v2/office3.jpg) center/100% 100% no-repeat}
     @media (orientation:landscape){#jOf .map{width:min(100vw,calc((100dvh - 60px)*1.78));margin:0 auto}}
+    #jOf .lbar,#jOf .rm>.sl,#jOf .rm>.cnt{display:none}
+    #jOf .lbar{position:absolute;left:14px;right:14px;top:calc(env(safe-area-inset-top) + 12px);align-items:center;gap:8px;z-index:5}
+    #jOf .lbar>*{padding:6px 10px;border-radius:12px;font-size:12px;font-weight:800;border:0}
+    @media (orientation:landscape) and (max-height:540px){
+      #jOf{background:#0B1220} #jOf header,#jOf div.ft{display:none} #jOf .lbar{display:flex}
+      #jOf .sc{display:grid;place-items:center;overflow:hidden}
+      #jOf .map{height:100dvh;width:auto;max-width:100vw;margin:0}
+      #jOf div.rm{display:grid;align-content:space-between;justify-items:center;padding:4px 0}
+      #jOf .rm>.ln,#jOf .rm>button.pp,#jOf .rm>.more{display:none}
+      #jOf .rm>.sl{display:inline;font-size:10px;font-weight:800;color:#FFFFFF;background:rgba(22,35,59,.8);padding:1px 5px;border-radius:6px}
+      #jOf .rm>.cnt{display:inline;font-size:10px;font-weight:800;color:#FFFFFF;background:#15803D;padding:2px 6px;border-radius:8px;box-shadow:0 0 0 2px rgba(255,255,255,.8)}
+    }
     #jOf .rm{position:absolute;display:flex;flex-direction:column;align-items:center;gap:2px;padding:3px}
     #jOf .rm>b{font-size:9.5px;background:rgba(22,35,59,.82);padding:1px 5px;border-radius:6px;align-self:flex-start}
     #jOf .pp{border:0;background:transparent;padding:0;display:grid;justify-items:center;animation:jbob 2.6s ease-in-out infinite}
@@ -99,14 +111,14 @@ route('/office', async () => {
     #jOf .pop img{width:44px;height:44px;border-radius:22px;object-fit:cover;background:#EEF4FC}
     @keyframes jbob{0%,100%{transform:none}50%{transform:translateY(-2px)}}
     @media (prefers-reduced-motion:reduce){#jOf *{animation:none!important}}
-  </style><div id="jOf" role="dialog" aria-label="Onlayn ofis"><header><b class="h">Onlayn ofis</b><span class="live" id="jOfLive">● LIVE</span><button type="button" class="x" id="jOfX">✕</button></header><div class="sc"><div class="map" id="jOfMap"></div></div><div class="ft" id="jOfFeed"></div></div>`;
+  </style><div id="jOf" role="dialog" aria-label="Onlayn ofis"><header><b class="h">Onlayn ofis</b><span class="live" id="jOfLive">● LIVE</span><button type="button" class="x" id="jOfX">✕</button></header><div class="lbar"><button type="button" id="jOfB" style="background:rgba(22,35,59,.85);color:#FFFFFF">← Onlayn ofis</button><span style="background:rgba(239,68,68,.9);color:#FFFFFF;font-size:11px;padding:5px 9px">● LIVE</span><span style="flex:1;padding:0"></span><span id="jOfN" style="background:rgba(255,255,255,.9);color:#16233B">— 👥</span></div><div class="sc"><div class="map" id="jOfMap"></div></div><div class="ft" id="jOfFeed"></div></div>`;
   return { html, mount: el => {
     let list = [];
     const draw = d => {
       const by = {}; list = d.people.map(p => ({ ...p, bubble: p.status === 'uy' ? '🏠 uydan' : BUB[p.roleKey] || '' }));
       list.forEach((p, i) => { (by[p.room] = by[p.room] || []).push(i); });
-      el.querySelector('#jOfLive').textContent = `● LIVE · ${d.time}`;
-      el.querySelector('#jOfMap').innerHTML = d.rooms.map(r => `<div class="rm" style="left:${r.x}%;top:${r.y}%;width:${r.w}%;height:${r.h}%"><b>${esc(r.label)}</b>${(by[r.id] || []).slice(0, 2).map(i => `<button type="button" class="pp" data-i="${i}" aria-label="${esc(list[i].name)}"><img src="images/v2/sp${list[i].sprite}.png" alt=""><span>${esc(list[i].name.split(' ')[0])}</span></button>`).join('')}${(by[r.id] || []).length > 2 ? `<span style="font-size:9px;font-weight:800">+${by[r.id].length - 2}</span>` : ''}</div>`).join('')
+      el.querySelector('#jOfLive').textContent = `● LIVE · ${d.time}`; el.querySelector('#jOfN').textContent = `${d.people.length} 👥`;
+      el.querySelector('#jOfMap').innerHTML = d.rooms.map(r => `<div class="rm" style="left:${r.x}%;top:${r.y}%;width:${r.w}%;height:${r.h}%"><b class="ln">${esc(r.label)}</b><b class="sl">${esc(String(r.label).split(' · ')[0].replace(/-xona$/, '').replace(/^Qabulxona$/, 'Qabul').replace(/^Hojatxona.*$/, 'WC'))}</b>${(by[r.id] || []).slice(0, 2).map(i => `<button type="button" class="pp" data-i="${i}" aria-label="${esc(list[i].name)}"><img src="images/v2/sp${list[i].sprite}.png" alt=""><span>${esc(list[i].name.split(' ')[0])}</span></button>`).join('')}${(by[r.id] || []).length > 2 ? `<span class="more" style="font-size:9px;font-weight:800">+${by[r.id].length - 2}</span>` : ''}${(by[r.id] || []).length ? `<span class="cnt">${by[r.id].length}</span>` : ''}</div>`).join('')
         + (d.people.length ? '' : '<div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(255,255,255,.92);color:#16233B;padding:10px 14px;border-radius:12px;font-size:13px;font-weight:700">Hozir ofisda hech kim yoʻq</div>');
       el.querySelector('#jOfFeed').innerHTML = `<div><b>${d.counts.ofis}</b> ofisda</div><div><b>${d.counts.uy}</b> onlayn</div>` + d.events.slice(0, 6).map(e => `<div><b>${esc(e.name)}</b> ${esc(e.text)} · ${esc(e.time)}</div>`).join('');
       el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const p = list[b.dataset.i]; el.querySelector('.pop')?.remove();
@@ -115,6 +127,6 @@ route('/office', async () => {
     };
     const load = () => { if (!document.hidden) api('/api/v2/office').then(draw).catch(e => toast(e.message)); };
     clearInterval(ofTimer); load(); ofTimer = setInterval(() => { if (!document.getElementById('jOf')) return clearInterval(ofTimer); load(); }, 30000);
-    el.querySelector('#jOfX').onclick = () => { clearInterval(ofTimer); history.back(); };
+    el.querySelector('#jOfX').onclick = el.querySelector('#jOfB').onclick = () => { clearInterval(ofTimer); history.back(); };
   } };
 });

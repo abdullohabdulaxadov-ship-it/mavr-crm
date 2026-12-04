@@ -257,7 +257,7 @@ route('/rating', async ({ q }) => {
   const pseg = `<div class="g" style="display:flex;gap:2px;padding:4px;border-radius:13px">${[['d', 'Kunlik'], ['w', 'Haftalik'], ['m', 'Oylik']].map(([v, l]) => `<button type="button" data-p="${v}" style="padding:7px 10px;border-radius:10px;font-size:12px;font-weight:700;${per === v ? 'background:#16233B;color:#fff' : 'color:#33415C'}">${l}</button>`).join('')}</div>`;
   const vsel = `<button type="button" class="g" data-vt style="flex:1;padding:9px 10px;border-radius:13px;font-size:12px;font-weight:700;text-align:center">${view === 'res' ? 'Natijalar' : 'Merralar'} ▾</button>`;
   const sec = (t, inner) => `<section class="g" style="border-radius:20px;padding:14px">${t ? `<b class="h" style="font-size:15px">${esc(t)}</b>` : ''}${inner}</section>`;
-  const teamSec = teams.length ? sec('Jamoa', teams.map(([rop, ids]) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px"><span>${esc(mgrName(rop) || 'ROP')} jamoasi<div style="font-size:11.5px;color:#4A5873">${esc(ids.map(id => String(mgrName(id) || '').split(/\s+/)[0]).filter(Boolean).slice(0, 3).join(' · '))}</div></span><b style="white-space:nowrap">${ids.length} menejer</b></div>`).join('')) : '';
+  const teamSec = teams.length ? sec('Jamoa', teams.map(([rop, ids]) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;box-sizing:content-box;padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px"><span>${esc(mgrName(rop) || 'ROP')} jamoasi<div style="font-size:11.5px;color:#4A5873">${esc(ids.map(id => String(mgrName(id) || '').split(/\s+/)[0]).filter(Boolean).slice(0, 3).join(' · '))}</div></span><b style="white-space:nowrap">${ids.length} menejer</b></div>`).join('')) : '';
   const html = `${subhead(`Sotuv bo'limi · ${MN[d0.getMonth()]}`, 'Reyting', iconbtn('trophy', 'Bonuslar', '#/bonuses'))}
     <div style="display:flex;gap:6px;align-items:center">${pseg}${vsel}</div>
     ${anyDeal || view !== 'res' ? `${top.length && anyDeal ? `<div style="display:flex;gap:8px;align-items:flex-end">${pod}</div>` : ''}${sec('', table)}`
@@ -289,7 +289,7 @@ route('/plan', async ({ q }) => {
     const chip = (v, l) => `<button type="button" data-per="${v}" style="flex:none;height:36px;padding:0 14px;border-radius:18px;font-size:13px;font-weight:600;white-space:nowrap;${per === v ? `background:${C.navy};color:#fff;border:1px solid ${C.navy}` : `background:rgba(255,255,255,.6);color:${C.navy};border:1px solid rgba(255,255,255,.9)`}">${l}</button>`;
     const tile = (k, l, ok) => `<div style="background:rgba(255,255,255,.75);border-radius:16px;padding:11px 12px"><div style="font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:${C.muted}">${l}</div><div data-o="${k}" style="font-size:19px;font-weight:800;margin-top:3px;color:${ok ? C.ok : C.navy}">—</div></div>`;
     body = `${seg([['plan', 'Plan'], ['fakt', 'Fakt']], 'plan', 'pf')}
-      ${card(`<h2 style="margin:0;font-size:16px;font-weight:700">Parametrlar</h2><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${inp('m', 'Menejer soni')}${inp('l', 'Lid (1 menejerga, kunlik)')}${inp('d', 'Muddat (kun)')}${inp('c', "Lid narxi (so'm)")}${inp('a', "O'rtacha chek (so'm)")}${inp('k1', 'Konversiya — min (%)')}${inp('k2', "Konversiya — o'rtacha (%)")}${inp('k3', "Konversiya — zo'r (%)")}</div>`, '', 'gap:12px')}
+      ${card(`<div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0;font-size:16px;font-weight:700">Parametrlar</h2>${['admin', 'rop'].includes(store.cab) ? `<button type="button" data-pp style="font-size:13px;font-weight:700;color:${C.brand}">Individual ›</button>` : ''}</div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${inp('m', 'Menejer soni')}${inp('l', 'Lid (1 menejerga, kunlik)')}${inp('d', 'Muddat (kun)')}${inp('c', "Lid narxi (so'm)")}${inp('a', "O'rtacha chek (so'm)")}${inp('k1', 'Konversiya — min (%)')}${inp('k2', "Konversiya — o'rtacha (%)")}${inp('k3', "Konversiya — zo'r (%)")}</div>`, '', 'gap:12px')}
       <div style="display:flex;gap:8px;overflow-x:auto">${chip('all', 'Oylik jami')}${chip('1', '1–10')}${chip('2', '10–20')}${chip('3', '20–30')}</div>
       ${card(`<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${tile('leads', 'Lidlar')}${tile('bud', 'Budjet')}${tile('deals', "Sotuv (o'rt.)", 1)}${tile('rev', "Tushum (o'rt.)", 1)}</div><div data-o="range" style="font-size:12.5px;color:${C.muted}"></div>`, '', 'gap:10px')}`;
     planCalc = el => { const num = k => Number(String(el.querySelector(`[data-pk="${k}"]`).value).replace(/\s/g, '').replace(',', '.')) || 0;
@@ -311,7 +311,7 @@ route('/plan', async ({ q }) => {
       ${grid([kpi(leads, 'Lidlar (oy)', C.brand, 'chat'), kpi(leads ? (deals / leads * 100).toFixed(1) + '%' : '0%', 'Konversiya', C.ok, 'target', T.ok), kpi(fmt(lp.leadCost || 9500), "Lid narxi", C.warn, 'mega', T.warn), kpi(fmt(lp.avgCheck || 1500000), "O'rtacha chek", C.vio, 'coin', T.vio)])}`;
     planCalc = el => el.querySelectorAll('[data-pf]').forEach(b => b.onclick = () => go('/plan?v=team&pf=' + b.dataset.pf, true));
   }
-  return { html: `${tophead('Sotuv rejasi', 'Lid, konversiya va budjet asosida prognoz', `${iconbtn('chart', 'Voronka', '#/sales/stats')}${['admin', 'rop'].includes(store.cab) ? iconbtn('note', 'Parametrlar', '', false, 'data-pp') : ''}`)}${store.cab !== 'sales' ? seg([['team', 'Jamoaviy reja'], ['ind', 'Individual reja']], mode, 'v') : ''}${body}`,
+  return { html: `${tophead('Sotuv rejasi', 'Lid, konversiya va budjet asosida prognoz')}${store.cab !== 'sales' ? seg([['team', 'Jamoaviy reja'], ['ind', 'Individual reja']], mode, 'v') : ''}${body}`,
     mount(el) { planCalc(el); el.querySelectorAll('[data-v]').forEach(b => b.onclick = () => go('/plan?v=' + b.dataset.v, true)); el.querySelector('[data-pp]') && (el.querySelector('[data-pp]').onclick = async () => (await import('./extraflow.js')).planParams()); } };
 });
 
@@ -471,6 +471,8 @@ route('/schools', async ({ q }) => {
 
 // ── Kitoblar yetkazib berish ────────────────────────────────────────────────
 route('/books', async ({ q }) => {
+  // Kitoblar endi pul oqimi (J-Books): menejer → qabulxona → kassa → berildi. Eski pochta bosqichlari: /books/post
+  if (!q.post) return '/bookmoney' + (q.s ? '?s=' + encodeURIComponent(q.s) : '');
   const lang = q.lang || 'english';
   const ST = [['yangi-oquvchi', "Yangi o'quvchi"], ['manzil-olindi', 'Manzil olindi'], ['pochtaga-tayyorlandi', 'Pochtaga tayyorlandi'], ['pochtaga-topshirildi', 'Pochtaga topshirildi'], ['pochta-yetib-bordi', 'Pochta yetib bordi']];
   const norm = v => ST.some(x => x[0] === v) ? v : 'yangi-oquvchi';

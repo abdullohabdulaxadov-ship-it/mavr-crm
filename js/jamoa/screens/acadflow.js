@@ -69,14 +69,23 @@ function editGroup(lang, n, label) {
 
 // ── J-AcadTrial: sinov darsidagi lidlar ─────────────────────────────────────
 route('/acad/trial', async ({ q }) => {
+  // Tashriflar: tashrif sanasi o'tgan lidlar — holat Keldi / Kelmadi (Lidlar V2 bosqich modeli)
+  const LG = [['english', 'Ingliz'], ['german', 'Nemis'], ['korean', 'Koreys'], ['russian', 'Rus'], ['math', 'Matematika'], ['pmt', 'PMT']];
   const lang = q.lang || 'english';
   const all = Object.entries(store.state.leads || {}).flatMap(([l, arr]) => (arr || []).map(x => ({ ...x, language: x.language || l })));
-  const list = all.filter(l => l.status === 'sinov-darsida' && l.language === lang);
-  const tg = l => l.englishTrialGroup || l.pmtTrialGroup || l.trialLesson || {};
-  return { html: `${backhead('Sinov darsi', `<span style="font-size:12.5px;color:${C.muted};font-weight:600">Jami: ${list.length} ta</span>`)}
-    ${chips([['english', 'Ingliz tili'], ['russian', 'Rus tili'], ['pmt', 'PMT']], lang, 'lg')}
-    ${list.length ? card(list.map(l => { const t = tg(l); return row(avatar(l.name, 40, { bg: 'linear-gradient(135deg,#5EC8F2,#3568C4)' }), l.name, [t.groupName || t.name || (t.number ? (lang === 'pmt' ? 'PMT ' : 'A') + t.number : ''), t.date ? dateLabel(t.date) : '', t.time || t.timeStart, t.teacher || short(ename(t.teacherId))].filter(Boolean).join(' · '), pill('Sinov darsida', '#166534', 'rgba(22,163,74,0.12)'), ['admin', 'rop', 'sales'].includes(store.cab) ? `#/lead/${encodeURIComponent(l.id)}` : ''); }).join(''), 'tight') : empty("Sinov darsidagi lid yo'q", 'calendar')}`,
-    mount(el) { el.querySelectorAll('[data-lg]').forEach(b => b.onclick = () => go('/acad/trial?lang=' + b.dataset.lg, true)); } };
+  const vis = l => { const lt = l.levelTest || {}; if (lt.date) return { d: String(lt.date).slice(0, 10), t: lt.time || '' }; const t = l.englishTrialGroup || l.pmtTrialGroup || l.trialLesson || {}; if (t.date) return { d: String(t.date).slice(0, 10), t: t.time || t.timeStart || '', g: t.groupName || t.name, tid: t.teacherId, tn: t.teacher }; if (l.trialLessonAt) return { d: String(l.trialLessonAt).slice(0, 10), t: String(l.trialLessonAt).slice(11, 16) }; return null; };
+  const today = new Date().toISOString().slice(0, 10);
+  const MISS = ['kelmadi', 'testga-kelmadi'];
+  const list = all.filter(l => l.language === lang && (window.MAVR_LEAD_STAGES?.stageOf(l) === 'tashrif' || MISS.includes(l.status))).map(l => ({ l, v: vis(l) })).filter(x => x.v && x.v.d < today).sort((x, y) => y.v.d.localeCompare(x.v.d));
+  const dm = d => `${d.slice(8, 10)}.${d.slice(5, 7)}`;
+  const R = 'display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;box-sizing:content-box;padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px';
+  const tag = miss => `<span style="font-size:12px;font-weight:700;padding:4px 9px;border-radius:9px;${miss ? 'background:rgba(180,35,24,.1);color:#B42318' : 'background:rgba(21,128,61,.12);color:#15803D'}">${miss ? 'Kelmadi' : 'Keldi'}</span>`;
+  const pill = (k, l) => `<button type="button" data-lg="${k}" style="white-space:nowrap;flex-shrink:0;padding:7px 11px;border-radius:12px;font-size:12px;font-weight:700;${k === lang ? 'background:#16233B;color:#FFFFFF' : 'background:rgba(255,255,255,.7);color:#33415C'}">${l}</button>`;
+  const html = `<style>.scr{gap:12px} .j2v>:last-child{border-bottom:none!important}</style><div style="display:flex;align-items:center;gap:12px"><button type="button" class="ib g" data-back aria-label="Orqaga">${svg('back', 20)}</button><div style="flex:1;min-width:0"><div style="font-size:13px;color:${C.muted}">Jami: ${list.length} ta · oʻtgan</div><div style="font-size:19px;font-weight:700">Tashriflar</div></div>${iconbtn('bell', 'Bildirishnomalar', '#/notif')}</div>
+    <div style="display:flex;gap:6px;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)">${LG.map(([k, l]) => pill(k, l)).join('')}</div>
+    <section class="g j2v" style="border-radius:20px;padding:14px">${list.length ? list.slice(0, 40).map(({ l, v }) => `<a href="#/lead/${encodeURIComponent(l.id)}" style="${R};color:#16233B"><span>${esc(l.name || '—')}<div style="font-size:11.5px;color:#4A5873">${esc([v.g || '—', dm(v.d), v.t || '—', v.tn || short(ename(v.tid)) || '—'].join(' · '))}</div></span>${tag(MISS.includes(l.status))}</a>`).join('') : `<div style="${R}"><span>Tashrif yoʻq</span><b>—</b></div>`}</section>
+    <div style="font-size:12px;color:#33415C">Tashrif sanasi oʻtgach holat: Keldi yoki Kelmadi.</div>`;
+  return { html, mount(el) { el.querySelectorAll('[data-lg]').forEach(b => b.onclick = () => go('/acad/trial?lang=' + b.dataset.lg, true)); } };
 });
 
 // ── J-AcadRating: o'qituvchilar reytingi ───────────────────────────────────

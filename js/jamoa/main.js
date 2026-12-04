@@ -1,6 +1,6 @@
 // Mavr Jamoa — ilova qobig'i: kirish, bot qulfi, pastki menyu, sahifalar
 import { $, esc, api, token, setSession, clearSession, store, loadMe, loadState, loadClientVersion, route, go, match, bus, toast, CAB_NAMES, CAB_TO_ROLE } from './core.js';
-import { svg, logo, IMG, btn, card, field } from './ui.js';
+import { svg, logo, IMG, btn, card, ifield } from './ui.js';
 import './screens/hrV2.js';
 import './screens/opsV2.js';
 import './screens/leadsV2.js';
@@ -25,16 +25,28 @@ import './screens/misc.js';
 // Har kabinet pastki menyusi — yagona konfiguratsiyadan (js/roleMenu.js → JAMOA_TABS)
 export const TABS = Object.fromEntries(Object.entries(CAB_TO_ROLE).map(([cab, key]) => [cab, window.MAVR_ROLE_MENU.JAMOA_TABS[key]]));
 
+// Kanvasning 2-avlod (J2) ekranlari keng fon dog'larida chizilgan — shu yo'llarda fon ham shunday
+const WIDE_BG = /^\/(kommunal|leads|rec\/asst|bookmoney|hr\/staff|hr\/penalty-rules|rooms|my-penalties|twosix|acad\/trial|office)(\/|$)/;
+function wideBg(path) {
+  if (path === '/') return ['hr', 'cleaner', 'manager', 'rec'].includes(store.cab);
+  if (path === '/attendance') return store.cab === 'teacher';
+  return WIDE_BG.test(path);
+}
 function tabbar(path) {
   // Boshqaruvchi: huquqlari admin, lekin pastki panel kanvasdagidek (Bugun·Kassa·Kommunal·Kabinet·Ko'proq)
   const isBosh = String(store.user?.role || '').toLowerCase() === 'boshqaruvchi';
   const tabs = (isBosh ? TABS.manager : TABS[store.cab]) || TABS.teacher;
   // Eng uzun mos keluvchi yo'l faol bo'ladi
   let best = -1, bestLen = -1;
-  tabs.forEach(([, , h], i) => { if ((path === h || (h !== '/' && path.startsWith(h + '/')) || (h !== '/' && path === h)) && h.length > bestLen) { best = i; bestLen = h.length; } });
+  // «/hr» tabi faqat xodimlar bo'limida faol (HR ichki sahifalari kanvasda «Ko'proq» ostida)
+  const pre = h => h !== '/' && path.startsWith(h + '/') && !(h === '/hr' && !/^\/hr\/(emp|staff)\//.test(path));
+  tabs.forEach(([, , h], i) => { if ((path === h || pre(h)) && h.length > bestLen) { best = i; bestLen = h.length; } });
   if (best < 0 && path === '/') { best = tabs.findIndex(t => t[2] === '/'); if (best < 0) best = 0; }
   // Shaxsiy ekranlar (Mening kunim, maosh, ruxsat, jarimalar) — Kabinet tabi faol
   if (best < 0 && /^\/(myday|salary|leave|my-penalties)(\/|$)/.test(path)) best = tabs.findIndex(t => /cabinet|kabinet|me$/i.test(t[2]) || t[0] === 'Kabinet');
+  // Bosh sahifadan ochiladigan ekranlar (bildirishnoma, qidiruv, tashrif) — Bosh/Bugun tabi faol
+  if (best < 0 && /^\/(notif|search|walkin)(\/|$)/.test(path)) best = tabs.findIndex(t => t[2] === '/');
+  if (best < 0 && /^\/salaries(\/|$)/.test(path)) best = tabs.findIndex(t => t[2] === '/finance');
   if (best < 0 && /^\/lead\//.test(path)) best = tabs.findIndex(t => t[2] === '/leads');
   if (best < 0 && path !== '/') best = tabs.findIndex(t => t[2] === '/menu');
   return `<nav class="tb g" aria-label="Asosiy menyu">${tabs.map(([l, ic, h], i) => `<a href="#${h}" class="${i === best ? 'on' : ''}" aria-label="${esc(l)}" ${i === best ? 'aria-current="page"' : ''}>${svg(ic, 21)}<span>${esc(l)}</span></a>`).join('')}</nav>`;
@@ -47,13 +59,12 @@ function loginScreen() {
     <form class="card g rise" style="padding:20px;border-radius:28px;gap:12px" id="lf" autocomplete="on">
       <h1 class="h" style="margin:0;font-size:24px">Xush kelibsiz</h1>
       <p style="margin:0;font-size:14px;color:var(--muted);line-height:1.45">CRM'dagi login va parolingiz bilan kiring. Ilova rolingizni o'zi aniqlaydi.</p>
-      ${field('Login yoki telefon', 'name="email" autocomplete="username" required autocapitalize="none" inputmode="email"')}
-      <div class="fld"><label>Parol</label><input class="inp" type="password" name="password" autocomplete="current-password" required></div>
-      <label style="display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;color:var(--navy);cursor:pointer"><input type="checkbox" id="rm" checked style="width:20px;height:20px;accent-color:var(--brand)">Eslab qolish</label>
-      <div id="lerr" style="color:var(--bad);font-size:13px;font-weight:600;min-height:0"></div>
+      ${ifield('Login yoki telefon', 'phone', 'name="email" autocomplete="username" required autocapitalize="none" inputmode="email"')}
+      ${ifield('Parol', 'lock', 'type="password" name="password" autocomplete="current-password" required')}
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><label style="display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;color:var(--navy);cursor:pointer"><input type="checkbox" id="rm" checked style="width:20px;height:20px;accent-color:var(--brand)">Eslab qolish</label><button type="button" id="fg" style="font-size:13px;color:var(--brand);font-weight:700">Kirish ma'lumotlari yo'qmi?</button></div>
+      <div id="lerr" style="color:var(--bad);font-size:13px;font-weight:600"></div>
       <button class="btn p" type="submit">Kirish</button>
     </form>
-    <button type="button" id="fg" style="text-align:center;font-size:13px;color:var(--brand);font-weight:600">Kirish ma'lumotlari yo'qmi?</button>
     <div style="text-align:center;font-size:12.5px;color:var(--muted)">Kirish muammosi bo'lsa — administratorga murojaat qiling</div></div>`;
   $('#fg').onclick = forgot;
   $('#lf').onsubmit = async e => {
@@ -180,6 +191,7 @@ async function render() {
     if (seq !== renderSeq) return;
     if (typeof res === 'string') { go(res, true); return; }
     const nobar = res.nobar ?? m.r.opts.nobar;
+    document.body.classList.toggle('bgw', wideBg(path.split('?')[0]));
     app.innerHTML = `<div class="scr ${nobar ? 'nobar' : ''}">${res.html}</div>${nobar ? '' : tabbar(path.split('?')[0])}${res.fab || ''}`;
     window.scrollTo(0, 0);
     app.querySelectorAll('[data-back]').forEach(b => b.onclick = () => { if (history.length > 1) history.back(); else go('/', true); });
@@ -219,3 +231,20 @@ route('/login', () => '/');
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/jamoa-sw.js', { scope: '/jamoa' }).catch(() => {});
 boot();
 export { toast };
+
+// Sana maydonlari brauzer tilidan qat'i nazar «01.12.2026» ko'rinishida (uz) chiqadi:
+// native input[type=date] saqlanadi (qiymat ISO, tanlagich ishlaydi), ustiga matn qatlami qo'yiladi.
+function uzDates(root) {
+  root.querySelectorAll('input[type=date]:not([data-uzd])').forEach(inp => { if (getComputedStyle(inp).opacity === '0') { inp.dataset.uzd = 'skip'; return; }
+    inp.dataset.uzd = '1';
+    const cs = getComputedStyle(inp); const pl = parseFloat(cs.paddingLeft) + parseFloat(cs.borderLeftWidth), font = cs.font, col = cs.color;
+    const w = document.createElement('span'); w.className = 'uzd';
+    inp.parentNode.insertBefore(w, inp); w.appendChild(inp);
+    const v = document.createElement('span'); v.className = 'uzd-v'; v.setAttribute('aria-hidden', 'true'); w.appendChild(v);
+    v.style.left = pl + 'px'; v.style.font = font; v.style.color = col;
+    const paint = () => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(inp.value); v.textContent = m ? `${m[3]}.${m[2]}.${m[1]}` : 'kk.oo.yyyy'; v.style.opacity = m ? '1' : '.45'; };
+    paint(); inp.addEventListener('input', paint); inp.addEventListener('change', paint);
+  });
+}
+new MutationObserver(() => uzDates(document.body)).observe(document.body, { childList: true, subtree: true });
+uzDates(document.body);

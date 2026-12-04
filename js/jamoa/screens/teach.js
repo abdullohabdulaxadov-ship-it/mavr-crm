@@ -1,6 +1,6 @@
 // Akademik: guruhlar, guruh kartasi, davomat, baholar, imtihonlar, materiallar, dars jadvali, yordamchi ustoz
 import { route, store, api, esc, toast, sheet, go, debounce, fmt, dateLabel, phoneMask, iso, cached, dropCache, monthKey, monthName, todayStr } from '../core.js';
-import { pickRow, tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, iconbtn, bar, STU_G, IMG } from '../ui.js';
+import { pickRow, tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, iconbtn, bar, STU_G, IMG, wirehead } from '../ui.js';
 import { balPill } from './students.js';
 
 const WD = ['', 'Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya'];
@@ -139,14 +139,44 @@ route('/attendance', async () => {
   const wd = todayWd();
   const mine = (d.groups || []).filter(g => g.status === 'active');
   const today = mine.filter(g => (g.weekdays || []).includes(wd)).sort((a, b) => (a.timeStart || '').localeCompare(b.timeStart || ''));
-  const html = `${tophead('Davomat', todayStr(), iconbtn('cal', 'Oylik jadval', '#/timetable/month'))}
-    ${today.length ? card(sect('Bugungi darslar') + today.map(g => row(tile('check', C.ok, T.ok, 38), g.name, `${g.timeStart || ''}–${endTime(g.timeStart, g.duration)} · ${g.counts?.active ?? ''} o'quvchi`, chev(), `#/group/${encodeURIComponent(g.id)}?t=att`)).join(''), 'tight') : empty("Bugun dars yo'q", 'calendar')}
-    ${card(sect('Boshqa guruhlar') + mine.filter(g => !today.includes(g)).map(g => row(tile('users', C.vio, T.vio, 36), g.name, `${daysLabel(g)} · ${g.timeStart || ''}`, chev(), `#/group/${encodeURIComponent(g.id)}?t=att`)).join(''), 'tight')}`;
+  const R = 'display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:28px;box-sizing:content-box;padding:8px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px;color:#16233B';
+  const ln = g => `<a href="#/group/${encodeURIComponent(g.id)}?t=att" style="${R}"><span>${esc(g.name)}<div style="font-size:11.5px;color:#4A5873">${esc(`${g.timeStart || '—'}–${endTime(g.timeStart, g.duration)} · ${(g.tags || []).includes('2+6') ? 'Face ID avto' : `${g.counts?.active ?? 0} oʻquvchi`}`)}</div></span><b>Ochish <span style="color:#9AA6BD">›</span></b></a>`;
+  const others = mine.filter(g => !today.includes(g));
+  const html = `<style>.scr{gap:12px} .j2at>:last-child{border-bottom:none!important}</style>${wirehead('Davomat', todayStr(), iconbtn('cal', 'Oylik jadval', '#/timetable/month'))}
+    <div style="padding:10px 12px;border-radius:14px;background:rgba(39,81,159,.08);color:#1D3E7D;font-size:12.5px;font-weight:600;line-height:1.45">2+6 guruhi — davomat Face ID dan avtomatik keladi. Ustoz faqat koʻradi, oʻzgartira olmaydi.</div>
+    <section class="g j2at" style="border-radius:20px;padding:14px">${today.length ? today.map(ln).join('') : `<div style="${R}"><span>Bugun dars yoʻq<div style="font-size:11.5px;color:#4A5873">jadval boʻyicha</div></span><b>—</b></div>`}</section>
+    <section class="g j2at" style="border-radius:20px;padding:14px">${others.length ? others.map(ln).join('') : `<div style="${R}"><span>Boshqa guruhlar</span><b>—</b></div>`}</section>
+    <div style="font-size:12px;color:#33415C;line-height:1.45">Oddiy guruhlarda: hammasi boʻsh boshlanadi, ustoz Keldi / Yoʻq / Sababli belgilaydi.</div>`;
   return { html };
 });
 
 // ── Dars jadvali (hafta) ────────────────────────────────────────────────────
+// J-Timetable: guruh darslari jadvali (kanvas) — slotlar × tanlangan kun; eski individual jadval: ?v=ind
+async function groupTimetable(q) {
+  const LG = [['english', 'Ingliz'], ['german', 'Nemis'], ['korean', 'Koreys'], ['russian', 'Rus'], ['math', 'Matematika'], ['pmt', 'PMT']];
+  const lang = q.l || 'english';
+  const [d, rm] = await Promise.all([groupsList(), api('/api/v2/rooms').catch(() => ({ slots: ['09:00', '10:30', '14:00', '15:30', '17:00'], rooms: [] }))]);
+  const tid = store.cab === 'teacher' ? (d.groups || []).find(g => g.teacherId && (store.state.teachers || []).some(t => t.id === g.teacherId && String(t.login || '').toLowerCase() === String(store.user?.email || '').toLowerCase()))?.teacherId || '' : '';
+  const langOf = g => { const c = String(g.courseId || g.salesLang || g.courseName || '').toLowerCase(); return LG.find(([k]) => c.includes(k.slice(0, 4)))?.[0] || (c.includes('ingliz') || c.includes('engl') ? 'english' : 'english'); };
+  const base = new Date(); const mon = new Date(base); mon.setDate(base.getDate() - ((base.getDay() + 6) % 7));
+  const wd = Number(q.d || Math.min(todayWd(), 6));
+  const wdS = ['', 'Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh'];
+  const gs = (d.groups || []).filter(g => g.status === 'active' && (g.weekdays || []).map(Number).includes(wd) && langOf(g) === lang && (!tid || g.teacherId === tid || g.secondTeacherId === tid));
+  const room = g => (rm.rooms || []).find(r => r.id === g.roomId)?.name?.replace('-xona', '') || '—';
+  const R = 'display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:28px;box-sizing:content-box;padding:8px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px';
+  const pill = (attr, on, l) => `<button type="button" ${attr} style="white-space:nowrap;flex-shrink:0;padding:7px 11px;border-radius:12px;font-size:12px;font-weight:700;${on ? 'background:#16233B;color:#FFFFFF' : 'background:rgba(255,255,255,.7);color:#33415C'}">${l}</button>`;
+  const MN = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
+  const tname = tid ? (store.state.teachers || []).find(t => t.id === tid)?.name : '';
+  const html = `<style>.scr{gap:12px} .j2tt>:last-child{border-bottom:none!important}</style>${wirehead('Dars jadvali', `${MN[base.getMonth()]} ${base.getFullYear()} · ${tname || 'barcha ustozlar'} · guruhlar`, iconbtn('bell', 'Bildirishnomalar', '#/notif'))}
+    <div style="display:flex;gap:6px;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)">${LG.map(([k, l]) => pill(`data-l="${k}"`, k === lang, l)).join('')}</div>
+    <div style="display:flex;gap:6px;overflow:hidden">${[1, 2, 3, 4, 5, 6].map(i => { const x = new Date(mon); x.setDate(mon.getDate() + i - 1); return pill(`data-d="${i}"`, i === wd, `${wdS[i]} ${x.getDate()}`); }).join('')}</div>
+    <section class="g j2tt" style="border-radius:20px;padding:14px">${(rm.slots || []).map(sl => { const at = gs.filter(g => String(g.timeStart || '').slice(0, 5) === sl); return `<div style="${R}"><span>${sl}<div style="font-size:11.5px;color:#4A5873">${at[0]?.duration || 90} daq</div></span><b style="text-align:right">${at.length ? at.map(g => `<a href="#/group/${encodeURIComponent(g.id)}" style="color:#16233B">${esc(g.name)} · ${esc(room(g))}</a>`).join(', ') : '—'}</b></div>`; }).join('')}</section>
+    <div style="font-size:12px;color:#33415C">Xonalar: ${(rm.rooms || []).map(r => esc(String(r.name).replace('-xona', ''))).join(', ') || '—'} · har biri ${(rm.rooms || [])[0]?.capacity || 16} oʻrin · 17 — Domwork · <a href="#/timetable?v=ind">Individual jadval ›</a></div>`;
+  return { html, mount(el) { const nav = p => go('/timetable?' + new URLSearchParams({ l: lang, d: String(wd), ...p }), true);
+    el.querySelectorAll('[data-l]').forEach(b => b.onclick = () => nav({ l: b.dataset.l })); el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => nav({ d: b.dataset.d })); } };
+}
 route('/timetable', async ({ q }) => {
+  if (q.v !== 'ind') return groupTimetable(q);
   const lang = q.l || 'english';
   const LANGS = [['english', 'Ingliz tili'], ['russian', 'Rus tili'], ['pmt', 'PMT']];
   const subjOf = x => String(x.subject || x.language || x.direction || 'english').toLowerCase();
@@ -188,7 +218,7 @@ route('/timetable', async ({ q }) => {
     ${t ? pickRow('Ustoz', `${t.name}${workDays.length ? ' · ' + workDays.map(n => wdShort[n]).join(', ') : ''}`, 'data-tpick') : ''}
     <div style="display:flex;gap:6px">${dayBtns}</div>
     ${!t ? empty("Bu yo'nalishda ustoz yo'q", 'calendar') : rows.length ? `<div class="card g" style="padding:10px;gap:0">${rows.join('')}</div>` : empty("Bu kunda ish vaqti belgilanmagan", 'calendar')}`;
-  return { html, mount(el) { const nav = p => go('/timetable?' + new URLSearchParams({ l: lang, t: t?.id || '', d: wd, ...p }), true);
+  return { html, mount(el) { const nav = p => go('/timetable?' + new URLSearchParams({ v: 'ind', l: lang, t: t?.id || '', d: wd, ...p }), true);
     el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => nav({ d: b.dataset.d }));
     el.querySelectorAll('[data-l]').forEach(b => b.onclick = () => nav({ l: b.dataset.l, t: '' }));
     el.querySelector('[data-tpick]') && (el.querySelector('[data-tpick]').onclick = () => sheet(`<h3>Ustoz</h3>${tsL.map(x => `<button type="button" class="opt ${x.id === t.id ? 'on' : ''}" data-tp="${esc(x.id)}">${esc(x.name)}</button>`).join('')}`, { onMount: (s2, close) => s2.querySelectorAll('[data-tp]').forEach(x => x.onclick = () => { close(); nav({ t: x.dataset.tp }); }) }));
@@ -214,7 +244,29 @@ function wireAsstPick(el, cfg, id, nav, allowAll) {
     { onMount: (s2, c) => s2.querySelectorAll('[data-ap]').forEach(x => x.onclick = () => { c(); nav(x.dataset.ap); }) });
 }
 const BST = { booked: ['Yozilgan', C.brand, T.brand], done: ["O'tdi", C.ok, T.ok], missed: ['Kelmadi', C.bad, T.bad], cancelled: ['Bekor', C.muted, T.grey] };
+// J2-AsstBookings: Student App'dan kelgan bronlarni tasdiqlash / rad etish
+const REJECT = ["Bu vaqtda band bo'lib qoldim", 'Kasal / uzrli sabab', "Mavzu mos emas", 'Boshqa sabab'];
+async function bookingsInbox(q) {
+  const { cfg, id } = await asstScope(q);
+  const r = cfg.error ? { error: cfg.error } : await api('/api/assistant-sessions/bookings?' + new URLSearchParams({ from: iso(), to: shiftIso(cfg.bookAheadDays || 14), ...(id ? { assistantId: id } : {}) })).catch(e => ({ error: e.message }));
+  const pend = (r.bookings || []).filter(b => b.status === 'booked' && !b.confirmed);
+  const card2 = b => `<section class="g" style="border-radius:20px;padding:14px"><div style="display:flex;justify-content:space-between;gap:8px;font-size:16px"><b style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(b.studentName || "O'quvchi")}</b><span style="white-space:nowrap">${esc(b.start || '—')} · ${esc(String(b.date || '').slice(8, 10) + '.' + String(b.date || '').slice(5, 7))}</span></div><div style="display:flex;gap:8px;margin-top:8px"><button type="button" data-ok="${esc(b.id)}" style="flex:1;text-align:center;padding:9px;border-radius:12px;background:${C.brand};color:#fff;font-weight:700;font-size:12.5px">Tasdiqlash</button><button type="button" data-no="${esc(b.id)}" style="flex:1;text-align:center;padding:9px;border-radius:12px;background:rgba(22,35,59,.06);font-weight:700;font-size:12.5px">Rad etish</button></div></section>`;
+  const info = (t, x) => `<section class="g" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">${t}</b><div style="font-size:12.5px;color:#33415C">${x}</div></section>`;
+  const html = `<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start">${wirehead('Bronlar', "Student App’dan · tasdiqlang", iconbtn('bell', 'Bildirishnomalar', '#/notif'))}
+    ${cfg.error ? '' : asstPick(cfg, id, 'Barcha yordamchilar')}
+    ${r.error ? empty(r.error) : pend.length ? pend.map(card2).join('') : empty("Tasdiqlanmagan bron yo'q", 'calendar')}
+    ${info('Rad etish', 'Sabab tanlanadi va oʻquvchiga 2 ta boʻsh vaqt taklif qilinadi')}${info('Mashgʻulotdan keyin', 'Oʻquvchidan «shugʻullandingizmi?» soʻraladi — faqat «Ha» statistikaga kiradi.')}
+    <a href="#/bookings?v=up${id ? '&a=' + encodeURIComponent(id) : ''}" style="text-align:center;font-size:13px;font-weight:700">Barcha mashgʻulotlar ›</a></div>`;
+  return { html, mount(el) {
+    wireAsstPick(el, cfg, id, a => go('/bookings?a=' + encodeURIComponent(a), true), true);
+    const again = () => dispatchEvent(new HashChangeEvent('hashchange'));
+    el.querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { b.disabled = true; try { await api(`/api/assistant-sessions/bookings/${encodeURIComponent(b.dataset.ok)}/confirm`, { method: 'POST', body: {} }); toast('Tasdiqlandi'); again(); } catch (e) { toast(e.message, true); b.disabled = false; } });
+    el.querySelectorAll('[data-no]').forEach(b => b.onclick = () => sheet(`<h3>Rad etish sababi</h3>${REJECT.map((x, i) => `<button type="button" class="opt" data-rs="${i}">${esc(x)}</button>`).join('')}`, { onMount: (s2, close) => s2.querySelectorAll('[data-rs]').forEach(o => o.onclick = async () => {
+      try { await api(`/api/assistant-sessions/bookings/${encodeURIComponent(b.dataset.no)}`, { method: 'PATCH', body: { status: 'cancelled', note: 'Rad etildi: ' + REJECT[o.dataset.rs] } }); close(); toast('Rad etildi'); again(); } catch (e) { toast(e.message, true); } }) }));
+  } };
+}
 route('/bookings', async ({ q }) => {
+  if (!q.v) return bookingsInbox(q);
   const tab = q.v || 'up'; const { cfg, id } = await asstScope(q);
   const r = cfg.error ? { error: cfg.error } : await api('/api/assistant-sessions/bookings?' + new URLSearchParams({ from: shiftIso(-30), to: shiftIso(cfg.bookAheadDays || 14), ...(id ? { assistantId: id } : {}) })).catch(e => ({ error: e.message }));
   const all = r.bookings || []; const today = iso();
@@ -248,14 +300,14 @@ route('/slots', async ({ q }) => {
   let wins = (r.windows || []).map(w => ({ weekday: Number(w.weekday), start: String(w.start).slice(0, 5), end: String(w.end).slice(0, 5) }));
   const toM = t => { const [h, m] = String(t || '').split(':').map(Number); return h * 60 + (m || 0); };
   const cnt = w => Math.max(0, Math.floor((toM(w.end) - toM(w.start)) / step));
-  const dayRow = d => { const ws = wins.filter(w => w.weekday === d); const n = ws.reduce((a, w) => a + cnt(w), 0);
-    return `<button type="button" class="row" data-day="${d}" style="width:100%;border:0;background:none;text-align:left;color:${C.navy}"><b style="width:30px;font-size:15px">${WD[d]}</b><div class="m"><div class="tt" style="${ws.length ? '' : `color:${C.muted};font-weight:500`}">${ws.length ? ws.map(w => `${w.start}–${w.end}`).join(', ') : 'Dam olish'}</div></div>${ws.length ? pill(`${n} ta`, C.ok, T.ok) : ''}<span style="color:${C.muted};display:flex">${svg('right', 16)}</span></button>`; };
+  const dayRow = (d, last) => { const ws = wins.filter(w => w.weekday === d); const n = ws.reduce((a, w) => a + cnt(w), 0);
+    return `<div style="display:flex;align-items:center;gap:10px;padding:9px 0;${last ? '' : 'border-bottom:1px solid rgba(22,35,59,.07)'}"><span style="width:34px;font-size:14px;font-weight:800">${WD[d]}</span><div style="flex:1;display:flex;gap:6px;flex-wrap:wrap">${ws.length ? ws.map(w => `<button type="button" data-day="${d}" style="height:32px;padding:0 12px;border-radius:11px;background:${T.brand};color:${C.brand};font-size:13px;font-weight:700;display:inline-flex;align-items:center">${w.start}–${w.end}</button>`).join('') : `<span style="font-size:13px;color:${C.muted};line-height:32px">Dam olish</span>`}</div>${ws.length ? `<span style="font-size:12.5px;color:${C.muted};white-space:nowrap">${n} ta</span>` : ''}<button type="button" data-day="${d}" aria-label="${WD[d]} vaqtini qo'shish" style="width:32px;height:32px;border-radius:10px;background:rgba(22,35,59,.06);color:${C.navy};display:flex;align-items:center;justify-content:center">${svg('plus', 16)}</button></div>`; };
   const total = () => wins.reduce((a, w) => a + cnt(w), 0);
-  const body = () => `${card(`<div style="font-weight:700">Har vaqt ${step} daqiqaga bo'linadi</div><div style="font-size:12.5px;color:${C.muted}">Bitta mashg'ulot — 1 o'quvchi · ${ahead} kun oldinga ochiladi</div>`, '', 'gap:4px')}
-    ${card([1, 2, 3, 4, 5, 6, 7].map(dayRow).join(''), 'tight')}
-    ${card(`<div style="display:flex;justify-content:space-between;align-items:center"><span style="color:${C.muted};font-weight:600">Haftada</span><b style="font-size:17px">${total()} ta mashg'ulot</b></div>`)}
+  const days = () => [1, 2, 3, 4, 5, 6].concat(wins.some(w => w.weekday === 7) ? [7] : []);
+  const body = () => `${card(`<div style="display:flex;align-items:center;gap:12px;padding:10px 0"><img src="${IMG('calendar')}" alt="" style="width:48px;height:48px;object-fit:contain"><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Har vaqt ${step} daqiqaga bo'linadi</div><div style="font-size:12.5px;color:${C.muted};margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Bitta mashg'ulot — 1 o'quvchi · ${ahead} kun oldinga ochiladi</div></div></div>`, '', 'border-radius:22px;padding:10px')}
+    ${card(`${days().map((d, i, arr) => dayRow(d, false && i === arr.length - 1)).join('')}<div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0 2px"><span style="font-size:14px;font-weight:700">Haftada</span><span style="font-size:14px;font-weight:800;color:${C.brand}">${total()} ta mashg'ulot</span></div>`, '', 'border-radius:24px;padding:14px;gap:0')}
     ${btn('Saqlash', 'check', 'p', 'data-save')}`;
-  const html = `${tophead("Bo'sh vaqtlarim", 'Haftalik jadval')}${cfg.error ? '' : asstPick(cfg, id, 'Yordamchini tanlang')}
+  const html = `${tophead("Bo'sh vaqtlarim", 'Haftalik jadval', iconbtn('cal', "Sana bo'yicha", '#/bookings'))}${cfg.error ? '' : asstPick(cfg, id, 'Yordamchini tanlang')}
     ${r.error ? empty(r.error) : !id ? empty("Yordamchi ustozni tanlang", 'calendar') : `<div data-sl style="display:flex;flex-direction:column;gap:12px">${body()}</div>`}`;
   return { html, mount(el) {
     wireAsstPick(el, cfg, id, a => go('/slots?a=' + encodeURIComponent(a), true), false);

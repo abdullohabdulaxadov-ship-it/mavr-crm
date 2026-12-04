@@ -94,4 +94,12 @@ r.get('/my-day', authRequired, h('GET my-day', async req => {
     const mine = e ? sal?.rows?.find(x => x.id === e.id) : null;
     return { in: day?.summary?.firstIn || '', out: day?.summary?.lastOut || '', penalty: pen?.employee ? pen.total : null, salary: mine?.net ?? mine?.gross ?? null, payDate: sal?.payDate || '' };
 }));
+// Qabulxona kunlik kassasi (J-RecCash)
+const cashDay = require('../services/cashDay');
+r.get('/cash/day', authRequired, h('GET cash day', req => cashDay.day(pool, req.user, req.query.date)));
+r.post('/cash/close', ...w, h('POST cash close', async req => cashDay.closeShift(pool, req.user, req.body?.date, await actor(req))));
+// Qabulxona «Tashrif» (J-RecWalkin)
+const walkin = require('../services/walkin');
+r.get('/walkin/lookup', authRequired, h('GET walkin', req => walkin.lookup(pool, req.user, req.query.phone)));
+r.post('/walkin/notify', ...w, h('POST walkin notify', async req => walkin.notify(pool, req.user, req.body?.leadId, await actor(req))));
 module.exports = r;

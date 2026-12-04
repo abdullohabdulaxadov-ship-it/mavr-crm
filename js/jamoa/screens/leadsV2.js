@@ -1,7 +1,7 @@
 // Mavr Jamoa — Lidlar V2 (J2-Leads): bosqich chiplari, kurs, Filtr, Qo'ng'iroq, Bosqich bottom sheet.
 // Desktop bilan bir xil logika: js/leadStagesV2.js + /api/leads/board, /stage, /funnel, /teams.
 import { route, store, api, esc, toast, sheet, go, dateLabel, phoneMask } from '../core.js';
-import { tophead, backhead, card, sect, chips, empty, svg, C, T, btn, iconbtn } from '../ui.js';
+import { tophead, backhead, card, sect, chips, empty, svg, C, T, btn, iconbtn, wirehead } from '../ui.js';
 
 const ST = window.MAVR_LEAD_STAGES;
 const MENU = window.MAVR_ROLE_MENU;
@@ -27,16 +27,17 @@ function boardQuery(course, stage, offset, f) {
 function leadCardV2(it) {
   const tel = String(it.phone || '').replace(/[^\d+]/g, '');
   const meta = [it.phone ? phoneMask(it.phone) : '—', it.source || '—', 'izoh: ' + (it.lastComment || '—')].join(' · ');
-  return `<div class="card g" style="padding:14px 16px;gap:10px" data-id="${esc(it.id)}">
-    <a href="#/lead/${encodeURIComponent(it.id)}" style="display:flex;flex-direction:column;gap:3px;color:${C.navy}">
-      <div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:16px">${esc(it.name || '—')}</b><span style="font-size:12px;color:${C.muted}">${esc(dateLabel(it.createdAt))}</span></div>
-      <div style="font-size:13px;color:${C.muted};overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">${esc(meta)}</div>
-      ${it.stage === 'bekor' ? `<span style="align-self:flex-start;font-size:12px;font-weight:700;color:${C.bad};background:${T.bad};border-radius:8px;padding:2px 8px">${esc(it.cancelReason || '—')}</span>` : ''}
+  const bS = 'flex:1;text-align:center;padding:9px;border-radius:12px;font-weight:700;font-size:12.5px;display:flex;align-items:center;justify-content:center;gap:6px';
+  return `<section class="g" style="border-radius:20px;padding:14px" data-id="${esc(it.id)}">
+    <a href="#/lead/${encodeURIComponent(it.id)}" style="display:block;color:${C.navy}">
+      <div style="display:flex;justify-content:space-between;gap:8px;font-size:16px"><b style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(it.name || '—')}</b><span style="font-size:11.5px;color:#4A5873;white-space:nowrap">${esc(dateLabel(it.createdAt))}</span></div>
+      <div style="font-size:12px;color:#33415C;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(meta)}</div>
+      ${it.stage === 'bekor' ? `<span style="display:inline-block;margin-top:4px;font-size:12px;font-weight:700;color:${C.bad};background:${T.bad};border-radius:8px;padding:2px 8px">${esc(it.cancelReason || '—')}</span>` : ''}
     </a>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-      ${tel ? `<a class="btn p sm" href="tel:${esc(tel)}" style="width:100%">${svg('phone', 16)}Qo'ng'iroq</a>` : `<button type="button" class="btn p sm" disabled style="width:100%;opacity:.5">${svg('phone', 16)}Qo'ng'iroq</button>`}
-      ${can('leads.stage') && it.stage !== 'aylandi' ? `<button type="button" class="btn s sm" data-stg="${esc(it.id)}" style="width:100%">Bosqich ▾</button>` : `<span class="btn s sm" style="width:100%;opacity:.6">${esc(ST.LABELS[it.stage] || '—')}</span>`}
-    </div></div>`;
+    <div style="display:flex;gap:8px;margin-top:8px">
+      ${tel ? `<a href="tel:${esc(tel)}" style="${bS};background:${C.brand};color:#fff">📞 Qoʻngʻiroq</a>` : `<span style="${bS};background:${C.brand};color:#fff;opacity:.5">📞 Qoʻngʻiroq</span>`}
+      ${can('leads.stage') && it.stage !== 'aylandi' ? `<button type="button" data-stg="${esc(it.id)}" style="${bS};background:rgba(39,81,159,.1);color:${C.navy}">Bosqich ▾</button>` : `<span style="${bS};background:rgba(39,81,159,.1);color:${C.navy};opacity:.7">${esc(ST.LABELS[it.stage] || '—')}</span>`}
+    </div></section>`;
 }
 
 // Bosqich bottom sheet (Bekor → sabab majburiy; O'quvchiga aylantirish — alohida amal)
@@ -91,10 +92,11 @@ function filterSheet(f, course, apply) {
     s.querySelectorAll('[data-fk]').forEach(b => b.onclick = () => { const a = (draft[b.dataset.fk] ||= []); const i = a.indexOf(b.dataset.fv); if (i >= 0) a.splice(i, 1); else a.push(b.dataset.fv); render(s); });
     s.querySelectorAll('[data-fc]').forEach(b => b.onclick = () => { course = b.dataset.fc === 'all' ? '' : b.dataset.fc; render(s); });
   };
-  sheet(`<h3>Filtr</h3><div id="fb" style="display:flex;flex-direction:column;gap:8px"></div>
+  sheet(`<h3>Filtr</h3>${can('leads.stage') ? `<a class="btn s sm" href="#/leads/new?lang=${course || 'english'}" data-newlead>${svg('plus', 16)}Lid qoʻshish</a>` : ''}<div id="fb" style="display:flex;flex-direction:column;gap:8px"></div>
     <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:8px">${btn('Tozalash', '', 'g', 'data-rs style="background:rgba(255,255,255,.9);color:var(--navy)"')}${btn("Ko'rsatish", 'check', 'p', 'data-ok')}</div>`, {
     onMount: (s, close) => {
       render(s);
+      s.querySelector('[data-newlead]') && (s.querySelector('[data-newlead]').onclick = () => close());
       s.querySelector('[data-rs]').onclick = () => { for (const k of ['manager', 'type', 'reason']) draft[k] = []; render(s); };
       s.querySelector('[data-ok]').onclick = () => { draft.q = (s.querySelector('#fq')?.value || '').trim(); close(); apply(draft, course); };
     }
@@ -107,21 +109,19 @@ route('/leads', async ({ q }) => {
   const course = q.c !== undefined ? q.c : ST.DEFAULT_COURSE;
   const stage = ST.STAGE_IDS.includes(q.st) ? q.st : 'yangi';
   const f = getF();
-  const t0 = performance.now();
   const data = await api('/api/leads/board?' + boardQuery(course, stage, 0, f));
-  const ms = Math.round(performance.now() - t0);
   const col = data.columns[0];
   const all = Object.fromEntries((await api('/api/leads/board?' + new URLSearchParams({ course, limit: '1', meta: '0', ...(f.q ? { q: f.q } : {}) }))).columns.map(c => [c.id, c.count]));
   const fOn = ['manager', 'type', 'reason'].some(k => f[k]?.length) || Boolean(f.q);
   const todayNew = (col.items || []).filter(i => dateLabel(i.createdAt).includes(':')).length;
-  const canAdd = can('leads.stage');
-  const html = `
-    ${tophead('Lidlar', stage === 'yangi' ? `Bugun · ${todayNew} ta yangi` : "Sotuv bo'limi", `${canAdd ? iconbtn('plus', "Lid qo'shish", '#/leads/new?lang=' + (course || 'english')) : ''}${iconbtn('bell', 'Bildirishnomalar', '#/notif')}`)}
-    ${chips(ST.STAGES.map(s => [s.id, s.label, all[s.id] ?? 0]), stage, 'st')}
-    <div style="display:flex;gap:8px"><button type="button" class="search g" data-course style="flex:1;justify-content:flex-start;font-weight:600;color:${C.navy}">Kurs: ${esc(courseLabel(course))} ▾</button><button type="button" class="chip ${fOn ? 'on' : ''}" data-flt style="height:46px;padding:0 16px">Filtr</button></div>
+  const pillS = on => `white-space:nowrap;padding:7px 11px;border-radius:12px;font-size:12px;font-weight:700;background:${on ? C.navy : 'rgba(255,255,255,.7)'};color:${on ? '#fff' : '#33415C'};flex-shrink:0`;
+  const html = `<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start">
+    ${wirehead('Lidlar', stage === 'yangi' ? `Bugun · ${todayNew} ta yangi` : "Sotuv bo'limi", iconbtn('bell', 'Bildirishnomalar', '#/notif'))}
+    <div style="display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)">${ST.STAGES.map(x => `<button type="button" data-st="${x.id}" style="${pillS(x.id === stage)}">${esc(x.label)} ${all[x.id] ?? 0}</button>`).join('')}</div>
+    <div style="display:flex;gap:8px"><button type="button" class="g" data-course style="flex:1;text-align:left;padding:10px 12px;border-radius:14px;font-size:13px;color:#33415C">Kurs: ${esc(courseLabel(course).replace(/ tili$/, ''))} ▾</button><button type="button" class="g" data-flt style="padding:10px 14px;border-radius:14px;font-size:13px;font-weight:700;color:${fOn ? C.brand : C.navy}">Filtr</button></div>
     <div id="ll" style="display:flex;flex-direction:column;gap:12px">${col.items.length ? col.items.map(leadCardV2).join('') : empty("Bu bosqichda lid yo'q", 'rocket')}</div>
     ${col.count > col.items.length ? btn(`Yana yuklash (${col.count - col.items.length})`, '', 's sm', 'data-more') : ''}
-    <div style="text-align:center;font-size:11.5px;color:${C.muted}">Yuklandi: ${ms} ms</div>`;
+    </div>`;
   return {
     html, mount(el) {
       const items = [...col.items];
@@ -160,10 +160,20 @@ route('/leads/funnel', async ({ q }) => {
 
 // ── Jamoa (ROP) ─────────────────────────────────────────────────────────────
 route('/team', async () => {
-  const r = await api('/api/leads/teams').catch(() => ({ teams: {} }));
+  const [r, sal] = await Promise.all([api('/api/leads/teams').catch(() => ({ teams: {} })), api('/api/v2/salary').catch(() => ({ rows: [] }))]);
   const entries = Object.entries(r.teams || {});
-  const html = `${tophead('Jamoa', 'Sotuv menejerlari')}
-    ${entries.length ? entries.map(([rop, ids]) => card(sect(mgrName(rop) || 'ROP') + (ids.map(id => `<div style="padding:6px 0;font-size:15px">${esc(mgrName(id) || '—')}</div>`).join('') || '<div>—</div>'), '', 'gap:4px')).join('')
-      : empty(r.unconfigured ? 'Jamoalar hali sozlanmagan (admin CRM → Jamoalar)' : "Jamoa ma'lumoti yo'q", 'trophy')}`;
+  const mine = (sal.rows || []).find(x => x.kind === 'rop') || null; const rule = mine?.breakdown?.rule || {};
+  const ids = entries.length === 1 ? entries[0][1] : entries.flatMap(([, x]) => x);
+  const L = Object.values(store.state?.leads || {}).flat(); const mk = new Date().toISOString().slice(0, 7);
+  const won = id => L.filter(l => l.managerId === id && l.status === 'tolov-yopildi' && String(l.paymentClosedSurvey?.closedDate || l.closedDate || l.updatedAt || '').startsWith(mk));
+  const R = 'display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;box-sizing:content-box;padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px';
+  const ln = (l, sub, v) => `<div style="${R}"><span>${l}${sub ? `<div style="font-size:11.5px;color:#4A5873">${sub}</div>` : ''}</span><b style="text-align:right;white-space:nowrap">${v}</b></div>`;
+  const money = n => String(Math.round(n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  const sec = (t, inner) => `<section class="g j2m" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">${t}</b>${inner}</section>`;
+  const html = `<style>.scr{gap:12px} .j2m>:last-child{border-bottom:none!important}</style>${wirehead('Jamoam', `${store.user?.name || 'ROP'} · faqat oʻz jamoasi koʻrinadi`, iconbtn('bell', 'Bildirishnomalar', '#/notif'))}
+    ${entries.length ? sec('Jamoa', ids.map(id => { const w = won(id); return ln(esc(mgrName(id) || '—'), `${money(w.reduce((a, l) => a + (Number(l.paymentAmount || l.amount || 0)), 0))} soʻm aylanma`, `${w.length} sotuv`); }).join('') || ln('—', '', '—'))
+      : empty(r.unconfigured ? 'Jamoalar hali sozlanmagan (admin CRM → Jamoalar)' : "Jamoa ma'lumoti yo'q", 'trophy')}
+    ${sec('Maoshim (ROP)', ln('Fix', '', rule.fixed ? money(rule.fixed) : '—') + ln('Jamoa oʻquvchisi', 'faqat darsni qoldirmagan oʻquvchilar uchun', rule.perStudent ? `${money(rule.perStudent)} × ${rule.students ?? '—'}` : '—') + ln('<b>Jami</b>', '', mine?.gross != null ? money(mine.gross) : '—'))}
+    <div style="font-size:12px;color:#33415C;line-height:1.45">Boshqa ROP jamoasi koʻrinmaydi · qoida har ROP uchun alohida sozlanadi.</div>`;
   return { html };
 });

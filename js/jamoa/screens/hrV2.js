@@ -14,18 +14,18 @@ const payDay = d => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d || '')
 const refresh = () => dispatchEvent(new HashChangeEvent('hashchange'));
 
 // ── Kanvas J2 bloklari ──────────────────────────────────────────────────────
-const RB = 'width:44px;height:44px;border-radius:22px;color:#16233B;display:flex;align-items:center;justify-content:center;text-decoration:none;flex-shrink:0';
+const RB = 'box-sizing:content-box;width:44px;height:44px;border-radius:22px;color:#16233B;display:flex;align-items:center;justify-content:center;text-decoration:none;flex-shrink:0';
 const bell = `<a href="#/notif" class="g" aria-label="Bildirishnomalar" style="${RB}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 003.4 0"></path></svg></a>`;
-const backA = `<button type="button" data-back class="g" aria-label="Orqaga" style="${RB};border:0;padding:0"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg></button>`;
+const backA = `<button type="button" data-back class="g" aria-label="Orqaga" style="${RB};padding:0"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg></button>`;
 const head = (sub, title, back = false) => `<div style="display:flex;align-items:center;gap:12px">${back ? backA : ''}<div style="flex:1;min-width:0"><div style="font-size:13px;color:#4B5870;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(sub)}</div><div style="font-size:19px;font-weight:700">${esc(title)}</div></div>${bell}</div>`;
 const sec = (inner, title = '', st = '') => `<section class="g j2s" style="border-radius:20px;padding:14px;${st}">${title ? `<b class="h" style="font-size:15px">${esc(title)}</b>` : ''}${inner}</section>`;
-const row = (l, sub, r, attrs = '') => `<div ${attrs} style="${attrs ? 'cursor:pointer;' : ''}display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px"><span>${l}${sub ? `<div style="font-size:11.5px;color:#4A5873">${sub}</div>` : ''}</span><b style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">${r}</b></div>`;
+const row = (l, sub, r, attrs = '') => `<div ${attrs} style="${attrs ? 'cursor:pointer;' : ''}display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;box-sizing:content-box;padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px"><span>${l}${sub ? `<div style="font-size:11.5px;color:#4A5873">${sub}</div>` : ''}</span><b style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">${r}</b></div>`;
 const chipsBar = (items, on, key) => `<div style="display:flex;gap:6px;overflow-x:auto;-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)">${items.map(([v, l]) => `<button type="button" data-${key}="${esc(v)}" style="border:0;white-space:nowrap;padding:7px 11px;border-radius:12px;font-size:12px;font-weight:700;${v === on ? 'background:#16233B;color:#FFFFFF' : 'background:rgba(255,255,255,.7);color:#33415C'}">${esc(l)}</button>`).join('')}</div>`;
 const tile = (l, v, s) => `<div class="g" style="border-radius:18px;padding:12px"><div style="font-size:11px;font-weight:700;color:#33415C;text-transform:uppercase">${esc(l)}</div><div class="h" style="font-size:20px;font-weight:700">${v}</div><div style="font-size:11.5px;color:#27519F;font-weight:600">${esc(s)}</div></div>`;
 const bigBtn = (t, attrs, primary = true) => `<button type="button" ${attrs} style="display:block;width:100%;text-align:center;padding:12px;border:0;border-radius:14px;${primary ? 'background:#27519F;color:#FFFFFF' : 'background:rgba(39,81,159,.1);color:#16233B'};font-weight:700;font-size:13.5px">${esc(t)}</button>`;
 const note = t => `<div style="font-size:12px;color:#33415C">${t}</div>`;
 const lock = '<span style="font-size:11px;font-weight:700;padding:3px 7px;border-radius:7px;background:rgba(22,35,59,.07);color:#33415C">🔒 faqat admin</span>';
-const STYLE = '<style>section.j2s > div:last-child{border-bottom:none!important}</style>';
+const STYLE = '<style>section.j2s > div:last-child{border-bottom:none!important} .scr{gap:12px}</style>';
 const mount = fn => el => { el.querySelector('[data-back]') && (el.querySelector('[data-back]').onclick = () => history.back()); fn && fn(el); };
 
 const ruleSub = r => r.kind === 'late'
@@ -37,7 +37,7 @@ const ruleTitle = r => r.id === 'late-first' ? 'Kechikish · oyda 1-chi' : r.id 
 route('/hr/penalty-rules', async () => {
   const [d, disp] = await Promise.all([api('/api/v2/penalty-rules'), isHr() ? api('/api/v2/penalty-disputes').catch(() => ({ items: [] })) : { items: [] }]);
   const html = `${STYLE}${head('Kimga, qancha, nima uchun', 'Jarima qoidalari')}
-    ${sec(d.rules.map(r => row(ruleTitle(r), ruleSub(r), r.nextAmount ? `${fmt(r.amount)} / ${fmt(r.nextAmount)}` : fmt(r.amount))).join(''))}
+    ${sec(d.rules.map(r => row(ruleTitle(r), ruleSub(r), r.nextAmount ? `${fmt(r.amount)} / ${fmt(r.nextAmount)}` : fmt(r.amount))).join('') + (d.rules.some(r => r.mode === 'manual') ? '' : row('Boshqa sabab', 'Qoʻlda · sabab + dalil', '—')))}
     ${isHr() ? bigBtn('Yangi qoida', 'data-new') : ''}
     ${disp.items.length ? sec(disp.items.map(x => row(`${esc(x.employeeName || '—')} · ${d5(x.date)}`, esc(x.text), `<button type="button" data-dec="${esc(x.id)}" style="border:0;background:transparent;color:#27519F;font-weight:700">Qaror ›</button>`)).join(''), 'Eʼtirozlar') : ''}
     ${note('Avto jarimani bekor qilish — xodim kartasida, faqat HR/admin, sabab bilan. Uydan ishlash (ruxsat bilan) kechikish hisoblanmaydi.')}`;
@@ -153,13 +153,15 @@ route('/rooms', async ({ q }) => {
   const busy = (room, slot) => d.groups.filter(g => g.roomId === room.id && g.timeStart && g.weekdays.includes(wd) && toMin(g.timeStart) < toMin(slot) + 90 && toMin(slot) < toMin(g.timeStart) + g.duration);
   const cell = (r, s) => { const gs = busy(r, s); const st = gs.length > 1 ? 'background:rgba(180,35,24,.14);color:#B42318' : gs.length ? 'background:#27519F;color:#FFFFFF' : 'background:rgba(21,128,61,.12);color:#15803D';
     return `<span title="${esc(gs.map(g => g.name + (g.telegramLink ? ' ✈️' : '')).join(', ') || 'boʻsh')}" style="flex:1;text-align:center;padding:6px 0;border-radius:9px;font-size:10.5px;font-weight:700;${st}">${s}</span>`; };
-  const html = `${head(`${wd === ((new Date().getDay() + 6) % 7 + 1) ? 'Bugun' : ['', 'Du', 'Se', 'Chor', 'Pay', 'Ju', 'Sha', 'Ya'][wd]} · ${d.slots.length} slot × ${d.rooms.length} sinf xonasi`, 'Xonalar', true)}
+  const html = `<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start">${head(`${wd === ((new Date().getDay() + 6) % 7 + 1) ? 'Bugun' : ['', 'Du', 'Se', 'Chor', 'Pay', 'Ju', 'Sha', 'Ya'][wd]} · ${d.slots.length} slot × ${d.rooms.length} sinf xonasi`, 'Xonalar', true)}
     <div style="display:flex;gap:14px;font-size:12px;color:#33415C"><span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#27519F"></i> band</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:rgba(21,128,61,.35)"></i> boʻsh</span></div>
-    <section class="g" style="border-radius:20px;padding:8px 14px">${d.rooms.map((r, i) => `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;${i < d.rooms.length - 1 ? 'border-bottom:1px solid rgba(22,35,59,.07)' : ''}"><b style="width:52px;font-size:13px">${esc(r.name)}</b><div style="flex:1;display:flex;gap:4px">${d.slots.map(s => cell(r, s)).join('')}</div></div>`).join('')}</section>
+    <section class="g" style="border-radius:20px;padding:8px 14px">${d.rooms.map((r, i) => `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;${i < d.rooms.length - 1 ? 'border-bottom:1px solid rgba(22,35,59,.07)' : ''}"><b style="width:52px;flex-shrink:0;font-size:13px">${esc(r.name)}</b><div style="flex:1;display:flex;gap:4px">${d.slots.map(s => cell(r, s)).join('')}</div></div>`).join('')}</section>
     ${d.conflicts.length ? `<div style="font-size:12px;color:#B42318">⚠ Toʻqnashuv: ${d.conflicts.map(c => esc(`${c.a} ↔ ${c.b}`)).join(', ')}</div>` : ''}
-    <div style="font-size:12px;color:#33415C">Bron va guruh faqat sinf xonalariga · 17 — Domwork · 3, 6, 13, 14 — ofislar</div>
-    ${chipsBar([[1, 'Du'], [2, 'Se'], [3, 'Chor'], [4, 'Pay'], [5, 'Ju'], [6, 'Sha']].map(([v, l]) => [String(v), l]), String(wd), 'd')}`;
-  return { nobar: false, html, mount: mount(el => el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => go('/rooms?d=' + b.dataset.d, true))) };
+    <div style="font-size:12px;color:#33415C">Bron va guruh faqat sinf xonalariga · 17 — Domwork · 3, 6, 13, 14 — ofislar</div></div>
+`;
+  // Hafta kuni — sarlavhadagi kichik matn bosilganda tanlanadi (kanvasda ekranda alohida qator yo'q)
+  return { nobar: false, html, mount: mount(el => { const sub = el.querySelector('.scr div[style*="font-size:13px"]') || el.querySelector('.scr'); if (!sub) return; sub.style.cursor = 'pointer'; sub.setAttribute('role', 'button'); sub.title = 'Hafta kunini tanlash';
+    sub.onclick = () => sheet(`<h3>Hafta kuni</h3>${[[1, 'Dushanba'], [2, 'Seshanba'], [3, 'Chorshanba'], [4, 'Payshanba'], [5, 'Juma'], [6, 'Shanba']].map(([v, l]) => `<button type="button" class="opt ${v === wd ? 'on' : ''}" data-d="${v}">${l}</button>`).join('')}`, { onMount: (s2, c) => s2.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { c(); go('/rooms?d=' + b.dataset.d, true); }) }); }) };
 });
 
 // ── J2-Institutions va profil ───────────────────────────────────────────────

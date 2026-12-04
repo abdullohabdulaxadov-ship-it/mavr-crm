@@ -57,6 +57,7 @@ function ensureTables() {
                 ON assistant_bookings (assistant_id, date, start_time) WHERE status <> 'cancelled';
             CREATE INDEX IF NOT EXISTS assistant_bookings_student ON assistant_bookings (student_id, date);
             ALTER TABLE assistant_bookings ADD COLUMN IF NOT EXISTS topic TEXT NOT NULL DEFAULT '';
+            ALTER TABLE assistant_bookings ADD COLUMN IF NOT EXISTS confirmed_at TIMESTAMPTZ;
         `).catch(err => { ready = null; throw err; });
     }
     return ready;
@@ -223,13 +224,13 @@ function bookingRow(r) {
         id: r.id, assistantId: r.assistant_id, assistantName: r.assistant_name || '',
         studentId: r.student_id, studentName: r.student_name || '', studentPhone: r.student_phone || '',
         date: r.date, start: r.start_time, end: r.end_time, status: r.status, note: r.note || '', topic: r.topic || '',
-        createdBy: r.created_by || '',
+        createdBy: r.created_by || '', confirmed: !!r.confirmed_at,
     };
 }
 
 const BOOKING_SELECT = `
     SELECT b.id, b.assistant_id, b.student_id, to_char(b.date,'YYYY-MM-DD') AS date, b.start_time, b.end_time,
-           b.status, b.note, b.topic, b.created_by, e.name AS assistant_name, s.name AS student_name, s.phone AS student_phone
+           b.status, b.note, b.topic, b.created_by, b.confirmed_at, e.name AS assistant_name, s.name AS student_name, s.phone AS student_phone
       FROM assistant_bookings b
       LEFT JOIN hr_employees e ON e.id = b.assistant_id
       LEFT JOIN students s ON s.id = b.student_id`;
@@ -343,9 +344,21 @@ async function setBookingStatus({ bookingId, status, note, assistantId = null })
     return bookingRow(out[0]);
 }
 
+// Yordamchi Student App'dan kelgan bronni tasdiqlaydi
+async function confirmBooking({ bookingId, assistantId = null }) {
+    await ensureTables();
+    const params = [Number(bookingId)];
+    let where = "id = $1 AND status = 'booked'";
+    if (assistantId) { params.push(assistantId); where += ' AND assistant_id = $2'; }
+    const { rows } = await pool.query(`UPDATE assistant_bookings SET confirmed_at = now(), updated_at = now() WHERE ${where} RETURNING id`, params);
+    if (!rows[0]) throw fail('Yozilish topilmadi', 404);
+    const { rows: out } = await pool.query(`${BOOKING_SELECT} WHERE b.id = $1`, [rows[0].id]);
+    return bookingRow(out[0]);
+}
+
 module.exports = {
     SESSION_MINUTES, WEEKLY_LIMIT, BOOK_AHEAD_DAYS,
     ensureTables, listAssistants, assistantIdForUser, getAvailability, setAvailability,
-    freeSlots, studentOverview, book, cancelByStudent, listBookings, setBookingStatus,
+    freeSlots, studentOverview, book, cancelByStudent, listBookings, setBookingStatus, confirmBooking,
     weekBounds, normalizeWindows,
 };
