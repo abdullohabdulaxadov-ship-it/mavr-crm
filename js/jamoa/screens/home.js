@@ -74,14 +74,18 @@ async function ropHome() {
   const recs = att?.records || att?.employees || att?.items || [];
   const stOf = m => { const r = recs.find(x => x.employeeId === m.id || x.name === m.name || x.employeeName === m.name); const v = String(r?.status || r?.state || '').toLowerCase();
     return /leave|ruxsat/.test(v) ? ['Ruxsat', C.vio, T.vio, 'Ruxsatda'] : /late|kech/.test(v) ? ['Kechikdi', C.warn, T.warn] : /absent|kelmadi/.test(v) ? ['Kelmadi', C.bad, T.bad] : ['Faol', C.ok, T.ok]; };
-  const ML = L.filter(l => inMonth(l.createdAt)); const order = id => Math.max(COLS('english').findIndex(c => c[0] === id), COLS('pmt').findIndex(c => c[0] === id));
-  const reach = id => ML.filter(l => !['muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar'].includes(l.status) && order(l.status) >= order(id)).length;
-  const funnel = [['Lidlar', ML.length], ['Level test', reach('test-topshirdi')], ['Sinov darsi', reach('sinov-darsida')], ["To'lov", ML.filter(l => l.status === 'tolov-yopildi').length]]; const fm = Math.max(funnel[0][1], 1);
-  const html = `${head()}
-    ${grid([kpi(today.length, 'Bugun lid', C.brand, 'chat', T.brand, '#/leads'), kpi(closedToday.length, 'Bugun sotuv', C.ok, 'check', T.ok), kpi(stale.length, 'Javobsiz 2 soat+', C.bad, 'alert', T.bad, '#/leads?st=yangi-lidlar')], 3)}
-    ${card(sect('Jamoa · bugun', 'Jonli', '#/rating') + (st.map(m => { const [l, c, b, sub] = stOf(m); const calls = (m.calls ?? L.filter(x => x.managerId === m.id && isToday(x.lastCallAt)).length);
-      return row(avatar(m.name, 36, { src: m.avatar }), m.name, sub || `${calls} qo'ng'iroq · ${L.filter(x => x.managerId === m.id && x.status === 'tolov-yopildi' && isToday(x.paymentClosedSurvey?.closedDate || x.closedDate)).length} sotuv`, pill(l, c, b)); }).join('') || `<div style="font-size:13px;color:${C.muted}">Menejerlar yo'q</div>`), 'tight')}
-    ${card(sect(`Voronka · ${monthName()}`) + funnel.map(([l, n]) => `<div style="display:flex;align-items:center;gap:10px;font-size:13px"><span style="width:110px;color:${C.muted}">${esc(l)}</span><div style="flex:1">${bar(n / fm * 100, C.brand, 9)}</div><b style="width:30px;text-align:right">${n}</b></div>`).join(''))}`;
+  const f = await api('/api/leads/funnel?' + new URLSearchParams({ course: '', from: `${monthKey()}-01`, to: iso() })).catch(() => null);
+  const stp = id => f?.steps?.find(x => x.id === id)?.now ?? '—';
+  const R = 'display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;box-sizing:content-box;padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px;color:#16233B';
+  const box = (l, v, h) => `<a href="${h || '#/'}" class="g" style="border-radius:18px;padding:12px;color:#16233B"><div style="font-size:11px;font-weight:700;color:#33415C;text-transform:uppercase">${l}</div><div class="h" style="font-size:20px;font-weight:700">${v}</div></a>`;
+  const tileF = (l, v) => `<div style="padding:7px 8px;border-radius:11px;background:rgba(39,81,159,.07)"><div style="font-size:10.5px;color:#4A5873;font-weight:600;white-space:nowrap">${l}</div><b style="font-size:15px">${v}</b></div>`;
+  const html = `<style>.scr{gap:12px} .j2r>:last-child{border-bottom:none!important}</style>${wirehead(store.user?.name || 'ROP', "ROP · faqat oʻz jamoasi", iconbtn('bell', 'Bildirishnomalar', '#/notif', stale.length > 0))}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${box('Bugun lid', today.length, '#/leads')}${box('Bugun sotuv', closedToday.length, '#/rating')}</div>
+    <section class="g j2r" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">Jamoa · bugun</b>${st.map(m => { const [l] = stOf(m); const calls = (m.calls ?? L.filter(x => x.managerId === m.id && isToday(x.lastCallAt)).length);
+      const sold = L.filter(x => x.managerId === m.id && x.status === 'tolov-yopildi' && isToday(x.paymentClosedSurvey?.closedDate || x.closedDate)).length;
+      return `<a href="#/rating" style="${R}"><span>${esc(m.name)}<div style="font-size:11.5px;color:#4A5873">${calls} qoʻngʻiroq · ${sold} sotuv</div></span><b>${esc(l)}</b></a>`; }).join('') || `<div style="${R}"><span>—</span><b>—</b></div>`}</section>
+    <section class="g" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">Voronka · ${monthName().toLowerCase()}</b><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px">${tileF('Yangi', stp('yangi'))}${tileF('Urinilmoqda', stp('urinilmoqda'))}${tileF('Tashrifga yoz.', stp('tashrif'))}${tileF('Oʻquvchi', stp('aylandi'))}</div>
+      <a href="#/sales/stats" style="${R};border-bottom:none"><span>Chiqib ketganlar (Bekor)<div style="font-size:11.5px;color:#4A5873">sabablari bilan</div></span><b>${f?.dropped?.count ?? '—'} <span style="color:#9AA6BD">›</span></b></a></section>`;
   return { html };
 }
 
