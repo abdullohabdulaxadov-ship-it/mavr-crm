@@ -263,13 +263,39 @@ function applyRoleBasedAccess(user) {
     if (!sidebar) return;
 
     // V2: yon menyu va ruxsat etilgan bo'limlar yagona konfiguratsiyadan (js/roleMenu.js)
-    if (window.MavrShell) {
-        window.MavrShell.init(user);
-        const last = loadLastTab();
-        const target = last && last.tab ? window.MavrShell.guard(last.tab, last.ctx || {}) : window.MavrShell.defaultTarget();
-        setTimeout(() => switchTab(target.tab, target.ctx || {}), 50);
+    const boot = window.__mavrBoot;
+    // Zaxira: v2Shell.js yuklanmagan/bajarilmagan bo'lsa — bir marta qayta yuklab ko'riladi
+    if (!window.MavrShell && boot && !boot.finished && !applyRoleBasedAccess._retried) {
+        applyRoleBasedAccess._retried = true;
+        console.error('[V2] MavrShell aniqlanmadi — v2Shell.js qayta yuklanmoqda');
+        boot.report('shell-missing', 'MavrShell aniqlanmadi', { missing: ['MavrShell', window.MAVR_ROLE_MENU ? '' : 'MAVR_ROLE_MENU'].filter(Boolean) });
+        const s = document.createElement('script');
+        s.src = 'js/v2Shell.js?retry=' + Date.now();
+        s.onload = s.onerror = () => applyRoleBasedAccess(user);
+        document.head.appendChild(s);
         return;
     }
+    if (window.MavrShell) {
+        let target = null;
+        try {
+            window.MavrShell.init(user);
+            const last = loadLastTab();
+            target = last && last.tab ? window.MavrShell.guard(last.tab, last.ctx || {}) : window.MavrShell.defaultTarget();
+        } catch (err) {
+            console.error('[V2] MavrShell.init xato', err);
+            document.body.classList.remove('v2');
+            boot?.fail('init: ' + (err && err.message || err));
+        }
+        if (target) {
+            setTimeout(() => {
+                try { switchTab(target.tab, target.ctx || {}); }
+                catch (err) { console.error('[V2] birinchi ekran xato', err); boot?.report('first-screen', String(err && err.message || err)); }
+                // Birinchi ekran DOM'ga tushdi — yuklanish ekrani ikki kadrdan keyin olinadi (eski UI hech qachon ko'rinmaydi)
+                requestAnimationFrame(() => requestAnimationFrame(() => boot?.done()));
+            }, 50);
+            return;
+        }
+    } else boot?.fail('MavrShell yo\'q');
 
     if (FULL_ACCESS_ROLES.has(role)) {
         // Admin / ROP / Boshliq — hamma narsa ko'rinadi, dashboard qoladi
@@ -556,6 +582,7 @@ async function bootApp() {
             window.location.href = 'login.html';
             return;
         }
+        window.__mavrBoot?.plain();
         const main = document.querySelector('.content-main') || document.body;
         main.innerHTML = `<div class="card" style="margin:40px;text-align:center;padding:40px">
             <h2>Server bilan ulanish yo'q</h2>

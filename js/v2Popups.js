@@ -43,9 +43,23 @@
             w.querySelector('[data-skip]').onclick = done;
             w.querySelector('[data-next]').onclick = () => { if (i >= S.length - 1) return done(); i++; render(); };
         };
-        render(); document.body.appendChild(w); w.querySelector('[data-next]').focus();
+        // Rasmlar (hero + 1-qadam) oldindan yuklanadi — intro rasmsiz chiqmasin (sekin internetda ham, ko'pi bilan 5 s)
+        const urls = [base + 'images/v2/hero.jpg', ...S.flat().map(h => (h.match(/src="([^"]+)"/) || [])[1]).filter(Boolean)];
+        const pre = Promise.all([...new Set(urls)].map(u => new Promise(r => { const im = new Image(); im.onload = im.onerror = r; im.src = u; })));
+        Promise.race([pre, new Promise(r => setTimeout(r, 5000))]).then(() => {
+            if (document.getElementById('mvIntro') || localStorage.getItem(k) && !force) return;
+            render(); document.body.appendChild(w); w.querySelector('[data-next]').focus();
+        });
     }
     window.MavrIntro = { show: () => show(true) };
-    const start = () => setTimeout(() => { if (localStorage.getItem('mv_qa_nolock') !== '1') show(false); }, 3000);
+    // CRM (index.html): intro faqat V2 qobig'i birinchi ekranni to'liq chizgandan keyin (mavr:v2-ready);
+    // eski dizaynga qaytilgan bo'lsa — ko'rsatilmaydi. Jamoa App'da — avvalgidek.
+    const later = ms => setTimeout(() => { if (localStorage.getItem('mv_qa_nolock') !== '1') show(false); }, ms);
+    const start = () => {
+        const b = window.__mavrBoot;
+        if (!b) return later(3000);
+        if (b.finished) { if (document.body.classList.contains('v2')) later(1500); return; }
+        window.addEventListener('mavr:v2-ready', e => { if (!e.detail?.legacy && document.body.classList.contains('v2')) later(1500); }, { once: true });
+    };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

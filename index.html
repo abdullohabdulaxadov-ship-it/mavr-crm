@@ -7,6 +7,88 @@
     <title>Mavriyat.uz — Admin Panel</title>
     <link rel="icon" href="images/mavr-icon.png" type="image/png">
     <link rel="apple-touch-icon" href="images/mavr-icon.png">
+    <!-- V2 yuklanish ekrani: CSS/JS yuklanguncha va V2 qobig'i birinchi ekranni chizguncha eski (legacy)
+         UI hech bir kadrda ko'rinmaydi. Tugashi: window.__mavrBoot.done() (js/app.js). Zaxira: V2 qobig'i
+         yuklanmasa yoki ishga tushmasa — xato serverga (/api/client-error) va ogohlantirish banneri. -->
+    <style id="v2BootCss">
+        html { background: #EEF2FA; }
+        body.v2-booting { margin: 0; background: #EEF2FA; overflow: hidden; }
+        body.v2-booting > :not(#v2Boot) { visibility: hidden !important; }
+        #v2Boot { display: none; }
+        body.v2-booting #v2Boot { display: flex; position: fixed; inset: 0; z-index: 2147483600; gap: 18px; padding: 18px; box-sizing: border-box; background: #EEF2FA; font-family: Inter, system-ui, sans-serif; overflow: hidden; }
+        #v2Boot .bb { position: absolute; border-radius: 50%; filter: blur(140px); pointer-events: none; }
+        #v2Boot .sd { position: relative; width: 258px; min-width: 258px; border-radius: 26px; background: rgba(22,35,59,0.80); padding: 20px 12px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; }
+        #v2Boot .lg { display: flex; align-items: center; gap: 10px; padding: 0 8px 12px; color: #fff; font: 700 19px "Space Grotesk", Inter, sans-serif; }
+        #v2Boot .lg i { width: 38px; height: 38px; border-radius: 12px; background: linear-gradient(135deg,#3568C4,#27519F); display: block; }
+        #v2Boot .it { height: 40px; border-radius: 13px; background: rgba(255,255,255,0.08); }
+        #v2Boot .it.on { background: rgba(255,255,255,0.9); }
+        #v2Boot .mn { position: relative; flex: 1; display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 6px 4px; }
+        #v2Boot .hd { display: flex; align-items: center; gap: 14px; }
+        #v2Boot .k, #v2Boot .cd { background: rgba(255,255,255,0.62); border: 1px solid rgba(255,255,255,0.85); box-shadow: inset 0 1px 0 rgba(255,255,255,0.95), 0 10px 30px rgba(22,35,59,0.08); }
+        #v2Boot .k { border-radius: 16px; }
+        #v2Boot .cd { border-radius: 22px; flex: 1; }
+        #v2Boot .row { display: flex; gap: 14px; }
+        #v2Boot .sh { background: linear-gradient(90deg, rgba(22,35,59,0.06) 25%, rgba(22,35,59,0.12) 37%, rgba(22,35,59,0.06) 63%); background-size: 400% 100%; animation: v2bootSh 1.4s ease infinite; border-radius: 10px; }
+        #v2Boot .lbl { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); font-size: 13px; color: #4A5873; display: flex; align-items: center; gap: 10px; }
+        #v2Boot .sp { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(39,81,159,0.25); border-top-color: #27519F; animation: v2bootSp .8s linear infinite; }
+        @keyframes v2bootSh { 0% { background-position: 100% 50% } 100% { background-position: 0 50% } }
+        @keyframes v2bootSp { to { transform: rotate(360deg) } }
+        @media (prefers-reduced-motion: reduce) { #v2Boot .sh, #v2Boot .sp { animation: none } }
+        @media (max-width: 760px) { #v2Boot .sd { display: none } }
+        #v2LegacyWarn { position: fixed; left: 50%; top: 12px; transform: translateX(-50%); z-index: 2147483000; background: #B42318; color: #fff; font: 600 14px Inter, system-ui, sans-serif; padding: 10px 16px; border-radius: 12px; box-shadow: 0 10px 30px rgba(22,35,59,.25); display: flex; gap: 12px; align-items: center; }
+        #v2LegacyWarn button { border: 0; border-radius: 9px; padding: 6px 12px; background: #fff; color: #B42318; font-weight: 700; cursor: pointer; }
+    </style>
+    <script>
+    (function () {
+        'use strict';
+        var errs = [];
+        var sent = {};
+        function report(kind, message, extra) {
+            var key = kind + '|' + message;
+            if (sent[key]) return; sent[key] = 1;
+            try {
+                var body = JSON.stringify(Object.assign({ kind: kind, message: String(message || ''), page: location.pathname + location.search }, extra || {}));
+                if (navigator.sendBeacon) navigator.sendBeacon('/api/client-error', new Blob([body], { type: 'application/json' }));
+                else fetch('/api/client-error', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body, keepalive: true });
+            } catch (e) { /* jim */ }
+        }
+        function onErr(e) {
+            if (!document.body || !document.body.classList.contains('v2-booting')) return;
+            var t = e && e.target;
+            if (t && t !== window && (t.src || t.href)) { var u = t.src || t.href; errs.push(u); console.error('[V2 boot] yuklanmadi:', u); report('resource', 'yuklanmadi', { source: u }); return; }
+            var msg = e && (e.message || (e.error && e.error.message)) || 'xato';
+            errs.push(msg); console.error('[V2 boot] xato:', msg); report('boot-error', msg, { source: (e && e.filename || '') + ':' + (e && e.lineno || '') });
+        }
+        window.addEventListener('error', onErr, true);
+        var done = false;
+        function finish(legacy, why) {
+            if (done) return; done = true;
+            var b = document.body; if (!b) return;
+            b.classList.remove('v2-booting');
+            var el = document.getElementById('v2Boot'); if (el) el.remove();
+            if (legacy) {
+                console.error('[V2 boot] yangi dizayn yuklanmadi:', why, errs);
+                report('legacy-fallback', why || 'nomalum', { missing: errs });
+                var w = document.createElement('div'); w.id = 'v2LegacyWarn'; w.setAttribute('role', 'alert');
+                w.innerHTML = '<span>Yangi dizayn yuklanmadi — sahifani yangilang</span><button type="button">Yangilash</button>';
+                w.querySelector('button').onclick = function () { location.reload(); };
+                b.appendChild(w);
+            }
+            try { window.dispatchEvent(new CustomEvent('mavr:v2-ready', { detail: { legacy: !!legacy } })); } catch (e) { /* eski brauzer */ }
+        }
+        window.__mavrBoot = {
+            done: function () { finish(false); },
+            fail: function (why) { finish(true, why); },
+            plain: function () { finish(false); }, // V2 emas, oddiy xabar (masalan, server bilan ulanish yo'q)
+            report: report,
+            get finished() { return done; },
+        };
+        // Zaxira: barcha fayllar yuklangach 15 s ichida V2 tugamasa — sahifa qotib qolmasin
+        window.addEventListener('load', function () {
+            setTimeout(function () { if (!done) finish(!(document.body && document.body.classList.contains('v2')), 'timeout'); }, 15000);
+        });
+    })();
+    </script>
     <script src="js/theme.js"></script>
     <link rel="stylesheet" href="css/styles.css?v=20261204-av1">
     <link rel="stylesheet" href="css/schoolFinance.css?v=20261019-finance1">
@@ -18,7 +100,18 @@
     <link rel="stylesheet" href="css/v2-ops.css?v=20261204-v2-8">
 </head>
 
-<body>
+<body class="v2-booting">
+    <div id="v2Boot" aria-busy="true" aria-label="Yuklanmoqda">
+        <i class="bb" style="width:620px;height:620px;left:-160px;top:-220px;background:#3568C4;opacity:.30"></i>
+        <i class="bb" style="width:520px;height:520px;right:-120px;top:180px;background:#5EC8F2;opacity:.30"></i>
+        <aside class="sd"><div class="lg"><i></i>Mavriyat</div><div class="it on"></div><div class="it"></div><div class="it"></div><div class="it"></div><div class="it"></div><div class="it"></div><div class="it"></div></aside>
+        <div class="mn">
+            <div class="hd"><div class="sh" style="width:240px;height:30px"></div><span style="flex:1"></span><div class="k" style="width:300px;height:42px"></div><div class="k" style="width:42px;height:42px;border-radius:21px"></div></div>
+            <div class="row"><div class="k" style="flex:1;height:110px"></div><div class="k" style="flex:1;height:110px"></div><div class="k" style="flex:1;height:110px"></div><div class="k" style="flex:1;height:110px"></div></div>
+            <div class="row" style="flex:1"><div class="cd"></div><div class="cd" style="flex:.55"></div></div>
+            <div class="lbl"><span class="sp"></span>Yuklanmoqda…</div>
+        </div>
+    </div>
     <div class="app-shell">
         <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
         <!-- Sidebar -->
@@ -1780,7 +1873,7 @@
     <script src="js/bot-lock.js?v=20261204-k2"></script>
     <script src="js/face-lock.js?v=20261204-fl1"></script>
     <script src="js/v2States.js?v=20261204-x1"></script>
-    <script src="js/v2Popups.js?v=20261204-k8"></script>
+    <script src="js/v2Popups.js?v=20261204-qa10"></script>
     <script src="js/storage.js?v=20261204-perf1"></script>
     <script src="js/notifications.js?v=20261204-perf1"></script>
     <script src="js/lessonDefaults.js?v=20260812b"></script>
@@ -1828,7 +1921,7 @@
     <script src="js/v2Pages.js?v=20261204-v2-9"></script>
     <script src="js/v2Tpl.js?v=20261204-v2-9"></script>
     <script src="js/v2Screens.js?v=20261204-perf1"></script>
-    <script src="js/app.js?v=20261204-perf1"></script>
+    <script src="js/app.js?v=20261204-qa10"></script>
     <script src="js/impersonate.js?v=20261202-imp1"></script>
 </body>
 

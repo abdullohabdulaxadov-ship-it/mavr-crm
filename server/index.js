@@ -245,6 +245,18 @@ app.use('/api/bot', botLimit);
 app.use('/api/public', publicApiLimit);
 app.use('/api', apiLimit);
 
+// Mijoz xatolari (V2 qobig'i yuklanmasa, ishga tushishda xato) — server logiga. Tokensiz ham qabul
+// qilinadi (yuklanish bosqichida token bo'lmasligi mumkin); hajm kesiladi, faqat log.
+app.post('/api/client-error', (req, res) => {
+    const b = req.body && typeof req.body === 'object' ? req.body : {};
+    const cut = (v, n) => String(v ?? '').replace(/[\r\n]+/g, ' ').slice(0, n);
+    console.warn('[client-error]', JSON.stringify({
+        kind: cut(b.kind, 40), message: cut(b.message, 500), source: cut(b.source, 200),
+        page: cut(b.page, 200), ua: cut(req.get('user-agent'), 200), missing: Array.isArray(b.missing) ? b.missing.slice(0, 20).map(x => cut(x, 60)) : [],
+    }));
+    res.status(204).end();
+});
+
 // Bot majburiyati (BOT_GATE_ENABLED=1 bo'lsa): @mavriy_bot'ga ulanmagan xodim uchun API 423 qaytaradi
 app.use(require('./services/botGate').gateMiddleware(token => require('jsonwebtoken').verify(token, require('./middleware/auth').JWT_SECRET)));
 // Kommunal qulfi (boshqaruvchi, oy oxiri 12:00 dan 3 rasm yuklanmaguncha) — serverda ham 423
