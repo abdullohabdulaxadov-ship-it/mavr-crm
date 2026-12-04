@@ -1,7 +1,7 @@
 // Mavr Jamoa — 2+6 (J2-TwoSix, J2-TwoSixCard), Sertifikat (J2-AsstCerts, J2-CertPick),
 // Kitob puli (J2-BookMoney) va Qabulxona bosh sahifasi (J2-RecHome). Desktop bilan bir xil API va qoidalar.
 import { route, store, api, esc, toast, sheet, go, tk } from '../core.js';
-import { tophead, backhead, card, chips, btn, empty, iconbtn, chev, C, T, wirehead } from '../ui.js';
+import { tophead, backhead, subhead, card, chips, btn, empty, iconbtn, chev, C, T, wirehead } from '../ui.js';
 
 const TS = window.MAVR_TWOSIX;
 const MENU = window.MAVR_ROLE_MENU;
@@ -154,31 +154,70 @@ export async function recHome() {
   const box = (l, v, s) => `<div class="g" style="border-radius:18px;padding:12px"><div style="font-size:11px;font-weight:700;color:#33415C;text-transform:uppercase">${l}</div><div class="h" style="font-size:20px;font-weight:700">${v}</div><div style="font-size:11.5px;color:${C.brand};font-weight:600">${s}</div></div>`;
   const q = d.rows.filter(r => r.state === 'topshirildi');
   const bS = 'flex:1;text-align:center;padding:12px;border-radius:12px;font-weight:700;font-size:12.5px';
+  const exp = await expectedToday();
+  const pB = (t, k, id) => `<button type="button" ${k === 'Kassa' ? 'data-kassa' : `data-came="${esc(id)}"`} style="height:32px;padding:0 12px;border-radius:10px;border:0;font-weight:700;font-size:13px;${k === 'Kassa' ? `background:${T.brand};color:${C.brand}` : `background:${T.ok};color:${C.ok}`}">${t}</button>`;
+  const expHtml = `<section class="g" style="border-radius:20px;padding:14px"><div style="display:flex;justify-content:space-between;align-items:center"><b class="h" style="font-size:15px">Kelishi kutilmoqda</b><a href="#/timetable" style="font-size:13px;font-weight:600">Jadval</a></div>${exp.map(([t, l, sub, act]) => `<div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07)"><b style="width:46px;font-size:14px">${esc(t || '—')}</b><a href="#/lead/${encodeURIComponent(l.id)}" style="flex:1;min-width:0;color:${C.navy}"><div style="font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(l.name || '')}</div><div style="font-size:12px;color:${C.muted}">${esc(sub)}</div></a>${pB(act, act, l.id)}</div>`).join('') || `<div style="font-size:13px;color:${C.muted};padding:10px 0">Bugun hech kim kutilmayapti</div>`}</section>`;
   const html = `<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start">${wirehead('Bugun', `${store.user?.name || ''} · qabulxona`, bell)}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${box('Kitob puli kutilmoqda', st.handed.n || '—', st.handed.sum ? fmt(st.handed.sum) : '—')}${box('Davomat belgilanmagan', notMarked ?? '—', 'guruh')}</div>
     <section class="g" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">Kitob puli navbati</b>${q.map(r => `<div style="padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07)"><div style="display:flex;justify-content:space-between;gap:8px;font-size:13px"><b>${esc(r.managerName)} → ${esc(r.name)}</b><span>${fmt(r.amount)}</span></div><div style="font-size:11.5px;color:#4A5873">${esc(TS.BOOK_PARTS.find(p => p.id === r.part)?.label || r.part)}</div><div style="display:flex;gap:8px;margin-top:8px"><button type="button" data-acc="${esc(r.orderId)}" style="${bS};background:${C.brand};color:#fff">Qabul qildim</button><button type="button" data-rej="${esc(r.orderId)}" style="${bS};background:rgba(180,35,24,.08);color:#B42318">Mos emas</button></div></div>`).join('') || `<div style="font-size:13px;color:${C.muted};padding:10px 0">Navbat boʻsh</div>`}</section>
+    ${expHtml}
     <section class="g" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">Koʻrish huquqi</b><div style="font-size:12.5px;color:#33415C">Lidlar (faqat koʻrish) · guruhlar · oʻquvchilar · jadval · davomat (Face ID boʻlmagan oʻquvchilar uchun nazorat) · kitob kassasi</div></section></div>`;
-  return { html, mount: bindRec };
+  return { html, mount: el => { bindRec(el); bindExpected(el); } };
+}
+
+// «Kelishi kutilmoqda» (J-RecHome): bugungi level test, sinov darsi va to'lov kutilayotgan lidlar
+async function expectedToday() {
+  const { allLeads } = await import('./sales.js');
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Tashkent' });
+  const isT = v => v && new Date(v).toLocaleDateString('sv-SE', { timeZone: 'Asia/Tashkent' }) === today;
+  const hm = v => { const d = tk(v); return isNaN(d) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  const first = n => String(n || '').trim().split(/\s+/)[0] || '';
+  const at = l => l.trialLessonAt || l.trialAt || l.trial?.date || l.trialDate;
+  const L = allLeads();
+  return [
+    ...L.filter(l => ['level-testga-yozildi', 'testga-yozildi'].includes(l.status) && isT(l.levelTestAt || l.testAt)).map(l => [hm(l.levelTestAt || l.testAt), l, `Level test${l.managerName ? ' · ' + first(l.managerName) : ''}`, 'Keldi']),
+    ...L.filter(l => l.status === 'sinov-darsida' && isT(at(l))).map(l => [hm(at(l)), l, `Sinov darsi${l.groupName ? ' · ' + l.groupName : ''}`, 'Keldi']),
+    ...L.filter(l => ['tolov-kutilyapti', 'tolov-jarayonida'].includes(l.status) && isT(l.paymentDueDate || l.paymentSurvey?.nextPaymentDate)).map(l => [hm(l.paymentDueDate) || '—', l, `To'lov · ${fmt(l.paymentSurvey?.debtAmount || l.price || 0)}`, 'Kassa']),
+  ].sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+}
+function bindExpected(el) {
+  el.querySelectorAll('[data-kassa]').forEach(b => b.onclick = () => go('/cash'));
+  el.querySelectorAll('[data-came]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try { const r = await api('/api/v2/walkin/notify', { method: 'POST', body: { leadId: b.dataset.came } }); b.textContent = '✓ Keldi'; toast(r.sent ? `${r.managerName || 'Menejer'}ga xabar yuborildi` : 'Belgilandi · lidga izoh yozildi'); }
+    catch (e) { b.disabled = false; toast(e.message, true); }
+  });
 }
 
 route('/bookmoney', async ({ q }) => {
   const d = await api('/api/books?tab=all');
-  if (['qabulxona', 'boshqaruvchi'].includes(roleKey())) {
-    return { html: `${tophead('Kitob puli', 'Qabul qilish', bell)}${recQueue(d)}`, mount: bindRec };
-  }
+  const isRec = ['qabulxona', 'boshqaruvchi'].includes(roleKey());
+  // J2-BookMoney: tablar kanvasdagidek — Pul olinmagan · Menda · Qabulxonada · Berildi
+  const TABS = [['olinmagan', 'Pul olinmagan'], ['menda', 'Menda'], ['qabul', 'Qabulxonada'], ['berildi', 'Berildi']];
   // J-Books: oqim — menejer pul oladi → qabulxona «Qabul qildim / Mos emas» → kassa → «Kitob berildi». Pochta yo'q.
-  const tab = q.s || 'olinmagan';
-  const by = { olinmagan: r => r.state === 'tolanmagan', menda: r => r.state === 'menejerda', qabul: r => r.state === 'topshirildi', kassa: r => r.state === 'qabul', berildi: r => r.state === 'berildi' };
+  const tab = TABS.some(([k]) => k === q.s) ? q.s : isRec ? 'qabul' : 'menda';
+  // Qabulxona uchun «Menda» — qabul qilingan (kassada, kitob berilishi kutilmoqda); menejer uchun — puli o'zida
+  const by = isRec
+    ? { olinmagan: r => r.state === 'tolanmagan' || r.state === 'menejerda', menda: r => r.state === 'qabul', qabul: r => r.state === 'topshirildi', berildi: r => r.state === 'berildi' }
+    : { olinmagan: r => r.state === 'tolanmagan', menda: r => r.state === 'menejerda', qabul: r => r.state === 'topshirildi' || r.state === 'qabul', berildi: r => r.state === 'berildi' };
+  const pillT = (k, l) => `<button type="button" data-s="${k}" style="white-space:nowrap;padding:7px 11px;border-radius:12px;font-size:12px;font-weight:700;background:${k === tab ? C.navy : 'rgba(255,255,255,.7)'};color:${k === tab ? '#fff' : '#33415C'}">${l}</button>`;
+  const tabBar = `<div style="display:flex;gap:6px;overflow-x:auto;scrollbar-width:none">${TABS.map(([k, l]) => pillT(k, l)).join('')}</div>`;
+  if (isRec) {
+    const list = d.rows.filter(by[tab]);
+    const body = tab === 'qabul' ? recQueue({ ...d, rows: list })
+      : tab === 'menda' ? card(h3('Kitob berilishi kutilmoqda') + (list.map(r => `<div style="display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07)"><span style="flex:1;font-size:14px">${esc(r.name)} · ${esc(partL(r.part))}</span><button type="button" class="btn p sm" data-give="${esc(r.orderId)}">Kitob berildi</button></div>`).join('') || `<div style="font-size:13px;color:${C.muted}">Boʻsh</div>`), '', 'gap:0')
+      : list.map(r => `<section class="g" style="border-radius:20px;padding:14px"><div style="display:flex;justify-content:space-between;gap:8px;font-size:16px"><b>${esc(r.name)}</b><span>${fmt(r.amount || d.price)}</span></div><div style="font-size:12px;color:#33415C">${esc([partL(r.part), r.managerName].filter(Boolean).join(' · '))}</div></section>`).join('') || empty('—');
+    return { html: `<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start">${wirehead('Kitob puli', `4 qism · ${fmt(d.price)}`, bell)}${tabBar}${body}</div>`, mount(el) { bindRec(el); el.querySelectorAll('[data-s]').forEach(b => b.onclick = () => go('/bookmoney?s=' + b.dataset.s, true)); } };
+  }
   const rows = d.rows.filter(by[tab] || by.olinmagan);
   const mine = d.rows.filter(by.menda);
   const last = d.rows.find(r => r.state === 'topshirildi' || r.state === 'qabul');
   const rej = d.rows.find(r => r.rejectReason);
   const stu = Object.fromEntries((store.state.students || []).map(x => [x.id, x]));
   const ph = v => { const x = String(v || '').replace(/\D/g, '').slice(-9); return x.length === 9 ? `+998 ${x.slice(0, 2)} ••• ${x.slice(5, 7)} ${x.slice(7)}` : '—'; };
-  const pill = (k, l) => `<button type="button" data-s="${k}" style="white-space:nowrap;padding:7px 11px;border-radius:12px;font-size:12px;font-weight:700;background:${k === tab ? C.navy : 'rgba(255,255,255,.7)'};color:${k === tab ? '#fff' : '#33415C'}">${l}</button>`;
-  const html = `<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start">${wirehead('Kitoblar', `Sotuv boʻlimi · 4 qism · ${fmt(d.price)}`, bell)}
-    <div style="display:flex;gap:6px;flex-wrap:wrap">${[['olinmagan', 'Pul olinmagan'], ['menda', 'Menda'], ['qabul', 'Qabulxonada'], ['kassa', 'Kassada'], ['berildi', 'Berildi']].map(([k, l]) => pill(k, l)).join('')}</div>
-    ${rows.map(r => { const st = stu[r.studentId] || {}; const tk = r.state === 'tolanmagan' && d.can.take; return `<section class="g" ${tk ? `role="button" tabindex="0" data-take="${esc(r.studentId)}" data-part="${r.part}" data-nm="${esc(r.name)}"` : ''} style="border-radius:20px;padding:14px;cursor:${tk ? 'pointer' : 'default'}"><div style="display:flex;justify-content:space-between;gap:8px;font-size:16px"><b>${esc(r.name)}</b><span>${r.amount ? fmt(r.amount) : fmt(d.price)}</span></div><div style="font-size:12px;color:#33415C">${esc([st.code || st.studentCode ? '#' + (st.code || st.studentCode) : '', ph(st.phone), partL(r.part)].filter(x => x && x !== '—').join(' · ') || '—')}${r.rejectReason ? ` · <span style="color:${C.bad}">Mos emas: ${esc(r.rejectReason)}</span>` : ''}</div></section>`; }).join('') || empty('—')}
+  const html = `<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start">${subhead(`4 qism · ${fmt(d.price)}`, 'Kitoblar', bell)}
+    ${tabBar}
+    ${rows.map(r => { const st = stu[r.studentId] || {}; const tk = r.state === 'tolanmagan' && d.can.take; return `<section class="g" ${tk ? `role="button" tabindex="0" data-take="${esc(r.studentId)}" data-part="${r.part}" data-nm="${esc(r.name)}"` : ''} style="border-radius:20px;padding:14px;cursor:${tk ? 'pointer' : 'default'}"><div style="display:flex;justify-content:space-between;gap:8px;font-size:16px"><b>${esc(r.name)}</b><span>${r.amount ? fmt(r.amount) : fmt(d.price)}</span></div><div style="font-size:12px;color:#33415C">${esc((tab === 'menda' ? [TS.BOOK_PARTS.find(p => p.id === r.part)?.label || partL(r.part), r.takenAt ? `olingan ${d8(r.takenAt).slice(0, 5)}` : ''] : [st.code || st.studentCode ? '#' + (st.code || st.studentCode) : '', ph(st.phone), partL(r.part)]).filter(x => x && x !== '—').join(' · ') || '—')}${r.rejectReason ? ` · <span style="color:${C.bad}">Mos emas: ${esc(r.rejectReason)}</span>` : ''}</div></section>`; }).join('') || empty('—')}
     ${tab === 'menda' ? '' : `<section class="g" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">Oqim</b><div style="font-size:12px;color:#33415C;line-height:1.45">Menejer pul oladi · qabulxona «Qabul qildim / Mos emas» · kassa · «Kitob berildi». Pochta yoʻq.</div></section>`}
     ${d.can.take ? `<button type="button" data-hand ${mine.length ? '' : 'disabled'} style="display:block;width:100%;text-align:center;padding:12px;border-radius:14px;background:${C.brand};color:#fff;font-weight:700;font-size:13.5px;${mine.length ? '' : 'opacity:.55'}">Qabulxonaga topshirdim${mine.length ? ` (${mine.length} ta · ${fmt(mine.length * d.price)})` : ''}</button>` : ''}
     ${tab === 'menda' ? card(h3('Holat') + line('Qabulxonada', last ? `${esc(last.managerName)} · ${ago(last.handedAt)}` : '—') + line('Kassada', d.stats.acceptedToday ? `✓ ${fmt(d.stats.acceptedToday)}` : '—') + line('Qaytarildi', rej ? `«Mos emas» · ${esc(rej.rejectReason)}` : '—'), '', 'gap:0') : ''}</div>`;
