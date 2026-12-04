@@ -75,7 +75,8 @@ test('Onlayn ofis: jins, sprite, holat, lenta ko\'rinishi', () => {
     assert.equal(o.teamRoomOf('r1', teams, nm), '3');
     assert.equal(o.teamRoomOf('m3', teams, nm), '13');
     assert.equal(o.teamRoomOf('x', teams, nm), null);
-    assert.equal(o.spriteOf('sotuv', 'f'), 1);
+    assert.equal(o.spriteOf('sotuv', 'f'), 3); // kanvas D-K9: sotuv — telefonda
+    assert.equal(o.spriteOf('rop', 'm'), 0); // stol ortida o'tirgan
     assert.equal(o.spriteOf('ustoz', 'm'), 4);
     assert.equal(o.spriteOf('qabulxona', 'f', 'administrator'), 11);
     assert.equal(o.statusOf('working', false), 'ofis');
