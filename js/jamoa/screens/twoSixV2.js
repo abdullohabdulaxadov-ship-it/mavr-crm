@@ -92,14 +92,16 @@ route('/certs', async () => {
   const c = await api('/api/twosix/certs');
   const me = c.items.filter(i => i.addedById === String(store.user?.id || '') && i.state === 'zaxira');
   const lv = {}; me.forEach(i => { lv[i.level] = (lv[i.level] || 0) + 1; });
-  const rowIn = (l, inner) => `<label style="display:flex;align-items:center;gap:8px;min-height:48px;border-bottom:1px solid rgba(22,35,59,.07)"><span style="flex:1;font-size:14px">${l}</span>${inner}</label>`;
-  const html = `${tophead('Sertifikat qoʻshish', 'Ibrat farzandlari testi', bell)}
-    ${card(h3('Yangi sertifikat') + rowIn('Daraja', `<select id="lv" style="border:0;background:none;font-weight:700;font-size:14px">${c.levels.map(l => `<option ${l === 'B2' ? 'selected' : ''}>${l}</option>`).join('')}</select>`)
-      + rowIn('Sertifikat ID', `<input id="no" placeholder="[ID]" style="border:0;background:none;text-align:right;font-weight:700;font-size:14px;width:140px">`)
-      + rowIn('Rasm', `<span id="ph" style="font-weight:700;font-size:14px">Yuklash</span><input id="pf" type="file" accept="image/*" style="display:none">`), '', 'gap:0')}
-    <div style="font-size:12.5px;color:${C.muted};padding:0 4px">Har sertifikat alohida ID bilan qoʻshiladi</div>
-    ${btn('Zaxiraga qoʻshish', '', 'p', 'data-add')}
-    ${card(h3('Mening zaxiram') + (Object.entries(lv).map(([l, n]) => line(l, `${n} ta`)).join('') || line('—', '0 ta')), '', 'gap:0')}`;
+  const R = 'display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;box-sizing:content-box;padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px';
+  const rowIn = (l, inner) => `<label style="${R}"><span>${l}</span>${inner}</label>`;
+  const sec = (t, inner) => `<section class="g j2c" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">${t}</b>${inner}</section>`;
+  const html = `<style>.scr{gap:12px} .j2c>:last-child{border-bottom:none!important}</style>${wirehead('Sertifikat qoʻshish', 'Ibrat farzandlari testi', bell)}
+    ${sec('Yangi sertifikat', rowIn('Daraja', `<select id="lv" style="border:0;background:none;font-weight:700;font-size:13px;text-align:right">${c.levels.map(l => `<option ${l === 'B2' ? 'selected' : ''}>${l}</option>`).join('')}</select>`)
+      + rowIn('Sertifikat ID', `<input id="no" placeholder="[ID]" style="border:0;background:none;text-align:right;font-weight:700;font-size:13px;width:140px;padding:0">`)
+      + rowIn('Rasm', `<b id="ph">Yuklash</b><input id="pf" type="file" accept="image/*" style="display:none">`))}
+    <div style="font-size:12px;color:#33415C">Har sertifikat alohida ID bilan qoʻshiladi</div>
+    <button type="button" data-add style="display:block;width:100%;text-align:center;padding:12px;border-radius:14px;background:${C.brand};color:#fff;font-weight:700;font-size:13.5px">Zaxiraga qoʻshish</button>
+    ${sec('Mening zaxiram', Object.entries(lv).sort((x, y) => y[0].localeCompare(x[0])).map(([l, n]) => `<div style="${R}"><span>${esc(l)}</span><b>${n} ta</b></div>`).join('') || `<div style="${R}"><span>—</span><b>0 ta</b></div>`)}`;
   return { html, mount(el) {
     let photo = '';
     el.querySelector('#ph').parentElement.onclick = () => el.querySelector('#pf').click();
