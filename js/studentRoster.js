@@ -71,6 +71,7 @@
                 <nav class="sr-pages" aria-label="Sahifalar"><button type="button" data-roster-prev>← Oldingi</button>
                     <span data-roster-page></span><button type="button" data-roster-next>Keyingi →</button></nav>`;
             element.closest('#tab-students')?.classList.add('student-roster-enabled');
+            if (typeof document !== 'undefined' && document.body.classList.contains('v2')) setTimeout(() => globalThis.MavrShell?.setTitle?.('O‘quvchilar', 'Sinovdan faol ta’limgacha yagona ro‘yxat'), 0);
             bind(element);
         }
         function renderCourses() {

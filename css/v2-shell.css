@@ -198,3 +198,25 @@ body.v2 .user-avatar { width: 44px; height: 44px; border-radius: 22px; border: 0
 .v2-book .cover { width: 54px; height: 70px; border-radius: 10px; color: #fff; font-size: 11px; font-weight: 800; display: flex; align-items: flex-end; padding: 6px; box-sizing: border-box; box-shadow: 0 8px 18px rgba(22,35,59,.2); }
 /* D-S4 va boshqalar: kanvasdagi to'q shisha karta */
 body.v2 .gd { background: rgba(22,35,59,0.80); border: 1px solid rgba(255,255,255,0.14); backdrop-filter: blur(26px) saturate(170%); -webkit-backdrop-filter: blur(26px) saturate(170%); box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), 0 14px 34px rgba(22,35,59,0.28); }
+
+/* D-O1: O'quvchilar ro'yxati — kanvas ko'rinishi (shisha karta, segment tablar, ixcham filtrlar) */
+body.v2 .student-roster-live { padding: 0; display: flex; flex-direction: column; gap: 14px; }
+body.v2 .sr-heading { display: none; }
+body.v2 .sr-courses { display: none; }
+body.v2 .sr-tabs { align-self: flex-start; display: flex; gap: 4px; padding: 5px; border-radius: 16px; background: rgba(255,255,255,0.62); border: 1px solid rgba(255,255,255,0.85); box-shadow: inset 0 1px 0 rgba(255,255,255,0.95), 0 10px 30px rgba(22,35,59,0.08); }
+body.v2 .sr-tabs button { height: 36px; padding: 0 14px; border-radius: 12px; border: 0; background: transparent; font-size: 13.5px; font-weight: 500; color: #33415C; }
+body.v2 .sr-tabs button[aria-pressed="true"] { background: #16233B; color: #FFFFFF; font-weight: 700; }
+body.v2 .sr-toolbar { background: transparent; border: 0; padding: 0; gap: 8px; border-radius: 0; }
+body.v2 .sr-toolbar label { font-size: 0; gap: 0; }
+body.v2 .sr-toolbar input, body.v2 .sr-toolbar select { height: 40px; min-height: 40px; border-radius: 13px; font-size: 13.5px; font-weight: 600; color: #16233B; padding: 0 14px; border: 1px solid rgba(255,255,255,0.85); background: rgba(255,255,255,0.62); box-shadow: inset 0 1px 0 rgba(255,255,255,0.95), 0 10px 30px rgba(22,35,59,0.08); }
+body.v2 .sr-search { flex: 0 1 200px; }
+body.v2 .sr-table-wrap { border-radius: 24px; padding: 6px 8px; border: 1px solid rgba(255,255,255,0.85); background: rgba(255,255,255,0.62); backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 rgba(255,255,255,0.95), 0 10px 30px rgba(22,35,59,0.08); }
+body.v2 .sr-table { font-size: 13.5px; min-width: 0; }
+body.v2 .sr-table th { background: transparent; font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: #4A5873; padding: 12px 14px; border-bottom: 0; }
+body.v2 .sr-table td { padding: 8px 14px; border-bottom: 0; border-top: 1px solid rgba(22,35,59,0.07); vertical-align: middle; height: 38px; }
+body.v2 .sr-table :is(th,td):nth-child(2), body.v2 .sr-table :is(th,td):nth-child(8) { display: none; }
+body.v2 .sr-name { color: #16233B; font-weight: 700; }
+body.v2 .sr-pages { justify-content: flex-end; }
+body.v2 .sr-toolbar select { max-width: 150px; }
+body.v2 .sr-search { flex: 0 1 160px; }
+body.v2 .sr-count { font-size: 12.5px; }
