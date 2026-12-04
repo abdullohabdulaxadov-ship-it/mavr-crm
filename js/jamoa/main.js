@@ -38,7 +38,9 @@ function tabbar(path) {
   const tabs = (isBosh ? TABS.manager : TABS[store.cab]) || TABS.teacher;
   // Eng uzun mos keluvchi yo'l faol bo'ladi
   let best = -1, bestLen = -1;
-  tabs.forEach(([, , h], i) => { if ((path === h || (h !== '/' && path.startsWith(h + '/')) || (h !== '/' && path === h)) && h.length > bestLen) { best = i; bestLen = h.length; } });
+  // «/hr» tabi faqat xodimlar bo'limida faol (HR ichki sahifalari kanvasda «Ko'proq» ostida)
+  const pre = h => h !== '/' && path.startsWith(h + '/') && !(h === '/hr' && !/^\/hr\/(emp|staff)\//.test(path));
+  tabs.forEach(([, , h], i) => { if ((path === h || pre(h)) && h.length > bestLen) { best = i; bestLen = h.length; } });
   if (best < 0 && path === '/') { best = tabs.findIndex(t => t[2] === '/'); if (best < 0) best = 0; }
   // Shaxsiy ekranlar (Mening kunim, maosh, ruxsat, jarimalar) — Kabinet tabi faol
   if (best < 0 && /^\/(myday|salary|leave|my-penalties)(\/|$)/.test(path)) best = tabs.findIndex(t => /cabinet|kabinet|me$/i.test(t[2]) || t[0] === 'Kabinet');

@@ -1,6 +1,6 @@
 // HR va xodim: xodimlar, davomat, vakansiya, ruxsatlar, jarimalar, tuzilma, Face ID; profil
 import { route, store, api, esc, toast, sheet, go, fmt, money, dateLabel, phoneMask, iso, monthKey, monthName, loadMe, confirmSheet, CAB_NAMES } from '../core.js';
-import { statBox, statCard, maskPhone, langLine, tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, emptyBox, ifield, wrow, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, iconbtn, bar, IMG, logo } from '../ui.js';
+import { statBox, statCard, maskPhone, langLine, tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, emptyBox, ifield, wrow, wirehead, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, iconbtn, bar, IMG, logo } from '../ui.js';
 import { logout } from '../main.js';
 
 const emps = () => (store.state.hrEmployees || []).filter(e => !e.archived && e.status !== 'archived');
@@ -120,7 +120,10 @@ route('/hr/vacancy', async ({ q }) => {
 
 // ── Ruxsatlar ───────────────────────────────────────────────────────────────
 const capM = (d = new Date()) => { const n = monthName(d.getMonth()) || ''; return `${n.charAt(0).toUpperCase()}${n.slice(1)} ${d.getFullYear()}`; };
-const fsel = (name, opts, val) => `<select class="inp" data-f="${name}" aria-label="${esc(opts[0][1])}" style="height:42px;padding:0 24px 0 10px;font-size:12.5px;min-width:0;text-overflow:ellipsis">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(val) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+// Kanvas: filtrlar — gorizontal «pill» qatori (ichida ko'rinmas select)
+const fsel = (name, opts, val, first = false) => { const cur = opts.find(([v]) => String(v) === String(val)) || opts[0]; const on = first || String(val) !== '';
+  return `<label style="position:relative;flex-shrink:0;display:inline-flex;align-items:center;height:36px;padding:0 14px;border-radius:18px;font-size:13px;font-weight:600;white-space:nowrap;${on ? 'background:#16233B;color:#fff;border:1px solid #16233B' : 'background:rgba(255,255,255,.6);color:#16233B;border:1px solid rgba(255,255,255,.9)'}">${esc(cur[1])}<select data-f="${name}" aria-label="${esc(opts[0][1])}" style="position:absolute;inset:0;opacity:0;width:100%;height:100%">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(val) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`; };
+const frow = cells => `<div style="display:flex;gap:8px;overflow:hidden;flex-shrink:0">${cells.join('')}</div>`;
 const filterMount = (el, base, q) => el.querySelectorAll('[data-f]').forEach(s => s.onchange = () => { const p = new URLSearchParams(); const cur = { ...q, [s.dataset.f]: s.value }; Object.entries(cur).forEach(([k, v]) => v && p.set(k, v)); go(`${base}${p.toString() ? '?' + p : ''}`, true); });
 const hint = t => `<div style="font-size:12.5px;color:${C.muted};text-align:center">${esc(t)}</div>`;
 route('/hr/leaves', async ({ q }) => {
@@ -134,9 +137,9 @@ route('/hr/leaves', async ({ q }) => {
   const sm = d.summary || {};
   const html = `${tophead('Ruxsatlar', capM(), iconbtn('plus', 'Ruxsat berish', '', false, 'data-new'))}
     ${statCard('', [statBox('Javob kutmoqda', `${sm.pending ?? 0} ta`, C.warn), statBox('Tasdiqlangan', `${sm.approved ?? 0} ta`, C.ok), statBox('Rad etilgan', `${sm.rejected ?? 0} ta`, C.bad), statBox('Bekor qilingan', `${sm.cancelled ?? 0} ta`, C.muted)])}
-    <div class="grid3">${fsel('e', [['', 'Barcha xodimlar'], ...emps().map(x => [x.id, x.name])], e)}${fsel('k', [['', 'Barcha turlar'], ...(d.kinds || []).map(x => [x.key, x.label])], k)}${fsel('s', [['', 'Barcha holatlar'], ['pending', 'Javob kutmoqda'], ['approved', 'Tasdiqlangan'], ['rejected', 'Rad etilgan'], ['cancelled', 'Bekor qilingan']], s)}</div>
+    ${frow([fsel('e', [['', 'Barcha xodimlar'], ...emps().map(x => [x.id, x.name])], e, true), fsel('k', [['', 'Barcha turlar'], ...(d.kinds || []).map(x => [x.key, x.label])], k), fsel('s', [['', 'Barcha holatlar'], ['pending', 'Javob kutmoqda'], ['approved', 'Tasdiqlangan'], ['rejected', 'Rad etilgan'], ['cancelled', 'Bekor qilingan']], s)])}
     ${pend.length ? card(sect("Ko'rib chiqish kerak") + pend.map(lr).join(''), 'tight') : ''}
-    ${req.length ? card(sect('Tarix') + req.slice(0, 60).map(lr).join(''), 'tight') : pend.length ? '' : `${empty("Bu oyda ruxsat so'rovi yo'q", 'calendar')}${hint("Xodimlar botdan «Ruxsat so'rash» orqali yuboradi")}`}`;
+    ${req.length ? card(sect('Tarix') + req.slice(0, 60).map(lr).join(''), 'tight') : pend.length ? '' : emptyBox("Bu oyda ruxsat so'rovi yo'q", "Xodimlar botdan «Ruxsat so'rash» orqali yuboradi")}`;
   return { html, mount(el) {
     el.querySelector('[data-new]').onclick = () => leaveSheet('');
     filterMount(el, '/hr/leaves', { e, k, s });
@@ -150,11 +153,11 @@ route('/hr/penalties', async ({ q }) => {
   const d = await api(`/api/penalties?month=${monthKey()}${e ? '&employeeId=' + encodeURIComponent(e) : ''}${k ? '&kind=' + k : ''}${s ? '&status=' + s : ''}`);
   const list = (d.penalties || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const sm = d.summary || {}; const rule = d.rule || {};
-  const html = `${tophead('Jarimalar', capM(), iconbtn('plus', "Jarima qo'shish", '', false, 'data-new'))}
+  const html = `${wirehead('Jarimalar', capM(), iconbtn('plus', "Jarima qo'shish", '', false, 'data-new'))}
     ${statCard('', [statBox('Jami jarima', `${fmt(sm.total || 0)} so'm`, C.bad), statBox('Kechikish (avto)', `${fmt(sm.late || 0)} so'm`, C.warn), statBox("Qo'lda", `${fmt(sm.manual || 0)} so'm`, C.navy), statBox('Bekor qilingan', `${sm.cancelled || 0} ta`, C.muted)])}
-    ${card(row(tile('alert', rule.lateEnabled ? C.ok : C.muted, rule.lateEnabled ? T.ok : T.grey, 36), 'Qoida (Sozlamalar → Bot)', 'Kechikish jarimasi Face ID belgilaridan hisoblanadi', pill(rule.lateEnabled ? 'Yoqilgan' : "O'chiq", rule.lateEnabled ? C.ok : C.muted, rule.lateEnabled ? T.ok : T.grey)), 'tight')}
-    <div class="grid3">${fsel('e', [['', 'Barcha xodimlar'], ...emps().map(x => [x.id, x.name])], e)}${fsel('k', [['', 'Barcha turlar'], ['late', 'Kechikish (avto)'], ['manual', "Qo'lda"]], k)}${fsel('s', [['active', 'Faol jarimalar'], ['cancelled', 'Bekor qilingan'], ['', 'Barchasi']], s)}</div>
-    ${list.length ? card(list.map(p => row(avatar(p.employeeName || empName(p.employeeId), 38), p.employeeName || empName(p.employeeId), `${p.kind === 'late' ? `Kechikish${p.minutes ? ` ${p.minutes} daq` : ''}` : p.reason || 'Jarima'} · ${dateLabel(p.date)}`, `<b style="color:${p.status === 'cancelled' ? C.muted : C.bad};${p.status === 'cancelled' ? 'text-decoration:line-through' : ''}">−${fmt(p.amount)}</b>`)).join(''), 'tight') : `${empty("Bu oyda jarima yo'q", 'trophy')}${hint('«Kechikishlarni hisoblash» Face ID belgilarini o\'qiydi')}`}`;
+    <a href="#/hr/penalty-rules" class="g" style="border-radius:20px;padding:12px;display:flex;flex-direction:column;gap:4px;color:${C.navy}"><div style="display:flex;justify-content:space-between;gap:10px;font-size:13.5px"><span style="color:${C.muted}">Kechikish qoidasi</span><span style="font-weight:600;text-align:right">${rule.lateEnabled ? 'Doim avto' : "Avto · o'chiq"}</span></div><div style="font-size:12px;color:${C.muted}">+5 daq dan keyin · oyda 1-chi ${fmt(rule.firstAmount ?? rule.first ?? 30000)}, keyingilari ${fmt(rule.nextAmount ?? rule.next ?? 50000)} · hamma rol</div></a>
+    ${frow([fsel('e', [['', 'Barcha xodimlar'], ...emps().map(x => [x.id, x.name])], e, true), fsel('k', [['', 'Barcha turlar'], ['late', 'Kechikish (avto)'], ['manual', "Qo'lda"]], k), fsel('s', [['active', 'Faol jarimalar'], ['cancelled', 'Bekor qilingan'], ['', 'Barchasi']], s)])}
+    ${list.length ? card(list.map(p => row(avatar(p.employeeName || empName(p.employeeId), 38), p.employeeName || empName(p.employeeId), `${p.kind === 'late' ? `Kechikish${p.minutes ? ` ${p.minutes} daq` : ''}` : p.reason || 'Jarima'} · ${dateLabel(p.date)}`, `<b style="color:${p.status === 'cancelled' ? C.muted : C.bad};${p.status === 'cancelled' ? 'text-decoration:line-through' : ''}">−${fmt(p.amount)}</b>`)).join(''), 'tight') : emptyBox("Bu oyda jarima yo'q", "«Kechikishlarni hisoblash» Face ID belgilarini o'qiydi")}`;
   return { html, mount(el) { el.querySelector('[data-new]').onclick = () => penaltySheet(''); filterMount(el, '/hr/penalties', { e, k, s }); } };
 });
 
