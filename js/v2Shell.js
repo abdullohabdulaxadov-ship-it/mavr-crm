@@ -83,7 +83,7 @@
         try {
             const r = await window.apiFetch('/api/online');
             document.getElementById('v2OnlineN').textContent = `● ${r.count}`;
-            document.getElementById('v2OnlineAv').innerHTML = r.users.map(u => `<span title="${esc(u.name)}">${esc(initials(u.name))}<i></i></span>`).join('') + (r.count > 5 ? `<span class="more">+${r.count - 5}</span>` : '');
+            document.getElementById('v2OnlineAv').innerHTML = r.users.map(u => { const url = u.avatar || avatarUrl(u.name); return `<span title="${esc(u.name)}"${url ? ' style="background:none"' : ''}>${url ? `<img src="${esc(url)}" alt="" style="width:26px;height:26px;border-radius:13px;object-fit:cover;box-shadow:0 0 0 2px #FFFFFF">` : esc(initials(u.name))}<i></i></span>`; }).join('') + (r.count > 5 ? `<span class="more">+${r.count - 5}</span>` : '');
         } catch { /* «—» qoladi */ }
     }
 
@@ -194,7 +194,25 @@
         ready = true;
     }
 
+    // Xodim avatari: users.avatar (HR login orqali) bo'lsa — rasm, yo'q bo'lsa — kanvasdagidek bosh harflar
+    function staffList() { try { const v = getItem(STORAGE_KEYS.hrEmployees, []); return Array.isArray(v) ? v : (v?.items || []); } catch { return []; } }
+    function avatarUrl(idOrName) {
+        if (!idOrName) return '';
+        const k = String(idOrName).trim().toLowerCase();
+        const list = staffList();
+        const e = list.find(x => String(x.id) === String(idOrName)) || list.find(x => String(x.name || '').trim().toLowerCase() === k)
+            || (k.split(/\s+/).length === 1 ? list.find(x => String(x.name || '').toLowerCase().split(/\s+/)[0] === k.replace(/\.$/, '')) : null);
+        return e?.avatar || e?.photoUrl || '';
+    }
+    function avatar(name, size = 32, { id = '', src = '', ring = '#FFFFFF', bg = 'linear-gradient(135deg,#3568C4,#5EC8F2)', label = '' } = {}) {
+        const url = src || avatarUrl(id) || avatarUrl(name);
+        const r = size / 2;
+        if (url) return `<img src="${esc(url)}" alt="" style="width: ${size}px; height: ${size}px; border-radius: ${r}px; object-fit: cover; flex-shrink: 0; box-shadow: 0 0 0 2px ${ring}">`;
+        return `<span style="width: ${size}px; height: ${size}px; border-radius: ${r}px; background: ${bg}; color: #FFFFFF; font-size: ${Math.max(9, Math.round(size / 3))}px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0">${esc(label || initials(name))}</span>`;
+    }
+
     window.MavrShell = {
+        avatar, avatarUrl, initials,
         init, go, guard, syncActive, defaultTarget, setTitle,
         get roleKey() { return roleKey; },
         get ready() { return ready; },
