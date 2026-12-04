@@ -39080,7 +39080,12 @@ function openStudyGroupForSalesSlot(lang, number) {
 async function openStudyGroupProfile(groupId, { keepTab = false } = {}) {
     const root = document.getElementById('groupsRoot');
     try {
+        // V2 Davomat: ikki oylik davomat guruh bilan parallel yuklanadi — profil bir marta chiziladi (oraliq «yuklanmoqda» chizilmaydi)
+        const m0 = String(groupToday()).slice(0, 7);
+        const pre = document.body.classList.contains('v2') && !keepTab
+            ? Promise.all([loadGroupAttendance(groupId, m0), loadGroupAttendancePrev(groupId, groupShiftMonth(m0, -1))]).catch(() => null) : null;
         const detail = await groupsApi('GET', `/${encodeURIComponent(groupId)}`);
+        if (pre) await pre;
         Object.assign(_groupsView, { mode: 'profile', groupId, detail, detailStale: false, ...(keepTab ? {} : { tab: 'attendance', showArchived: false, attMonth: '' }) });
         if (_groupsData && detail.today) _groupsData.today = detail.today;
         upsertGroupInCache({
@@ -39104,6 +39109,7 @@ async function openStudyGroupProfile(groupId, { keepTab = false } = {}) {
 
 async function loadGroupTrials(groupId) {
     if (!['admin', 'rop', 'boshliq', 'teacher'].includes(getCurrentUser()?.role)) return;
+    const had = _groupTrials.groupId === groupId && _groupTrials.data.length;
     _groupTrials = { groupId, data: [], loading: true, error: '' };
     try {
         const result = await apiFetch(`/api/students/trials/group/${encodeURIComponent(groupId)}`);
@@ -39113,7 +39119,8 @@ async function loadGroupTrials(groupId) {
         if (_groupsView.groupId !== groupId) return;
         _groupTrials = { groupId, data: [], loading: false, error: error.message || 'Sinov darslari yuklanmadi' };
     }
-    if (_groupsView.mode === 'profile') paintGroups();
+    // Sinov darsi yo'q bo'lsa (va avval ham yo'q edi) — qayta chizish shart emas
+    if (_groupsView.mode === 'profile' && (had || _groupTrials.data.length || _groupTrials.error)) paintGroups();
 }
 
 function groupMemberCanAct() {
@@ -39260,12 +39267,15 @@ function renderGroupProfileHtmlV2() {
     const MON = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
     const kpi = (l, val, sub, img, d, col = '#27519F') => `<div class="g rise" style="position: relative; border-radius: 22px; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow: hidden">${img ? `<img src="images/v2/${img}" alt="" class="fl" style="position: absolute; right: 12px; top: 10px; width: 54px; height: 54px; animation-delay: -${d}s">` : ''}<span style="font-size: 12px; font-weight: 600; color: #4A5873; text-transform: uppercase; letter-spacing: .04em; padding-right: 56px">${escapeHtml(l)}</span><span class="h" style="font-size: 28px; font-weight: 700; color: #16233B">${escapeHtml(val)}</span><span style="font-size: 12.5px; color: ${col}; font-weight: 600">${escapeHtml(sub)}</span></div>`;
     const cap = room?.capacity || 0;
+    // «Ilovada» — Student App'ga ulangan faol o'quvchilar (appLinked / appLastSeen / login; ilovada tanlangan avatar ham belgi)
+    const localStu = new Map((getItem(STORAGE_KEYS.students, []) || []).map(s => [s.id, s]));
+    const appCount = localStu.size ? live.filter(m => m.status === 'active').filter(m => { const s = localStu.get(m.studentId) || {}; return s.appLinked || s.appLastSeen || s.studentAppLogin || m.avatarUrl; }).length : null;
     const kpis = `<div style="display: grid; grid-template-columns: repeat(5,1fr); gap: 12px">
         ${kpi('Narx', course?.price ? Number(course.price).toLocaleString('ru-RU').replace(/,/g, ' ') : '—', (group.tags || []).includes('2+6') ? '2+6 tarifi' : 'oylik', '', 0)}
         ${kpi("O'quvchilar", `${activeCount}${cap ? '/' + cap : ''}`, "sig'im", 'cap.png', 1)}
         ${kpi(`Davomat · ${MON[Number(month.slice(5, 7)) - 1] || ''}`, attPct, 'kelgan / dars', 'calendar.png', 1)}
         ${kpi('Qarzdorlar', String(debtors), 'kassa jurnali', 'wallet.png', 4, '#B42318')}
-        ${kpi('Ilovada', `—/${activeCount}`, 'Student App', 'phone.png', 17)}
+        ${kpi('Ilovada', `${appCount === null ? '—' : appCount}/${activeCount}`, 'Student App', 'phone.png', 17)}
     </div>`;
     const TABS = [['attendance', 'Davomat'], ['grades', 'Baholash'], ['materials', 'Materiallar'], ['discounts', 'Chegirmalar'], ['exams', 'Imtihonlar'], ['history', 'Tarix'], ['notes', 'Izohlar']];
     const tabs = `<div class="g" role="tablist" style="display: flex; gap: 4px; padding: 5px; border-radius: 16px; align-self: flex-start; flex-wrap: wrap; flex: 0 1 auto; min-width: 0">${TABS.map(([id, label]) => `<button type="button" role="tab" aria-selected="${v.tab === id}" data-grp-action="tab" data-tab="${id}" style="height: 36px; padding: 0 14px; border-radius: 12px; border: 0; display: flex; align-items: center; gap: 6px; font-size: 13.5px; ${v.tab === id ? 'font-weight: 700; background: #16233B; color: #FFFFFF' : 'font-weight: 500; background: transparent; color: #33415C'}">${label}</button>`).join('')}</div>`;
@@ -39276,19 +39286,18 @@ function renderGroupProfileHtmlV2() {
     const sec = (inner, pad = '20px 22px') => `<section class="g grp-v2sec" style="border-radius: 24px; padding: ${pad}; min-width: 0">${inner}</section>`;
     let panel;
     if (v.tab === 'attendance') {
-        const MS = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
-        panel = sec(renderGroupAttendanceHtml(v.detail).replace('<h3>Davomat</h3>', `<h3>${MS[Number(month.slice(5, 7)) - 1] || ''} ${month.slice(0, 4)}</h3>`), '18px 18px');
+        panel = sec(renderGroupAttendanceHtmlV2(v.detail), '18px 18px');
     } else if (v.tab === 'grades') {
-        panel = `<div style="display: grid; grid-template-columns: 1.4fr 1fr; gap: 14px; align-items: start">${sec(renderGroupGradesHtml(v.detail), '16px 18px')}${sec(renderGroupExamsHtml(v.detail))}${sec(renderGroupMaterialsHtml(v.detail))}</div>`;
+        panel = `<div style="display: grid; grid-template-columns: 1.4fr 1fr; gap: 14px">${sec(renderGroupGradesHtmlV2(v.detail), '16px 18px')}${sec(renderGroupExamsCardV2(v.detail))}</div>${sec(renderGroupMaterialsCardV2(v.detail))}`;
     } else if (v.tab === 'history') {
         const h2 = t => `<div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px"><h2 class="h" style="margin: 0; font-size: 18px">${t}</h2></div>`;
         panel = `<div style="display: grid; grid-template-columns: 1.4fr 1fr; gap: 14px; align-items: start">${sec(h2('Tarix') + renderGroupHistoryHtml(events, memberName))}${sec(renderGroupDiscountsHtml(v.detail).replace('Chegirmali narx', 'Chegirmalar / maxsus narx'))}</div>`;
     } else {
         panel = sec(v.tab === 'materials' ? renderGroupMaterialsHtml(v.detail) : v.tab === 'exams' ? renderGroupExamsHtml(v.detail) : v.tab === 'discounts' ? renderGroupDiscountsHtml(v.detail) : renderGroupNotesHtml(events, memberName));
     }
-    // Eski funksional bloklar (o'quvchi amallari, pasport, eslatmalar) — faqat Davomat tabida, kanvas ostida
+    // Eski funksional bloklar (o'quvchilar ro'yxati va ⋮ amallari, pasport, eslatmalar) — har bir tabda, kanvas ostida
     let extra = '';
-    if (v.tab === 'attendance') {
+    {
         const old = renderGroupProfileHtml();
         const a = old.indexOf('<div class="grp-profile-grid">'); const b = old.indexOf('<div class="grp-tabs"');
         if (a >= 0 && b > a) extra = `<div class="grp-wrap grp-v2-extra"><button type="button" class="btn-ghost grp-back" data-grp-action="back">← Guruhlar</button>${old.slice(a, b)}</div>`;
@@ -39877,6 +39886,196 @@ function renderGroupAttendanceHtml(detail) {
         <p class="grp-hint">${canMark ? "Katakni bosib holatni tanlang. " : ''}⚠ — oxirgi ${detail.risk?.windowDays ?? 30} kunda ${threshold} tadan ko'p dars qoldirgan (ROP va ustozga bildirishnoma chiqadi).</p>`;
 }
 
+// ── D-G2 (V2 kanvas): ixcham davomat — oxirgi 14 ta dars kuni (o'tgan oy + joriy oy), avatarli qatorlar,
+// 26px kvadrat belgilar (Keldi ko'k ✓ · Kelmadi qizil × · Sababli sariq · «·» dars yo'q / belgilanmagan).
+// Katakni bosish — o'sha popover (setGroupAttendance), sana sarlavhasini bosish — «hammasi Bor edi».
+let _groupAttPrev = { key: '', data: null, loading: '' };
+const GROUP_MONTHS_FULL = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
+
+async function loadGroupAttendancePrev(groupId, month, force = false) {
+    const key = `${groupId}|${month}`;
+    if (!force && _groupAttPrev.key === key && _groupAttPrev.data) return _groupAttPrev.data;
+    if (_groupAttPrev.loading === key) return null;
+    _groupAttPrev.loading = key;
+    try {
+        const data = await groupsApi('GET', `/${encodeURIComponent(groupId)}/attendance?month=${encodeURIComponent(month)}`);
+        _groupAttPrev = { key, data, loading: '' };
+        return data;
+    } catch {
+        _groupAttPrev = { key, data: { lessons: [], marks: [] }, loading: '' };
+        return null;
+    }
+}
+
+function groupAttStudentAvatar(m, size = 28) {
+    const sh = window.MavrShell;
+    if (sh?.studentAvatar) return sh.studentAvatar(m.name, m.avatarUrl || '', size);
+    return `<span style="width: ${size}px; height: ${size}px; border-radius: ${size / 2}px; background: #3568C4; flex-shrink: 0"></span>`;
+}
+
+function renderGroupAttendanceHtmlV2(detail) {
+    const group = detail.group;
+    const month = groupAttMonth(detail);
+    const prevMonth = groupShiftMonth(month, -1);
+    const key = `${group.id}|${month}`;
+    const att = _groupAtt.key === key ? _groupAtt.data : null;
+    const prev = _groupAttPrev.key === `${group.id}|${prevMonth}` ? _groupAttPrev.data : null;
+    const curMonth = String(detail.today || groupToday()).slice(0, 7);
+    const navBtn = (d, t, s) => `<button type="button" data-grp-action="att-month" data-delta="${d}" title="${t}" style="width: 26px; height: 26px; border: 0; border-radius: 8px; background: transparent; color: #4A5873; font-size: 15px; line-height: 1; padding: 0; cursor: pointer">${s}</button>`;
+    const title = t => `<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px">
+        <div style="display: flex; align-items: center; gap: 4px"><h2 class="h" style="margin: 0 6px 0 0; font-size: 18px">${t}</h2>${navBtn(-1, 'Oldingi oy', '‹')}${navBtn(1, 'Keyingi oy', '›')}${month !== curMonth ? `<button type="button" data-grp-action="att-today" style="border: 0; background: transparent; color: #27519F; font-size: 12px; font-weight: 700; cursor: pointer">Bugun</button>` : ''}</div>
+        <div style="display: flex; gap: 12px; font-size: 12.5px; align-items: center"><span>■ Keldi</span><span style="color: #B42318">× Kelmadi</span><span style="color: #B45309">s Sababli</span><span style="color: #4A5873">· Dars yo'q / qo'shilmagan</span></div></div>`;
+    if (!att || !prev) {
+        if (_groupAtt.key === key && _groupAtt.error) return `${title('Davomat')}<p class="grp-empty grp-error">Davomatni yuklab bo'lmadi: ${escapeHtml(_groupAtt.error)}</p>`;
+        Promise.all([loadGroupAttendance(group.id, month), loadGroupAttendancePrev(group.id, prevMonth)])
+            .then(() => {
+                const ready = _groupAtt.key === key && (_groupAtt.data || _groupAtt.error) && _groupAttPrev.key === `${group.id}|${prevMonth}` && _groupAttPrev.data;
+                if (ready && _groupsView.tab === 'attendance' && _groupsView.mode === 'profile') paintGroups();
+            });
+        return `${title('Davomat')}<p class="grp-empty">Davomat yuklanmoqda...</p>`;
+    }
+    const today = att.today || groupToday();
+    const monthEnd = `${month}-31`;
+    const until = today < monthEnd ? today : monthEnd;
+    const all = [...new Set([...(prev.lessons || []), ...(att.lessons || [])])].sort();
+    let lessons = all.filter(d => d <= until).slice(-14);
+    if (!lessons.length) lessons = (att.lessons || []).slice(0, 14);
+    if (!lessons.length) {
+        return `${title('Davomat')}<p class="grp-empty">${group.weekdays?.length ? "Bu davrda guruhning dars kuni yo'q (guruh muddati tashqarisida)." : "Guruhning dars kunlari belgilanmagan — «Tahrirlash» orqali kunlarni tanlang."}</p>`;
+    }
+    const mFirst = Number(lessons[0].slice(5, 7)); const mLast = Number(lessons[lessons.length - 1].slice(5, 7));
+    const head = mFirst === mLast ? GROUP_MONTHS_FULL[mFirst - 1] : `${GROUP_MONTHS_FULL[mFirst - 1]}–${GROUP_MONTHS_FULL[mLast - 1].toLowerCase()}`;
+    const canMark = groupCanMarkAttendance();
+    const marks = new Map([...(prev.marks || []), ...(att.marks || [])].map(mk => [`${mk.studentId}|${mk.date}`, mk]));
+    const rows = sortGroupMembers(detail.members.filter(m => lessons.some(d => groupMemberCoversDate(m, d))), 'az');
+    const trials = (_groupTrials.groupId === group.id ? _groupTrials.data : []).filter(t => lessons.includes(t.date));
+    if (!rows.length && !trials.length) return `${title(head)}<p class="grp-empty">Bu davrda guruhda o'quvchi bo'lmagan.</p>`;
+    const threshold = detail.risk?.threshold ?? 3;
+    const TD = 'padding: 4px; text-align: center';
+    const dot = '<span class="grp-att-mark" title="Dars yo\'q / qo\'shilmagan"></span>';
+    const ths = lessons.map(d => {
+        const n = Number(d.slice(8, 10));
+        const full = `${n} ${GROUP_MONTHS_SHORT[Number(d.slice(5, 7)) - 1]}`;
+        const st = `padding: 8px 2px; font-weight: 700; ${d === today ? 'color: #27519F' : ''}`;
+        return canMark && d <= today
+            ? `<th style="${st}"><button type="button" data-grp-action="att-all" data-date="${d}" title="${full}: belgilanmaganlarning hammasi «Bor edi»" style="border: 0; background: transparent; padding: 0; font: inherit; color: inherit; cursor: pointer">${n}</button></th>`
+            : `<th style="${st}" title="${full}">${n}</th>`;
+    }).join('');
+    const body = rows.map(m => {
+        const cells = lessons.map(d => {
+            if (!groupMemberCoversDate(m, d)) return `<td style="${TD}">${dot}</td>`;
+            if (groupIsFrozenOn(m, d)) return `<td style="${TD}"><span class="grp-att-mark grp-att-mark--frozen" title="Muzlatilgan">❄</span></td>`;
+            const mk = marks.get(`${m.studentId}|${d}`);
+            const label = mk ? GROUP_ATT_LABELS[mk.status] : '';
+            const tip = `${groupFmtDate(d)} · ${mk ? `${label}${mk.markedBy ? ` · ${mk.markedBy}` : ''}` : (d > today ? "Hali dars bo'lmagan" : 'Belgilanmagan')}`;
+            const cls = `grp-att-mark${mk ? ` grp-att-mark--${mk.status}` : ''}`;
+            if (!canMark || d > today) return `<td style="${TD}"><span class="${cls}" title="${escapeHtml(tip)}">${mk ? escapeHtml(label) : ''}</span></td>`;
+            return `<td style="${TD}"><button type="button" class="${cls}" data-grp-action="att-cell" data-sid="${escapeHtml(m.studentId)}" data-date="${d}" title="${escapeHtml(tip)}">${mk ? escapeHtml(label) : ''}</button></td>`;
+        }).join('');
+        const risk = m.missed30 > threshold;
+        return `<tr style="border-top: 1px solid rgba(22,35,59,0.07)${m.status === 'archived' ? '; opacity: .6' : ''}"><td style="padding: 6px 12px; white-space: nowrap"><div style="display: flex; gap: 8px; align-items: center">${groupAttStudentAvatar(m)}<b style="font-size: 13px; color: #16233B">${escapeHtml(m.name)}</b>${risk ? `<i class="grp-badge grp-badge--risk" title="Oxirgi ${detail.risk?.windowDays ?? 30} kunda ${threshold} tadan ko'p dars qoldirgan">⚠ ${m.missed30}</i>` : ''}${m.status === 'archived' ? '<i class="grp-badge">chiqqan</i>' : ''}</div></td>${cells}</tr>`;
+    }).join('');
+    const trialBody = trials.map(t => `<tr class="grp-att-trial" style="border-top: 1px solid rgba(22,35,59,0.07)"><td style="padding: 6px 12px; white-space: nowrap"><div style="display: flex; gap: 8px; align-items: center">${groupAttStudentAvatar(t)}<button type="button" class="grp-member-name" data-grp-action="open-student" data-sid="${escapeHtml(t.studentId)}" style="font-size: 13px; font-weight: 700">${escapeHtml(t.name)}</button><i class="grp-badge">Sinov</i></div></td>
+        ${lessons.map(date => date !== t.date ? `<td style="${TD}">${dot}</td>` : `<td class="grp-att-trial-cell" style="${TD}; white-space: nowrap">${canMark && date <= today
+            ? `<button type="button" data-grp-action="trial-attendance" data-lead="${escapeHtml(t.leadId)}" data-status="present" aria-label="${escapeHtml(t.name)} sinovga keldi" ${t.attendance === 'present' ? 'aria-pressed="true"' : ''}>✓</button><button type="button" data-grp-action="trial-attendance" data-lead="${escapeHtml(t.leadId)}" data-status="absent" aria-label="${escapeHtml(t.name)} sinovga kelmadi" ${t.attendance === 'absent' ? 'aria-pressed="true"' : ''}>×</button>`
+            : `<span class="grp-att-mark${t.attendance ? ` grp-att-mark--${t.attendance}` : ''}"></span>`}</td>`).join('')}</tr>`).join('');
+    return `${title(head)}<div style="overflow-x: auto"><table class="grp-att2" style="border-collapse: collapse; font-size: 12px; width: 100%">
+        <thead><tr style="color: #4A5873"><th style="text-align: left; padding: 8px 12px; font-weight: 700">O'quvchi</th>${ths}</tr></thead>
+        <tbody>${body}${trialBody}</tbody></table></div>`;
+}
+
+// ── D-G4 (V2 kanvas): «Dars baholari · <oy>» — faqat baho qo'yilgan kunlar (+ baholash uchun oxirgi dars), «—» bo'sh,
+// o'rtacha o'ngda; yonida «Imtihonlar» kartasi, pastda «Materiallar» kartasi.
+function groupDayMon(d) {
+    return `${Number(String(d).slice(8, 10))}-${GROUP_MONTHS_SHORT[Number(String(d).slice(5, 7)) - 1] || ''}`;
+}
+
+function renderGroupGradesHtmlV2(detail) {
+    const group = detail.group;
+    const month = groupAttMonth(detail);
+    const key = `${group.id}|${month}`;
+    const data = _groupGrades.key === key ? _groupGrades.data : null;
+    const curMonth = String(detail.today || groupToday()).slice(0, 7);
+    const navBtn = (d, t, s) => `<button type="button" data-grp-action="att-month" data-delta="${d}" title="${t}" style="width: 26px; height: 26px; border: 0; border-radius: 8px; background: transparent; color: #4A5873; font-size: 15px; line-height: 1; padding: 0; cursor: pointer">${s}</button>`;
+    const title = `<div style="display: flex; align-items: center; gap: 4px; margin-bottom: 10px"><h2 class="h" style="margin: 0 6px 0 0; font-size: 18px">Dars baholari · ${(GROUP_MONTHS_FULL[Number(month.slice(5, 7)) - 1] || '').toLowerCase()}</h2>${navBtn(-1, 'Oldingi oy', '‹')}${navBtn(1, 'Keyingi oy', '›')}${month !== curMonth ? `<button type="button" data-grp-action="att-today" style="border: 0; background: transparent; color: #27519F; font-size: 12px; font-weight: 700; cursor: pointer">Bugun</button>` : ''}</div>`;
+    if (!data) {
+        if (_groupGrades.key === key && _groupGrades.error) return `${title}<p class="grp-empty grp-error">${escapeHtml(_groupGrades.error)}</p>`;
+        loadGroupGrades(group.id, month).then(d => { if (d && _groupsView.tab === 'grades') paintGroups(); });
+        return `${title}<p class="grp-empty">Baholar yuklanmoqda...</p>`;
+    }
+    const today = data.today || groupToday();
+    const past = (data.lessons || []).filter(d => d <= today);
+    const canGrade = groupCanMarkAttendance();
+    const graded = new Set((data.grades || []).filter(g => g.homework || g.activity).map(g => g.date));
+    // Ustunlar: baho qo'yilgan kunlar; ustoz baholay olsin deb — oxirgi o'tgan dars ham (bo'lsa)
+    const cols = [...new Set([...graded, ...(canGrade && past.length ? [past[past.length - 1]] : [])])].sort();
+    const grades = new Map((data.grades || []).map(g => [`${g.studentId}|${g.date}`, g]));
+    const rows = sortGroupMembers(detail.members.filter(m => m.status !== 'archived' || cols.some(d => grades.has(`${m.studentId}|${d}`)))
+        .filter(m => (cols.length ? cols : past).some(d => groupMemberCoversDate(m, d)) || !past.length), 'az');
+    if (!rows.length) return `${title}<p class="grp-empty">Bu oyda guruhda o'quvchi bo'lmagan.</p>`;
+    if (!cols.length) return `${title}<p class="grp-empty">${past.length ? "Bu oyda hali baho qo'yilmagan." : "Bu oyda hali dars bo'lmagan."}</p>`;
+    const TH = 'padding: 12px 14px; position: sticky; top: 0; background: rgba(244,247,253,0.96)';
+    const num = v => (Math.round(v * 10) / 10).toString();
+    const body = rows.map(m => {
+        const scores = [];
+        const cells = cols.map(d => {
+            const g = grades.get(`${m.studentId}|${d}`);
+            const parts = [g?.homework, g?.activity].map(Number).filter(x => x > 0);
+            scores.push(...parts);
+            const val = parts.length ? num(parts.reduce((a, b) => a + b, 0) / parts.length) : '—';
+            const tip = `${groupFmtDate(d)} · ${g ? `Uy vazifasi: ${g.homework ?? '—'}, faollik: ${g.activity ?? '—'}${g.note ? ` · ${g.note}` : ''}${g.gradedBy ? ` · ${g.gradedBy}` : ''}` : 'Baholanmagan'}`;
+            const off = !groupMemberCoversDate(m, d) || groupIsFrozenOn(m, d);
+            return `<td style="padding: 8px 14px; text-align: center">${canGrade && !off
+                ? `<button type="button" data-grp-action="grade-cell" data-sid="${escapeHtml(m.studentId)}" data-date="${d}" title="${escapeHtml(tip)}" style="border: 0; background: transparent; padding: 2px 6px; font: inherit; font-weight: 700; color: #16233B; cursor: pointer">${val}</button>`
+                : `<b title="${escapeHtml(tip)}">${val}</b>`}</td>`;
+        }).join('');
+        const avg = scores.length ? num(scores.reduce((a, b) => a + b, 0) / scores.length) : '—';
+        return `<tr style="border-top: 1px solid rgba(22,35,59,0.07); height: 48px"><td style="padding: 8px 14px; text-align: left"><div style="display: flex; gap: 8px; align-items: center">${groupAttStudentAvatar(m)}<b>${escapeHtml(m.name)}</b></div></td>${cells}<td style="padding: 8px 14px; text-align: right"><b style="color: #27519F">${avg}</b></td></tr>`;
+    }).join('');
+    return `${title}<table style="width: 100%; border-collapse: collapse; font-size: 13.5px"><thead><tr style="font-size: 11.5px; color: #4A5873; text-transform: uppercase; letter-spacing: .04em"><th scope="col" style="${TH}; text-align: left">O'quvchi</th>${cols.map(d => `<th scope="col" style="${TH}; text-align: center">${groupDayMon(d)}</th>`).join('')}<th scope="col" style="${TH}; text-align: right">O'rtacha</th></tr></thead><tbody>${body}</tbody></table>`;
+}
+
+function renderGroupExamsCardV2(detail) {
+    const group = detail.group;
+    const head = btn => `<div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px"><h2 class="h" style="margin: 0; font-size: 18px">Imtihonlar</h2>${btn}</div>`;
+    const canEdit = groupCanMarkAttendance();
+    const addBtn = canEdit ? `<button type="button" data-grp-action="exam-add" style="height: 44px; padding: 0 18px; border-radius: 14px; border: 0; background: #27519F; color: #FFFFFF; font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 8px; box-shadow: 0 8px 18px rgba(39,81,159,0.28); cursor: pointer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>Imtihon</button>` : '';
+    if (_groupExams.groupId !== group.id || !_groupExams.list) {
+        renderGroupExamsHtml(detail);
+        return `${head(addBtn)}<p class="grp-empty">Imtihonlar yuklanmoqda...</p>`;
+    }
+    const today = groupToday();
+    const canDelete = canManageStudyGroups();
+    const ROW = 'display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid rgba(22,35,59,0.07); font-size: 13.5px';
+    const list = _groupExams.list;
+    return head(addBtn) + (list.length ? list.map(e => {
+        const scores = Object.values(e.results || {}).map(Number).filter(Number.isFinite);
+        const avg = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length * 10) / 10 : null;
+        const right = avg !== null ? `${avg} / ${e.maxScore}` : e.date > today ? 'rejada' : 'natija yo\'q';
+        return `<div style="${ROW}"><button type="button" data-grp-action="exam-results" data-eid="${escapeHtml(e.id)}" title="${canEdit ? 'Natijalarni kiritish' : "Natijalarni ko'rish"}" style="border: 0; background: transparent; padding: 0; font: inherit; color: #16233B; text-align: left; cursor: pointer; min-width: 0">${escapeHtml(e.title)} · ${groupDayMon(e.date)}</button><span style="display: flex; align-items: center; gap: 8px"><b>${escapeHtml(right)}</b>${canDelete ? `<button type="button" data-grp-action="exam-delete" data-eid="${escapeHtml(e.id)}" aria-label="O'chirish" title="O'chirish" style="border: 0; background: transparent; color: #8A94A8; font-size: 14px; padding: 0 2px; cursor: pointer">×</button>` : ''}</span></div>`;
+    }).join('') : `<div style="${ROW}; color: #4A5873">Hozircha imtihon yo'q</div>`);
+}
+
+function renderGroupMaterialsCardV2(detail) {
+    const group = detail.group;
+    const canAdd = groupCanMarkAttendance();
+    const head = `<div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px"><h2 class="h" style="margin: 0; font-size: 18px">Materiallar</h2>${canAdd ? `<button type="button" class="g" data-grp-action="material-add" style="height: 44px; padding: 0 16px; border-radius: 14px; font-weight: 600; font-size: 14px; color: #16233B; display: flex; align-items: center; gap: 8px; cursor: pointer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#16233B" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>Yuklash</button>` : ''}</div>`;
+    if (_groupMaterials.groupId !== group.id || !_groupMaterials.list) {
+        renderGroupMaterialsHtml(detail);
+        return `${head}<p class="grp-empty">Materiallar yuklanmoqda...</p>`;
+    }
+    const me = getCurrentUser()?.name || '';
+    const ROW = 'display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid rgba(22,35,59,0.07); font-size: 13.5px';
+    const list = _groupMaterials.list;
+    return head + (list.length ? list.map(mat => {
+        const kind = GROUP_MATERIAL_KINDS.find(([k]) => k === mat.kind) || ['link', '🔗', 'Havola'];
+        const who = String(mat.createdBy || '').split(/\s+/)[0];
+        const right = [who, mat.createdAt ? groupDayMon(String(mat.createdAt).slice(0, 10)) : ''].filter(Boolean).join(' · ') || kind[2].toLowerCase();
+        const del = canManageStudyGroups() || (canAdd && mat.createdBy === me);
+        return `<div style="${ROW}"><a href="${escapeHtml(mat.url)}" target="_blank" rel="noopener" title="${escapeHtml(kind[2])}${mat.description ? ` · ${escapeHtml(mat.description)}` : ''}" style="color: #16233B; text-decoration: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">${escapeHtml(mat.title)}${mat.dueDate ? ` <span style="color: #4A5873">· topshirish ${groupDayMon(mat.dueDate)}</span>` : ''}</a><span style="display: flex; align-items: center; gap: 8px; flex-shrink: 0"><b>${escapeHtml(right)}</b>${del ? `<button type="button" data-grp-action="material-delete" data-mat="${escapeHtml(mat.id)}" aria-label="O'chirish" title="O'chirish" style="border: 0; background: transparent; color: #8A94A8; font-size: 14px; padding: 0 2px; cursor: pointer">×</button>` : ''}</span></div>`;
+    }).join('') : `<div style="${ROW}; color: #4A5873">Hozircha material yo'q</div>`);
+}
+
 function openGroupAttendanceMenu(el) {
     const items = GROUP_ATT_STATUSES.map(([id, label, icon]) => [id, `${icon} ${label}`]);
     if (el.className.includes('grp-att-mark--')) items.push(['clear', '✕ Belgini o\'chirish', true]);
@@ -39905,10 +40104,10 @@ async function setGroupAttendance(studentId, date, status) {
     if (!detail) return;
     try {
         const res = await groupsApi('PUT', `/${encodeURIComponent(detail.group.id)}/attendance`, { studentId, date, status });
-        const data = _groupAtt.data;
-        if (data && _groupAtt.key.startsWith(`${detail.group.id}|`)) {
-            data.marks = data.marks.filter(mk => !(mk.studentId === studentId && mk.date === date));
-            if (res.mark) data.marks.push(res.mark);
+        for (const c of [_groupAtt, _groupAttPrev]) {
+            if (!c.data || !c.key.startsWith(`${detail.group.id}|`) || c.key.slice(-7) !== date.slice(0, 7)) continue;
+            c.data.marks = (c.data.marks || []).filter(mk => !(mk.studentId === studentId && mk.date === date));
+            if (res.mark) c.data.marks.push(res.mark);
         }
         const member = detail.members.find(m => m.studentId === studentId);
         if (member) member.missed30 = res.missed;
@@ -39929,6 +40128,7 @@ async function markGroupAllPresent(date) {
     try {
         const res = await groupsApi('POST', `/${encodeURIComponent(detail.group.id)}/attendance/all-present`, { date });
         await loadGroupAttendance(detail.group.id, groupAttMonth(detail), true);
+        if (date.slice(0, 7) === groupShiftMonth(groupAttMonth(detail), -1)) await loadGroupAttendancePrev(detail.group.id, date.slice(0, 7), true);
         paintGroups();
         showMiniToast(res.count ? `${res.count} ta o'quvchi «Bor edi» deb belgilandi` : 'Hamma allaqachon belgilangan', 3000);
     } catch (err) {
@@ -40254,7 +40454,7 @@ function renderGroupExamsHtml(detail) {
         if (!_groupExams.loading) {
             _groupExams.loading = true;
             groupsApi('GET', `/${encodeURIComponent(group.id)}/exams`)
-                .then(res => { _groupExams = { groupId: group.id, list: res.exams || [], loading: false }; if (_groupsView.tab === 'exams') paintGroups(); })
+                .then(res => { _groupExams = { groupId: group.id, list: res.exams || [], loading: false }; if (['exams', 'grades'].includes(_groupsView.tab)) paintGroups(); })
                 .catch(err => { _groupExams = { groupId: group.id, list: [], loading: false }; showMiniToast(err.message, 3500); });
         }
         return '<p class="grp-empty">Imtihonlar yuklanmoqda...</p>';
@@ -40348,7 +40548,7 @@ function renderGroupMaterialsHtml(detail) {
         if (!_groupMaterials.loading) {
             _groupMaterials.loading = true;
             groupsApi('GET', `/${encodeURIComponent(group.id)}/materials`)
-                .then(res => { _groupMaterials = { groupId: group.id, list: res.materials || [], loading: false }; if (_groupsView.tab === 'materials') paintGroups(); })
+                .then(res => { _groupMaterials = { groupId: group.id, list: res.materials || [], loading: false }; if (['materials', 'grades'].includes(_groupsView.tab)) paintGroups(); })
                 .catch(err => { _groupMaterials = { groupId: group.id, list: [], loading: false }; showMiniToast(err.message, 3500); });
         }
         return '<p class="grp-empty">Materiallar yuklanmoqda...</p>';

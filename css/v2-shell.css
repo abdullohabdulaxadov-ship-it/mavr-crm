@@ -252,7 +252,7 @@ body.v2 .sr-count { font-size: 12.5px; }
 .grp-v2 .grp-att-mark.is-future{background:transparent;border:0}
 .grp-v2 .grp-att-legend .grp-att-mark{width:14px;min-width:14px;height:14px;border-radius:4px}
 .grp-v2 .grp-att-all{font-size:9px;padding:0 4px}
-.grp-v2-extra{margin-top:6px}
+.grp-v2-extra{margin-top:6px;content-visibility:auto;contain-intrinsic-size:auto 1200px} /* ekrandan pastdagi eski blok chizilmaydi — long task yo'q */
 /* D-G3 «Guruh ochish» — kanvas kartasi (780px, 28px burchak, 26px ichki chet); modal sarlavha/futeri yashirin */
 .modal.modal--g3{width:780px;max-width:calc(100vw - 40px);border-radius:28px;padding:26px;background:rgba(255,255,255,.95);box-shadow:0 30px 80px rgba(22,35,59,.22)}
 .modal.modal--g3 .modal-header,.modal.modal--g3 .modal-footer{display:none}
