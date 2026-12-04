@@ -230,3 +230,20 @@ route('/login', () => '/');
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/jamoa-sw.js', { scope: '/jamoa' }).catch(() => {});
 boot();
 export { toast };
+
+// Sana maydonlari brauzer tilidan qat'i nazar «01.12.2026» ko'rinishida (uz) chiqadi:
+// native input[type=date] saqlanadi (qiymat ISO, tanlagich ishlaydi), ustiga matn qatlami qo'yiladi.
+function uzDates(root) {
+  root.querySelectorAll('input[type=date]:not([data-uzd])').forEach(inp => {
+    inp.dataset.uzd = '1';
+    const cs = getComputedStyle(inp); const pl = parseFloat(cs.paddingLeft) + parseFloat(cs.borderLeftWidth), font = cs.font, col = cs.color;
+    const w = document.createElement('span'); w.className = 'uzd';
+    inp.parentNode.insertBefore(w, inp); w.appendChild(inp);
+    const v = document.createElement('span'); v.className = 'uzd-v'; v.setAttribute('aria-hidden', 'true'); w.appendChild(v);
+    v.style.left = pl + 'px'; v.style.font = font; v.style.color = col;
+    const paint = () => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(inp.value); v.textContent = m ? `${m[3]}.${m[2]}.${m[1]}` : 'kk.oo.yyyy'; v.style.opacity = m ? '1' : '.45'; };
+    paint(); inp.addEventListener('input', paint); inp.addEventListener('change', paint);
+  });
+}
+new MutationObserver(() => uzDates(document.body)).observe(document.body, { childList: true, subtree: true });
+uzDates(document.body);
