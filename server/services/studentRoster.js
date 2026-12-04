@@ -1,7 +1,9 @@
 'use strict';
 
 const { scopedBalance } = require('./studentProfiles');
-const { safeStudentAvatar } = require('./studentAvatar');
+const { effectiveStudentAvatar } = require('./studentAvatar');
+// Xodimlarning demo «o'quvchi» yozuvlari ro'yxat, son va qidiruvda ko'rinmaydi (o'chirilmaydi)
+const { staffDemoSql } = require('./staffDemo');
 
 const ALLOWED_ROLES = new Set(['admin', 'rop', 'boshliq', 'sales_manager', 'teacher']);
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
@@ -124,7 +126,8 @@ const ROSTER_FROM = `FROM students s
                       AND ($2::text[] IS NULL OR g.data->>'teacherId' = ANY($2::text[])
                         OR g.data->>'secondTeacherId' = ANY($2::text[]))
                 ) life ON TRUE
-                WHERE ($1::text IS NULL OR l.manager_id = $1)
+                WHERE NOT ${staffDemoSql('s')}
+                  AND ($1::text IS NULL OR l.manager_id = $1)
                   AND ($2::text[] IS NULL OR EXISTS (
                       SELECT 1 FROM study_group_members owned
                       JOIN study_groups owned_group ON owned_group.id = owned.group_id
@@ -258,7 +261,7 @@ function createService({ pool, groups }) {
             const { rows: students } = await client.query(`SELECT s.id, s.name, s.phone, s.subject, s.group_name,
                 (s.extra_data->>'debtAmount' IS NOT NULL AND s.extra_data->>'debtAmount' NOT IN ('', '0')) AS legacy_debt,
                 s.extra_data->>'serialCode' AS serial_code,
-                s.extra_data->>'avatarUrl' AS avatar_url,
+                s.extra_data->>'avatarUrl' AS avatar_url, s.extra_data->>'avatarAuto' AS avatar_auto, s.extra_data->>'gender' AS gender,
                 s.extra_data->>'status' AS status,
                 s.extra_data->'leadRef'->>'id' AS lead_id,
                 s.extra_data->'leadRef'->>'lang' AS lead_lang,
@@ -318,7 +321,7 @@ function createService({ pool, groups }) {
                     ? trialMap.get(student.id) : null;
                 return { id: student.id, name: student.name, phone: student.phone || '', subject: student.subject, groupName: student.group_name || '',
                     serialCode: student.serial_code || null,
-                    avatarUrl: safeStudentAvatar(student.avatar_url) || '',
+                    avatarUrl: effectiveStudentAvatar({ avatarUrl: student.avatar_url, avatarAuto: student.avatar_auto, gender: student.gender }, student.id, student.name) || '',
                     leadRef: student.lead_id && student.lead_lang ? { id: student.lead_id, lang: student.lead_lang } : null,
                     managerName: student.manager_name || null, category: student.category || 'naqd', lifecycle: student.lifecycle || lifecycle(own, trial, student.status),
                     groups: own.map(member => ({ id: member.group_id, memberId: member.id, name: member.group_data?.name || null,

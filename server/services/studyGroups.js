@@ -860,7 +860,7 @@ function rowToMember(r) {
         id: r.id, groupId: r.group_id, studentId: r.student_id, status: r.status,
         startDate: date(r.start_date), endDate: date(r.end_date), data: r.data || {},
         name: r.student_name || '', phone: r.student_phone || '', parentPhone: extra.parentPhone || '',
-        avatarUrl: require('./studentAvatar').safeStudentAvatar(extra.avatarUrl) || '',
+        avatarUrl: require('./studentAvatar').effectiveStudentAvatar(extra, r.student_id, r.student_name) || '',
         createdAt: r.created_at?.toISOString?.() || r.created_at,
     };
 }
@@ -1524,8 +1524,11 @@ async function accrueCharges(client, members, groupsById, settings, today = toda
         const { first, last } = billingWindow(m, group, today, billingStart);
         // Boshlanish sanasi noma'lum (sotuvdan avtomatik qo'shilgan) o'quvchi uchun joriy davr eski tizimda to'langan deb
         // hisoblanadi — birinchi hisob 30 kundan keyin yoziladi (yuklangan kuniyoq hamma qarzdor bo'lib qolmasin)
+        // data.billFrom — migratsiya orqali qo'shilgan a'zolik (masalan PMT sinov → a'zo): shu sanadan oldin
+        // boshlangan davrlar eski tizimda hisoblangan deb olinadi, o'tgan oylar uchun qarz yozilmaydi
+        const billFrom = isDate(m.data?.billFrom) ? m.data.billFrom : '';
         const expected = new Map(chargeSchedule(m, first, last)
-            .filter(p => p.date >= billingStart && (m.startDate || p.periodIndex > 0))
+            .filter(p => p.date >= billingStart && (m.startDate || p.periodIndex > 0) && (!billFrom || p.date >= billFrom))
             .map(p => [p.periodIndex, p.date]));
         const { rows: existing } = await client.query(
             `SELECT id, period_index, date FROM study_ledger WHERE member_id = $1 AND kind = 'charge' AND voided_at IS NULL`, [m.id]

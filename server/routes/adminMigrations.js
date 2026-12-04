@@ -1,0 +1,24 @@
+// Admin-only ma'lumot migratsiyalari (idempotent): avval preview, keyin faqat preview'dagi id'lar bilan apply.
+const express = require('express');
+const { pool } = require('../db');
+const { authRequired } = require('../middleware/auth');
+const sg = require('../services/studyGroups');
+const pmt = require('../services/pmtMemberMigration').createService({ pool, groups: sg });
+const staffDemo = require('../services/staffDemo');
+
+const r = express.Router();
+const adminOnly = (req, res, next) => (req.user?.role === 'admin' && req.user?.realRole !== 'administrator'
+    ? next() : res.status(403).json({ error: 'Faqat admin uchun' }));
+const h = (label, fn) => async (req, res) => {
+    try { res.json(await fn(req)); }
+    catch (err) { if (!err.status) console.error(label, err); res.status(err.status || 500).json({ error: err.status ? err.message : 'Serverda xatolik' }); }
+};
+const ids = req => (Array.isArray(req.body?.ids) ? req.body.ids : null);
+
+r.use(authRequired, adminOnly);
+r.get('/pmt-members/preview', h('GET pmt preview', async () => { await sg.ensureStudyTables(); return pmt.preview(); }));
+r.post('/pmt-members/apply', h('POST pmt apply', async req => { await sg.ensureStudyTables(); return pmt.apply(ids(req), req.user); }));
+r.get('/staff-demo/preview', h('GET staff-demo preview', () => staffDemo.preview(pool)));
+r.post('/staff-demo/apply', h('POST staff-demo apply', req => staffDemo.apply(pool, ids(req), req.user)));
+
+module.exports = r;

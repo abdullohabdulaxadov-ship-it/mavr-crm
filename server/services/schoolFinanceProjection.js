@@ -17,7 +17,8 @@ function projectCharges(snapshot, billing, today) {
             warnings.push('billing-window-incomplete'); continue;
         }
         const expected = new Map(billing.chargeSchedule(member, first, last)
-            .filter(p => p.date >= start && (member.startDate || p.periodIndex > 0)).map(p => [p.periodIndex, p.date]));
+            .filter(p => p.date >= start && (member.startDate || p.periodIndex > 0)
+                && (!/^\d{4}-\d{2}-\d{2}$/.test(member.data?.billFrom || '') || p.date >= member.data.billFrom)).map(p => [p.periodIndex, p.date]));
         for (const entry of snapshot.ledger.filter(e => e.memberId === member.id && e.kind === 'charge' && !e.voided)) {
             if (expected.get(entry.periodIndex) === dateKey(entry.date)) expected.delete(entry.periodIndex);
             else ignored.add(entry.id);

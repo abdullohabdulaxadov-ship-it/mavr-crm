@@ -279,6 +279,7 @@ app.use('/api/leads', leadsRoutes);
 const { twoSixRouter, booksRouter, onlineRouter } = require('./routes/twoSixV2');
 app.use('/api/online', onlineRouter);
 app.use('/api/v2', require('./routes/v2Extra'));
+app.use('/api/admin/migrations', require('./routes/adminMigrations'));
 app.use('/api/twosix', twoSixRouter);
 app.use('/api/books', booksRouter);
 app.use('/api/upload', uploadsRouter);
@@ -526,6 +527,10 @@ const telegramApi = require('./services/telegramApi');
 
 // HR nomzodlari, davomat va bot jadvallari asosiy sxemadan keyin yaratiladi (alohida modullar).
 init().then(() => require('./services/studyGroups').ensureStudyTables())
+    // O'quvchi avtomatik avatari (idempotent: faqat avatari bo'sh va avatarAuto'siz o'quvchilarga)
+    .then(() => require('./services/studentAvatar').ensureStudentAutoAvatars(require('./db').pool)
+        .then(n => { if (n) console.log(`[avatar] ${n} ta o'quvchiga avtomatik avatar qo'yildi`); })
+        .catch(err => console.error('[avatar] avtomatik avatar migratsiyasi:', err.message)))
     .then(() => initHrSchema()).then(() => initAttendanceSchema()).then(() => initBotSchema()).then(() => {
     app.listen(PORT, BIND_HOST, () => {
         console.log(`Mavriyat.uz server: port ${PORT}`);

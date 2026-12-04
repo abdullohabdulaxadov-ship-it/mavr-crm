@@ -58,7 +58,7 @@ async function computeRaw(pool, month) {
         pool.query(`SELECT group_id, student_id, date::text AS date, status FROM study_attendance WHERE date BETWEEN $1::date AND $2::date`, [start, end]),
         pool.query(`SELECT student_id, member_id, kind, amount, period_index, date::text AS date FROM study_ledger WHERE voided_at IS NULL AND date <= $1::date`, [end]),
         pool.query(`SELECT student_id, date::text AS date FROM twosix_faceid WHERE revoked_at IS NULL AND date BETWEEN $1::date AND $2::date`, [start, end]).catch(() => ({ rows: [] })),
-        pool.query(`SELECT s.id, s.name, s.extra_data, l.manager_id FROM students s LEFT JOIN leads l ON l.id = s.extra_data->'leadRef'->>'id'`),
+        pool.query(`SELECT s.id, s.name, s.extra_data, l.manager_id FROM students s LEFT JOIN leads l ON l.id = s.extra_data->'leadRef'->>'id' WHERE NOT ${require('./staffDemo').staffDemoSql('s')}`),
         pool.query(`SELECT employee_id, SUM(amount)::bigint AS sum FROM staff_penalties WHERE status = 'active'${lateOn ? '' : " AND kind <> 'late'"} AND date BETWEEN $1::date AND $2::date GROUP BY employee_id`, [start, end]).catch(() => ({ rows: [] })),
         json(pool, 'teacherRates', {}), json(pool, 'ropSalaryRules', {}), leadBoard.getTeams(pool),
     ]);

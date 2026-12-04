@@ -306,7 +306,7 @@ async function teacherGroups(employeeId) {
 async function teacherStudents(employeeId) {
     const { rows } = await pool.query(`
         SELECT id, name, group_name, subject, lesson_day_of_week, lesson_time, extra_data
-        FROM students WHERE teacher_id = $1 OR assistant_teacher_id = $1 ORDER BY name
+        FROM students s WHERE (teacher_id = $1 OR assistant_teacher_id = $1) AND NOT ${require('./staffDemo').staffDemoSql('s')} ORDER BY name
     `, [employeeId]);
     return rows;
 }
