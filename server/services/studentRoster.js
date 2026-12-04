@@ -86,6 +86,16 @@ function notePreview(note) {
         createdAt: note.created_at instanceof Date ? note.created_at.toISOString() : note.created_at };
 }
 
+// Eski modeldagi guruh: PMT (group_name «PMT N» yoki pmtGroup) va Ingliz tili A-guruhi (englishGroup) — study_groups'da emas
+const LEGACY_GROUP_SQL = `((s.subject = 'pmt' AND (s.group_name <> '' OR s.extra_data->'pmtGroup'->>'number' IS NOT NULL))
+                            OR s.extra_data->'englishGroup'->>'number' IS NOT NULL)`;
+// Haqiqiy sinov: slot 'scheduled' VA lid hali sinov bosqichida — to'lov/yakuniy bosqichga o'tgan lidning
+// unutilgan slot'i (eski oqimda o'quvchiga aylangan yoki rad etilgan) o'quvchini «Sinovda»da ushlab turmaydi
+const TRIAL_DONE_STAGES = `('tolov-kutilyapti', 'tolov-jarayonida', 'tolov-yopildi', 'muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar')`;
+const trialLiveSql = alias => `NOT EXISTS (SELECT 1 FROM leads trial_lead WHERE trial_lead.id = ${alias}.lead_id
+                                AND trial_lead.language = ${alias}.lead_lang AND trial_lead.deleted_at IS NULL
+                                AND trial_lead.status IN ${TRIAL_DONE_STAGES})`;
+
 // Ro'yxat va bo'lim sonlari (Faol/Sinovda/…) uchun umumiy FROM/WHERE ($1..$9 parametrlari bilan)
 const ROSTER_FROM = `FROM students s
                 LEFT JOIN leads l ON l.id = s.extra_data->'leadRef'->>'id'
@@ -94,19 +104,20 @@ const ROSTER_FROM = `FROM students s
                 LEFT JOIN LATERAL (
                     SELECT CASE WHEN bool_or(m.status = 'active') THEN 'active'
                         WHEN bool_or(m.status = 'frozen') THEN 'frozen'
+                        -- Eski modeldagi guruh (PMT «PMT N» / Ingliz tili A-guruhi, study_groups'da emas) — o'qiyotgan o'quvchi:
+                        -- «Sinovda» ham, «Guruhsiz» ham emas, o'z holati bo'yicha (left/graduated/frozen, aks holda faol).
+                        -- Sinov yozuvidan OLDIN: lid eski oqimda o'quvchiga aylanganda study_trial_slots 'scheduled' qolib ketadi.
+                        WHEN COUNT(m.student_id) = 0 AND ${LEGACY_GROUP_SQL} THEN
+                            CASE COALESCE(s.extra_data->>'status', '') WHEN 'left' THEN 'left' WHEN 'graduated' THEN 'graduated'
+                                WHEN 'frozen' THEN 'frozen' ELSE 'active' END
                         WHEN EXISTS (SELECT 1 FROM study_trial_slots trial
                             JOIN study_groups trial_group ON trial_group.id = trial.group_id
                             WHERE trial.student_id = s.id AND trial.status = 'scheduled'
-                              AND trial_group.deleted_at IS NULL
+                              AND trial_group.deleted_at IS NULL AND ${trialLiveSql('trial')}
                               AND ($2::text[] IS NULL OR trial_group.data->>'teacherId' = ANY($2::text[])
                                 OR trial_group.data->>'secondTeacherId' = ANY($2::text[]))) THEN 'trial'
                         WHEN bool_or(m.status = 'archived') AND s.extra_data->>'status' = 'graduated' THEN 'graduated'
                         WHEN bool_or(m.status = 'archived') THEN 'left'
-                        -- PMT: guruhlari eski modelda (group_name «PMT N», study_groups'da emas) — guruhi bor o'quvchi
-                        -- «Guruhsiz» emas, o'z holati bo'yicha (status: left/graduated/frozen, aks holda faol)
-                        WHEN COUNT(m.student_id) = 0 AND s.subject = 'pmt' AND s.group_name <> '' THEN
-                            CASE COALESCE(s.extra_data->>'status', '') WHEN 'left' THEN 'left' WHEN 'graduated' THEN 'graduated'
-                                WHEN 'frozen' THEN 'frozen' ELSE 'active' END
                         ELSE 'unassigned' END AS lifecycle
                     FROM study_group_members m JOIN study_groups g ON g.id = m.group_id
                     WHERE m.student_id = s.id AND g.deleted_at IS NULL
@@ -251,7 +262,7 @@ function createService({ pool, groups }) {
                 s.extra_data->>'status' AS status,
                 s.extra_data->'leadRef'->>'id' AS lead_id,
                 s.extra_data->'leadRef'->>'lang' AS lead_lang,
-                sm.name AS manager_name, ${CATEGORY_SQL} AS category ${from}
+                sm.name AS manager_name, ${CATEGORY_SQL} AS category, life.lifecycle ${from}
                 ORDER BY s.name COLLATE "C", s.id LIMIT $13 OFFSET $14`,
             [...base, filters.balanceState ? Math.max(1, totalItems) : filters.pageSize,
                 filters.balanceState ? 0 : (filters.page - 1) * filters.pageSize]);
@@ -270,6 +281,7 @@ function createService({ pool, groups }) {
                 FROM study_trial_slots t JOIN study_groups g ON g.id = t.group_id
                 LEFT JOIN hr_employees teacher ON teacher.id = g.data->>'teacherId'
                 WHERE t.student_id = ANY($1::text[]) AND t.status = 'scheduled' AND g.deleted_at IS NULL
+                  AND ${trialLiveSql('t')}
                   AND ($2::text[] IS NULL OR g.data->>'teacherId' = ANY($2::text[])
                     OR g.data->>'secondTeacherId' = ANY($2::text[]))`, [ids, teacherIds]) : { rows: [] };
             const { rows: settingsRows } = ids.length
@@ -301,12 +313,14 @@ function createService({ pool, groups }) {
             const today = groups.todayTashkent();
             const data = students.map(student => {
                 const own = memberMap.get(student.id) || [];
-                const trial = trialMap.get(student.id);
+                // Eski guruhdagi (PMT) o'quvchida unutilgan sinov slot'i ko'rsatilmaydi — holat SQL'dagi bilan bir xil
+                const trial = student.lifecycle === 'trial' || own.some(member => member.status !== 'archived')
+                    ? trialMap.get(student.id) : null;
                 return { id: student.id, name: student.name, phone: student.phone || '', subject: student.subject, groupName: student.group_name || '',
                     serialCode: student.serial_code || null,
                     avatarUrl: safeStudentAvatar(student.avatar_url) || '',
                     leadRef: student.lead_id && student.lead_lang ? { id: student.lead_id, lang: student.lead_lang } : null,
-                    managerName: student.manager_name || null, category: student.category || 'naqd', lifecycle: lifecycle(own, trial, student.status),
+                    managerName: student.manager_name || null, category: student.category || 'naqd', lifecycle: student.lifecycle || lifecycle(own, trial, student.status),
                     groups: own.map(member => ({ id: member.group_id, memberId: member.id, name: member.group_data?.name || null,
                         courseId: member.group_data?.courseId || null, teacherName: member.teacher_name || null,
                         time: member.group_data?.timeStart || null, status: member.status }))
