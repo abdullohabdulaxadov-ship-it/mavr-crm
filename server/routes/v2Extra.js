@@ -107,7 +107,10 @@ r.get('/hr/attendance-day', authRequired, h('GET att day', async req => {
 // D-A1: sinov darslari — guruh va vaqt sinov yozuvidan (study_trial_slots), qolgani lid yozuvidan
 r.get('/trials', authRequired, h('GET trials', async req => {
     // Ustoz faqat o'z guruhlaridagi (asosiy yoki ikkinchi ustoz) sinov darslarini ko'radi
+    // Filtr SQL ichida (LIMIT dan oldin) — boshqa ustozlarning yozuvlari limitni «yeb» qo'ymasin. Sahifalash: ?page=&pageSize= (≤1000)
     const tIds = req.user?.role === 'teacher' ? await sg.hrIdsForUser(pool, req.user.id) : null;
+    const limit = Math.min(1000, Math.max(1, Number.parseInt(req.query.pageSize, 10) || 500));
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1); const offset = (page - 1) * limit;
     const { rows } = await pool.query(`SELECT l.id, l.name, l.phone, l.status, l.stage, l.language, l.extra_data->'trialLesson' AS tl, to_char(l.updated_at AT TIME ZONE 'Asia/Tashkent', 'YYYY-MM-DD') AS upd,
             t.group_id, to_char(t.trial_date, 'YYYY-MM-DD') AS trial_date, t.time_start, t.status AS slot_status, t.attendance,
             g.data->>'name' AS group_name, g.data->>'timeStart' AS group_time, e.name AS teacher,
@@ -117,9 +120,10 @@ r.get('/trials', authRequired, h('GET trials', async req => {
           LEFT JOIN study_groups g ON g.id = COALESCE(t.group_id, l.extra_data->'trialLesson'->>'groupId')
           LEFT JOIN hr_employees e ON e.id = g.data->>'teacherId'
          WHERE l.deleted_at IS NULL AND (t.lead_id IS NOT NULL OR l.status = 'sinov-darsida' OR l.extra_data ? 'trialLesson')
-         ORDER BY t.trial_date DESC NULLS LAST, l.updated_at DESC LIMIT 200`);
-    const mine = x => !tIds || [x.tid, x.tid2, (x.tl || {}).teacherId].some(v => v && tIds.includes(v));
-    return { items: rows.filter(mine).map(x => {
+           AND ($1::text[] IS NULL OR g.data->>'teacherId' = ANY($1) OR g.data->>'secondTeacherId' = ANY($1) OR l.extra_data->'trialLesson'->>'teacherId' = ANY($1))
+         ORDER BY t.trial_date DESC NULLS LAST, l.updated_at DESC LIMIT $2 OFFSET $3`, [tIds, limit + 1, offset]);
+    const more = rows.length > limit; if (more) rows.pop();
+    return { page, pageSize: limit, hasMore: more, items: rows.map(x => {
         const tl = x.tl || {};
         const att = String(x.attendance || tl.attendance?.status || tl.attendance || '');
         return { id: x.id, name: x.name || '—', phone: x.phone || '', language: x.language || '', group: x.group_name || tl.groupName || '', teacher: x.teacher || '',

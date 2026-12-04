@@ -578,23 +578,42 @@ async function lockGroup(client, id) {
 
 // J-AcadGroupEdit: faqat xona va Telegram havolasi (sotuvdagi raqamli guruhdan avtomatik yaratilgan guruhda
 // sana/kurs bo'lmasligi mumkin — to'liq saveGroup strict tekshiruvidan o'tmaydi). Xona bandligi tekshiriladi.
+// Faqat so'rovda KELGAN maydonlar yangilanadi (roomId yuborilmasa xona bo'shatilmaydi); o'zgarish guruh tarixiga yoziladi.
 async function setGroupSlot(id, input, actor) {
     return tx(async client => {
         const settings = await getSettings(client);
         const row = await lockGroup(client, id);
-        const roomId = text(input?.roomId, 40);
-        const telegramLink = text(input?.telegramLink, 200);
-        if (!telegramLink || !TELEGRAM_LINK_RE.test(telegramLink)) throw badRequest("Telegram havola https://t.me/... ko'rinishida bo'lishi kerak");
-        if (roomId && !settings.rooms.some(r => r.id === roomId)) throw badRequest('Xona topilmadi');
-        const data = { ...(row.data || {}), roomId, telegramLink, updatedAt: new Date().toISOString(), updatedBy: actor };
-        const others = (await loadGroups(client)).map(r => rowToGroup(r));
-        const conflict = findRoomConflict({ ...rowToGroup(row), ...data, id }, others);
-        if (conflict) {
-            const room = settings.rooms.find(r => r.id === roomId)?.name || '';
-            throw badRequest(`${room} bu vaqtda band: «${conflict.name}» guruhi (${conflict.timeStart})`, 409, { code: 'ROOM_BUSY' });
+        const has = k => input && Object.prototype.hasOwnProperty.call(input, k) && input[k] !== undefined && input[k] !== null;
+        if (!has('roomId') && !has('telegramLink')) throw badRequest("O'zgartiriladigan maydon yo'q (roomId yoki telegramLink)");
+        const prev = row.data || {};
+        const patch = {};
+        if (has('roomId')) {
+            const roomId = text(input.roomId, 40);
+            if (roomId && !settings.rooms.some(r => r.id === roomId)) throw badRequest('Xona topilmadi');
+            patch.roomId = roomId;
+        }
+        if (has('telegramLink')) {
+            const telegramLink = text(input.telegramLink, 200);
+            if (!telegramLink || !TELEGRAM_LINK_RE.test(telegramLink)) throw badRequest("Telegram havola https://t.me/... ko'rinishida bo'lishi kerak");
+            patch.telegramLink = telegramLink;
+        }
+        const changed = Object.keys(patch).filter(k => String(prev[k] || '') !== String(patch[k] || ''));
+        if (!changed.length) return { group: rowToGroup(row), changed: [] };
+        const data = { ...prev, ...patch, updatedAt: new Date().toISOString(), updatedBy: actor };
+        if (changed.includes('roomId') && data.roomId) {
+            const others = (await loadGroups(client)).map(r => rowToGroup(r));
+            const conflict = findRoomConflict({ ...rowToGroup(row), ...data, id }, others);
+            if (conflict) {
+                const room = settings.rooms.find(r => r.id === data.roomId)?.name || '';
+                throw badRequest(`${room} bu vaqtda band: «${conflict.name}» guruhi (${conflict.timeStart})`, 409, { code: 'ROOM_BUSY' });
+            }
         }
         const { rows: [next] } = await client.query('UPDATE study_groups SET data = $2, updated_at = now() WHERE id = $1 RETURNING *', [id, JSON.stringify(data)]);
-        return { group: rowToGroup(next) };
+        const roomName = rid => settings.rooms.find(r => r.id === rid)?.name || rid || "yo'q";
+        const parts = changed.map(k => k === 'roomId' ? `Xona: ${roomName(prev.roomId)} → ${roomName(data.roomId)}` : 'Telegram havola yangilandi');
+        await logEvent(client, { groupId: id, kind: 'group-updated', text: `O'zgartirildi: ${parts.join(', ')}`, actor,
+            data: Object.fromEntries(changed.map(k => [k, { from: prev[k] || '', to: data[k] || '' }])) });
+        return { group: rowToGroup(next), changed };
     });
 }
 
@@ -883,9 +902,17 @@ function rowToMember(r) {
         startDate: date(r.start_date), endDate: date(r.end_date), data: r.data || {},
         name: r.student_name || '', phone: r.student_phone || '', parentPhone: extra.parentPhone || '',
         avatarUrl: require('./studentAvatar').effectiveStudentAvatar(extra, r.student_id, r.student_name) || '',
+        // 2+6 o'quvchi (yagona manba: twoSixActivation.is26 — students.extra_data / a'zolik data.program)
+        twoSix: require('./twoSixActivation').is26(extra, [r.data]),
         createdAt: r.created_at?.toISOString?.() || r.created_at,
     };
 }
+
+// 2+6 davomati: guruh tegi '2+6' yoki o'quvchining o'zi 2+6 (twoSixActivation.is26) — belgi Face ID dan keladi
+const isTwoSixGroup = group => (group?.tags || []).includes('2+6');
+const isTwoSixMember = (group, member) => isTwoSixGroup(group) || Boolean(member?.twoSix);
+// Ustoz roli 2+6 o'quvchi belgisini qo'lda o'zgartira olmaydi (admin/boshqaruvchi/qabulxona/sotuv — mavjud qoida bo'yicha)
+const twoSixLockedFor = user => user?.role === 'teacher';
 
 // ── A'zolik amallari ──
 
@@ -1309,10 +1336,23 @@ function rowToMark(r) {
 async function getAttendance(groupId, month, user) {
     const group = await groupAccessForUser(groupId, user);
     const { start, end } = monthBounds(month);
-    const { rows } = await pool.query(
-        `SELECT * FROM study_attendance WHERE group_id = $1 AND date BETWEEN $2 AND $3`, [groupId, start, end]
-    );
-    return { month, lessons: lessonDates(group, month), marks: rows.map(rowToMark), today: todayTashkent() };
+    const [{ rows }, { rows: memRows }] = await Promise.all([
+        pool.query(`SELECT * FROM study_attendance WHERE group_id = $1 AND date BETWEEN $2 AND $3`, [groupId, start, end]),
+        pool.query(`SELECT m.student_id, m.data, s.extra_data AS student_extra FROM study_group_members m JOIN students s ON s.id = m.student_id
+                    WHERE m.group_id = $1 AND m.status <> 'archived'`, [groupId]),
+    ]);
+    // 2+6 o'quvchilar va ularning Face ID belgilari (twosix_faceid) — ustoz ekranlarida «faqat ko'rish» bo'limi uchun
+    const twoSixIds = memRows.filter(r => isTwoSixMember(group, { twoSix: require('./twoSixActivation').is26(r.student_extra || {}, [r.data]) })).map(r => r.student_id);
+    let face = [];
+    if (twoSixIds.length) {
+        try {
+            const { rows: fr } = await pool.query(`SELECT student_id, date::text AS date, source FROM twosix_faceid
+                WHERE student_id = ANY($1) AND revoked_at IS NULL AND date BETWEEN $2 AND $3`, [twoSixIds, start, end]);
+            face = fr.map(r => ({ studentId: r.student_id, date: r.date, source: r.source }));
+        } catch (e) { if (e.code !== '42P01') throw e; }
+    }
+    return { month, lessons: lessonDates(group, month), marks: rows.map(rowToMark), today: todayTashkent(),
+        twoSix: { groupTag: isTwoSixGroup(group), studentIds: twoSixIds, face, locked: twoSixLockedFor(user) } };
 }
 
 async function missedCount(client, groupId, studentId, today = todayTashkent()) {
@@ -1365,6 +1405,9 @@ async function markAttendance(groupId, { studentId, date, status, note }, user, 
         const members = await loadMembersOfStudent(client, groupId, text(studentId, 100));
         const member = members.find(m => memberCoversDate(m, date));
         if (!member) throw badRequest("O'quvchi bu sanada guruhda bo'lmagan", 404);
+        if (twoSixLockedFor(user) && isTwoSixMember(group, member)) {
+            throw badRequest("2+6 o'quvchi davomati Face ID dan keladi — ustoz o'zgartira olmaydi", 403, { code: 'TWOSIX_FACEID_ONLY' });
+        }
         if (!clear && isFrozenOn(member, date)) throw badRequest("O'quvchi bu sanada muzlatilgan");
         const { rows: prevRows } = await client.query(
             `SELECT * FROM study_attendance WHERE group_id = $1 AND student_id = $2 AND date = $3`, [groupId, member.studentId, date]
@@ -1413,7 +1456,9 @@ async function markAllPresent(groupId, { date }, user, actor) {
             `SELECT m.*, s.name AS student_name, s.phone AS student_phone, s.extra_data AS student_extra
              FROM study_group_members m JOIN students s ON s.id = m.student_id WHERE m.group_id = $1`, [groupId]
         );
-        const eligible = new Map(rows.map(rowToMember).filter(m => memberCoversDate(m, date) && !isFrozenOn(m, date)).map(m => [m.studentId, m]));
+        // Ustoz «Hammasi keldi» bosganda 2+6 o'quvchilar o'tkazib yuboriladi (ularning belgisi Face ID dan)
+        const eligible = new Map(rows.map(rowToMember).filter(m => memberCoversDate(m, date) && !isFrozenOn(m, date)
+            && !(twoSixLockedFor(user) && isTwoSixMember(group, m))).map(m => [m.studentId, m]));
         let count = 0;
         for (const m of eligible.values()) {
             const res = await client.query(

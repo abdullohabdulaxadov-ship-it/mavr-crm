@@ -225,16 +225,26 @@ function bookingRow(r) {
         studentId: r.student_id, studentName: r.student_name || '', studentPhone: r.student_phone || '', studentAvatar: r.student_id ? require('./studentAvatar').effectiveStudentAvatar(r.student_extra, r.student_id, r.student_name) : '',
         date: r.date, start: r.start_time, end: r.end_time, status: r.status, note: r.note || '', topic: r.topic || '',
         createdBy: r.created_by || '', confirmed: !!r.confirmed_at,
+        groupName: r.group_name || '', teacherName: r.teacher_name || '',
     };
 }
 
 const BOOKING_SELECT = `
     SELECT b.id, b.assistant_id, b.student_id, to_char(b.date,'YYYY-MM-DD') AS date, b.start_time, b.end_time,
            b.status, b.note, b.topic, b.created_by, b.confirmed_at, e.name AS assistant_name, s.name AS student_name, s.phone AS student_phone,
-           s.extra_data AS student_extra
+           s.extra_data AS student_extra, sgx.group_name, sgx.teacher_name
       FROM assistant_bookings b
       LEFT JOIN hr_employees e ON e.id = b.assistant_id
-      LEFT JOIN students s ON s.id = b.student_id`;
+      LEFT JOIN students s ON s.id = b.student_id
+      -- J-AsstSession: o'quvchining faol guruhi (ingliz tili guruhi birinchi) va uning ustozi
+      LEFT JOIN LATERAL (
+        SELECT g.data->>'name' AS group_name, te.name AS teacher_name
+          FROM study_group_members m
+          JOIN study_groups g ON g.id = m.group_id AND g.deleted_at IS NULL
+          LEFT JOIN hr_employees te ON te.id = g.data->>'teacherId'
+         WHERE m.student_id = b.student_id AND m.status = 'active'
+         ORDER BY (g.sales_lang = 'english' OR g.data->>'courseId' ILIKE '%engl%') DESC NULLS LAST, m.start_date DESC NULLS LAST
+         LIMIT 1) sgx ON true`;
 
 async function studentOverview(studentId) {
     await ensureTables();
