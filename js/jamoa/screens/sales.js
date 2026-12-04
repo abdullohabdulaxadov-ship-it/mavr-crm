@@ -34,6 +34,12 @@ export function mgrStats(mk = monthKey(), from = '') {
   const src = store.state.salesLeadStats || allLeads();
   const by = {};
   for (const m of managers()) by[m.id] = { id: m.id, name: m.name, avatar: m.avatar || '', leads: 0, deals: 0, sum: 0 };
+  // Oy kesimi — D-R1 desktop bilan bir manba/formula (js/salesMonth.js)
+  if (!from && self.MAVR_SALES_MONTH) {
+    const ids = new Set([...Object.keys(by), ...src.map(l => l.managerId).filter(Boolean)]);
+    for (const id of ids) { const r = self.MAVR_SALES_MONTH.monthSales(src, id, mk); by[id] = { ...(by[id] || { id, name: mgrName(id) || 'Menejer', avatar: '' }), ...r }; }
+    return Object.values(by).sort((a, b) => b.sum - a.sum || b.deals - a.deals);
+  }
   for (const l of src) {
     const id = l.managerId; if (!id) continue;
     const b = by[id] ||= { id, name: mgrName(id) || 'Menejer', leads: 0, deals: 0, sum: 0 };

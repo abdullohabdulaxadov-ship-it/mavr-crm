@@ -230,13 +230,16 @@ async function guardCancel(pool, user, penaltyId) {
 const isMobileUA = ua => /iphone|ipad|android|mobile|jamoa/i.test(String(ua || ''));
 function crmTime(sessions, now = new Date()) {
     // Har sessiyaning faol oralig'i (yaratilgan → oxirgi faollik) — joriy hafta (Du–Ya) va bugun bo'yicha
-    const day = new Date(now); day.setHours(0, 0, 0, 0);
-    const week = new Date(day); week.setDate(day.getDate() - ((day.getDay() + 6) % 7));
+    // Kun chegarasi — Toshkent vaqti (UTC+5), server qaysi zonada bo'lishidan qat'i nazar
+    const TZ = 5 * 3600000;
+    const loc = new Date(now.getTime() + TZ);
+    const day = new Date(Date.UTC(loc.getUTCFullYear(), loc.getUTCMonth(), loc.getUTCDate()) - TZ);
+    const week = new Date(day.getTime() - ((loc.getUTCDay() + 6) % 7) * 864e5);
     const sum = from => {
         const r = { desktop: 0, mobile: 0 };
         for (const s of sessions) {
             const a = Math.max(new Date(s.created_at).getTime(), from.getTime());
-            const b = new Date(s.last_seen).getTime();
+            const b = Math.min(new Date(s.last_seen).getTime(), now.getTime());
             if (!(b > a)) continue;
             r[isMobileUA(s.user_agent) ? 'mobile' : 'desktop'] += Math.round((b - a) / 60000);
         }
@@ -247,8 +250,8 @@ function crmTime(sessions, now = new Date()) {
     // Hafta kunlari (Du..Ya) bo'yicha: [kun boshi, kun oxiri) kesishmasi
     const days = [];
     for (let i = 0; i < 7; i++) {
-        const a0 = new Date(week); a0.setDate(week.getDate() + i);
-        const b0 = new Date(a0); b0.setDate(a0.getDate() + 1);
+        const a0 = new Date(week.getTime() + i * 864e5);
+        const b0 = new Date(a0.getTime() + 864e5);
         const r = { desktop: 0, mobile: 0 };
         for (const s of sessions) {
             const a = Math.max(new Date(s.created_at).getTime(), a0.getTime());

@@ -161,7 +161,9 @@
         const ini = name.split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase();
         const av = user?.avatar || user?.photoUrl;
         const sal = day?.salary == null ? '—' : `${fmt(day.salary)} soʻm`;
-        const vals = c.kpis.map(k => /Maoshim/.test(k[0]) ? sal : '—');
+        let ms = null;
+        if (r === 'sales_manager' && window.MAVR_SALES_MONTH) { try { const src = getItem(STORAGE_KEYS.salesLeadStats, null) || Object.values(getItem(STORAGE_KEYS.leads, {}) || {}).flat(); const mid = user?.linkedManagerId || ''; const now = new Date(Date.now() + 5 * 3600000); ms = window.MAVR_SALES_MONTH.monthSales(src, mid, now.toISOString().slice(0, 7)); } catch { ms = null; } }
+        const vals = c.kpis.map(k => /Maoshim/.test(k[0]) ? sal : (k[0] === 'Oy sotuvi' && ms) ? `${ms.deals} ta` : (k[0] === 'Yangi lidlar' && ms) ? String(ms.leads) : '—');
         const kp = (k, v) => `<div class="g rise" style="position: relative; border-radius: 22px; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow: hidden">${k[2] ? `<img src="${IMG}${k[2]}" alt="" class="fl" style="position: absolute; right: 12px; top: 10px; width: 54px; height: 54px; animation-delay: -${k[3]}s">` : ''}<span style="font-size: 12px; font-weight: 600; color: #4A5873; text-transform: uppercase; letter-spacing: .04em; padding-right: 56px">${esc(k[0])}</span><span class="h" style="font-size: 28px; font-weight: 700; color: #16233B">${esc(v)}</span><span style="font-size: 12.5px; color: #27519F; font-weight: 600">${esc(k[1])}</span></div>`;
         const cell = (l, v) => `<div style="flex: 1; padding: 12px; border-radius: 16px; background: rgba(39,81,159,0.06)"><span style="font-size: 12px; color: #4A5873">${l}</span><div class="h" style="font-size: 18px; font-weight: 700">${esc(v)}</div></div>`;
         const sect = (t, body) => `<section class="g" style="border-radius: 24px; padding: 20px 22px; "><div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px"><h2 class="h" style="margin: 0; font-size: 18px">${t}</h2></div>${body}</section>`;

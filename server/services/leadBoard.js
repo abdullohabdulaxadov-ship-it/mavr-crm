@@ -247,16 +247,19 @@ async function funnel(pool, user, query = {}) {
     const scope = await scopeFor(pool, user);
     const { params, where } = buildFilters({ ...query, q: '', reason: '' }, scope);
     const whereSql = where.join(' AND ');
-    const [counts, reasons, sources] = await Promise.all([
+    const [counts, reasons, sources, conv] = await Promise.all([
         pool.query(`SELECT stage, COUNT(*)::int AS n FROM leads WHERE ${whereSql} GROUP BY stage`, params),
         pool.query(`SELECT cancel_reason, COUNT(*)::int AS n FROM leads WHERE ${whereSql} AND stage = 'bekor' GROUP BY cancel_reason ORDER BY n DESC`, params),
         // D-S5: lid manbalari (eng ko'p 5 tasi)
         pool.query(`SELECT COALESCE(NULLIF(source, ''), '—') AS source, COUNT(*)::int AS n FROM leads WHERE ${whereSql} GROUP BY 1 ORDER BY n DESC LIMIT 5`, params).catch(() => ({ rows: [] })),
+        // Haqiqiy o'quvchiga aylanganlar: bosqichi «aylandi» yoki o'quvchi kartasi shu lidga bog'langan (leadRef)
+        pool.query(`SELECT COUNT(*)::int AS n FROM leads WHERE ${whereSql} AND (stage = 'aylandi' OR EXISTS (SELECT 1 FROM students s WHERE s.extra_data->'leadRef'->>'id' = leads.id))`, params).catch(() => null),
     ]);
     const c = Object.fromEntries(counts.rows.map(r => [r.stage, r.n]));
     // Voronka kumulyativ: keyingi bosqichga o'tgan lid oldingisidan ham o'tgan hisoblanadi
-    const aylandi = c.aylandi || 0;
-    const tashrif = (c.tashrif || 0) + aylandi;
+    const aylandi = conv ? conv.rows[0].n : (c.aylandi || 0);
+    const linkedOnly = aylandi - (c.aylandi || 0); // bosqichi boshqa, lekin o'quvchi bo'lgan — o'z bosqichidan ayiriladi
+    const tashrif = Math.max(0, (c.tashrif || 0) - linkedOnly) + aylandi;
     const urinilmoqda = (c.urinilmoqda || 0) + tashrif;
     const bekor = c.bekor || 0;
     const yangi = (c.yangi || 0) + urinilmoqda + bekor; // Bekor bo'lganlar ham voronkaga kirgan
