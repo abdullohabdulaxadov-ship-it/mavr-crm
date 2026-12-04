@@ -554,11 +554,11 @@ ${sect('Bugun darslar', lessons.map(l => `<div style="display: flex; gap: 12px; 
             <header><span class="v2-logo"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10l4-4 4 4 4-4 4 4M4 17l4-4 4 4 4-4 4 4"/></svg></span><span class="br">Mavriyat</span><h1 class="h">Onlayn ofis</h1><span class="v2o-of-live">LIVE</span><span style="flex:1"></span>
             <div class="g v2-tabs">${FILTERS.map(([v, l]) => `<button type="button" data-of="${v}" class="${OF.filter === v ? 'on' : ''}">${l}</button>`).join('')}</div>
             <button type="button" class="g v2o-hb" disabled title="Musiqa fayli yoʻq">🎵 Fon musiqasi</button>
-            <button type="button" class="g v2o-hb" id="v2OfSnd" aria-pressed="${OF.sound}">🔔 Ovozlar${OF.sound ? '' : ' · oʻchiq'}</button>
+            <button type="button" class="g v2o-hb" id="v2OfSnd" aria-pressed="${OF.sound}" title="${OF.sound ? 'Ovozlar yoqilgan' : 'Ovozlar oʻchiq'}" style="${OF.sound ? '' : 'opacity:.6'}">🔔 Ovozlar</button>
             <button type="button" class="v2o-hb dark" id="v2OfClose">✕ CRMʻga qaytish</button></header><div class="v2o-of-body"><div class="v2-empty">Yuklanmoqda…</div></div></div>`);
         const ov = document.getElementById('v2Office');
         ov.querySelectorAll('[data-of]').forEach(b => b.onclick = () => { OF.filter = b.dataset.of; ov.querySelectorAll('[data-of]').forEach(x => x.classList.toggle('on', x === b)); renderOffice(); });
-        ov.querySelector('#v2OfSnd').onclick = e => { OF.sound = !OF.sound; localStorage.setItem('v2OfSnd', OF.sound ? '1' : ''); e.currentTarget.textContent = '🔔 Ovozlar' + (OF.sound ? '' : ' · oʻchiq'); e.currentTarget.setAttribute('aria-pressed', OF.sound); };
+        ov.querySelector('#v2OfSnd').onclick = e => { OF.sound = !OF.sound; localStorage.setItem('v2OfSnd', OF.sound ? '1' : ''); e.currentTarget.style.opacity = OF.sound ? '' : '.6'; e.currentTarget.title = OF.sound ? 'Ovozlar yoqilgan' : 'Ovozlar oʻchiq'; e.currentTarget.setAttribute('aria-pressed', OF.sound); };
         ov.querySelector('#v2OfClose').onclick = closeOffice;
         ov.addEventListener('click', e => { if (!e.target.closest('.pp, .v2o-pop')) ov.querySelector('.v2o-pop')?.remove(); });
         document.addEventListener('keydown', escClose);
