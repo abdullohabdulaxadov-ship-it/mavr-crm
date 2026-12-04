@@ -165,6 +165,7 @@ ${(d.notes || []).map(n => `<p style="margin: 0; font-size: 13px; color: #9A3412
         window.V2Ops?.syncLock();
         try {
             if (ctx.v2page === 'kommunal') { el.innerHTML = ''; return await window.V2Ops.kommunal(el); }
+            if (window.V2Stu?.[ctx.v2page]) return await window.V2Stu[ctx.v2page](el, ctx.v2id);
             const hr = window.V2HR;
             if (hr && hr[ctx.v2page]) return await hr[ctx.v2page](el, ctx.v2id);
             await ({ salary, rooms, institutions }[ctx.v2page] || salary)(el);

@@ -5,10 +5,15 @@ const { safeStudentAvatar } = require('./studentAvatar');
 
 const ALLOWED_ROLES = new Set(['admin', 'rop', 'boshliq', 'sales_manager', 'teacher']);
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
+const CATEGORIES = ['2+6', 'kasblar', 'ilm-fan', 'naqd'];
+// O'quvchi toifasi SQL'da: lid extra_data (twoSixCategory → K-Kasblar → program) yoki o'quvchining o'z program'i
+const CATEGORY_SQL = `CASE WHEN l.extra_data->>'twoSixCategory' IN ('2+6', 'kasblar', 'ilm-fan', 'naqd') THEN l.extra_data->>'twoSixCategory'
+    WHEN l.extra_data->>'twoSixStatus' = 'K-Kasblar' THEN 'kasblar'
+    WHEN l.extra_data->>'program' = '2+6' OR s.extra_data->>'program' = '2+6' THEN '2+6' ELSE 'naqd' END`;
 const SUBJECTS = ['english', 'russian', 'pmt', 'german', 'korean', 'math', 'native', 'homework', 'programming'];
 
 function parseFilters(query = {}) {
-    const allowed = ['page', 'pageSize', 'q', 'lifecycle', 'groupId', 'courseId', 'teacherId', 'managerId', 'balanceState', 'subject'];
+    const allowed = ['page', 'pageSize', 'q', 'lifecycle', 'groupId', 'courseId', 'teacherId', 'managerId', 'balanceState', 'subject', 'category'];
     if (!query || typeof query !== 'object' || Object.keys(query).some(key => !allowed.includes(key))) {
         throw fail('Ro‘yxat filtri noto‘g‘ri');
     }
@@ -37,8 +42,10 @@ function parseFilters(query = {}) {
     }
     // Kurs (students.subject) — server/db.js LEAD_LANGUAGES
     if (query.subject !== undefined && query.subject !== '' && !SUBJECTS.includes(query.subject)) throw fail('Kurs noto‘g‘ri');
+    // Toifa (2+6 / Kelajak kasblari / Ilm-fan / Naqd) — lid toifasi (js/twoSix.js categoryOf bilan bir xil)
+    if (query.category !== undefined && query.category !== '' && !CATEGORIES.includes(query.category)) throw fail('Toifa noto‘g‘ri');
     return { page, pageSize, q: (query.q || '').trim(), lifecycle: query.lifecycle || null,
-        balanceState: query.balanceState || null, subject: query.subject || null, ...ids };
+        balanceState: query.balanceState || null, subject: query.subject || null, category: query.category || null, ...ids };
 }
 
 function lifecycle(members, trial = null, status = '') {
@@ -148,7 +155,9 @@ const ROSTER_FROM = `FROM students s
                       AND NOT EXISTS (SELECT 1 FROM study_group_members legacy_m WHERE legacy_m.student_id = s.id)))
                   AND ($8::text IS NULL OR l.manager_id = $8)
                   AND ($9::text IS NULL OR life.lifecycle = $9)
-                  AND ($10::text IS NULL OR COALESCE(NULLIF(s.subject, ''), 'english') = $10)`;
+                  AND ($10::text IS NULL OR COALESCE(NULLIF(s.subject, ''), 'english') = $10)
+                  AND ($12::text IS NULL OR (CASE WHEN $12 = '2+6' THEN (${CATEGORY_SQL}) IN ('2+6', 'kasblar', 'ilm-fan')
+                    ELSE (${CATEGORY_SQL}) = $12 END))`;
 
 // Faqat kurs (tarif) bo'yicha filtr va u PMT kursi bo'lsa — eski modeldagi PMT o'quvchilari ham kiradi
 async function legacyPmtCourse(client, filters) {
@@ -228,7 +237,7 @@ function createService({ pool, groups }) {
             const base = [managerId, teacherIds, filters.q,
                 filters.groupId || filters.courseId || filters.teacherId ? 'group-filter' : null,
                 filters.groupId, filters.courseId, filters.teacherId, filters.managerId, filters.lifecycle, filters.subject,
-                await legacyPmtCourse(client, filters)];
+                await legacyPmtCourse(client, filters), filters.category];
             const { rows: [count] } = await client.query(`SELECT COUNT(*)::text AS total ${from}`, base);
             const totalItems = Number(count.total);
             if (!Number.isSafeInteger(totalItems)) throw fail('Ro‘yxat hajmini hisoblab bo‘lmadi', 500);
@@ -242,8 +251,8 @@ function createService({ pool, groups }) {
                 s.extra_data->>'status' AS status,
                 s.extra_data->'leadRef'->>'id' AS lead_id,
                 s.extra_data->'leadRef'->>'lang' AS lead_lang,
-                sm.name AS manager_name ${from}
-                ORDER BY s.name COLLATE "C", s.id LIMIT $12 OFFSET $13`,
+                sm.name AS manager_name, ${CATEGORY_SQL} AS category ${from}
+                ORDER BY s.name COLLATE "C", s.id LIMIT $13 OFFSET $14`,
             [...base, filters.balanceState ? Math.max(1, totalItems) : filters.pageSize,
                 filters.balanceState ? 0 : (filters.page - 1) * filters.pageSize]);
             const ids = students.map(student => student.id);
@@ -297,7 +306,7 @@ function createService({ pool, groups }) {
                     serialCode: student.serial_code || null,
                     avatarUrl: safeStudentAvatar(student.avatar_url) || '',
                     leadRef: student.lead_id && student.lead_lang ? { id: student.lead_id, lang: student.lead_lang } : null,
-                    managerName: student.manager_name || null, lifecycle: lifecycle(own, trial, student.status),
+                    managerName: student.manager_name || null, category: student.category || 'naqd', lifecycle: lifecycle(own, trial, student.status),
                     groups: own.map(member => ({ id: member.group_id, memberId: member.id, name: member.group_data?.name || null,
                         courseId: member.group_data?.courseId || null, teacherName: member.teacher_name || null,
                         time: member.group_data?.timeStart || null, status: member.status }))
@@ -343,7 +352,7 @@ function createService({ pool, groups }) {
             }
             const legacyPmt = await legacyPmtCourse(client, filters);
             const args = sub => [managerId, teacherIds, filters.q, filters.groupId || filters.courseId || filters.teacherId ? 'group-filter' : null,
-                filters.groupId, filters.courseId, filters.teacherId, filters.managerId, null, sub, legacyPmt];
+                filters.groupId, filters.courseId, filters.teacherId, filters.managerId, null, sub, legacyPmt, filters.category];
             const { rows } = await client.query(`SELECT life.lifecycle, COUNT(*)::int AS n ${ROSTER_FROM} GROUP BY life.lifecycle`, args(filters.subject));
             // Kurs dropdown sonlari: har bo'lim (lifecycle) × kurs (kurs filtrisiz)
             const { rows: bySub } = await client.query(`SELECT life.lifecycle, COALESCE(NULLIF(s.subject, ''), 'english') AS subject, COUNT(*)::int AS n

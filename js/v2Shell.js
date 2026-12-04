@@ -137,7 +137,7 @@
                 p.addEventListener('click', e => {
                     const l = e.target.closest('[data-gs-lead]'), s = e.target.closest('[data-gs-stu]');
                     if (l) { close(); input.value = ''; window.switchTab('leads2'); window.LeadsV2?.search?.(l.dataset.gsLead); }
-                    else if (s) { close(); location.assign(`/students/${encodeURIComponent(s.dataset.gsStu)}`); }
+                    else if (s) { close(); window.switchTab('v2page', { v2page: 'student', v2id: s.dataset.gsStu }); }
                 });
             }
             p.innerHTML = html;
@@ -187,6 +187,7 @@
             if (sc > score) { score = sc; best = id; }
         });
         if (!best && tab === 'v2page' && ['kommunal', 'salary'].includes(ctx.v2page) && document.querySelector('[data-v2-item="finance"]')) best = 'finance';
+        if (!best && tab === 'v2page' && ['student', 'student-cats'].includes(ctx.v2page)) best = ['students', 'myStudents'].find(id => document.querySelector(`[data-v2-item="${id}"]`)) || null;
         if (!best && tab === 'v2page' && ctx.v2page === 'staff') best = ['hr', 'staff'].find(id => document.querySelector(`[data-v2-item="${id}"]`)) || null;
         if (!best && tab === 'twosix' && ctx.twosixView === 'subsidy' && document.querySelector('[data-v2-item="finance"]')) best = 'finance';
         if (!best && tab === 'books2') best = (MENU.MENUS[roleKey] || []).flatMap(([, ids]) => ids).find(id => itemTarget(id)?.tab === 'leads2') || null;
