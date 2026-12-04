@@ -74,7 +74,9 @@ async function compute(pool, month) {
             const startMonth = m.start_date.slice(0, 7);
             if (startMonth === month) {
                 S(mgr).sales++;
-                S(mgr).newStudents.push({ studentId: sid, firstMonthPaidInFull: firstAmt > 0 && paidUntil(end) >= firstAmt });
+                // Birinchi oyda umuman to'lamagan (0 so'm) o'quvchi menejer bonusiga (40k/80k) kirmaydi
+                const paidFirst = paidUntil(end);
+                if (paidFirst > 0) S(mgr).newStudents.push({ studentId: sid, firstMonthPaidInFull: firstAmt > 0 && paidFirst >= firstAmt });
             } else if (startMonth < month && firstAmt) {
                 const prevEnd = sg.shiftDate(start, -1);
                 if (paidUntil(prevEnd) < firstAmt && paidUntil(end) >= firstAmt && paidUntil(prevEnd) > 0) S(mgr).lateRemainders++;
