@@ -463,7 +463,7 @@ ${sect('Kirim usullari', kv('Naqd', so(meth(/naqd|cash/i))) + kv('Karta', so(met
     async function textbook() {
         const el = takeRoot('tab-teachers-section'); if (!el) return;
         shell().setTitle('Akademik boʻlim', "Mavr English — kitob, kurs rejasi, Student App bilan bogʻliq");
-        let d; try { d = await (await fetch('data/textbook/en-part1.json', { cache: 'no-cache' })).json(); } catch (e) { el.innerHTML = `<div class="g v2-placeholder"><b>—</b>${esc(e.message)}</div>`; return; }
+        let d; try { d = await api('/api/v2/textbook/en-part1'); } catch (e) { el.innerHTML = `<div class="g v2-placeholder"><b>—</b>${esc(e.message)}</div>`; return; }
         const n = v => v == null ? '—' : esc(v);
         const TABS = [['Sinov darslari', 'teachers-section', {}], ["Yordamchi mashg'ulotlari", 'assistant-sessions', {}], ['Ustozlar reytingi', 'teachers-section', { teachersSection: 'rating' }], ['Darslik', 'teachers-section', { teachersSection: 'textbook' }]];
         const tab = (t, i) => `<a href="#" role="tab" data-tb="${i}" aria-selected="${i === 3}" style="height: 36px; padding: 0 14px; border-radius: 12px; display: flex; align-items: center; gap: 6px; font-size: 13.5px; ${i === 3 ? 'font-weight: 700; background: #16233B; color: #FFFFFF' : 'font-weight: 500; color: #33415C'}">${t[0]}</a>`;

@@ -18,6 +18,11 @@ const curMonth = () => sg.todayTashkent().slice(0, 7);
 r.get('/salary', authRequired, h('GET salary', req => salary.preview(pool, req.user, /^\d{4}-\d{2}$/.test(req.query.month || '') ? req.query.month : curMonth())));
 r.put('/salary/teacher-rate', ...w, h('PUT rate', req => salary.setRate(pool, req.user, req.body?.employeeId, req.body?.rate)));
 r.put('/salary/rop-rule', ...w, h('PUT rop', req => salary.setRopRule(pool, req.user, req.body?.employeeId, req.body?.rule)));
+// D-A4 darslik: Mavr English 1-qism ro'yxati (server/data/textbook/en-part1.json)
+r.get('/textbook/:part', authRequired, (req, res) => {
+    if (!/^en-part\d$/.test(req.params.part)) return res.status(404).json({ error: 'Topilmadi' });
+    res.sendFile(require('path').join(__dirname, '..', 'data', 'textbook', req.params.part + '.json'), err => { if (err && !res.headersSent) res.status(404).json({ error: 'Topilmadi' }); });
+});
 r.get('/institutions', authRequired, h('GET inst', req => inst.list(pool, req.user)));
 r.post('/institutions', ...w, h('POST inst', req => inst.add(pool, req.user, req.body)));
 r.get('/institutions/:id', authRequired, h('GET inst one', req => inst.detail(pool, req.user, req.params.id)));
