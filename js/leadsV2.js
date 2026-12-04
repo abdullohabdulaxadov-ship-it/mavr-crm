@@ -21,11 +21,14 @@
     const canDelete = () => Boolean(shell()?.can('leads.delete'));
 
     // Modal yopilganda doskani yangilash (eski «Lid qo'shish» va «O'quvchiga aylantirish» oynalari)
-    if (typeof window.closeModal === 'function' && !window.closeModal.__v2) {
+    // leadsV2.js app.js'dan OLDIN yuklanadi — ilgak birinchi render'da (closeModal paydo bo'lgach) o'rnatiladi
+    function hookCloseModal() {
+        if (typeof window.closeModal !== 'function' || window.closeModal.__v2) return;
         const orig = window.closeModal;
         window.closeModal = function () { const r = orig.apply(this, arguments); const f = window.__v2AfterModal; window.__v2AfterModal = null; if (f) setTimeout(f, 300); return r; };
         window.closeModal.__v2 = true;
     }
+    hookCloseModal();
 
     function managers() {
         const list = typeof window.getHrEmployees === 'function' ? window.getHrEmployees() : [];
@@ -71,7 +74,7 @@
     const toifaLabel = id => (TS.CATEGORIES.find(c => c.id === id) || TS.CATEGORIES[0]).label;
     function dropdown(key, label, value, options, note) {
         return `<div class="v2-dd" data-dd="${key}"><button type="button" class="g v2-sel" aria-haspopup="listbox" aria-expanded="false"><small>${esc(label)}</small>${esc(value)}<span class="c">▾</span></button>
-            <div role="listbox" class="g v2-dd-menu">${options.map(o => `<div role="option" tabindex="0" data-v="${esc(o.id)}" class="${o.on ? 'on' : ''}" aria-selected="${o.on}"><span>${esc(o.label)}</span><span>${o.on ? '✓' : esc(o.n ?? '')}</span></div>`).join('')}${note ? `<div class="note">${esc(note)}</div>` : ''}</div></div>`;
+            <div role="listbox" class="g v2-dd-menu">${options.map(o => `<div role="option" tabindex="0" data-v="${esc(o.id)}" class="${o.on ? 'on' : ''}" aria-selected="${o.on}"><span>${esc(o.label)}</span><span>${o.on ? '✓ ' : ''}${esc(o.n ?? '')}</span></div>`).join('')}${note ? `<div class="note">${esc(note)}</div>` : ''}</div></div>`;
     }
     function toolbar() {
         const cc = S.data?.courseCounts || {};
@@ -598,6 +601,7 @@ ${!converted && shell()?.can('leads.convert') ? `<button type="button" data-dcon
     }
 
     function render(ctx = {}) {
+        hookCloseModal();
         root = document.getElementById('leads2Root');
         S.view = ['stats', 'teams'].includes(ctx.leadsView) ? ctx.leadsView : 'board';
         if (ctx.statsKind) S.statsKind = ctx.statsKind;
