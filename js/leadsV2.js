@@ -20,14 +20,43 @@
     const canStage = () => Boolean(shell()?.can('leads.stage'));
     const canDelete = () => Boolean(shell()?.can('leads.delete'));
 
-    // Modal yopilganda doskani yangilash (eski «Lid qo'shish» va «O'quvchiga aylantirish» oynalari)
+    // Doskani yangilash — oyna yopilishiga emas, lid SAQLANISHIGA bog'langan:
+    //  • app.js persistLeadChange har muvaffaqiyatli saqlashdan keyin «mavr:lead-saved» hodisasini chiqaradi →
+    //    debounce bilan doska qayta chiziladi (ko'p oynali zanjirda ham har qadamdan keyin);
+    //  • oynalar zanjiri tugaganda (closeModal'dan keyin yangi oyna ochilmasa) — __v2AfterModal bir marta ishlaydi.
+    //    Zanjir o'rtasida (keyingi oyna ochilsa) ilgak o'chmaydi — keyingi yopilishni kutadi.
     // leadsV2.js app.js'dan OLDIN yuklanadi — ilgak birinchi render'da (closeModal paydo bo'lgach) o'rnatiladi
+    const modalOpen = () => { const o = document.getElementById('modalOverlay'); return Boolean(o && o.style.display && o.style.display !== 'none'); };
+    let chainTimer = null;
     function hookCloseModal() {
         if (typeof window.closeModal !== 'function' || window.closeModal.__v2) return;
         const orig = window.closeModal;
-        window.closeModal = function () { const r = orig.apply(this, arguments); const f = window.__v2AfterModal; window.__v2AfterModal = null; if (f) setTimeout(f, 300); return r; };
+        window.closeModal = function () {
+            const r = orig.apply(this, arguments);
+            if (window.__v2AfterModal) {
+                clearTimeout(chainTimer);
+                chainTimer = setTimeout(() => {
+                    if (modalOpen()) return; // zanjirning keyingi oynasi ochildi — oxirgisi yopilganda
+                    const f = window.__v2AfterModal; window.__v2AfterModal = null;
+                    if (f) f();
+                }, 400);
+            }
+            return r;
+        };
         window.closeModal.__v2 = true;
     }
+    hookCloseModal();
+    let savedTimer = null;
+    const boardMounted = () => Boolean(root && root.isConnected && root.offsetParent !== null && document.getElementById('leads2Root') === root); // Sotuv sahifasi ochiq
+    function scheduleRefresh(ms = 500) {
+        clearTimeout(savedTimer);
+        savedTimer = setTimeout(async () => {
+            if (!boardMounted()) return;
+            try { await window.waitForAllLeadPersistence?.(); } catch { /* xato — baribir serverdagi holat chiziladi */ }
+            refresh();
+        }, ms);
+    }
+    window.addEventListener('mavr:lead-saved', () => scheduleRefresh());
     hookCloseModal();
 
     function managers() {
@@ -214,7 +243,14 @@
         const after = async () => { await window.waitForLeadPersistence?.(id); await refresh(); };
         try {
             if (typeof window.applyLeadStatusDrop === 'function') {
-                if (typeof window.whenLeadsReady === 'function') await window.whenLeadsReady();
+                if (typeof window.whenLeadsReady === 'function' && !window.leadsAreReady?.()) {
+                    // Birinchi sudrash: lidlar keshi hali yuklanmoqda — kartada belgi (bir necha soniya bo'sh turmasin)
+                    const cardEl = document.querySelector(`.v2-lcard[data-lead="${CSS.escape(String(id))}"]`);
+                    cardEl?.insertAdjacentHTML('beforeend', '<div data-v2busy role="status" style="font-size: 12px; font-weight: 600; color: #27519F; display: flex; align-items: center; gap: 6px"><span class="v2-busy-sp" style="width: 12px; height: 12px; border-radius: 50%; border: 2px solid rgba(39,81,159,0.25); border-top-color: #27519F; animation: v2bootSp .8s linear infinite"></span>Yuklanmoqda…</div>');
+                    cardEl?.setAttribute('aria-busy', 'true');
+                    try { await window.whenLeadsReady(); }
+                    finally { cardEl?.querySelector('[data-v2busy]')?.remove(); cardEl?.removeAttribute('aria-busy'); }
+                }
                 const local = window.getLeadById?.(lang, id);
                 if (local) {
                     const fromLegacy = typeof window.normalizeLeadStatus === 'function' ? window.normalizeLeadStatus(local.status, lang) : from;

@@ -582,7 +582,8 @@ async function bootApp() {
             window.location.href = 'login.html';
             return;
         }
-        window.__mavrBoot?.plain();
+        // V2: eski UI ochilmaydi — skeleton ustida «Ma'lumot yuklanmadi · Qayta urinish» (index.html boot)
+        if (window.__mavrBoot?.error) window.__mavrBoot.error(err.message); else window.__mavrBoot?.plain();
         const main = document.querySelector('.content-main') || document.body;
         main.innerHTML = `<div class="card" style="margin:40px;text-align:center;padding:40px">
             <h2>Server bilan ulanish yo'q</h2>
@@ -24963,9 +24964,10 @@ function needsPaymentPrompt(fromStatus, toStatus) {
     return toStatus === 'tolov-jarayonida';
 }
 
-function getLeadColumnIndex(status) {
-    const id = normalizeLeadStatus(status);
-    const idx = getLeadColumns().findIndex(c => c.id === id);
+function getLeadColumnIndex(status, lang) {
+    // lang berilsa — lidning o'z voronkasi (PMT lidi V2 doskada ingliz tili filtri ostida ham to'g'ri hisoblanadi)
+    const id = lang === undefined ? normalizeLeadStatus(status) : normalizeLeadStatus(status, lang);
+    const idx = getLeadColumns(lang).findIndex(c => c.id === id);
     return idx >= 0 ? idx : 0;
 }
 
@@ -24992,12 +24994,12 @@ let _mvCascade = null; // { lang, leadId, fromStatus, finalStatus }
 // 10-vazifa: tashlab ketilgan "Test topshirdi" ustuni — 'pmt-test-result' qadami
 // (test qadamidan keyin; pmtTestResult to'g'ri bo'lsa qayta so'ralmaydi).
 function getSkippedSurveySteps(fromStatus, toStatus, lead, lang) {
-    const fromIdx = getLeadColumnIndex(fromStatus);
-    const toIdx   = getLeadColumnIndex(toStatus);
+    const fromIdx = getLeadColumnIndex(fromStatus, lang);
+    const toIdx   = getLeadColumnIndex(toStatus, lang);
     if (toIdx <= fromIdx) return [];
     const steps = [];
-    for (const col of getLeadColumns()) {
-        const idx = getLeadColumnIndex(col.id);
+    for (const col of getLeadColumns(lang)) {
+        const idx = getLeadColumnIndex(col.id, lang);
         if (idx <= fromIdx || idx >= toIdx) continue;
         if (col.id === 'boglanildi'     && (lang === 'pmt'
             ? pmtConnectedStepNeeded(lang, toStatus, lead)
@@ -29761,6 +29763,8 @@ function persistLeadChange(lang, lead) {
             _leadServerVersions.set(leadId, saved.updatedAt);
             updateCachedLeadVersion(lang, leadId, saved.updatedAt);
         }
+        // V2 Sotuv Kanbani (js/leadsV2.js) shu hodisa bilan doskani yangilaydi (ko'p oynali zanjirda ham)
+        try { window.dispatchEvent(new CustomEvent('mavr:lead-saved', { detail: { lang, id: leadId, status: saved.status || snapshot.status } })); } catch { /* eski brauzer */ }
         return saved;
     }).catch(async err => {
         console.error('Lidni saqlash xatoligi:', err.message);
