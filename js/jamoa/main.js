@@ -235,7 +235,7 @@ export { toast };
 // Sana maydonlari brauzer tilidan qat'i nazar «01.12.2026» ko'rinishida (uz) chiqadi:
 // native input[type=date] saqlanadi (qiymat ISO, tanlagich ishlaydi), ustiga matn qatlami qo'yiladi.
 function uzDates(root) {
-  root.querySelectorAll('input[type=date]:not([data-uzd])').forEach(inp => {
+  root.querySelectorAll('input[type=date]:not([data-uzd])').forEach(inp => { if (getComputedStyle(inp).opacity === '0') { inp.dataset.uzd = 'skip'; return; }
     inp.dataset.uzd = '1';
     const cs = getComputedStyle(inp); const pl = parseFloat(cs.paddingLeft) + parseFloat(cs.borderLeftWidth), font = cs.font, col = cs.color;
     const w = document.createElement('span'); w.className = 'uzd';
