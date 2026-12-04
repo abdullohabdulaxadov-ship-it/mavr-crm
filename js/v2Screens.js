@@ -366,13 +366,21 @@
     // ── D-O1: O'quvchilar (StudentRoster bilan bir manba; amallar roster dialoglari orqali) ──
     const STU = { lc: 'active', page: 1, q: {} };
     const LC = [['active', 'Faol'], ['trial', 'Sinovda'], ['frozen', 'Muzlatilgan'], ['left', 'Tark etgan'], ['graduated', 'Tamomlagan'], ['unassigned', 'Guruhsiz']];
+    // Global qidiruv (yuqoridagi «Lid, o'quvchi, guruh qidirish») shu ro'yxatni serverda filtrlaydi
+    function searchStudents(q) { const v = String(q || '').trim().slice(0, 80); if (v) STU.q.q = v; else delete STU.q.q; STU.page = 1; return students(); }
     async function students() {
+        const seq = (STU.seq = (STU.seq || 0) + 1);
         const el = mount('tab-students', 'O1'); if (!el) return;
+        const tb0 = el.querySelector('tbody'); if (tb0) tb0.innerHTML = '<tr><td colspan="7" style="padding: 16px 14px; color: #4A5873">Yuklanmoqda…</td></tr>';
         const qs = o => new URLSearchParams({ page: String(o.page || 1), pageSize: String(o.size || 20), lifecycle: o.lc, ...STU.q }).toString();
-        const [main, opts, ...counts] = await Promise.all([api('/api/students?' + qs({ lc: STU.lc, page: STU.page })).catch(() => null), api('/api/students/options').catch(() => null), ...LC.map(([k]) => api('/api/students?' + qs({ lc: k, size: 1 })).catch(() => null))]);
-        if (!el.isConnected) return;
+        const { balanceState: _bs, ...cq } = STU.q;
+        // 3 ta so'rov (avval 8 ta): sahifa, filtr variantlari (bir marta), bo'limlar soni (bitta so'rovda)
+        const [main, opts, counts] = await Promise.all([api('/api/students?' + qs({ lc: STU.lc, page: STU.page })).catch(() => null),
+            STU.opts ? Promise.resolve(STU.opts) : api('/api/students/options').then(o => (STU.opts = o)).catch(() => null),
+            api('/api/students/counts?' + new URLSearchParams(cq).toString()).catch(() => null)]);
+        if (!el.isConnected || seq !== STU.seq) return;
         const tl = el.querySelector('[role=tablist]');
-        tl?.querySelectorAll('[role=tab]').forEach((a, i) => { const [k] = LC[i] || []; if (!k) return; setTab(a, k === STU.lc); const n = a.querySelector('span'); if (n) n.textContent = counts[i]?.pagination ? String(counts[i].pagination.totalItems) : '—'; a.onclick = e => { e.preventDefault(); STU.lc = k; STU.page = 1; document.querySelector(`#studentRosterRoot [data-roster-lifecycle="${k}"]`)?.click(); students(); }; });
+        tl?.querySelectorAll('[role=tab]').forEach((a, i) => { const [k] = LC[i] || []; if (!k) return; setTab(a, k === STU.lc); const n = a.querySelector('span'); if (n) n.textContent = counts && counts[k] != null ? String(counts[k]) : '—'; a.onclick = e => { e.preventDefault(); STU.lc = k; STU.page = 1; document.querySelector(`#studentRosterRoot [data-roster-lifecycle="${k}"]`)?.click(); students(); }; });
         const data = main?.data || []; const pg = main?.pagination || { page: 1, totalItems: 0, totalPages: 1, pageSize: 20 };
         const chip = (ok, title, d) => `<span title="${esc(title)}" style="height: 26px; padding: 0 8px; border-radius: 8px; display: flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 700; ${ok == null ? TAG.grey : ok ? 'background: rgba(21,128,61,0.12); color: #15803D' : 'background: rgba(180,35,24,0.10); color: #B42318'}"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>${ok == null ? '—' : ok ? '✓' : '✗'}</span>`;
         const bal = b => { const a = b?.amount; if (a == null) return '<b>—</b><div style="font-size: 11.5px; color: #4A5873">Aniqlanmagan</div>'; return b.state === 'debt' ? `<b style="color: #B42318">−${fmt(Math.abs(a))} so'm</b><div style="font-size: 11.5px; color: #4A5873">Qarzdor</div>` : b.state === 'credit' ? `<b style="color: #15803D">+${fmt(a)} so'm</b><div style="font-size: 11.5px; color: #4A5873">Avans</div>` : `<b>0 so'm</b><div style="font-size: 11.5px; color: #4A5873">To'langan</div>`; };
@@ -387,8 +395,17 @@
                 bal(s.balance), `<button type="button" aria-label="Amallar" data-stu-act="${esc(s.id)}" style="width: 32px; height: 32px; border: 0; border-radius: 10px; background: rgba(22,35,59,0.05)">${dots}</button>`];
         }, "O'quvchi topilmadi");
         // Amallar: StudentRoster qatori (dialoglar body'da) — yo'q bo'lsa profil
-        el.querySelectorAll('[data-stu-act]').forEach(b => b.onclick = e => { e.stopPropagation(); const id = b.dataset.stuAct; const rb = document.querySelector(`#studentRosterRoot [data-roster-action][data-id="${CSS.escape(id)}"]`); if (rb) rb.click(); else location.assign(`/students/${encodeURIComponent(id)}`); });
-        el.querySelectorAll('[data-stu]').forEach(tr => { tr.style.cursor = 'pointer'; tr.onclick = () => location.assign(`/students/${encodeURIComponent(tr.dataset.stu)}`); });
+        // Hodisalar delegatsiyasi: jadvalga bitta handler
+        const tbl = el.querySelector('table');
+        if (tbl && !tbl.dataset.deleg) {
+            tbl.dataset.deleg = '1';
+            tbl.addEventListener('click', e => {
+                const b = e.target.closest('[data-stu-act]');
+                if (b) { e.stopPropagation(); const id = b.dataset.stuAct; const rb = document.querySelector(`#studentRosterRoot [data-roster-action][data-id="${CSS.escape(id)}"]`); if (rb) rb.click(); else location.assign(`/students/${encodeURIComponent(id)}`); return; }
+                const tr = e.target.closest('[data-stu]'); if (tr) location.assign(`/students/${encodeURIComponent(tr.dataset.stu)}`);
+            });
+        }
+        el.querySelectorAll('[data-stu]').forEach(tr => { tr.style.cursor = 'pointer'; });
         // Filtrlar (API bilan bir xil kalitlar)
         const o = opts || {};
         const mk = (text, key, list) => { const b = byText(el, 'button', text); if (b) dropdown(b, text.split(':')[0], list, STU.q[key] || '', v => { if (v) STU.q[key] = v; else delete STU.q[key]; STU.page = 1; students(); }); };
@@ -518,5 +535,5 @@
         return true;
     }
 
-    window.V2Screens = { route, old, cash, income, report, attendance, leaves, vacancies, trials, students, target, studentApp, analytics, settings, _fill: fill };
+    window.V2Screens = { route, old, cash, income, report, attendance, leaves, vacancies, trials, students, searchStudents, target, studentApp, analytics, settings, _fill: fill };
 })();

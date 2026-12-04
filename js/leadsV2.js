@@ -85,25 +85,67 @@
             ${modes}<button type="button" class="g v2-btn" id="v2FilterBtn">Filtr${n ? `<span class="n">${n}</span>` : ''}<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button>${add}</div>`;
     }
 
-    // Lid kartasi (D-S1a2): nom + izoh, oxirgi izoh qatori, menejer · vaqt. Avatar va «→» yo'q.
+    // Lid kartasi — kanvas D-S1 (Sotuv · Lidlar) 1:1: ism + menejer avatari, telefon · maktab,
+    // yorliqlar (lid turi, dastur) va vaqt. Glass blur kartalarda yo'q (yuzlab karta — scroll yengil).
+    const MON3 = ['yan', 'fev', 'mar', 'apr', 'may', 'iyn', 'iyl', 'avg', 'sen', 'okt', 'noy', 'dek'];
+    const ICON = {
+        clock: '<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+        phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
+        tg: '<path d="M21 4L3 11l6 2 2 6 3-4 5 4z"/>',
+        sms: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8"/>',
+        arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+        doc: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>',
+        x: '<path d="M6 6l12 12M18 6L6 18"/>',
+        cap: '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2 9 2 12 0v-5"/>',
+    };
+    const ico = (k, size = 15, stroke = 'currentColor') => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${stroke}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
+    function fmtPhone(p) {
+        const d = String(p || '').replace(/\D/g, '');
+        if (d.length === 12 && d.startsWith('998')) return `+998 ${d.slice(3, 5)} ${d.slice(5, 8)} ${d.slice(8, 10)} ${d.slice(10)}`;
+        if (d.length === 9) return `+998 ${d.slice(0, 2)} ${d.slice(2, 5)} ${d.slice(5, 7)} ${d.slice(7)}`;
+        return String(p || '');
+    }
+    function dayLabel(v) {
+        const d = v ? new Date(v) : null; if (!d || isNaN(d)) return '—';
+        const tk = x => (window.tkIso ? window.tkIso(x) : new Date(x).toISOString().slice(0, 10));
+        const days = Math.round((Date.parse(tk(new Date())) - Date.parse(tk(d))) / 864e5);
+        if (days <= 0) return 'bugun';
+        if (days <= 7) return `${days} kun`;
+        const t = window.tkDate ? window.tkDate(d) : d;
+        return `${t.getDate()}-${MON3[t.getMonth()]}`;
+    }
+    const TYPE_LABEL = { target: 'Target', promo: 'Promo', organic: 'Organik' };
+    const CHIP_BLUE = 'font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; background: rgba(39,81,159,0.10); color: #1D3E7D; white-space: nowrap';
+    const CHIP_GREY = 'font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; background: rgba(22,35,59,0.06); color: #33415C; white-space: nowrap';
+    const CHIP_RED = 'font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; background: rgba(180,35,24,0.10); color: #B42318; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0';
+    let mgrCache = null;
+    function mgrAvatar(id) {
+        if (!id) return '';
+        if (!mgrCache) mgrCache = new Map();
+        if (!mgrCache.has(id)) {
+            const e = (typeof window.getHrEmployees === 'function' ? window.getHrEmployees() : []).find(x => String(x.id) === String(id));
+            const url = e ? (e.avatar || e.photoUrl || shell()?.avatarUrl(e.id) || '') : '';
+            mgrCache.set(id, url
+                ? `<img src="${esc(url)}" alt="" title="${esc(e?.name || '')}" loading="lazy" decoding="async" style="width: 24px; height: 24px; border-radius: 12px; object-fit: cover; flex-shrink: 0; box-shadow: 0 0 0 2px #FFFFFF">`
+                : (e ? shell().avatar(e.name, 24) : ''));
+        }
+        return mgrCache.get(id);
+    }
     function card(it) {
-        const meta = [it.phone || null, it.source || null].filter(Boolean).join(' · ') || '—';
-        // Issiq/Iliq/Sovuq (D-S1a2): oxirgi harakatdan beri — <24 soat issiq, <3 kun iliq, aks holda sovuq
-        const idle = (Date.now() - new Date(it.updatedAt || it.createdAt || 0).getTime()) / 36e5;
-        const temp = idle < 24 ? ['red', 'Issiq'] : idle < 72 ? ['amber', 'Iliq'] : ['cyan', 'Sovuq'];
-        const reason = it.stage === 'bekor' ? `<span class="v2-tag red">${esc(it.cancelReason || '—')}</span>` : `<span class="v2-tag ${temp[0]}">${temp[1]}</span>`;
-        return `<article class="g v2-card" tabindex="0" draggable="${canStage()}" data-lead="${esc(it.id)}">
-            <div class="t"><div><b>${esc(it.name || '—')}</b><small>${esc(meta)}</small></div>${reason}</div>
-            <div class="c"><span>${it.lastComment ? esc(it.lastComment) : 'Izoh yo\'q'}</span></div>
-            <div class="m"><span style="flex:1">${esc(managerName(it.managerId))}</span><time>${esc(timeLabel(it.createdAt))}</time></div>
-        </article>`;
+        const meta = [fmtPhone(it.phone) || null, it.school || null].filter(Boolean).join(' · ') || (it.source || '—');
+        const type = TYPE_LABEL[it.leadType] || (/target|reklama/i.test(it.source || '') ? 'Target' : 'Organik');
+        const chips = `<span style="${CHIP_BLUE}">${esc(type)}</span>${it.program ? `<span style="${CHIP_GREY}">${esc(it.program)}</span>` : ''}${it.stage === 'bekor' && it.cancelReason ? `<span style="${CHIP_RED}">${esc(it.cancelReason)}</span>` : ''}`;
+        return `<article class="g v2-lcard" tabindex="0" draggable="${canStage()}" data-lead="${esc(it.id)}" aria-label="${esc(it.name || 'Lid')}">
+<div style="display: flex; align-items: center; gap: 8px"><span style="font-weight: 700; font-size: 13.5px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">${esc(it.name || '—')}</span>${mgrAvatar(it.managerId)}</div>
+<span style="font-size: 12.5px; color: #33415C">${esc(meta)}</span>
+<div style="display: flex; align-items: center; gap: 6px; min-width: 0">${chips}<span style="margin-left: auto; display: flex; align-items: center; gap: 4px; font-size: 12px; color: #4A5873; white-space: nowrap">${ICON.clock}${esc(dayLabel(it.createdAt))}</span></div></article>`;
     }
     function column(col) {
         const more = col.count - col.items.length;
         return `<section class="v2-col" data-stage="${col.id}" aria-label="${esc(col.label)}">
             <div class="g v2-col-h"><span class="dot" style="background:${STAGE_DOT[col.id]}"></span><b>${esc(col.label)}</b><span class="n">${col.count}</span></div>
             <div class="v2-col-list">${col.items.map(card).join('') || '<div class="v2-empty">Lid yo\'q</div>'}</div>
-            ${more > 0 ? `<button type="button" class="v2-more" data-more="${col.id}">+ yana ${more} ta</button>` : ''}
+            ${more > 0 ? `<button type="button" class="v2-more" data-more="${col.id}">+ yana ${Math.min(more, PAGE)} ta <span style="opacity:.7">(${more} qoldi)</span></button>` : ''}
         </section>`;
     }
     function boardHtml() {
@@ -165,35 +207,138 @@
         } catch (e) { window.showMiniToast?.(e.message || 'Saqlanmadi'); await refresh(); }
     }
 
+    // ── Lid kartasi (kanvas D-S2): o'ng tomonda panel — aloqa tugmalari, bosqich, ma'lumot, tarix, izoh ──
+    const DRAWER_STEPS = ['yangi', 'urinilmoqda', 'tashrif', 'aylandi'];
+    const STEP_LABEL = { yangi: 'Yangi', urinilmoqda: 'Urinilmoqda', tashrif: 'Tashrif', aylandi: "O'quvchi" };
+    function fullManagerName(id) {
+        const e = (typeof window.getHrEmployees === 'function' ? window.getHrEmployees() : []).find(x => String(x.id) === String(id));
+        return e?.name || '—';
+    }
+    function dateLong(v) {
+        const d = v ? new Date(v) : null; if (!d || isNaN(d)) return '—';
+        const M = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+        const t = window.tkDate ? window.tkDate(d) : d;
+        return `${t.getDate()}-${M[t.getMonth()]}`;
+    }
+    function whenShort(v) {
+        const d = v ? new Date(v) : null; if (!d || isNaN(d)) return '';
+        const t = window.tkDate ? window.tkDate(d) : d;
+        const hm = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+        const lbl = dayLabel(v);
+        return lbl === 'bugun' ? `bugun ${hm}` : lbl === '1 kun' ? `kecha ${hm}` : dateLong(v).replace(/(\d+)-(\w{3})\w*/, '$1-$2');
+    }
+    function nextStep(lead) {
+        const now = Date.now();
+        const r = (lead?.comments || []).filter(c => c?.type === 'follow-up-reminder' && c.reminderAt && Date.parse(c.reminderAt) >= now - 36e5)
+            .sort((a, b) => Date.parse(a.reminderAt) - Date.parse(b.reminderAt))[0];
+        if (!r) return '—';
+        const t = window.tkDate ? window.tkDate(new Date(r.reminderAt)) : new Date(r.reminderAt);
+        const hm = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+        const lbl = dayLabel(r.reminderAt);
+        return `${lbl === 'bugun' ? 'Bugun' : dateLong(r.reminderAt)} ${hm} — qayta qo'ng'iroq`;
+    }
+    function timelineHtml(lead, it) {
+        const list = (lead?.comments || []).slice(-4).reverse();
+        if (!list.length) return `<div style="font-size: 13px; color: #4A5873">${esc(it.lastComment || "Hali izoh yo'q")}</div>`;
+        return list.map(c => {
+            const t = String(c.type || 'manual');
+            const text = String(c.text || '').trim();
+            const k = /call|qong|recording/.test(t) || /^qo.ng.iroq/i.test(text) ? 'phone' : /sms|telegram/.test(t) ? 'sms'
+                : /stage|status|system|failed|sifatsiz|bekor/.test(t) || /^(holat|bosqich)/i.test(text) ? 'arrow' : 'doc';
+            const title = k === 'doc' && t === 'manual' ? `Izoh: «${text}»` : text;
+            return `<div style="display: flex; gap: 12px"><span style="width: 30px; height: 30px; border-radius: 15px; background: rgba(39,81,159,0.1); color: #27519F; display: flex; align-items: center; justify-content: center; flex-shrink: 0">${ico(k)}</span><div style="min-width: 0"><div style="font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical">${esc(title || '—')}</div><div style="font-size: 12px; color: #4A5873">${esc([c.author || '', whenShort(c.createdAt)].filter(Boolean).join(' · '))}</div></div></div>`;
+        }).join('');
+    }
+    function closeDrawer() {
+        document.getElementById('v2LeadDrawer')?.remove();
+        document.getElementById('v2LeadDrawerBg')?.remove();
+        document.removeEventListener('keydown', drawerKey, true);
+    }
+    function drawerKey(e) { if (e.key === 'Escape') { e.stopPropagation(); closeDrawer(); } }
+    function drawerHtml(it, lead) {
+        const converted = it.stage === 'aylandi';
+        const curIdx = DRAWER_STEPS.indexOf(it.stage);
+        const type = TYPE_LABEL[it.leadType] || 'Organik';
+        const sub = [it.school, it.program, type].filter(Boolean).join(' · ');
+        const phone = fmtPhone(it.phone);
+        const digits = String(it.phone || '').replace(/\D/g, '');
+        const btnA = 'height: 44px; border-radius: 13px; border: 0; font-weight: 700; font-size: 13.5px; display: flex; align-items: center; justify-content: center; gap: 7px; text-decoration: none';
+        const steps = DRAWER_STEPS.map((id, i) => {
+            const on = it.stage !== 'bekor' && i <= curIdx;
+            const cur = i === curIdx;
+            const can = canStage() && !converted && id !== 'aylandi' && id !== it.stage;
+            return `<button type="button" ${can ? `data-dstep="${id}"` : 'disabled'} style="flex: 1; display: grid; gap: 6px; border: 0; background: none; padding: 0; text-align: left; font: inherit; cursor: ${can ? 'pointer' : 'default'}"><div style="height: 6px; border-radius: 3px; background: ${on ? '#27519F' : 'rgba(39,81,159,0.15)'}"></div><span style="font-size: 11.5px; font-weight: ${cur ? 700 : 500}; color: ${on ? '#16233B' : '#4A5873'}">${esc(STEP_LABEL[id])}</span></button>`;
+        }).join('');
+        const box = (l, v) => `<div style="padding: 10px 12px; border-radius: 13px; background: rgba(22,35,59,0.04); min-width: 0"><div style="color: #4A5873; font-size: 11.5px">${esc(l)}</div><div style="font-weight: 600; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">${esc(v)}</div></div>`;
+        const ini = shell()?.initials ? shell().initials(it.name) : String(it.name || '?').slice(0, 2).toUpperCase();
+        const extra = [
+            it.stage === 'bekor' ? `<span style="color: #B42318; font-weight: 700">Bekor: ${esc(it.cancelReason || '—')}</span>` : '',
+            canStage() && !converted && it.stage !== 'bekor' ? '<button type="button" data-dcancel style="border: 0; background: none; color: #B42318; font-weight: 600; font-size: 13px; padding: 0; cursor: pointer">Bekor qilish</button>' : '',
+            canDelete() && !converted ? '<button type="button" data-ddel style="border: 0; background: none; color: #4A5873; font-weight: 600; font-size: 13px; padding: 0; cursor: pointer">O\'chirish</button>' : '',
+        ].filter(Boolean).join('<span style="color: #C0C8D6">·</span>');
+        return `<div style="display: flex; align-items: flex-start; gap: 12px"><span style="width: 52px; height: 52px; border-radius: 26px; background: linear-gradient(135deg,#3568C4,#5EC8F2); color: #FFFFFF; font-size: 18px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0">${esc(ini)}</span><div style="flex: 1; min-width: 0"><h2 class="h" style="margin: 0; font-size: 21px">${esc(it.name || 'Lid')}</h2><div style="font-size: 13px; color: #4A5873; margin-top: 4px">${esc(sub || courseLabel(it.language))}</div></div><button type="button" data-dclose aria-label="Yopish" style="width: 36px; height: 36px; border: 0; border-radius: 12px; background: rgba(22,35,59,0.06); display: grid; place-items: center; cursor: pointer">${ico('x', 18)}</button></div>
+<div style="display: grid; grid-template-columns: repeat(3,1fr); gap: 8px"><a ${digits ? `href="tel:+${digits.length === 9 ? '998' + digits : digits}"` : 'aria-disabled="true"'} style="${btnA}; background: #27519F; color: #FFFFFF">${ico('phone', 16, '#FFFFFF')}Qo'ng'iroq</a><a ${digits ? `href="https://t.me/+${digits.length === 9 ? '998' + digits : digits}" target="_blank" rel="noopener"` : 'aria-disabled="true"'} style="${btnA}; background: rgba(39,81,159,0.10); color: #1D3E7D">${ico('tg', 16, '#1D3E7D')}Telegram</a><button type="button" data-dsms style="${btnA}; background: rgba(39,81,159,0.10); color: #1D3E7D; cursor: pointer">${ico('sms', 16, '#1D3E7D')}SMS</button></div>
+<div style="display: flex; gap: 6px">${steps}</div>
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 13px">${box('Telefon', phone || '—')}${box('Menejer', fullManagerName(it.managerId))}${box("Ro'yxatdan o'tgan", dateLong(it.createdAt))}${box('Keyingi qadam', lead ? nextStep(lead) : '…')}</div>
+<div data-dtl style="display: grid; gap: 12px; overflow: auto; min-height: 0">${lead ? timelineHtml(lead, it) : '<div style="font-size: 13px; color: #4A5873">Yuklanmoqda…</div>'}</div>
+${canStage() ? `<label style="display: flex; gap: 8px; align-items: center" class="g"><input data-dcomment placeholder="Izoh yozing…" aria-label="Izoh" maxlength="1000" style="flex: 1; height: 44px; border: 0; background: transparent; padding: 0 14px; font-size: 14px; outline: none; font: inherit"></label>` : ''}
+${extra ? `<div style="display: flex; gap: 10px; align-items: center; font-size: 13px">${extra}</div>` : ''}
+${!converted && shell()?.can('leads.convert') ? `<button type="button" data-dconvert style="margin-top: auto; height: 50px; border-radius: 15px; border: 0; background: #16233B; color: #FFFFFF; font-weight: 700; font-size: 15px; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer">${ico('cap', 18, '#FFFFFF')}O'quvchiga aylantirish → guruh va tarif</button>` : converted ? `<div style="margin-top: auto; font-weight: 700; color: #15803D">${esc(ST.LABELS.aylandi)}</div>` : ''}`;
+    }
     function openLead(id) {
         const it = findItem(id);
         if (!it) return;
-        const converted = it.stage === 'aylandi';
+        closeDrawer();
+        document.body.insertAdjacentHTML('beforeend', `<div id="v2LeadDrawerBg" style="position: fixed; inset: 0; background: rgba(22,35,59,0.28); z-index: 900"></div><aside id="v2LeadDrawer" class="g v2-drawer open" role="dialog" aria-modal="true" aria-label="Lid kartasi" style="position: fixed; right: 18px; top: 18px; bottom: 18px; width: 460px; max-width: calc(100vw - 36px); box-sizing: border-box; border-radius: 26px; padding: 22px; display: flex; flex-direction: column; gap: 16px; background: rgba(255,255,255,0.9); z-index: 901; overflow: auto"></aside>`);
+        const el = document.getElementById('v2LeadDrawer');
+        document.getElementById('v2LeadDrawerBg').onclick = closeDrawer;
+        document.addEventListener('keydown', drawerKey, true);
+        let lead = null;
+        const paintDrawer = () => { el.innerHTML = drawerHtml(it, lead); };
+        paintDrawer();
+        el.querySelector('[data-dclose]')?.focus();
+        // To'liq lid (izohlar tarixi) — bitta so'rov; mahalliy keshda bo'lsa darhol
         const local = typeof window.getLeadById === 'function' ? window.getLeadById(it.language, it.id) : null;
-        const body = `<div style="display:flex;flex-direction:column;gap:10px">
-            <div style="color:#4A5873;font-size:13.5px">${esc([it.phone, it.source, courseLabel(it.language), managerName(it.managerId)].filter(Boolean).join(' · ') || '—')}</div>
-            <div style="font-size:13.5px;background:rgba(22,35,59,.04);border-radius:12px;padding:10px">Oxirgi izoh: ${esc(it.lastComment || '—')}</div>
-            ${converted ? `<div style="font-weight:700;color:#15803D">${esc(ST.LABELS.aylandi)}</div>` : `
-            <div style="font-size:11px;font-weight:700;letter-spacing:.06em;color:#4A5873">BOSQICH</div>
-            <div class="v2-pick">${ST.STAGES.map(s => `<button type="button" data-pick="${s.id}" class="${s.id === it.stage ? 'on' : ''}" ${canStage() ? '' : 'disabled'}>${esc(s.label)}</button>`).join('')}</div>
-            ${it.stage === 'bekor' ? `<div style="font-size:13px">Sabab: <b>${esc(it.cancelReason || '—')}</b></div>` : ''}`}
-        </div>`;
-        const foot = [
-            canDelete() && !converted ? '<button type="button" class="btn-ghost" id="v2LeadDel" style="color:#B42318">O\'chirish</button>' : '',
-            !converted && shell()?.can('leads.convert') ? `<button type="button" class="btn-primary-sm" id="v2LeadConvert" ${local ? '' : 'disabled title="Lid ma\'lumoti yuklanmagan"'}>O'quvchiga aylantirish</button>` : '',
-            '<button type="button" class="btn-ghost" id="v2LeadClose">Yopish</button>',
-        ].join('');
-        window.openModal(esc(it.name || 'Lid'), body, foot);
-        document.getElementById('v2LeadClose').onclick = () => window.closeModal();
-        document.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => { if (b.dataset.pick !== it.stage) { window.closeModal(); moveTo(id, b.dataset.pick); } });
-        const conv = document.getElementById('v2LeadConvert');
-        if (conv) conv.onclick = () => { window.closeModal(); window.__v2AfterModal = () => refresh(); window.openCanonicalPromotionModal(it.language, it.id); };
-        const del = document.getElementById('v2LeadDel');
-        if (del) del.onclick = async () => {
-            if (!confirm(`«${it.name}» lidini o'chirasizmi? (arxivdan tiklash mumkin)`)) return;
-            try { await api(`/api/leads/${encodeURIComponent(id)}`, { method: 'DELETE' }); window.closeModal(); window.showMiniToast?.("Lid o'chirildi"); refresh(); }
-            catch (e) { window.showMiniToast?.(e.message); }
-        };
+        if (local) { lead = local; paintDrawer(); }
+        else api(`/api/leads/item/${encodeURIComponent(id)}`).then(r => { if (r?.lead && el.isConnected) { lead = r.lead; paintDrawer(); } }).catch(() => { /* karta qisqa ma'lumot bilan qoladi */ });
+        el.addEventListener('click', async e => {
+            const t = e.target.closest('button,a'); if (!t || t.disabled) return;
+            if (t.matches('[data-dclose]')) return closeDrawer();
+            if (t.matches('[data-dstep]')) { closeDrawer(); return moveTo(id, t.dataset.dstep); }
+            if (t.matches('[data-dcancel]')) { closeDrawer(); return moveTo(id, 'bekor'); }
+            if (t.matches('[data-dsms]')) {
+                if (typeof window.openLeadSmsTemplateModal === 'function' && window.getLeadById?.(it.language, it.id)) { closeDrawer(); return window.openLeadSmsTemplateModal(it.language, it.id); }
+                const d = String(it.phone || '').replace(/\D/g, ''); if (d) location.href = `sms:+${d.length === 9 ? '998' + d : d}`; return;
+            }
+            if (t.matches('[data-dconvert]')) {
+                closeDrawer();
+                if (typeof window.whenLeadsReady === 'function') await window.whenLeadsReady();
+                window.__v2AfterModal = () => refresh();
+                return window.openCanonicalPromotionModal(it.language, it.id);
+            }
+            if (t.matches('[data-ddel]')) {
+                if (!confirm(`«${it.name}» lidini o'chirasizmi? (arxivdan tiklash mumkin)`)) return;
+                try { await api(`/api/leads/${encodeURIComponent(id)}`, { method: 'DELETE' }); closeDrawer(); window.showMiniToast?.("Lid o'chirildi"); refresh(); }
+                catch (err) { window.showMiniToast?.(err.message); }
+            }
+        });
+        el.addEventListener('keydown', async e => {
+            const inp = e.target.closest?.('[data-dcomment]');
+            if (!inp || e.key !== 'Enter' || !inp.value.trim()) return;
+            e.preventDefault();
+            const text = inp.value.trim().slice(0, 1000);
+            inp.disabled = true;
+            try {
+                if (typeof window.whenLeadsReady === 'function') await window.whenLeadsReady();
+                const author = window.getCurrentUser?.()?.name || 'Admin';
+                const saved = window.updateLeadInStorage?.(it.language, it.id, l => ({ ...l, comments: [...(l.comments || []), window.createLeadComment({ text, author, type: 'manual' })] }));
+                if (!saved) throw new Error('Lid topilmadi');
+                lead = window.getLeadById?.(it.language, it.id) || lead;
+                it.lastComment = text;
+                if (el.isConnected) { paintDrawer(); el.querySelector('[data-dcomment]')?.focus(); }
+                window.showMiniToast?.("Izoh qo'shildi");
+            } catch (err) { inp.disabled = false; window.showMiniToast?.(err.message || 'Saqlanmadi'); }
+        });
     }
 
     function openFilter() {
@@ -334,28 +479,48 @@
         el.querySelector('#v2AddLead')?.addEventListener('click', () => { window.__v2AfterModal = () => refresh(); window.openAddLeadModal?.(); });
         el.querySelectorAll('[data-sk]').forEach(b => b.onclick = () => { S.statsKind = b.dataset.sk; if (S.statsKind === 'schools') return shell().go('schools'); paint(); });
     }
+    // Hodisalar delegatsiyasi: doskaga bitta marta (har kartaga alohida handler yo'q)
     function bindBoard(el) {
-        el.querySelectorAll('[data-lead]').forEach(c => {
-            c.onclick = () => openLead(c.dataset.lead);
-            c.onkeydown = e => { if (e.key === 'Enter') openLead(c.dataset.lead); };
-            c.ondragstart = e => { e.dataTransfer.setData('text/plain', c.dataset.lead); e.dataTransfer.effectAllowed = 'move'; };
+        const board = el.querySelector('.v2-kanban');
+        if (!board) return;
+        board.addEventListener('click', async e => {
+            const more = e.target.closest('[data-more]');
+            if (more) {
+                more.disabled = true;
+                const stage = more.dataset.more;
+                const col = S.data.columns.find(c => c.id === stage);
+                const from = col.items.length;
+                try { await loadMore(stage); } catch (err) { more.disabled = false; window.showMiniToast?.(err.message); return; }
+                const sec = board.querySelector(`.v2-col[data-stage="${CSS.escape(stage)}"]`);
+                if (!sec) return paint();
+                // Faqat yangi kartalar qo'shiladi (butun doska qayta chizilmaydi)
+                sec.querySelector('.v2-col-list').insertAdjacentHTML('beforeend', col.items.slice(from).map(card).join(''));
+                sec.querySelector('.v2-col-h .n').textContent = col.count;
+                const left = col.count - col.items.length;
+                if (left > 0) { more.disabled = false; more.innerHTML = `+ yana ${Math.min(left, PAGE)} ta <span style="opacity:.7">(${left} qoldi)</span>`; }
+                else more.remove();
+                return;
+            }
+            const c = e.target.closest('[data-lead]');
+            if (c) openLead(c.dataset.lead);
         });
-        el.querySelectorAll('[data-more]').forEach(b => b.onclick = async () => { b.disabled = true; await loadMore(b.dataset.more); paint(); });
+        board.addEventListener('keydown', e => { const c = e.target.closest('[data-lead]'); if (c && e.key === 'Enter') openLead(c.dataset.lead); });
+        board.addEventListener('dragstart', e => { const c = e.target.closest('[data-lead]'); if (c) { e.dataTransfer.setData('text/plain', c.dataset.lead); e.dataTransfer.effectAllowed = 'move'; } });
         if (!canStage()) return;
-        el.querySelectorAll('.v2-col').forEach(col => {
-            col.ondragover = e => { e.preventDefault(); col.classList.add('drop'); };
-            col.ondragleave = () => col.classList.remove('drop');
-            col.ondrop = e => {
-                e.preventDefault(); col.classList.remove('drop');
-                const id = e.dataTransfer.getData('text/plain');
-                const it = findItem(id);
-                if (it && it.stage !== col.dataset.stage && it.stage !== 'aylandi') moveTo(id, col.dataset.stage);
-            };
+        board.addEventListener('dragover', e => { const col = e.target.closest('.v2-col'); if (col) { e.preventDefault(); if (!col.classList.contains('drop')) { board.querySelectorAll('.v2-col.drop').forEach(x => x.classList.remove('drop')); col.classList.add('drop'); } } });
+        board.addEventListener('dragleave', e => { const col = e.target.closest('.v2-col'); if (col && !col.contains(e.relatedTarget)) col.classList.remove('drop'); });
+        board.addEventListener('drop', e => {
+            const col = e.target.closest('.v2-col'); if (!col) return;
+            e.preventDefault(); col.classList.remove('drop');
+            const id = e.dataTransfer.getData('text/plain');
+            const it = findItem(id);
+            if (it && it.stage !== col.dataset.stage && it.stage !== 'aylandi') moveTo(id, col.dataset.stage);
         });
     }
 
     async function paint() {
         if (!root) return;
+        mgrCache = null;
         const keepSearch = document.activeElement?.id === 'v2LeadSearch';
         document.body.classList.toggle('v2-leads-board', S.view === 'board'); // «Onlayn ofis» tugmasi faqat shu yerda (D-K9b)
         if (S.view === 'stats') {
@@ -413,5 +578,13 @@
         refresh();
     }
 
-    window.LeadsV2 = { render, refresh, _state: S };
+    // Global qidiruvdan (v2Shell): doska qidiruvini o'rnatadi
+    function search(q) {
+        S.q = String(q || '').trim();
+        const inp = document.getElementById('v2LeadSearch'); if (inp && inp.value !== S.q) inp.value = S.q;
+        if (S.view !== 'board') S.view = 'board';
+        return refresh();
+    }
+
+    window.LeadsV2 = { render, refresh, search, closeDrawer, _state: S };
 })();

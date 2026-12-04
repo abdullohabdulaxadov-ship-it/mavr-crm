@@ -3,7 +3,9 @@
 (function () {
     'use strict';
     // Asia/Tashkent devor soati — V2 ekranlari uchun yagona yordamchi (getHours/getDate Toshkent bo'yicha).
-    window.tkDate = (v = new Date()) => { const d = new Date(v); if (isNaN(d)) return d; const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Tashkent', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(d).map(x => [x.type, x.value])); return new Date(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second); };
+    // Toshkent vaqti: UTC+5, yozgi vaqt yo'q (1992 dan). Avval har chaqiruvda yangi Intl.DateTimeFormat
+    // yaratilardi — yuzlab kartada sezilarli sekinlik (profilda ~0.6 s). Arifmetik hisob aynan shu natija.
+    window.tkDate = (v = new Date()) => { const d = new Date(v); if (isNaN(d)) return d; const t = new Date(d.getTime() + 5 * 36e5); return new Date(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate(), t.getUTCHours(), t.getUTCMinutes(), t.getUTCSeconds()); };
     window.tkIso = (v = new Date()) => { const t = window.tkDate(v); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
     const MENU = window.MAVR_ROLE_MENU;
     // Ikonkalar kanvas HTML'idan aynan (stroke 1.9, 18px)
@@ -100,7 +102,56 @@
             input.placeholder = "Lid, o'quvchi, guruh qidirish";
             input.insertAdjacentHTML('afterend', '<kbd>Ctrl K</kbd>');
             document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); input.focus(); } });
+            bindGlobalSearch(input);
         }
+    }
+
+    // Global qidiruv (avval hech narsa qilmasdi): O'quvchilar bo'limida — ro'yxat serverda filtrlanadi,
+    // Lidlarda — doska qidiruvi; boshqa joyda — lid va o'quvchilar bo'yicha natijalar paneli. 300 ms debounce.
+    function bindGlobalSearch(input) {
+        let t = null, seq = 0;
+        const active = () => document.querySelector('.tab-content.active')?.id || '';
+        const close = () => document.getElementById('v2GsPanel')?.remove();
+        const panel = async q => {
+            const my = ++seq;
+            if (q.length < 2) return close();
+            const enc = encodeURIComponent(q);
+            const [leads, studs] = await Promise.all([
+                MENU.can(roleKey, 'leads.view') ? window.apiFetch(`/api/leads/board?course=&q=${enc}&limit=5&meta=0`).catch(() => null) : null,
+                window.apiFetch(`/api/students?q=${enc}&pageSize=5`).catch(() => null),
+            ]);
+            if (my !== seq || document.activeElement !== input && !document.getElementById('v2GsPanel')) return;
+            const li = (leads?.columns || []).flatMap(c => c.items).slice(0, 5);
+            const st = (studs?.data || []).slice(0, 5);
+            const row = (attr, title, sub) => `<button type="button" ${attr} style="display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; border: 0; background: none; padding: 8px 12px; border-radius: 10px; text-align: left; font: inherit; color: #16233B; cursor: pointer"><b style="font-size: 13.5px">${esc(title)}</b><span style="font-size: 12px; color: #4A5873">${esc(sub)}</span></button>`;
+            const head = l => `<div style="font-size: 11px; font-weight: 700; color: #4A5873; letter-spacing: .06em; padding: 8px 12px 2px">${l}</div>`;
+            const html = (li.length ? head('LIDLAR') + li.map(x => row(`data-gs-lead="${esc(x.name)}"`, x.name, [x.phone, x.stage].filter(Boolean).join(' · '))).join('') : '')
+                + (st.length ? head("O'QUVCHILAR") + st.map(x => row(`data-gs-stu="${esc(x.id)}"`, x.name, [x.phone, x.groups?.[0]?.name].filter(Boolean).join(' · '))).join('') : '')
+                || `<div style="padding: 12px; font-size: 13px; color: #4A5873">Hech narsa topilmadi</div>`;
+            let p = document.getElementById('v2GsPanel');
+            if (!p) {
+                const r = input.getBoundingClientRect();
+                document.body.insertAdjacentHTML('beforeend', `<div id="v2GsPanel" class="g" role="listbox" style="position: fixed; top: ${Math.round(r.bottom + 8)}px; left: ${Math.round(r.left)}px; width: ${Math.max(320, Math.round(r.width))}px; max-height: 420px; overflow: auto; border-radius: 16px; padding: 6px; z-index: 950; background: rgba(255,255,255,0.96)"></div>`);
+                p = document.getElementById('v2GsPanel');
+                p.addEventListener('mousedown', e => e.preventDefault());
+                p.addEventListener('click', e => {
+                    const l = e.target.closest('[data-gs-lead]'), s = e.target.closest('[data-gs-stu]');
+                    if (l) { close(); input.value = ''; window.switchTab('leads2'); window.LeadsV2?.search?.(l.dataset.gsLead); }
+                    else if (s) { close(); location.assign(`/students/${encodeURIComponent(s.dataset.gsStu)}`); }
+                });
+            }
+            p.innerHTML = html;
+        };
+        const run = () => {
+            const q = input.value.trim();
+            const tab = active();
+            if (tab === 'tab-students' && window.V2Screens?.searchStudents) { close(); return window.V2Screens.searchStudents(q); }
+            if (tab === 'tab-leads2' && window.LeadsV2?.search) { close(); return window.LeadsV2.search(q); }
+            return panel(q);
+        };
+        input.addEventListener('input', () => { clearTimeout(t); t = setTimeout(run, 300); });
+        input.addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(t); run(); } if (e.key === 'Escape') { close(); input.blur(); } });
+        input.addEventListener('blur', () => setTimeout(close, 150));
     }
 
     const WD = ['Yakshanba', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba'];
@@ -211,7 +262,7 @@
     function avatar(name, size = 32, { id = '', src = '', ring = '#FFFFFF', bg = 'linear-gradient(135deg,#3568C4,#5EC8F2)', label = '' } = {}) {
         const url = src || avatarUrl(id) || avatarUrl(name);
         const r = size / 2;
-        if (url) return `<img src="${esc(url)}" alt="" style="width: ${size}px; height: ${size}px; border-radius: ${r}px; object-fit: cover; flex-shrink: 0; box-shadow: 0 0 0 2px ${ring}">`;
+        if (url) return `<img src="${esc(url)}" alt="" loading="lazy" decoding="async" style="width: ${size}px; height: ${size}px; border-radius: ${r}px; object-fit: cover; flex-shrink: 0; box-shadow: 0 0 0 2px ${ring}">`;
         return `<span style="width: ${size}px; height: ${size}px; border-radius: ${r}px; background: ${bg}; color: #FFFFFF; font-size: ${Math.max(9, Math.round(size / 3))}px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0">${esc(label || initials(name))}</span>`;
     }
 
@@ -223,7 +274,7 @@
         const bg = STU_BG[[...String(name || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % STU_BG.length];
         const base = `width: ${size}px; height: ${size}px; border-radius: ${r}px; flex-shrink: 0; box-shadow: 0 0 0 2px #FFFFFF`;
         const fb = `<span style="${base}; background: ${bg}; color: #FFFFFF; font-size: ${Math.max(9, Math.round(size / 3))}px; font-weight: 700; display: flex; align-items: center; justify-content: center">${esc(ini)}</span>`;
-        return src ? `<img src="${esc(src)}" alt="" loading="lazy" style="${base}; object-fit: cover" onerror="this.outerHTML=this.dataset.fb" data-fb="${esc(fb)}">` : fb;
+        return src ? `<img src="${esc(src)}" alt="" loading="lazy" decoding="async" style="${base}; object-fit: cover" onerror="this.outerHTML=this.dataset.fb" data-fb="${esc(fb)}">` : fb;
     }
 
     window.MavrShell = {
