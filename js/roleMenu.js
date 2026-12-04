@@ -199,7 +199,7 @@
         hr: [['Asosiy', 'home', '/'], tab('staff'), ['Davomat', 'checksq', '/hr/attendance'], ['Vakansiya', 'idcard', '/hr/vacancy'], MORE],
         admin: [['Asosiy', 'home', '/'], ['Sotuv', 'trend', '/leads'], ['Moliya', 'cardw', '/finance'], ['HR', 'idcard', '/hr'], MORE],
         target: [['Asosiy', 'home', '/'], tab('marketing'), tab('leads'), tab('sms'), MORE],
-        tozalovchi: [tab('today'), tab('cabinet'), MORE],
+        tozalovchi: [tab('today'), tab('cabinet')],
     };
 
     // D-Z3 ruxsatlar matritsasi. Qiymat: true (hammasi), 'jamoa', 'ozi', 'guruhi', ... yoki false.

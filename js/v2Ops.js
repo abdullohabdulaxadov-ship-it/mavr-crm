@@ -586,7 +586,7 @@ ${sect('Bugun darslar', lessons.map(l => `<div style="display: flex; gap: 12px; 
         const r = realRole();
         const kind = r === 'boshqaruvchi' ? 'manager' : (r === 'tozalovchi' || r === 'employee') ? 'cleaner' : ['admin', 'boshliq'].includes(r) ? 'admin' : ROLE_CAB[r] ? 'role' : r === 'rop' ? 'rop' : '';
         let root = document.getElementById('v2HomeRoot');
-        document.body.classList.toggle('v2-home-admin', kind === 'admin' || kind === 'role' || kind === 'rop'); // D-B1: o'ng panel yo'q
+        document.body.classList.toggle('v2-home-admin', ['admin', 'role', 'rop', 'cleaner'].includes(kind)); // D-B1: o'ng panel yo'q
         if (!kind) { if (root) { root.remove(); [...sec.children].forEach(c => { c.style.display = ''; }); } return false; }
         if (!root) { [...sec.children].forEach(c => { c.style.display = 'none'; }); sec.insertAdjacentHTML('afterbegin', '<div id="v2HomeRoot"></div>'); root = document.getElementById('v2HomeRoot'); }
         (kind === 'manager' ? managerHome(root, user) : kind === 'role' ? roleHome(root, user, r) : kind === 'rop' ? ropHome(root, user) : kind === 'admin' ? adminHome(root) : cleanerHome(root)).catch(e => { root.innerHTML = `<div class="g v2-placeholder"><b>—</b>${esc(e.message)}</div>`; });

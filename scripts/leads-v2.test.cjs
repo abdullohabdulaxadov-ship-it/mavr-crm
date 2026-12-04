@@ -53,7 +53,7 @@ test('Sozlamalar faqat admin; har rol uchun pastki panel', () => {
     for (const key of Object.keys(MENU.ROLES)) {
         assert.equal(MENU.desktopTabsFor(key).has('settings'), key === 'admin', key);
         assert.ok(MENU.JAMOA_TABS[key], key);
-        assert.equal(MENU.JAMOA_TABS[key].at(-1)[0], "Ko'proq");
+        assert.equal(MENU.JAMOA_TABS[key].at(-1)[0], key === 'tozalovchi' ? 'Kabinet' : "Ko'proq"); // J2-CleanerHome: Bugun · Kabinet
     }
     const bar = key => MENU.JAMOA_TABS[key].map(t => t[0]).join('·');
     assert.equal(bar('sotuv'), "Asosiy·Lidlar·2+6·Kabinet·Ko'proq");
