@@ -49,6 +49,8 @@ async function migrate(pool) {
     }
     await pool.query(`CREATE INDEX IF NOT EXISTS leads_v2_board_idx ON leads (language, stage, created_at DESC) WHERE deleted_at IS NULL`);
     await pool.query(`CREATE INDEX IF NOT EXISTS leads_v2_manager_idx ON leads (manager_id) WHERE deleted_at IS NULL`);
+    // Inkremental sinxron (GET /api/leads?sync=1&since=...) — kursor bo'yicha tez
+    await pool.query(`CREATE INDEX IF NOT EXISTS leads_updated_sync_idx ON leads (updated_at, id)`);
     // Lid ↔ o'quvchi telefon bo'yicha bog'lanishi (voronka): oxirgi 9 raqam. Idempotent.
     await pool.query(`CREATE OR REPLACE FUNCTION mavr_phone9(p TEXT) RETURNS TEXT AS $$
         SELECT right(regexp_replace(COALESCE(p, ''), '\\D', '', 'g'), 9) $$ LANGUAGE sql IMMUTABLE`);
@@ -205,6 +207,9 @@ function slimRow(r) {
         createdAt: r.created_at, updatedAt: r.updated_at,
         lastComment: last ? last.slice(0, 160) : '',
         commentCount: Array.isArray(comments) ? comments.length : 0,
+        // D-S1 kartasi: maktab/muassasa va dastur (2+6) yorlig'i
+        school: String(r.school_name || '').slice(0, 80),
+        program: r.program || (r.two_six ? '2+6' : ''),
     };
 }
 
@@ -222,6 +227,9 @@ async function board(pool, user, query = {}) {
     const itemsP = pool.query(`SELECT * FROM (
             SELECT id, name, phone, manager_id, source, lead_type, language, stage, status, cancel_reason,
                    comments, created_at, updated_at,
+                   COALESCE(NULLIF(extra_data->'pmtInfo'->>'schoolName', ''), NULLIF(extra_data->'schoolInfo'->>'name', ''),
+                            NULLIF(extra_data->'pmtInfo'->>'school', ''), NULLIF(extra_data->>'school', '')) AS school_name,
+                   NULLIF(extra_data->>'program', '') AS program, NULLIF(extra_data->>'twoSixStatus', '') AS two_six,
                    ROW_NUMBER() OVER (PARTITION BY stage ORDER BY created_at DESC, id) AS rn
             FROM leads WHERE ${whereSql} AND stage = ANY($${n + 1})
         ) t WHERE rn > $${n + 2} AND rn <= $${n + 3} ORDER BY stage, rn`, pageParams);

@@ -1,6 +1,6 @@
 const express = require('express');
 const {
-    insertLead, getLeads, getDeletedLeads, getLeadById, getSalesManagerIdForUser,
+    insertLead, getLeads, getLeadsDelta, getDeletedLeads, getLeadById, getSalesManagerIdForUser,
     upsertLead, softDeleteLead, restoreLead, LEAD_LANGUAGES
 } = require('../db');
 const { authRequired } = require('../middleware/auth');
@@ -448,8 +448,50 @@ router.post('/:id/restore', authRequired, clientVersionRequired, leadArchiveRequ
     }
 });
 
+// GET /api/leads va inkremental sinxron uchun yagona ko'rish doirasi (avvalgi qoidalar bilan bir xil):
+// sotuv menejeri — faqat o'z lidlari, ROP — o'z jamoasi (sozlangan bo'lsa), qolganlar — hammasi.
+async function leadListScope(user) {
+    if (user.role === 'sales_manager') {
+        const managerId = await getSalesManagerIdForUser(user.id);
+        return managerId ? { managerIds: [managerId] } : { none: true };
+    }
+    if (user.role === 'rop') return leadBoard.scopeFor(pool, user);
+    return { all: true };
+}
+
+// Bitta lid (kartochka ochilganda / bitta lidni serverdan yangilash) — butun ro'yxatni yuklamasdan
+router.get('/item/:id', authRequired, leadReadRequired, async (req, res) => {
+    try {
+        const scope = await leadListScope(req.user);
+        const lead = await getLeadById(req.params.id);
+        if (!lead || lead.deletedAt || scope.none || !leadBoard.leadInScope(scope, lead)) return res.status(404).json({ error: 'Lid topilmadi' });
+        res.set('Cache-Control', 'no-store');
+        res.json({ lead, language: lead.language });
+    } catch (err) {
+        console.error('GET /api/leads/item/:id', err);
+        res.status(500).json({ error: 'Lidni yuklashda xatolik' });
+    }
+});
+
 router.get('/', authRequired, leadReadRequired, async (req, res) => {
     try {
+        // Inkremental sinxron: ?sync=1[&since=kursor][&limit=N]. since yo'q — boshlang'ich yuklash
+        // sahifalab (har sahifa kichik — brauzer JSON'ni bo'laklab o'qiydi). O'zgarish yo'q — 204 (0 bayt).
+        if (req.query.sync === '1') {
+            res.set('Cache-Control', 'no-store');
+            const scope = await leadListScope(req.user);
+            const since = String(req.query.since || '');
+            const full = !since || req.query.full === '1'; // boshlang'ich yuklashning keyingi sahifalari ham full=1
+            if (scope.none) return !full ? res.status(204).end() : res.json({ leads: [], removed: [], cursor: '', more: false });
+            const d = await getLeadsDelta({ since, limit: req.query.limit, full, scope });
+            if (!full && !d.rows.length) return res.status(204).end();
+            const leads = [], removed = [];
+            for (const r of d.rows) {
+                if (r.deleted || !leadBoard.leadInScope(scope, r.lead)) removed.push(r.lead.id);
+                else leads.push(r.lead);
+            }
+            return res.json({ leads, removed: full ? [] : removed, cursor: d.cursor, more: d.more });
+        }
         if (req.user.role === 'sales_manager') {
             const managerId = await getSalesManagerIdForUser(req.user.id);
             if (!managerId) return res.json(Object.fromEntries(LEAD_LANGUAGES.map(lang => [lang, []])));

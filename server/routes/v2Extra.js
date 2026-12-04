@@ -33,6 +33,44 @@ r.get('/finance/summary', authRequired, h('GET fin summary', async req => {
     if (!['admin', 'boshqaruvchi'].includes(require('../../js/roleMenu').roleKeyOf(req.user))) throw Object.assign(new Error("Moliyaga ruxsat yo'q"), { status: 403 });
     return require('../services/revenue').summary(pool, req.user, String(req.query.month || ''));
 }));
+// D-B1 bosh sahifa: bugungi lidlar (Toshkent sanasi bo'yicha), 24 soat+ qo'ng'iroqsiz yangi lidlar,
+// bugungi tushum (yagona manba — services/revenue.js) va oy bo'yicha sotuv (to'lovlar → lid menejeri).
+// Avval bular brauzerda butun lidlar ro'yxatidan hisoblanardi: lidlar obyekt (til → massiv) bo'lgani
+// uchun ro'yxat bo'sh qolib, «Bugungi lidlar 0», «Bugun tushum 0» chiqardi.
+r.get('/home-summary', authRequired, h('GET home summary', async req => {
+    const RM = require('../../js/roleMenu');
+    const leadBoard = require('../services/leadBoard');
+    const today = sg.todayTashkent();
+    const { start, end } = sg.monthBounds(today.slice(0, 7));
+    const scope = await leadBoard.scopeFor(pool, req.user);
+    const sp = [];
+    const scopeSql = scope.all ? 'TRUE' : scope.none ? 'FALSE'
+        : (sp.push(scope.managerIds), scope.includeUnassigned ? `(manager_id = ANY($1) OR COALESCE(manager_id,'') = '')` : 'manager_id = ANY($1)');
+    sp.push(today);
+    const d = `$${sp.length}`;
+    const [leads, top] = await Promise.all([
+        pool.query(`SELECT COUNT(*) FILTER (WHERE (created_at AT TIME ZONE 'Asia/Tashkent')::date = ${d}::date)::int AS today,
+                COUNT(DISTINCT NULLIF(manager_id, '')) FILTER (WHERE (created_at AT TIME ZONE 'Asia/Tashkent')::date = ${d}::date)::int AS managers,
+                COUNT(*) FILTER (WHERE stage = 'yangi' AND created_at < now() - interval '24 hours')::int AS stale
+              FROM leads WHERE deleted_at IS NULL AND ${scopeSql}`, sp),
+        pool.query(`SELECT COALESCE(he.name, sm.name) AS name, COUNT(*)::int AS n FROM study_ledger l JOIN students s ON s.id = l.student_id
+                JOIN leads ld ON ld.id = s.extra_data->'leadRef'->>'id'
+                LEFT JOIN hr_employees he ON he.id = ld.manager_id LEFT JOIN sales_managers sm ON sm.id = ld.manager_id
+               WHERE l.kind = 'payment' AND l.voided_at IS NULL AND l.date BETWEEN $1::date AND $2::date
+                 AND COALESCE(he.name, sm.name) IS NOT NULL
+               GROUP BY 1 ORDER BY n DESC, 1 LIMIT 3`, [start, end]),
+    ]);
+    const finance = ['admin', 'boshqaruvchi', 'qabulxona'].includes(RM.roleKeyOf(req.user));
+    const [income, debt] = finance ? await Promise.all([
+        require('../services/revenue').month(pool, today.slice(0, 7)),
+        pool.query(`SELECT COUNT(*)::int AS n FROM (SELECT SUM(CASE WHEN kind = 'charge' THEN amount WHEN kind = 'payment' THEN -amount ELSE 0 END) AS b
+                      FROM study_ledger WHERE voided_at IS NULL GROUP BY student_id) x WHERE b > 0`),
+    ]) : [null, null];
+    const todayItems = income ? income.items.filter(x => x.date === today) : [];
+    return { today, leads: leads.rows[0],
+        income: income ? { total: todayItems.reduce((a, x) => a + x.amount, 0), count: todayItems.length, month: income.total } : null,
+        debtors: debt ? debt.rows[0].n : null, topManagers: finance ? top.rows : [] };
+}));
 // D-F1/F4/F6: oy to'lovlari jurnali, qarzdorlik va qaytarish so'rovlari
 r.get('/finance/ledger', authRequired, h('GET fin ledger', req => require('../services/financeLedger').ledger(pool, req.user, String(req.query.month || ''))));
 r.get('/institutions', authRequired, h('GET inst', req => inst.list(pool, req.user)));

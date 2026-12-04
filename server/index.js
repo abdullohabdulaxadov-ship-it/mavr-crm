@@ -144,6 +144,9 @@ const corsOptionsDelegate = (req, cb) => {
 
 app.use(cors(corsOptionsDelegate));
 
+// Sekin internet: JSON/JS/CSS javoblari gzip bilan (server/middleware/compress.js)
+app.use(require('./middleware/compress').compress());
+
 // ── Rate limiting ─────────────────────────────────────────────────────────────
 
 // Login: daqiqada 10 urinish — brute-force oldini oladi
@@ -230,7 +233,11 @@ app.get('/api/health', (req, res) => {
 });
 
 app.use(['/api/auth/login', '/api/auth/student-login'], loginLimit);
-app.use('/api/leads', webhookLimit);
+// Faqat tokensiz so'rovlar (tashqi lid webhooki) uchun 60/daq IP bo'yicha. Avval bu cheklov
+// BARCHA /api/leads/* so'rovlariga qo'llanardi: ofisdagi xodimlar bitta IP'da — kanban, qidiruv va
+// 30 soniyalik tekshiruvlar birgalikda 60/daq'dan oshib, Sotuv bo'limi 429 bilan «qotib» qolardi.
+// Tizimga kirgan xodimlar umumiy apiLimit (foydalanuvchi bo'yicha 1200/daq) ostida.
+app.use('/api/leads', (req, res, next) => (apiUserKey(req) ? next() : webhookLimit(req, res, next)));
 app.use('/api/telephony', webhookLimit);
 app.use('/api/meta', webhookLimit);
 app.use('/api/telegram', webhookLimit);

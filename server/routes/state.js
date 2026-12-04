@@ -1,5 +1,5 @@
 const express = require('express');
-const { getFullState, getLeads, getSalesManagerIdForUser, patchState, recordTeacherAttendance, getMobileContentData, getDemoStudentGrades, submitDemoStudentTeacherRating, getDemoStudentSchedule, getDemoStudentProfile, setDemoStudentAvatarUrl, getDemoStudentPayments, resolveStudentSubjectLang,
+const { getFullState, getCoreState, getLeads, getSalesManagerIdForUser, patchState, recordTeacherAttendance, getMobileContentData, getDemoStudentGrades, submitDemoStudentTeacherRating, getDemoStudentSchedule, getDemoStudentProfile, setDemoStudentAvatarUrl, getDemoStudentPayments, resolveStudentSubjectLang,
 getDemoStudentAssistantRatings, submitDemoStudentAssistantRating, getDemoStudentMessages, sendDemoStudentMessage, getDemoStudentPeerMessages, sendDemoStudentPeerMessage, getDemoStudentPersonaMessages, sendDemoStudentPersonaMessage, getNotificationRules, saveNotificationRules, getManualNotifications, addManualNotification, deleteManualNotification, submitAbsenceReason, getComputedDemoNotifications, addSystemNotification, getPushSubscriptions, addPushSubscription, removePushSubscription, VAPID_PUBLIC_KEY, getHomeworkRadioSchedule, saveHomeworkRadioDay, getContentComments, addContentComment, addAdminContentReply, deleteContentComment, getDemoStudentBookDelivery, getNextContractNumber, getOrCreateStudentContract, getStudentContractPdf, getDemoStudentActivity, addDemoStudentActivity, syncStudentProgress, getRealLeaderboard, joinBattleQueue, leaveBattleQueue, getBattleStatus, submitBattleAnswer, abandonBattleMatch, getDemoCreativeSubmissions, submitDemoCreativeSubmission, gradeDemoCreativeSubmission, getCommunityPosts, addCommunityPost, toggleCommunityPostLike, addCommunityComment, toggleCommunityCommentLike, deleteCommunityPost, deleteCommunityComment, addDemoShopOrder, getDemoShopOrders, getCallRecordings, getCallRecordingCounts, addCallRecording, deleteCallRecording, LEAD_LANGUAGES } = require('../db');
 const { authRequired, studentAuthOptional } = require('../middleware/auth');
 const { clientVersionRequired } = require('../services/clientVersion');
@@ -883,8 +883,12 @@ function crmStateMutationRequired(req, res, next) {
 // 6-vazifa: «Maktablar» katalogi (ma'muriyat kontaktlari bilan) — faqat Sotuv bo'limiga kiradigan rollarga
 const SCHOOL_DIRECTORY_ROLES = ['admin', 'rop', 'boshliq', 'sales_manager', 'targetolog'];
 
-async function getStateForUser(user) {
-    const state = await getFullState();
+// opts.lite — boshlang'ich yuklash va PATCH javobi uchun: lidlar yo'q (ular /api/leads?sync=1 orqali
+// sahifalab keladi). Avval har kirishda 7+ MB JSON (lidlar arxivi bilan) bitta bo'lib kelardi.
+async function getStateForUser(user, opts = {}) {
+    const lite = Boolean(opts.lite);
+    const state = await getFullState({ withLeads: !lite || user.role === 'sales_manager' });
+    if (lite && !state.leads) delete state.leads;
     if (SCHOOL_DIRECTORY_ROLES.includes(user.role)) state.schoolDirectory = await getSchoolDirectory();
     if (user.role === 'sales_manager') {
         // Menejerlar reytingi uchun PII'siz umumiy ko'rsatkichlar qoladi;
@@ -907,7 +911,7 @@ async function getStateForUser(user) {
             } : null
         }));
         const managerId = await getSalesManagerIdForUser(user.id);
-        state.leads = managerId ? await getLeads({ managerId }) : Object.fromEntries(LEAD_LANGUAGES.map(lang => [lang, []]));
+        if (!lite) state.leads = managerId ? await getLeads({ managerId }) : Object.fromEntries(LEAD_LANGUAGES.map(lang => [lang, []]));
         state.archive = [];
     } else if (user.role === 'targetolog') {
         // 8-vazifa: Targetolog Sotuv bo'limini TO'LIQ ko'rishi kerak (barcha
@@ -930,12 +934,33 @@ async function getStateForUser(user) {
         state.leads = Object.fromEntries(LEAD_LANGUAGES.map(lang => [lang, []]));
         state.archive = [];
     }
+    if (lite) {
+        delete state.leads; state.leadsDeferred = true;
+        // /api/state/core bilan bir xil versiya — birinchi 30 soniyalik tekshiruv ham 204 bo'lsin
+        state.coreV = require('node:crypto').createHash('sha1')
+            .update(JSON.stringify({ teachers: state.teachers, students: state.students })).digest('hex').slice(0, 16);
+    }
     return state;
 }
 
+// O'quvchilar/ustozlar o'zgardimi — 30 soniyalik tekshiruv. Avval buning uchun butun /api/state
+// (7+ MB) qayta yuklanardi; endi faqat shu ikki ro'yxat, o'zgarmagan bo'lsa 204 (0 bayt).
+router.get('/core', authRequired, crmStateRequired, async (req, res) => {
+    try {
+        const body = JSON.stringify(await getCoreState());
+        const v = require('node:crypto').createHash('sha1').update(body).digest('hex').slice(0, 16);
+        res.set('Cache-Control', 'no-store');
+        if (String(req.query.v || '') === v) return res.status(204).end();
+        res.type('application/json').send(`{"v":"${v}",${body.slice(1)}`);
+    } catch (err) {
+        console.error('GET /api/state/core', err);
+        res.status(500).json({ error: 'Ma\'lumotlarni yuklashda xatolik' });
+    }
+});
+
 router.get('/', authRequired, crmStateRequired, async (req, res) => {
     try {
-        res.json(await getStateForUser(req.user));
+        res.json(await getStateForUser(req.user, { lite: req.query.lite === '1' }));
     } catch (err) {
         console.error('GET /api/state', err);
         res.status(500).json({ error: 'Ma\'lumotlarni yuklashda xatolik' });
@@ -982,7 +1007,7 @@ router.patch('/', authRequired, crmStateMutationRequired, clientVersionRequired,
         if (!Object.keys(partial).length)
             return res.status(400).json({ error: 'Yangilash uchun ma\'lumot yuborilmadi' });
         await patchState(partial);
-        res.json({ ok: true, state: await getStateForUser(req.user) });
+        res.json({ ok: true, state: await getStateForUser(req.user, { lite: true }) });
     } catch (err) {
         console.error('PATCH /api/state', err);
         if ([400, 403, 409].includes(err.status))

@@ -76,6 +76,67 @@ function notePreview(note) {
         createdAt: note.created_at instanceof Date ? note.created_at.toISOString() : note.created_at };
 }
 
+// Ro'yxat va bo'lim sonlari (Faol/Sinovda/…) uchun umumiy FROM/WHERE ($1..$9 parametrlari bilan)
+const ROSTER_FROM = `FROM students s
+                LEFT JOIN leads l ON l.id = s.extra_data->'leadRef'->>'id'
+                    AND l.language = s.extra_data->'leadRef'->>'lang' AND l.deleted_at IS NULL
+                LEFT JOIN sales_managers sm ON sm.id = l.manager_id
+                LEFT JOIN LATERAL (
+                    SELECT CASE WHEN bool_or(m.status = 'active') THEN 'active'
+                        WHEN bool_or(m.status = 'frozen') THEN 'frozen'
+                        WHEN EXISTS (SELECT 1 FROM study_trial_slots trial
+                            JOIN study_groups trial_group ON trial_group.id = trial.group_id
+                            WHERE trial.student_id = s.id AND trial.status = 'scheduled'
+                              AND trial_group.deleted_at IS NULL
+                              AND ($2::text[] IS NULL OR trial_group.data->>'teacherId' = ANY($2::text[])
+                                OR trial_group.data->>'secondTeacherId' = ANY($2::text[]))) THEN 'trial'
+                        WHEN bool_or(m.status = 'archived') AND s.extra_data->>'status' = 'graduated' THEN 'graduated'
+                        WHEN bool_or(m.status = 'archived') THEN 'left' ELSE 'unassigned' END AS lifecycle
+                    FROM study_group_members m JOIN study_groups g ON g.id = m.group_id
+                    WHERE m.student_id = s.id AND g.deleted_at IS NULL
+                      AND ($2::text[] IS NULL OR g.data->>'teacherId' = ANY($2::text[])
+                        OR g.data->>'secondTeacherId' = ANY($2::text[]))
+                ) life ON TRUE
+                WHERE ($1::text IS NULL OR l.manager_id = $1)
+                  AND ($2::text[] IS NULL OR EXISTS (
+                      SELECT 1 FROM study_group_members owned
+                      JOIN study_groups owned_group ON owned_group.id = owned.group_id
+                      WHERE owned.student_id = s.id AND owned_group.deleted_at IS NULL
+                        AND (owned_group.data->>'teacherId' = ANY($2::text[])
+                          OR owned_group.data->>'secondTeacherId' = ANY($2::text[])))
+                    OR EXISTS (SELECT 1 FROM study_trial_slots owned_trial
+                      JOIN study_groups owned_trial_group ON owned_trial_group.id = owned_trial.group_id
+                      WHERE owned_trial.student_id = s.id AND owned_trial.status = 'scheduled'
+                        AND owned_trial_group.deleted_at IS NULL
+                        AND (owned_trial_group.data->>'teacherId' = ANY($2::text[])
+                          OR owned_trial_group.data->>'secondTeacherId' = ANY($2::text[]))))
+                  AND ($3::text = '' OR strpos(lower(s.name), lower($3)) > 0
+                    OR strpos(lower(s.phone), lower($3)) > 0
+                    OR strpos(lower(s.id), lower($3)) > 0
+                    OR strpos(lower(COALESCE(s.extra_data->>'serialCode', '')), lower($3)) > 0)
+                  AND ($4::text IS NULL OR EXISTS (
+                      SELECT 1 FROM study_group_members filtered JOIN study_groups filtered_group
+                        ON filtered_group.id = filtered.group_id
+                      WHERE filtered.student_id = s.id AND filtered_group.deleted_at IS NULL
+                        AND ($2::text[] IS NULL OR filtered_group.data->>'teacherId' = ANY($2::text[])
+                          OR filtered_group.data->>'secondTeacherId' = ANY($2::text[]))
+                        AND ($5::text IS NULL OR filtered.group_id = $5)
+                        AND ($6::text IS NULL OR filtered_group.data->>'courseId' = $6)
+                        AND ($7::text IS NULL OR filtered_group.data->>'teacherId' = $7
+                          OR filtered_group.data->>'secondTeacherId' = $7))
+                    OR EXISTS (SELECT 1 FROM study_trial_slots filtered_trial
+                      JOIN study_groups filtered_trial_group ON filtered_trial_group.id = filtered_trial.group_id
+                      WHERE filtered_trial.student_id = s.id AND filtered_trial.status = 'scheduled'
+                        AND filtered_trial_group.deleted_at IS NULL
+                        AND ($2::text[] IS NULL OR filtered_trial_group.data->>'teacherId' = ANY($2::text[])
+                          OR filtered_trial_group.data->>'secondTeacherId' = ANY($2::text[]))
+                        AND ($5::text IS NULL OR filtered_trial.group_id = $5)
+                        AND ($6::text IS NULL OR filtered_trial_group.data->>'courseId' = $6)
+                        AND ($7::text IS NULL OR filtered_trial_group.data->>'teacherId' = $7
+                          OR filtered_trial_group.data->>'secondTeacherId' = $7)))
+                  AND ($8::text IS NULL OR l.manager_id = $8)
+                  AND ($9::text IS NULL OR life.lifecycle = $9)`;
+
 function createService({ pool, groups }) {
     async function options(user) {
         if (!user) throw fail('Avtorizatsiya talab qilinadi', 401);
@@ -142,65 +203,7 @@ function createService({ pool, groups }) {
                 if (!Array.isArray(teacherIds) || teacherIds.length !== 1) throw fail('Ustoz CRM profiliga bog‘lanmagan', 403);
             }
 
-            const from = `FROM students s
-                LEFT JOIN leads l ON l.id = s.extra_data->'leadRef'->>'id'
-                    AND l.language = s.extra_data->'leadRef'->>'lang' AND l.deleted_at IS NULL
-                LEFT JOIN sales_managers sm ON sm.id = l.manager_id
-                LEFT JOIN LATERAL (
-                    SELECT CASE WHEN bool_or(m.status = 'active') THEN 'active'
-                        WHEN bool_or(m.status = 'frozen') THEN 'frozen'
-                        WHEN EXISTS (SELECT 1 FROM study_trial_slots trial
-                            JOIN study_groups trial_group ON trial_group.id = trial.group_id
-                            WHERE trial.student_id = s.id AND trial.status = 'scheduled'
-                              AND trial_group.deleted_at IS NULL
-                              AND ($2::text[] IS NULL OR trial_group.data->>'teacherId' = ANY($2::text[])
-                                OR trial_group.data->>'secondTeacherId' = ANY($2::text[]))) THEN 'trial'
-                        WHEN bool_or(m.status = 'archived') AND s.extra_data->>'status' = 'graduated' THEN 'graduated'
-                        WHEN bool_or(m.status = 'archived') THEN 'left' ELSE 'unassigned' END AS lifecycle
-                    FROM study_group_members m JOIN study_groups g ON g.id = m.group_id
-                    WHERE m.student_id = s.id AND g.deleted_at IS NULL
-                      AND ($2::text[] IS NULL OR g.data->>'teacherId' = ANY($2::text[])
-                        OR g.data->>'secondTeacherId' = ANY($2::text[]))
-                ) life ON TRUE
-                WHERE ($1::text IS NULL OR l.manager_id = $1)
-                  AND ($2::text[] IS NULL OR EXISTS (
-                      SELECT 1 FROM study_group_members owned
-                      JOIN study_groups owned_group ON owned_group.id = owned.group_id
-                      WHERE owned.student_id = s.id AND owned_group.deleted_at IS NULL
-                        AND (owned_group.data->>'teacherId' = ANY($2::text[])
-                          OR owned_group.data->>'secondTeacherId' = ANY($2::text[])))
-                    OR EXISTS (SELECT 1 FROM study_trial_slots owned_trial
-                      JOIN study_groups owned_trial_group ON owned_trial_group.id = owned_trial.group_id
-                      WHERE owned_trial.student_id = s.id AND owned_trial.status = 'scheduled'
-                        AND owned_trial_group.deleted_at IS NULL
-                        AND (owned_trial_group.data->>'teacherId' = ANY($2::text[])
-                          OR owned_trial_group.data->>'secondTeacherId' = ANY($2::text[]))))
-                  AND ($3::text = '' OR strpos(lower(s.name), lower($3)) > 0
-                    OR strpos(lower(s.phone), lower($3)) > 0
-                    OR strpos(lower(s.id), lower($3)) > 0
-                    OR strpos(lower(COALESCE(s.extra_data->>'serialCode', '')), lower($3)) > 0)
-                  AND ($4::text IS NULL OR EXISTS (
-                      SELECT 1 FROM study_group_members filtered JOIN study_groups filtered_group
-                        ON filtered_group.id = filtered.group_id
-                      WHERE filtered.student_id = s.id AND filtered_group.deleted_at IS NULL
-                        AND ($2::text[] IS NULL OR filtered_group.data->>'teacherId' = ANY($2::text[])
-                          OR filtered_group.data->>'secondTeacherId' = ANY($2::text[]))
-                        AND ($5::text IS NULL OR filtered.group_id = $5)
-                        AND ($6::text IS NULL OR filtered_group.data->>'courseId' = $6)
-                        AND ($7::text IS NULL OR filtered_group.data->>'teacherId' = $7
-                          OR filtered_group.data->>'secondTeacherId' = $7))
-                    OR EXISTS (SELECT 1 FROM study_trial_slots filtered_trial
-                      JOIN study_groups filtered_trial_group ON filtered_trial_group.id = filtered_trial.group_id
-                      WHERE filtered_trial.student_id = s.id AND filtered_trial.status = 'scheduled'
-                        AND filtered_trial_group.deleted_at IS NULL
-                        AND ($2::text[] IS NULL OR filtered_trial_group.data->>'teacherId' = ANY($2::text[])
-                          OR filtered_trial_group.data->>'secondTeacherId' = ANY($2::text[]))
-                        AND ($5::text IS NULL OR filtered_trial.group_id = $5)
-                        AND ($6::text IS NULL OR filtered_trial_group.data->>'courseId' = $6)
-                        AND ($7::text IS NULL OR filtered_trial_group.data->>'teacherId' = $7
-                          OR filtered_trial_group.data->>'secondTeacherId' = $7)))
-                  AND ($8::text IS NULL OR l.manager_id = $8)
-                  AND ($9::text IS NULL OR life.lifecycle = $9)`;
+            const from = ROSTER_FROM;
             const base = [managerId, teacherIds, filters.q,
                 filters.groupId || filters.courseId || filters.teacherId ? 'group-filter' : null,
                 filters.groupId, filters.courseId, filters.teacherId, filters.managerId, filters.lifecycle];
@@ -296,7 +299,39 @@ function createService({ pool, groups }) {
             throw error;
         } finally { client.release(); }
     }
-    return { list, options };
+    // D-O1 bo'lim tablaridagi sonlar — bitta so'rovda (avval har bo'lim uchun alohida to'liq ro'yxat so'rovi: 6 ta)
+    async function counts(user, query = {}) {
+        if (!user) throw fail('Avtorizatsiya talab qilinadi', 401);
+        if (!ALLOWED_ROLES.has(user.role)) throw fail('O‘quvchilar ro‘yxatiga ruxsat yo‘q', 403);
+        const { lifecycle: _ignored, page: _p, pageSize: _s, balanceState: _b, ...rest } = query || {};
+        const filters = parseFilters(rest);
+        const client = await pool.connect();
+        try {
+            await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+            await client.query("SET LOCAL statement_timeout = '10s'");
+            let managerId = null, teacherIds = null;
+            if (user.role === 'sales_manager') {
+                const { rows } = await client.query('SELECT manager_id FROM user_sales_manager_links WHERE user_id = $1', [user.id]);
+                if (rows.length !== 1 || !rows[0].manager_id) throw fail('Sotuv menejeri CRM profiliga bog‘lanmagan', 403);
+                managerId = rows[0].manager_id;
+            }
+            if (user.role === 'teacher') {
+                teacherIds = await groups.hrIdsForUser(client, user.id);
+                if (!Array.isArray(teacherIds) || teacherIds.length !== 1) throw fail('Ustoz CRM profiliga bog‘lanmagan', 403);
+            }
+            const { rows } = await client.query(`SELECT life.lifecycle, COUNT(*)::int AS n ${ROSTER_FROM} GROUP BY life.lifecycle`,
+                [managerId, teacherIds, filters.q, filters.groupId || filters.courseId || filters.teacherId ? 'group-filter' : null,
+                    filters.groupId, filters.courseId, filters.teacherId, filters.managerId, null]);
+            await client.query('COMMIT');
+            const out = { trial: 0, active: 0, frozen: 0, left: 0, graduated: 0, unassigned: 0 };
+            rows.forEach(r => { out[r.lifecycle] = r.n; });
+            return out;
+        } catch (error) {
+            await client.query('ROLLBACK').catch(() => {});
+            throw error;
+        } finally { client.release(); }
+    }
+    return { list, options, counts };
 }
 
 module.exports = { createService, parseFilters };

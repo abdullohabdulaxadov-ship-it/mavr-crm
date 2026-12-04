@@ -314,7 +314,7 @@ async function fixLeadPayments() {
         let n = 0;
         for (const r of rows) {
             if (!Number(r.paid) || !r.last) continue;
-            await client.query(`UPDATE leads SET extra_data = extra_data || $2::jsonb WHERE id = $1`, [r.id, JSON.stringify({
+            await client.query(`UPDATE leads SET extra_data = extra_data || $2::jsonb, updated_at = now() WHERE id = $1`, [r.id, JSON.stringify({
                 paymentClosedSurvey: { actualAmount: Number(r.paid), totalAmount: Number(r.paid), closedDate: r.last, paymentMethod: 'yonda' },
                 closedDate: r.last })]);
             n++;

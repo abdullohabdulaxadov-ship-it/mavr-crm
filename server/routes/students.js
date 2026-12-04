@@ -24,6 +24,7 @@ function createStudentRouter({ authRequired, profiles, roster, trials, promotion
     };
     if (roster) router.get('/', handle(req => roster.list(req.user, req.query)));
     if (roster) router.get('/options', handle(req => roster.options(req.user)));
+    if (roster?.counts) router.get('/counts', handle(req => roster.counts(req.user, req.query)));
     const trialVersion = (req, res, next) => {
         const version = getClientVersion();
         if (/^[a-f0-9]{8}$/.test(version) && req.headers['x-client-version'] === version) return next();

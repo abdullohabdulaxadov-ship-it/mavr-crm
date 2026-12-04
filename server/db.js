@@ -848,6 +848,46 @@ async function getLeads(options = {}) {
     return leads;
 }
 
+// Inkremental lid sinxroni (GET /api/leads?since=...). Kursor — "updated_at|id" (updated_at::text
+// mikrosekundgacha aniq, JS Date'ga aylantirilmaydi). Oxirgi 2 soniyada yozilganlar keyingi so'rovga
+// qoldiriladi: hali commit bo'lmagan tranzaksiya kursordan "orqada" qolib ketmasin.
+// full=true — boshlang'ich yuklash (faqat faol lidlar); aks holda o'chirilganlar ham (removed uchun).
+function parseLeadCursor(raw) {
+    const s = String(raw || '');
+    const i = s.lastIndexOf('|');
+    if (i <= 0) return null;
+    const ts = s.slice(0, i), id = s.slice(i + 1);
+    if (!/^\d{4}-\d{2}-\d{2}[ T][\d:.]+([+-]\d{2}(:?\d{2})?|Z)?$/.test(ts) || id.length > 200) return null;
+    return { ts, id };
+}
+
+async function getLeadsDelta({ since = null, limit = 400, full = false, scope = null } = {}) {
+    const cur = parseLeadCursor(since);
+    const lim = Math.min(Math.max(Number(limit) || 400, 1), 1000);
+    const params = [];
+    const where = ["updated_at <= now() - interval '2 seconds'"];
+    if (cur) { params.push(cur.ts, cur.id); where.push('(updated_at, id) > ($1::timestamptz, $2)'); }
+    if (full) where.push('deleted_at IS NULL');
+    // Boshlang'ich yuklashda ko'rish doirasi SQL'da (menejer o'z lidlari); inkremental rejimda esa
+    // hamma o'zgarganlar olinadi — doiradan chiqqan lid mijozda "removed" bo'lishi uchun.
+    if (full && scope && !scope.all) {
+        params.push(scope.managerIds || []);
+        const p = `$${params.length}`;
+        where.push(scope.includeUnassigned ? `(manager_id = ANY(${p}) OR COALESCE(manager_id, '') = '')` : `manager_id = ANY(${p})`);
+    }
+    params.push(lim + 1);
+    const rows = await q(`SELECT *, updated_at::text AS _cursor_ts FROM leads WHERE ${where.join(' AND ')}
+        ORDER BY updated_at, id LIMIT $${params.length}`, params);
+    const more = rows.length > lim;
+    const page = more ? rows.slice(0, lim) : rows;
+    const last = page[page.length - 1];
+    return {
+        rows: page.map(r => ({ deleted: Boolean(r.deleted_at), lead: rowToLead(r) })),
+        cursor: last ? `${last._cursor_ts}|${last.id}` : (cur ? `${cur.ts}|${cur.id}` : ''),
+        more,
+    };
+}
+
 function rowToBookRoadmap(r) {
     let leadRef = null;
     try { leadRef = r.lead_ref ? JSON.parse(r.lead_ref) : null; } catch { leadRef = null; }
@@ -1148,7 +1188,17 @@ async function saveMobileContentData(client, data) {
     );
 }
 
-async function getFullState() {
+// Yengil holat uchun: faqat o'quvchilar va ustozlar (30 soniyalik "core" tekshiruvi — /api/state/core)
+async function getCoreState() {
+    const [teacherRows, studentRows] = await Promise.all([
+        q('SELECT * FROM teachers ORDER BY name'),
+        q('SELECT * FROM students ORDER BY name'),
+    ]);
+    return { teachers: teacherRows.map(rowToTeacher), students: studentRows.map(rowToStudent) };
+}
+
+// opts.withLeads === false — lidlarsiz (boshlang'ich /api/state?lite=1: lidlar alohida, sahifalab yuklanadi)
+async function getFullState(opts = {}) {
     const [teacherRows, smRows, studentRows, ttRows, paymentRows,
         mainAtt, assistAtt, leads, hrEmployees, bookRoadmap, mobileContent,
         scripts, bonusHistory, bonusData, salesPlan, cashFlow, orgChart, manualMetrics,
@@ -1162,7 +1212,7 @@ async function getFullState() {
         q('SELECT * FROM payments ORDER BY date DESC'),
         buildAttendanceObject('main_attendance'),
         buildAttendanceObject('assistant_attendance'),
-        getLeads(),
+        opts.withLeads === false ? null : getLeads(),
         getHrEmployeesData(),
         getBookRoadmap(),
         getMobileContentData(undefined, { crmMode: true }),
@@ -4445,7 +4495,7 @@ setInterval(_checkAndSendTrialSmsReminders, TRIAL_SMS_CHECK_INTERVAL_MS);
 
 module.exports = {
     pool, DATA_DIR, LEAD_LANGUAGES,
-    getFullState, getLeads, getDeletedLeads, getLeadById, getSalesManagerIdForUser, setSalesManagerUserLink,
+    getFullState, getCoreState, getLeads, getLeadsDelta, getDeletedLeads, getLeadById, getSalesManagerIdForUser, setSalesManagerUserLink,
     insertLead, upsertLead, upsertLeadWithClient, softDeleteLead, restoreLead, patchState, recordTeacherAttendance,
     findUserByEmail, findUserById, listUsersByRoles, createUser, createHrUserAccount, updateUser, resetHrUserAccount, publicUser,
     getHrEmployeesData, getHrEmployeeById, getHrEmployeeByLogin, setHrEmployeeLogin, getMobileContentData, findStudentByLogin, findDemoStudentByEmployeeId, getStudentPublicId, getDemoStudentGrades, submitDemoStudentTeacherRating,
