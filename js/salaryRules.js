@@ -20,8 +20,10 @@
     };
     // ROP qoidalari — ROP qo'shilganda sozlanadi (namuna: kanvas D-S11b)
     const ROP_PRESETS = {
-        sayyidislom: { fix: 3600000, perStudent: 25000, fromMonth: 1, maxMissed: 0 },
-        rizayev: { fix: 2000000, perStudent: 50000, fromMonth: 2, maxMissed: 3 },
+        // Sayyidislom Faxriddinov: fix 3 600 000 + 25 000 / o'quvchi (dars qoldirmagan)
+        sayyidislom: { name: 'Sayyidislom Faxriddinov', fix: 3600000, perStudent: 25000, fromMonth: 1, maxMissed: 0 },
+        // Abdulloh Rizayev: fix 2 000 000 + 50 000 / o'quvchi 2-oydan, 3 tagacha qoldirish
+        rizayev: { name: 'Abdulloh Rizayev', fix: 2000000, perStudent: 50000, fromMonth: 2, maxMissed: 3 },
     };
     const LATE = { graceMinutes: 5, first: 30000, next: 50000 };
 

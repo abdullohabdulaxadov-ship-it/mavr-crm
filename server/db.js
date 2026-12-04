@@ -4250,6 +4250,7 @@ async function init() {
     await require('./services/books').migrate(pool);
     // V2 6-bosqich: muassasalar jadvali, xonalar (1,2,4,5,7,8,9,10,16 · 16 o'rin) — mavjudlari saqlanadi
     await require('./services/institutions').migrate(pool);
+    await require('./services/ropPresets').migrateRopPresets(pool).catch(err => console.error('[DB] ROP maosh presetlari:', err.message));
     await require('./services/studyGroups').migrateRoomsV2().catch(err => console.error('[DB] Xonalar migratsiyasi:', err.message));
     await seedIfEmpty();
     await migrateMultipleChoiceCorrectIndex().catch(err => console.error('[DB] correctIndex tuzatishda xatolik:', err.message));

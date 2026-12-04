@@ -88,3 +88,19 @@ test('API: maosh hisobi, xonalar, Telegram havola majburiy, muassasalar', { skip
     const pool = new Pool({ connectionString: DB, ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false } });
     await pool.query('DELETE FROM institutions WHERE name = $1', [name]); await pool.end();
 });
+
+test('ROP presetlari: ism bo\'yicha idempotent seed, admin qoidasi saqlanadi', async () => {
+    const { migrateRopPresets } = require('../server/services/ropPresets');
+    let store = { eRop2: { fix: 1, perStudent: 2, fromMonth: 1, maxMissed: 0 } };
+    const emps = [{ id: 'eDir', name: 'Abdulloh' }, { id: 'eRop1', name: 'Sayyidislom Faxriddinov' }, { id: 'eRop2', name: 'Abdulloh Rizayev' }];
+    const pool = { query: async (sql, args) => {
+        if (/FROM hr_employees/.test(sql)) return { rows: emps };
+        if (/SELECT data FROM json_data/.test(sql)) return { rows: [{ data: JSON.parse(JSON.stringify(store)) }] };
+        if (/INSERT INTO json_data/.test(sql)) { store = JSON.parse(args[0]); return { rows: [] }; }
+        return { rows: [] };
+    } };
+    assert.equal(await migrateRopPresets(pool), 1);
+    assert.deepEqual(store.eRop1, { fix: 3600000, perStudent: 25000, fromMonth: 1, maxMissed: 0, preset: true });
+    assert.equal(store.eRop2.fix, 1); assert.equal(store.eDir, undefined);
+    assert.equal(await migrateRopPresets(pool), 0);
+});
