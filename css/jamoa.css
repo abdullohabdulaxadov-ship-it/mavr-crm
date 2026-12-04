@@ -134,3 +134,22 @@ body.bgw .bg i:nth-child(3){width:520px;height:520px;left:520px;bottom:-260px;fi
 body.bgw section.g>div:last-child{border-bottom:none!important}
 .uzd{position:relative;display:block;min-width:0}.uzd>input{width:100%;color:transparent!important}.uzd>input::-webkit-datetime-edit{opacity:0}
 .uzd-v{position:absolute;top:50%;transform:translateY(-50%);pointer-events:none;white-space:nowrap}
+/* Mobil tuzatishlar (2026-12-04): gorizontal skroll qatorlari chetgacha, qirqilmaydi */
+.hs{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:2px 16px;scroll-padding:0 16px;-webkit-overflow-scrolling:touch}
+.hs::-webkit-scrollbar{display:none}
+.hs>*{flex-shrink:0}
+/* Kichik tugmalar ham barmoq uchun kamida 40–44px */
+.btn.sm{min-height:40px}
+.chip{min-height:38px}
+nav.tb a{min-height:44px}
+/* Matn toshib ketmasin */
+.row .m,.row .tt,.row .ss{min-width:0;overflow-wrap:anywhere}
+.scr{overflow-x:clip}
+/* Yengil animatsiya (desktop V2 bilan bir xil his): faqat transform/opacity, 150–220ms */
+.row,.btn,.chip,.tile,nav.tb a,.ib,.opt{transition:transform .16s ease,opacity .16s ease,background-color .2s ease}
+.row:active,.btn:active,.chip:active,nav.tb a:active,.ib:active,.opt:active{transform:scale(.97);opacity:.85}
+@media (hover:hover){.row:hover{opacity:.9}.btn:hover{transform:translateY(-1px)}}
+.scr>.card,.scr>section.g{animation:rise .22s ease both}
+/* Uzun ro'yxatlarda blur kamaytiriladi (qotmasin) */
+.card.tight{backdrop-filter:blur(10px) saturate(160%);-webkit-backdrop-filter:blur(10px) saturate(160%)}
+@media (prefers-reduced-motion:reduce){.row:active,.btn:active,.chip:active,nav.tb a:active{transform:none}}

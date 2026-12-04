@@ -261,10 +261,10 @@ route('/menu', async () => {
   if (store.cab === 'sales') return salesMenu();
   const groups = menuGroups();
   const html = `${tophead("Bo'limlar", "Rolingizga ochiq bo'limlar", iconbtn('search', 'Qidirish', '#/search'))}
-    ${groups.map(([t, items]) => { const main = items.filter(x => !EXTRA_M.includes(x[2])); return main.length ? `${sect(t)}<div class="mtiles">${main.map(([ic, l, h, c, b]) => mtile(ic, l, h, c, b)).join('')}</div>` : ''; }).join('')}
+    ${groups.map(([t, items]) => { const main = items.filter(x => !EXTRA_M.includes(x[2])); return main.length ? `${sect(t)}${card(main.map(([ic, l, h, c, b]) => row(tile(ic, c || C.brand, b || T.brand, 36), l, '', chev(), h)).join(''), 'tight')}` : ''; }).join('')}
     ${sect('Shaxsiy')}
     ${card(row(tile('clock', C.ok, T.ok, 36), 'Mening kunim', 'Davomat · jarima · ruxsat', chev(), '#/myday') + row(tile('wallet', C.brand, T.brand, 36), 'Mening maoshim', `${monthName()} hisob-kitobi`, chev(), '#/salary') + row(tile('users', C.ok, T.ok, 36), 'Onlayn ofis', 'Kim qayerda · jonli', chev(), '#/office'), 'tight')}
-    ${(() => { const ex = groups.flatMap(([, items]) => items).filter(x => EXTRA_M.includes(x[2])); return `${sect('Qo\'shimcha')}${ex.length ? `<div class="mtiles">${ex.map(([ic, l, h, c, b]) => mtile(ic, l, h, c, b)).join('')}</div>` : ''}${card(row(tile('users', C.vio, T.vio, 36), 'Muloqot', 'Hamkasblar bilan yozishish', chev(), '#/chat') + row(tile('note', C.navy, 'rgba(22,35,59,0.07)', 36), 'Profil', CAB_NAMES[store.cab] || '', chev(), '#/profile'), 'tight')}<div style="height:90px"></div>`; })()}`;
+    ${(() => { const ex = groups.flatMap(([, items]) => items).filter(x => EXTRA_M.includes(x[2])); return `${sect('Qo\'shimcha')}${ex.length ? card(ex.map(([ic, l, h, c, b]) => row(tile(ic, c || C.brand, b || T.brand, 36), l, '', chev(), h)).join(''), 'tight') : ''}${card(row(tile('users', C.vio, T.vio, 36), 'Muloqot', 'Hamkasblar bilan yozishish', chev(), '#/chat') + row(tile('note', C.navy, 'rgba(22,35,59,0.07)', 36), 'Profil', CAB_NAMES[store.cab] || '', chev(), '#/profile'), 'tight')}<div style="height:90px"></div>`; })()}`;
   return { html };
 });
 
