@@ -160,10 +160,20 @@ route('/leads/funnel', async ({ q }) => {
 
 // ── Jamoa (ROP) ─────────────────────────────────────────────────────────────
 route('/team', async () => {
-  const r = await api('/api/leads/teams').catch(() => ({ teams: {} }));
+  const [r, sal] = await Promise.all([api('/api/leads/teams').catch(() => ({ teams: {} })), api('/api/v2/salary').catch(() => ({ rows: [] }))]);
   const entries = Object.entries(r.teams || {});
-  const html = `${tophead('Jamoa', 'Sotuv menejerlari')}
-    ${entries.length ? entries.map(([rop, ids]) => card(sect(mgrName(rop) || 'ROP') + (ids.map(id => `<div style="padding:6px 0;font-size:15px">${esc(mgrName(id) || '—')}</div>`).join('') || '<div>—</div>'), '', 'gap:4px')).join('')
-      : empty(r.unconfigured ? 'Jamoalar hali sozlanmagan (admin CRM → Jamoalar)' : "Jamoa ma'lumoti yo'q", 'trophy')}`;
+  const mine = (sal.rows || []).find(x => x.kind === 'rop') || null; const rule = mine?.breakdown?.rule || {};
+  const ids = entries.length === 1 ? entries[0][1] : entries.flatMap(([, x]) => x);
+  const L = Object.values(store.state?.leads || {}).flat(); const mk = new Date().toISOString().slice(0, 7);
+  const won = id => L.filter(l => l.managerId === id && l.status === 'tolov-yopildi' && String(l.paymentClosedSurvey?.closedDate || l.closedDate || l.updatedAt || '').startsWith(mk));
+  const R = 'display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;box-sizing:content-box;padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px';
+  const ln = (l, sub, v) => `<div style="${R}"><span>${l}${sub ? `<div style="font-size:11.5px;color:#4A5873">${sub}</div>` : ''}</span><b style="text-align:right;white-space:nowrap">${v}</b></div>`;
+  const money = n => String(Math.round(n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  const sec = (t, inner) => `<section class="g j2m" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">${t}</b>${inner}</section>`;
+  const html = `<style>.scr{gap:12px} .j2m>:last-child{border-bottom:none!important}</style>${wirehead('Jamoam', `${store.user?.name || 'ROP'} · faqat oʻz jamoasi koʻrinadi`, iconbtn('bell', 'Bildirishnomalar', '#/notif'))}
+    ${entries.length ? sec('Jamoa', ids.map(id => { const w = won(id); return ln(esc(mgrName(id) || '—'), `${money(w.reduce((a, l) => a + (Number(l.paymentAmount || l.amount || 0)), 0))} soʻm aylanma`, `${w.length} sotuv`); }).join('') || ln('—', '', '—'))
+      : empty(r.unconfigured ? 'Jamoalar hali sozlanmagan (admin CRM → Jamoalar)' : "Jamoa ma'lumoti yo'q", 'trophy')}
+    ${sec('Maoshim (ROP)', ln('Fix', '', rule.fixed ? money(rule.fixed) : '—') + ln('Jamoa oʻquvchisi', 'faqat darsni qoldirmagan oʻquvchilar uchun', rule.perStudent ? `${money(rule.perStudent)} × ${rule.students ?? '—'}` : '—') + ln('<b>Jami</b>', '', mine?.gross != null ? money(mine.gross) : '—'))}
+    <div style="font-size:12px;color:#33415C;line-height:1.45">Boshqa ROP jamoasi koʻrinmaydi · qoida har ROP uchun alohida sozlanadi.</div>`;
   return { html };
 });
