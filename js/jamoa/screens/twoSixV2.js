@@ -49,6 +49,8 @@ route('/twosix/list', async ({ q }) => {
 });
 
 // ── J2-TwoSixCard ───────────────────────────────────────────────────────────
+// Face ID ommaviy import (jadval) — /twosix/face (hrV2.js, platformSheet)
+const PLATFORM = ['admin', 'qabulxona', 'sotuv'];
 route('/twosix/:id', async ({ id }) => {
   const d = await api('/api/twosix/lead/' + encodeURIComponent(id));
   const can = Boolean(MENU.can(roleKey(), 'leads.stage'));
@@ -59,8 +61,16 @@ route('/twosix/:id', async ({ id }) => {
     ${card(h3('Davomat (Face ID)') + line(MONTH_L[MONTHS.indexOf(dec?.month)] || '—', dec ? `${dec.faceLessons ?? '—'} / ${dec.monthLessons} (kalendardan) dars` : '—') + line('70% belgisi', d.subsidy?.rate == null ? '—' : d.subsidy.risk ? 'xavf' : 'yaxshi', '', d.subsidy?.risk ? C.bad : C.ok) + line('Test yechgan', d.test ? `${esc(d.test.byName)}${d.test.score != null ? ' · ' + d.test.score + ' ball' : ''}` : '—'), '', 'gap:0')}
     ${card(h3('Izohlar') + (d.comments.slice(0, 20).map(c => `<div style="font-size:13.5px;padding:8px 0;border-bottom:1px solid rgba(22,35,59,.07)">${esc(c.text)} · <span style="color:${C.muted}">${esc(c.author || '')} · ${d8(c.createdAt)}</span></div>`).join('') || `<div style="font-size:13px;color:${C.muted}">—</div>`), '', 'gap:0')}
     ${can && d.stage !== 'tolov' ? btn('Bosqichni oʻzgartirish', 'right', 'p', 'data-stg') : ''}
-    <a href="#/twosix/face" class="btn s" style="width:100%">Face ID · Platformadan belgilash</a>`;
+    ${d.studentId && (PLATFORM.includes(roleKey()) || roleKey() === 'admin') ? card(h3('Face ID · qoʻlda belgilash') + (d.faceLog || []).slice(0, 12).map(f => line(d8(f.date), f.source === 'manual' ? `qoʻlda · ${esc(f.reason || '')}` : f.source === 'platform' || f.source === 'import' ? '2+6 platforma' : 'Face ID')).join('')
+      + (PLATFORM.includes(roleKey()) ? `<div class="fld"><label>Platformada koʻrilgan dars kuni</label><input class="inp" type="date" id="tsPlatDate" max="${new Date().toISOString().slice(0, 10)}"></div>${btn('Platformadan belgilash', 'check', 's', 'data-plat')}` : '')
+      + (roleKey() === 'admin' ? `<div class="fld"><label>Admin: qoʻlda belgi (sabab majburiy)</label><input class="inp" type="date" id="tsFaceDate"></div><div class="fld"><input class="inp" id="tsFaceReason" placeholder="Sabab"></div>${btn('Belgi qoʻyish', 'check', 's', 'data-face')}` : ''), '', 'gap:8px') : ''}
+    <a href="#/twosix/face" class="btn s" style="width:100%">Face ID · jadval import (2+6 platforma)</a>`;
   return { nobar: true, html, mount(el) {
+    const re = () => dispatchEvent(new HashChangeEvent('hashchange'));
+    const pb = el.querySelector('[data-plat]'); if (pb) pb.onclick = async () => { const date = el.querySelector('#tsPlatDate').value; if (!date) return toast('Sanani tanlang', true);
+      try { const r = await api('/api/twosix/faceid/platform', { method: 'POST', body: { studentId: d.studentId, dates: [date] } }); toast(r.added ? 'Belgilandi' : 'Bu kunga belgi bor'); re(); } catch (e) { toast(e.message, true); } };
+    const fb = el.querySelector('[data-face]'); if (fb) fb.onclick = async () => { const date = el.querySelector('#tsFaceDate').value, reason = el.querySelector('#tsFaceReason').value.trim(); if (!date || !reason) return toast('Sana va sabab majburiy', true);
+      try { await api('/api/twosix/faceid/manual', { method: 'POST', body: { studentId: d.studentId, date, reason } }); toast('Belgi qoʻyildi'); re(); } catch (e) { toast(e.message, true); } };
     el.querySelector('[data-stg]') && (el.querySelector('[data-stg]').onclick = () => sheet(`<h3>Bosqich</h3>${TS.STAGES.filter(s => s.id !== 'tolov').map(s => `<button type="button" class="opt ${s.id === d.stage ? 'on' : ''}" data-s="${s.id}"><span style="flex:1">${esc(s.label)}</span></button>`).join('')}`, {
       onMount: (s, close) => s.querySelectorAll('[data-s]').forEach(b => b.onclick = async () => {
         close();

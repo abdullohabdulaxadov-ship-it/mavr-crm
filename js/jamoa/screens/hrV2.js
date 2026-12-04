@@ -233,7 +233,7 @@ export function platformSheet(students = []) {
       if (mode === 'one') { const r = await api('/api/twosix/faceid/platform', { method: 'POST', body: { studentId: s.querySelector('#ps').value, dates: s.querySelector('#pd').value.split(/[,\s]+/).filter(Boolean) } }); toast(`Yozildi: ${r.added}${r.existed ? ` · oldin bor: ${r.existed}` : ''}`); close(); refresh(); return; }
       const r = await api('/api/twosix/faceid/platform-import', { method: 'POST', body: { text: s.querySelector('#pt').value, dryRun } });
       s.querySelector('#pr').innerHTML = `Mos: <b>${r.matched}</b>${dryRun ? '' : ` · yozildi ${r.added} · oldin bor ${r.existed}`}${r.unmatched.length ? `<div style="color:#B42318;margin-top:4px">Mos kelmadi (${r.unmatched.length}):<br>${r.unmatched.slice(0, 30).map(u => esc(`${u.line} — ${u.reason}`)).join('<br>')}</div>` : ''}`;
-      if (!dryRun) refresh();
+      if (!dryRun) { toast(`Yozildi: ${r.added} · mos: ${r.matched}${r.unmatched.length ? ` · mos kelmadi: ${r.unmatched.length}` : ''}`, r.unmatched.length > 0); if (!r.unmatched.length) refresh(); }
     } catch (e) { toast(e.message, true); } };
     s.querySelector('[data-dry]').onclick = () => run(true);
     s.querySelector('[data-ok]').onclick = () => run(false);
