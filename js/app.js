@@ -13390,6 +13390,7 @@ function switchHrSection(section) {
     });
     // V2 (D-H1): xodimlar kartalarda — kanvas markupi; boshqa bo'limlar eski ko'rinishda
     if (section === 'xodimlar' && document.body.classList.contains('v2') && window.V2Ops?.hrStaff) { window.V2Ops.hrStaff(); return; }
+    if (section === 'org-struktura' && document.body.classList.contains('v2') && window.V2Ops?.hrStructure && !window.__v2hrOld) { window.V2Ops.hrStructure(); return; }
     window.V2Ops?.leaveRoot?.('tab-hr');
     if (section === 'xodimlar') renderHrEmployees();
     if (section === 'org-struktura') renderOrgStruktura();

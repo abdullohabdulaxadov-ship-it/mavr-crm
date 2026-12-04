@@ -375,8 +375,8 @@ ${sect('Bot va kanallar', [['@mavriy_bot', u.telegramChatId || u.botLinked ? 'Ul
 
 
     // ── HR tablari (D-H*) va Xodimlar (D-H1) ──
-    const HR_TABS = [['xodimlar', 'Xodimlar'], ['davomat', 'Davomat (Face ID)'], ['jarimalar', 'Jarimalar'], ['ruxsatlar', 'Ruxsatlar'], ['vakansiya', 'Vakansiyalar'], ['org-struktura', 'Tuzilma']];
-    const HR_MORE = [['shartnomalar', 'Shartnomalar'], ['yoriqnomalar', "Yoʻriqnomalar"], ['academy', 'Academy'], ['jarima-qoidalari', 'Jarima qoidalari']];
+    const HR_TABS = [['xodimlar', 'Xodimlar'], ['davomat', 'Davomat (Face ID)'], ['jarimalar', 'Jarimalar'], ['ruxsatlar', 'Ruxsatlar'], ['vakansiya', 'Vakansiyalar'], ['org-struktura', 'Tuzilma'], ['yoriqnomalar', 'Yoʻriqnomalar']];
+    const HR_MORE = [['shartnomalar', 'Shartnomalar'], ['academy', 'Academy'], ['jarima-qoidalari', 'Jarima qoidalari']];
     const hrTabs = on => `<div style="display: flex; gap: 8px; align-items: center">${seg(HR_TABS, on, 'data-hrs')}<select class="g" data-hrmore aria-label="Boshqa HR boʻlimlari" style="height: 40px; border-radius: 13px; padding: 0 10px; font-size: 13px; color: #33415C; border: 0"><option value="">Yana…</option>${HR_MORE.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>`;
     const bindHrTabs = el => {
         el.querySelectorAll('[data-hrs]').forEach(a => a.onclick = e => { e.preventDefault(); window.switchTab('hr', { hrSection: a.dataset.hrs }); });
@@ -427,6 +427,31 @@ ${sect('Kirim usullari', kv('Naqd', so(meth(/naqd|cash/i))) + kv('Karta', so(met
         el.querySelectorAll('[data-fin]').forEach(a => a.onclick = e => { e.preventDefault(); const t = FIN_TABS[a.dataset.fin][1]; window.switchTab(t.tab, { ...t.ctx }); });
     }
     const finTabsSeg = on => `<div class="g" role="tablist" style="display: flex; gap: 4px; padding: 5px; border-radius: 16px; align-self: flex-start; flex-wrap: wrap">${FIN_TABS.map(([l], i) => `<a href="#" role="tab" data-fin="${i}" aria-selected="${l === on}" style="height: 36px; padding: 0 14px; border-radius: 12px; display: flex; align-items: center; gap: 6px; font-size: 13.5px; ${l === on ? 'font-weight: 700; background: #16233B; color: #FFFFFF' : 'font-weight: 500; color: #33415C'}">${l}</a>`).join('')}</div>`;
+
+
+    // ── D-H6: Tuzilma va yo'riqnomalar ──
+    async function hrStructure() {
+        const el = takeRoot('tab-hr'); if (!el) return;
+        shell().setTitle('HR boʻlimi', "Tashkiliy tuzilma va yoʻriqnomalar");
+        const emps = (typeof window.getHrEmployees === 'function' ? window.getHrEmployees() : []).filter(e => e.status !== 'inactive');
+        const teams = (await api('/api/leads/teams').catch(() => null))?.teams || {};
+        const nm = id => emps.find(e => String(e.id) === String(id))?.name || '—';
+        const first = n => String(n || '—').split(' ')[0];
+        let guides = []; try { const v = getItem(STORAGE_KEYS.guides, []); guides = Array.isArray(v) ? v : (v?.items || []); } catch { /* yo'q */ }
+        const boss = emps.find(e => e.role === 'admin' || /direktor|boshliq/.test(e.role || ''));
+        const node = (n, sub) => `<div class="g" style="border-radius: 16px; padding: 10px 12px; display: flex; gap: 8px; align-items: center; justify-content: center"><span style="width: 28px; height: 28px; border-radius: 14px; background: linear-gradient(135deg,#3568C4,#5EC8F2); color: #FFFFFF; font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0">${esc(initials(n))}</span><div><b style="font-size: 13px">${esc(n)}</b><div style="font-size: 11px; color: #4A5873">${esc(sub)}</div></div></div>`;
+        const col = (n, sub, kids) => `<div style="display: grid; gap: 8px; justify-items: center; align-content: start">${node(n, sub)}${kids.map(k => `<span style="font-size: 12px; color: #33415C">${esc(first(k))}</span>`).join('')}</div>`;
+        const cols = [...Object.entries(teams).map(([rop, ids]) => col(nm(rop), 'ROP', ids.map(nm))),
+            col('Akademik', 'Ustozlar', emps.filter(e => /oqituvchi|teacher|ustoz|yordam/.test(e.role || '')).map(e => e.name)),
+            col(emps.find(e => e.role === 'hr')?.name || '—', 'HR', emps.filter(e => /administrator|qabul/.test(e.role || '')).map(e => e.name))];
+        const btn = (t, id) => `<button type="button" class="g" id="${id}" style="height: 40px; padding: 0 14px; border-radius: 13px; font-size: 13.5px; font-weight: 600; color: #16233B; display: flex; align-items: center; gap: 6px"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>${t}</button>`;
+        el.innerHTML = `${hrTabs('org-struktura')}<div style="display: grid; grid-template-columns: 1.6fr 1fr; gap: 14px"><section class="g" style="border-radius: 24px; padding: 20px 22px; "><div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px"><h2 class="h" style="margin: 0; font-size: 18px">Tuzilma</h2>${btn("Pozitsiya qoʻshish", 'v2HsAdd')}</div><div style="display: grid; gap: 18px; justify-items: center"><div class="gd" style="border-radius: 18px; padding: 12px 18px; color: #FFFFFF; display: flex; gap: 10px; align-items: center"><span style="width: 34px; height: 34px; border-radius: 17px; background: linear-gradient(135deg,#3568C4,#5EC8F2); display: inline-block"></span><b class="h" style="font-size: 16px">${esc(boss?.name || 'Direktor')}</b></div><div style="display: grid; grid-template-columns: repeat(${cols.length},1fr); gap: 14px; width: 100%">${cols.join('')}</div></div></section>
+<section class="g" style="border-radius: 24px; padding: 20px 22px; "><div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px"><h2 class="h" style="margin: 0; font-size: 18px">Yoʻriqnomalar</h2>${btn("Qoʻshish", 'v2HgAdd')}</div>${guides.slice(0, 8).map(g => `<div style="display: flex; justify-content: space-between; padding: 10px 0; border-top: 1px solid rgba(22,35,59,0.07); font-size: 13.5px"><span>${esc(g.title || g.name || '—')}</span><b>${esc(String(g.type || g.fileType || 'PDF').toUpperCase())}</b></div>`).join('') || '<div style="padding: 10px 0; border-top: 1px solid rgba(22,35,59,0.07); font-size: 13.5px; color: #4A5873">—</div>'}</section></div>`;
+        bindHrTabs(el);
+        const old = sec => { window.__v2hrOld = true; window.switchTab('hr', { hrSection: sec }); window.__v2hrOld = false; };
+        el.querySelector('#v2HsAdd').onclick = () => old('org-struktura');
+        el.querySelector('#v2HgAdd').onclick = () => old('yoriqnomalar');
+    }
 
     // Bosh sahifa: Boshqaruvchi va Tozalovchi o'z kabinetini ko'radi (app.js → renderDashboard)
 
@@ -604,5 +629,5 @@ ${sect('Bugun darslar', lessons.map(l => `<div style="display: flex; gap: 12px; 
         pollToasts(); setInterval(pollToasts, 30000);
     }
 
-    window.V2Ops = { financeHome, hrStaff, myCabinet, timetableWeek, salesPlan, teacherAttendance, takeRoot, leaveRoot, rating, salesLeave, kommunal, managerHome, cleanerHome, renderHome, openOffice, closeOffice, checkLock, syncLock, isLocked, init, _officeHtml: officeHtml };
+    window.V2Ops = { hrStructure, financeHome, hrStaff, myCabinet, timetableWeek, salesPlan, teacherAttendance, takeRoot, leaveRoot, rating, salesLeave, kommunal, managerHome, cleanerHome, renderHome, openOffice, closeOffice, checkLock, syncLock, isLocked, init, _officeHtml: officeHtml };
 })();
