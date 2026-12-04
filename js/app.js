@@ -958,6 +958,7 @@ function switchTab(tab, ctx = {}) {
         leadsView: tab === 'leads2' ? (ctx.leadsView || null) : null,
         statsKind: tab === 'leads2' ? (ctx.statsKind || null) : null,
         toifa: tab === 'leads2' ? (ctx.toifa || null) : null,
+        tsPart: tab === 'leads2' ? (ctx.tsPart || null) : null,
         twosixView: tab === 'twosix' ? (ctx.twosixView || null) : null,
         booksView: tab === 'books2' ? (ctx.booksView || null) : null,
         v2page: tab === 'v2page' ? (ctx.v2page || null) : null,

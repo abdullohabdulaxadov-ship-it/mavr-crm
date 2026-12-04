@@ -367,7 +367,8 @@
             root.innerHTML = `<div class="v2-page">${tabsHtml('stats')}${statsKindChips()}${S.statsKind === 'umumiy' ? filt : ''}<div id="v2Body" style="display:grid;gap:14px"><div class="v2-empty">Yuklanmoqda…</div></div></div>`;
             bindCommon(root);
             const body = root.querySelector('#v2Body');
-            try { body.innerHTML = S.statsKind === '2+6' ? await window.TwoSixV2.statsHtml() : await statsHtml(); window.TwoSixV2?.bindStats?.(body); }
+            try { body.innerHTML = S.statsKind === '2+6' ? await window.TwoSixV2.statsHtml(S.tsPart || 'certs') : await statsHtml(); window.TwoSixV2?.bindStats?.(body);
+                body.querySelectorAll('[data-tspart]').forEach(a => a.onclick = e => { e.preventDefault(); S.tsPart = a.dataset.tspart; paint(); }); }
             catch (e) { body.innerHTML = `<div class="v2-empty">${esc(e.message)}</div>`; }
             return;
         }
@@ -405,6 +406,7 @@
         root = document.getElementById('leads2Root');
         S.view = ['stats', 'teams'].includes(ctx.leadsView) ? ctx.leadsView : 'board';
         if (ctx.statsKind) S.statsKind = ctx.statsKind;
+        if (ctx.statsKind) S.tsPart = ctx.tsPart || 'certs';
         if (ctx.toifa) { S.course = 'english'; S.toifa = ctx.toifa; }
         if (S.view === 'board' && !S.data) paint();
         window.TwoSixV2?.loadCounts().then(() => { if (S.view === 'board' && !S.toifa && S.data) paint(); });
