@@ -58,7 +58,7 @@ test('Sozlamalar faqat admin; har rol uchun pastki panel', () => {
     const bar = key => MENU.JAMOA_TABS[key].map(t => t[0]).join('·');
     assert.equal(bar('sotuv'), "Asosiy·Lidlar·2+6·Kabinet·Ko'proq");
     assert.equal(bar('rop'), "Asosiy·Lidlar·Jamoa·Kabinet·Ko'proq");
-    assert.equal(bar('yordamchi'), "Bugun·Bronlar·Sertifikat·Kabinet·Ko'proq");
+    assert.equal(bar('yordamchi'), "Bugun·Mashg'ulot·Bo'sh vaqt·O'quvchilar·Ko'proq");
     assert.equal(bar('qabulxona'), "Bugun·Davomat·Kitob puli·Kassa·Ko'proq");
     assert.equal(bar('ustoz'), "Bugun·Davomat·Guruhlar·Kabinet·Ko'proq");
     assert.equal(bar('boshqaruvchi'), "Bugun·Kassa·Kommunal·Kabinet·Ko'proq");

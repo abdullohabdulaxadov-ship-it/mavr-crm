@@ -192,7 +192,7 @@
     const JAMOA_TABS = {
         sotuv: [['Asosiy', 'home', '/'], tab('leads'), tab('twosix'), tab('cabinet'), MORE],
         rop: [['Asosiy', 'home', '/'], tab('leads'), tab('team'), tab('cabinet'), MORE],
-        yordamchi: [tab('today'), tab('bookings'), tab('certs'), tab('cabinet'), MORE],
+        yordamchi: [tab('today'), ["Mashg'ulot", 'cal', '/bookings?v=up'], ["Bo'sh vaqt", 'clock', '/slots'], ["O'quvchilar", 'grad', '/students'], MORE],
         qabulxona: [tab('today'), tab('attendance'), tab('bookMoney'), tab('cash'), MORE],
         ustoz: [tab('today'), tab('attendance'), tab('groups'), tab('cabinet'), MORE],
         boshqaruvchi: [tab('today'), tab('cash'), tab('kommunal'), tab('cabinet'), MORE],

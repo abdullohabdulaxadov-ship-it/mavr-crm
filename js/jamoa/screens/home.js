@@ -146,22 +146,39 @@ async function teacherHome() {
 
 // ── Yordamchi ustoz ─────────────────────────────────────────────────────────
 async function asstHome() {
-  const r = await api('/api/assistant-sessions/bookings').catch(() => ({}));
+  const cfg = await api('/api/assistant-sessions/config').catch(() => ({}));
+  const aid = cfg.myAssistantId || '';
+  const [r, av] = await Promise.all([api('/api/assistant-sessions/bookings').catch(() => ({})), aid ? api('/api/assistant-sessions/availability?' + new URLSearchParams({ assistantId: aid })).catch(() => ({})) : {}]);
   const list = (r.bookings || r.items || []).filter(b => !['cancelled'].includes(b.status));
-  const today = list.filter(b => b.date === iso()).sort((a, b) => String(a.time || a.start).localeCompare(String(b.time || b.start)));
-  const wk = list.filter(b => b.date >= iso() && (new Date(b.date) - new Date(iso())) / 864e5 < 7);
   const tm = b => String(b.time || b.start || '').slice(0, 5);
   const nowM = new Date().getHours() * 60 + new Date().getMinutes(); const toM = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
-  const next = today.find(b => !['done', 'completed', 'missed'].includes(b.status) && toM(tm(b) || '00:00') >= nowM - 5);
+  const hm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const booked = list.filter(b => b.date === iso());
+  // Bugungi birinchi bo'sh vaqt (kanvasdagi «Bo'sh · Hali hech kim yozilmagan» qatori)
+  const step = cfg.sessionMinutes || 30, wd = new Date().getDay();
+  const free = []; (av.windows || []).filter(w => Number(w.weekday) === wd).forEach(w => { for (let m = toM(String(w.start)); m + step <= toM(String(w.end)); m += step) if (m >= nowM && !booked.some(b => tm(b) === hm(m))) free.push(m); });
+  free.sort((x, y) => x - y);
+  const today = [...booked, ...(free.length ? [{ free: true, start: hm(free[0]) }] : [])].sort((a, b) => String(tm(a)).localeCompare(String(tm(b))));
+  const wk = list.filter(b => b.date >= iso() && (new Date(b.date) - new Date(iso())) / 864e5 < 7);
+  const next = booked.slice().sort((a, b) => tm(a).localeCompare(tm(b))).find(b => !['done', 'completed', 'missed'].includes(b.status) && toM(tm(b) || '00:00') >= nowM - 5);
   const inMin = next ? toM(tm(next)) - nowM : 0;
-  const ST = b => ['done', 'completed'].includes(b.status) ? ["O'tdi", C.ok, T.ok] : b.status === 'missed' ? ['Kelmadi', C.bad, T.bad] : b === next ? ['Keyingi', C.brand, T.brand] : ['Kutilmoqda', C.warn, T.warn];
+  const pend = b => b.status === 'booked' && b.confirmed === false;
+  const ST = b => b.free ? ['Kutilmoqda', C.muted, T.grey] : ['done', 'completed'].includes(b.status) ? ["O'tdi", C.ok, T.ok] : b.status === 'missed' ? ['Kelmadi', C.bad, T.bad] : pend(b) ? ['Tasdiqlash', C.warn, T.warn] : b === next ? ['Keyingi', C.brand, T.brand] : ['Kutilmoqda', C.muted, T.grey];
   const hw = (store.state.homeworkSubmissions || []).filter(h => h.status === 'pending' || h.status === 'submitted').length;
+  const row2 = b => { const [l, c, bg] = ST(b); const act = pend(b) ? `<button type="button" data-ok="${esc(b.id)}" style="border:0;cursor:pointer;display:inline-flex;align-items:center;height:28px;padding:0 12px;border-radius:14px;background:${C.brand};color:#fff;font-family:inherit;font-size:12px;font-weight:600;white-space:nowrap">Tasdiqlash</button>` : `<span style="display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:12px;background:${bg};color:${c};font-size:12px;font-weight:600;white-space:nowrap">${l}</span>`;
+    return `<a href="${b.free ? '#/slots' : '#/bookings?v=up'}" style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07);color:${C.navy}"><div style="width:50px;font-size:15px;font-weight:800;flex-shrink:0">${esc(tm(b))}</div><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${b.free ? "Bo'sh" : esc(b.studentName || "O'quvchi")}</div><div style="font-size:12.5px;color:${C.muted};margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${b.free ? 'Hali hech kim yozilmagan' : esc(b.topic || `${b.duration || step} daq`)}</div></div>${act}</a>`; };
   const html = `${head()}
-    <div class="hero gd rise" style="gap:6px"><span class="lbl">${next ? (inMin > 0 ? `${inMin} daqiqadan keyin` : 'Hozir') : 'Bugun'}</span><div style="font-size:22px;font-weight:800">${next ? `${esc(tm(next))} · ${esc(next.studentName || "O'quvchi")}` : "Mashg'ulot yo'q"}</div>${next ? `<div style="font-size:13px;opacity:.8">${next.duration || 30} daq${next.topic ? ' · ' + esc(next.topic) : ''}</div>` : ''}</div>
-    ${grid([kpi(today.length, 'Bugun', C.brand, 'cal', T.brand), kpi(wk.length, 'Shu hafta', C.vio, 'clock', T.vio), kpi(hw, 'Uy vazifa', C.warn, 'file', T.warn)], 3)}
-    <div class="sect"><h2>Bugungi mashg'ulotlar</h2><a href="#/bookings" style="font-size:13px;font-weight:600">Hammasi</a></div>
-    ${today.length ? listCard(today.map(b => { const [l, c, bg] = ST(b); return `<a href="#/bookings" style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07);color:${C.navy}"><b style="width:46px;font-size:14px">${esc(tm(b))}</b><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600">${esc(b.studentName || "O'quvchi")}</div><div style="font-size:12.5px;color:${C.muted}">${esc(b.topic || `${b.duration || 30} daq`)}</div></div>${pill(l, c, bg)}</a>`; })) : empty("Bugun yozilgan o'quvchi yo'q", 'calendar')}`;
-  return { html };
+    <a href="#/bookings?v=up" class="gd rise" style="border-radius:26px;padding:16px;color:#fff;display:flex;align-items:center;gap:14px"><img src="${IMG('headset')}" alt="" style="width:76px;height:76px;object-fit:contain;flex-shrink:0">
+      <div style="flex:1;min-width:0"><div style="font-size:12px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:rgba(255,255,255,.78)">${next ? (inMin > 0 ? `${inMin} daqiqadan keyin` : 'Hozir') : 'Bugun'}</div>
+      <div style="font-size:20px;font-weight:800;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${next ? `${esc(tm(next))} · ${esc(next.studentName || "O'quvchi")}` : "Mashg'ulot yo'q"}</div>${next ? `<div style="font-size:13px;color:rgba(255,255,255,.85);margin-top:2px">${next.duration || step} daq${next.topic ? ' · ' + esc(next.topic) : ''}</div>` : ''}</div>
+      <span style="display:flex">${svg('right', 22)}</span></a>
+    ${grid([kpi(booked.length, 'Bugun', C.brand, 'cal', T.brand), kpi(wk.length, 'Shu hafta', '#0E7490', 'users', 'rgba(14,116,144,0.12)'), kpi(hw, 'Uy vazifa', C.vio, 'note', T.vio)], 3)}
+    <div class="card g" style="padding:12px 14px 6px;gap:0"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><h2 style="margin:0;font-size:16px;font-weight:700">Bugungi mashg'ulotlar</h2><a href="#/bookings?v=up" style="font-size:13px;font-weight:600">Hammasi</a></div>
+    ${today.length ? today.map(row2).join('') : empty("Bugun yozilgan o'quvchi yo'q", 'calendar')}</div>`;
+  return { html, mount(el) {
+    el.querySelectorAll('[data-ok]').forEach(x => x.onclick = async ev => { ev.preventDefault(); ev.stopPropagation(); x.disabled = true;
+      try { await api(`/api/assistant-sessions/bookings/${encodeURIComponent(x.dataset.ok)}/confirm`, { method: 'POST', body: {} }); dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) { x.disabled = false; alert(e.message); } });
+  } };
 }
 
 // ── Qabulxona ───────────────────────────────────────────────────────────────
@@ -222,10 +239,24 @@ function menuGroups() {
   const colors = {};
   Object.values(MENU).flat().forEach(([, items]) => (items || []).forEach(([ic, , h, c, b]) => { colors[h] ||= [ic, c, b]; }));
   const key = CAB_TO_ROLE[store.cab] || 'tozalovchi';
-  return window.MAVR_ROLE_MENU.jamoaMoreFor(key).map(([t, items]) => [t, items.map(it => { const h = '#' + it.jamoa; const [ic, c, b] = colors[h] || [it.ic]; return [ic || it.ic, it.label, h, c, b]; })]);
+  // Jamoa App'dagi nomlar (desktop yon menyusiga tegmaydi)
+  const JL = store.cab === 'asst' ? { '#/slots': "Bo'sh vaqtlarim", '#/certs': 'Testlar va sertifikatlar' } : {};
+  return window.MAVR_ROLE_MENU.jamoaMoreFor(key).map(([t, items]) => [t, items.map(it => { const h = '#' + it.jamoa; const [ic, c, b] = colors[h] || [it.ic]; return [ic || it.ic, JL[h] || it.label, h, c, b]; })]);
 }
 route('/home/more', async () => { const F2 = await import('./finalflow.js'); return { nobar: true, html: backhead('Batafsil statistika') + F2.adminHome2() }; });
+// J2-Menu-Sales: sotuv menejeri uchun ro'yxat ko'rinishi (Sotuv / Men)
+async function salesMenu() {
+  const [pen, of] = await Promise.all([cached('menu:pen', () => api('/api/v2/my-penalties').catch(() => null), 30000), cached('menu:office', () => api('/api/v2/office').catch(() => null), 30000)]);
+  const ln = (t, h, v = '') => `<a href="${h}" style="display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;box-sizing:content-box;padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px;color:${C.navy}"><span>${esc(t)}</span><b style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">${esc(v)} <span style="color:#9AA6BD">›</span></b></a>`;
+  const sec2 = (t, rows) => `<section class="g j2ms" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">${t}</b>${rows.join('')}</section>`;
+  const html = `<style>.j2ms>a:last-child{border-bottom:none!important}</style><div style="display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start">${wirehead("Koʻproq", 'Sotuv menejeri · faqat sizga ochiq boʻlimlar', iconbtn('bell', 'Bildirishnomalar', '#/notif'))}
+    ${sec2('Sotuv', [ln('Lidlar', '#/leads'), ln('Statistika', '#/sales/stats'), ln('Reyting', '#/rating'), ln('Kitoblar', '#/books'), ln('Muassasalar', '#/institutions'), ln('Sotuv rejasi', '#/plan'), ln('Jamoalar', '#/team')])}
+    ${sec2('Men', [ln('Mening kunim', '#/myday', 'Face ID'), ln('Maoshim', '#/salary', 'oy hisobi'), ln('Jarimalarim va qoidalar', '#/my-penalties', pen ? `${fmt(pen.total || 0)} soʻm` : ''), ln('Onlayn ofis', '#/office', of?.counts ? `${of.counts.ofis || 0} kishi` : '')])}
+    <div style="height:90px"></div></div>`;
+  return { html };
+}
 route('/menu', async () => {
+  if (store.cab === 'sales') return salesMenu();
   const groups = menuGroups();
   const html = `${tophead("Bo'limlar", "Rolingizga ochiq bo'limlar", iconbtn('search', 'Qidirish', '#/search'))}
     ${groups.map(([t, items]) => { const main = items.filter(x => !EXTRA_M.includes(x[2])); return main.length ? `${sect(t)}<div class="mtiles">${main.map(([ic, l, h, c, b]) => mtile(ic, l, h, c, b)).join('')}</div>` : ''; }).join('')}
@@ -251,18 +282,23 @@ route('/notif', async ({ q }) => {
   const sys = [];
   const gr = await groupsList().catch(() => ({ groups: [] }));
   if (['admin', 'rop', 'teacher', 'asst'].includes(store.cab) && (gr.groups || []).some(g => g.status === 'active' && (g.weekdays || []).includes(todayWd()))) sys.push({ id: 'att_' + iso(), ic: 'check', c: C.brand, t: T.brand, title: 'Davomat eslatmasi', sub: 'Bugun dars kuni — davomatni belgilashni unutmang', href: '#/attendance' });
-  if (['admin', 'rop', 'target'].includes(store.cab)) { const lb = store.state.leads || {}; const tot = Object.values(lb).reduce((a, v) => a + (v || []).length, 0); if (tot) sys.push({ id: 'leads_summary', ic: 'chat', c: C.ok, t: T.ok, title: 'Organik lidlar', sub: `Jami ${fmt(tot)} ta lid (${(lb.english || []).length} ingliz, ${(lb.russian || []).length} rus, ${(lb.pmt || []).length} PMT)`, href: '#/leads' }); }
-  if (['admin', 'rop'].includes(store.cab)) (store.state.teachers || []).filter(t => t.expectedLessons != null).forEach(t => { const exp = Number(t.expectedLessons), done = Number(t.completedLessons || 0); if (exp && done / exp < .5) sys.push({ id: 'kpi_' + t.id + monthKey(), ic: 'alert', c: C.warn, t: T.warn, title: 'Past KPI', sub: `${t.name}: ${done}/${exp} dars (${Math.round(done / exp * 100)}%)`, href: '#/salary' }); });
+  if (['admin', 'rop', 'target'].includes(store.cab)) { const lb = store.state.leads || {}; const tot = Object.values(lb).reduce((a, v) => a + (v || []).length, 0); if (tot) sys.push({ id: 'leads_summary', ic: 'chat', c: C.ok, t: T.ok, title: 'Lidlar hisoboti', sub: `Jami ${fmt(tot)} ta lid (${(lb.english || []).length} ingliz, ${(lb.russian || []).length} rus, ${(lb.pmt || []).length} PMT)`, href: '#/leads' }); }
+  if (['admin', 'rop'].includes(store.cab)) (store.state.teachers || []).filter(t => t.expectedLessons != null).forEach(t => { const exp = Number(t.expectedLessons), done = Number(t.completedLessons || 0); if (exp && done / exp < .5) sys.push({ id: 'kpi_' + t.id + monthKey(), ic: 'alert', c: C.warn, t: T.warn, title: 'Davomat belgilanmagan', sub: `${t.name}: ${done}/${exp} (kalendardan) dars (${Math.round(done / exp * 100)}%)`, href: '#/salary' }); });
   let read = []; try { read = JSON.parse(localStorage.getItem('jm_notif_read') || '[]'); } catch {}
   const sysHtml = f === 'all' && sys.length ? card(sys.map(i => `<div style="position:relative">${row(tile(i.ic, i.c, i.t, 40), i.title, i.sub, read.includes(i.id) ? '' : `<span style="width:8px;height:8px;border-radius:4px;background:${C.bad}"></span>`, i.href)}</div>`).join(''), 'tight') : '';
-  const list = items.filter(i => f === 'all' || i.k === f).sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 60);
+  // Kanvasdagidek turlar bo'yicha yig'ma: har lid alohida emas — «N ta yangi lid» (oxirgi 7 kun)
+  const recent = items.filter(i => (f === 'all' || i.k === f) && Date.now() - new Date(i.at) < 7 * 864e5);
+  const AGG = { lead: ['chat', C.brand, T.brand, n => `${n} ta yangi lid`, '#/leads'], pay: ['coin', C.ok, T.ok, n => `${n} ta toʻlov yopildi`, '#/leads'], hr: ['brief', C.warn, T.warn, n => `${n} ta ruxsat soʻrovi`, '#/hr/leaves'] };
+  const list = Object.entries(AGG).map(([k, [ic, c, t, ttl, href]]) => { const g = recent.filter(i => i.k === k).sort((a, b) => new Date(b.at) - new Date(a.at)); if (!g.length) return null;
+    const today = g.filter(i => isToday(i.at)).length;
+    return { k, at: g[0].at, ic, c, t, title: ttl(g.length), sub: [today ? `bugun ${today} ta` : 'oxirgi 7 kun', g.slice(0, 2).map(i => i.k === 'lead' ? i.title.replace(/^Yangi lid: /, '') : i.sub.split(' · ')[0]).join(', ')].filter(Boolean).join(' · '), href: g.length === 1 ? g[0].href : href, n: g.length }; }).filter(Boolean);
   const day = v => isToday(v) ? 'Bugun' : (iso(new Date(v)) === iso(new Date(Date.now() - 864e5)) ? 'Kecha' : 'Avvalroq');
   const groups = {}; list.forEach(i => (groups[day(i.at)] ||= []).push(i));
-  const allN = [...sys.map(i => ({ ...i, key: i.id })), ...list.map(i => ({ ...i, key: i.k + '_' + i.href + '_' + i.at }))];
+  const allN = [...sys.map(i => ({ ...i, key: i.id })), ...list.map(i => ({ ...i, key: i.k + '_' + i.n + '_' + i.at }))];
   const unread = i => !read.includes(i.key);
-  const html = `${backhead('Bildirishnomalar', allN.some(unread) ? `<button type="button" data-readall class="chip" style="height:32px;color:${C.brand}">Barchasini o'qildi</button>` : '')}
-    ${allN.length ? card(allN.map(i => `<a class="row" href="${i.href}">${tile(i.ic, i.c, i.t, 40)}<div class="m"><div class="tt">${esc(i.title)}</div><div class="ss">${esc(i.sub)}</div></div>${unread(i) ? `<span style="width:9px;height:9px;border-radius:5px;background:${C.brand};flex:none"></span>` : (i.at ? `<span style="font-size:12px;color:${C.muted}">${esc(dateLabel(i.at))}</span>` : '')}</a>`).join(''), 'tight') : empty("Yangi bildirishnoma yo'q", 'bell')}`;
-  return { nobar: true, html, mount(el) { el.querySelector('[data-readall]') && (el.querySelector('[data-readall]').onclick = () => { localStorage.setItem('jm_notif_read', JSON.stringify(allN.map(i => i.key))); dispatchEvent(new HashChangeEvent('hashchange')); }); el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => go('/notif?f=' + b.dataset.f, true)); } };
+  const html = `<div class="bh"><button type="button" class="ib g" data-back aria-label="Orqaga">${svg('back', 20)}</button><div style="flex:1;min-width:0"><div style="font-size:13px;color:${C.muted}">Bildirishnomalar</div><h1 style="margin:0;font-size:19px;font-weight:700">Bildirishnomalar</h1></div>${allN.some(unread) ? `<button type="button" data-readall class="chip" style="height:32px;color:${C.brand}">Barchasini o'qildi</button>` : ''}</div>
+    ${allN.length ? card(allN.map(i => `<a class="row" href="${i.href}">${tile(i.ic, i.c, i.t, 40)}<div class="m"><div class="tt">${esc(i.title)}</div><div class="ss" style="white-space:normal">${esc(i.sub)}</div></div>${unread(i) ? `<span style="width:9px;height:9px;border-radius:5px;background:${C.brand};flex:none"></span>` : (i.at ? `<span style="font-size:12px;color:${C.muted}">${esc(dateLabel(i.at))}</span>` : '')}</a>`).join(''), 'tight') : empty("Yangi bildirishnoma yo'q", 'bell')}`;
+  return { html, mount(el) { el.querySelector('[data-readall]') && (el.querySelector('[data-readall]').onclick = () => { localStorage.setItem('jm_notif_read', JSON.stringify(allN.map(i => i.key))); dispatchEvent(new HashChangeEvent('hashchange')); }); el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => go('/notif?f=' + b.dataset.f, true)); } };
 });
 
 // ── Qidiruv ─────────────────────────────────────────────────────────────────
