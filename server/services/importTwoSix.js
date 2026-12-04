@@ -298,3 +298,29 @@ async function run({ rows, attendance, dryRun = true }, actorName = ACTOR, actor
 }
 
 module.exports = { run, sameName };
+
+// Import qilingan 2+6 lidlariga haqiqiy to'lov summasi va sanasini yozadi (bot xabarlari va hisobotlar uchun).
+// Sana bugungi emas — bot «yangi to'lov» xabarini qayta yubormaydi.
+async function fixLeadPayments() {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const { rows } = await client.query(`SELECT l.id, l.extra_data->>'activeStudentId' AS sid,
+                (SELECT COALESCE(sum(amount),0) FROM study_ledger x WHERE x.student_id = l.extra_data->>'activeStudentId'
+                    AND x.kind='payment' AND x.method='yonda' AND x.voided_at IS NULL) AS paid,
+                (SELECT max(date)::text FROM study_ledger x WHERE x.student_id = l.extra_data->>'activeStudentId'
+                    AND x.kind='payment' AND x.method='yonda' AND x.voided_at IS NULL) AS last
+            FROM leads l WHERE l.deleted_at IS NULL AND l.extra_data->>'program' = '2+6' AND l.status = 'tolov-yopildi'`);
+        let n = 0;
+        for (const r of rows) {
+            if (!Number(r.paid) || !r.last) continue;
+            await client.query(`UPDATE leads SET extra_data = extra_data || $2::jsonb WHERE id = $1`, [r.id, JSON.stringify({
+                paymentClosedSurvey: { actualAmount: Number(r.paid), totalAmount: Number(r.paid), closedDate: r.last, paymentMethod: 'yonda' },
+                closedDate: r.last })]);
+            n++;
+        }
+        await client.query('COMMIT');
+        return { fixed: n, total: rows.length };
+    } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
+}
+module.exports.fixLeadPayments = fixLeadPayments;

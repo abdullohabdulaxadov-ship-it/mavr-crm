@@ -15,4 +15,8 @@ router.post('/two-six', authRequired, express.json({ limit: '2mb' }), async (req
         res.status(err.status || 500).json({ error: err.message });
     }
 });
+router.post('/two-six/fix-lead-payments', authRequired, async (req, res) => {
+    if (!['admin', 'boshliq'].includes(req.user?.role)) return res.status(403).json({ error: "Faqat rahbariyat" });
+    try { res.json(await importer.fixLeadPayments()); } catch (err) { res.status(500).json({ error: err.message }); }
+});
 module.exports = router;
