@@ -82,6 +82,7 @@
         }
     }
 
+    window.addEventListener('mavr:avatar', () => { if (document.getElementById('v2OnlineAv')) loadOnline(); });
     async function loadOnline() {
         try {
             const r = await window.apiFetch('/api/online');
@@ -214,8 +215,19 @@
         return `<span style="width: ${size}px; height: ${size}px; border-radius: ${r}px; background: ${bg}; color: #FFFFFF; font-size: ${Math.max(9, Math.round(size / 3))}px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0">${esc(label || initials(name))}</span>`;
     }
 
+    // O'quvchi avatari: Student App'da tanlangani; bo'lmasa yoki yuklanmasa — rangli gradientli bosh harflar
+    const STU_BG = ['linear-gradient(135deg,#5EC8F2,#3568C4)', 'linear-gradient(135deg,#A78BFA,#7C3AED)', 'linear-gradient(135deg,#34D399,#059669)',
+        'linear-gradient(135deg,#FBBF24,#F97316)', 'linear-gradient(135deg,#F472B6,#DB2777)', 'linear-gradient(135deg,#60A5FA,#2563EB)'];
+    function studentAvatar(name, src = '', size = 38) {
+        const r = size / 2; const ini = initials(name) || '?';
+        const bg = STU_BG[[...String(name || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % STU_BG.length];
+        const base = `width: ${size}px; height: ${size}px; border-radius: ${r}px; flex-shrink: 0; box-shadow: 0 0 0 2px #FFFFFF`;
+        const fb = `<span style="${base}; background: ${bg}; color: #FFFFFF; font-size: ${Math.max(9, Math.round(size / 3))}px; font-weight: 700; display: flex; align-items: center; justify-content: center">${esc(ini)}</span>`;
+        return src ? `<img src="${esc(src)}" alt="" loading="lazy" style="${base}; object-fit: cover" onerror="this.outerHTML=this.dataset.fb" data-fb="${esc(fb)}">` : fb;
+    }
+
     window.MavrShell = {
-        avatar, avatarUrl, initials,
+        avatar, avatarUrl, initials, studentAvatar,
         init, go, guard, syncActive, defaultTarget, setTitle,
         get roleKey() { return roleKey; },
         get ready() { return ready; },

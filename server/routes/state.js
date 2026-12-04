@@ -57,7 +57,12 @@ router.get('/demo-profile', studentAuthOptional, async (req, res) => {
 // Leaderboard'da boshqa o'quvchilarga ham ko'rinadi.
 router.post('/demo-profile/avatar', studentAuthOptional, async (req, res) => {
     try {
-        await setDemoStudentAvatarUrl(req.studentId, req.body?.avatarUrl);
+        const url = String(req.body?.avatarUrl || '');
+        if (url && !require('../services/studentAvatar').safeStudentAvatar(url)) {
+            console.warn('[studentAvatar] rad etildi:', url.slice(0, 120));
+            return res.status(400).json({ error: "Noto'g'ri avatar havolasi" });
+        }
+        await setDemoStudentAvatarUrl(req.studentId, url);
         res.json({ ok: true });
     } catch (err) {
         console.error('POST /api/state/demo-profile/avatar', err);

@@ -51,14 +51,14 @@ route('/group/:id', async ({ id, q }) => {
   const manage = ['admin', 'rop'].includes(store.cab); const mark = manage || ['teacher', 'asst'].includes(store.cab);
   let body = '';
   if (tab === 'stu') {
-    body = card(mem.map(m => row(avatar(m.name, 40, { bg: STU_G }), m.name, [phoneMask(m.phone), m.status === 'frozen' ? 'Muzlatilgan' : '', m.missed30 >= (d.risk?.threshold || 3) ? `${m.missed30} ta qoldirgan` : ''].filter(Boolean).join(' · '), balPill({ amount: m.balance }), '', `data-mem="${esc(m.id)}"`)).join('') || empty("Guruhda o'quvchi yo'q"), 'tight');
+    body = card(mem.map(m => row(avatar(m.name, 40, { bg: STU_G, src: m.avatarUrl || '' }), m.name, [phoneMask(m.phone), m.status === 'frozen' ? 'Muzlatilgan' : '', m.missed30 >= (d.risk?.threshold || 3) ? `${m.missed30} ta qoldirgan` : ''].filter(Boolean).join(' · '), balPill({ amount: m.balance }), '', `data-mem="${esc(m.id)}"`)).join('') || empty("Guruhda o'quvchi yo'q"), 'tight');
   } else if (tab === 'att') {
     return attendanceScreen(id, q, d);
   } else if (tab === 'grades') {
     const gr = await api(`/api/groups/${encodeURIComponent(id)}/grades?month=${monthKey()}`).catch(() => ({}));
     const marks = gr.grades || gr.marks || [];
     body = card(sect(`Baholar · ${monthName()}`) + mem.map(m => { const my = marks.filter(x => x.studentId === m.studentId); const avg = my.length ? (my.reduce((a, x) => a + Number(x.score || x.grade || 0), 0) / my.length).toFixed(1) : '—';
-      return row(avatar(m.name, 36, { bg: STU_G }), m.name, `${my.length} ta baho · bosib baho qo'ying`, `<b style="font-size:16px;color:${C.brand}">${avg}</b>`, '', `data-gr="${esc(m.studentId)}"`); }).join(''), 'tight');
+      return row(avatar(m.name, 36, { bg: STU_G, src: m.avatarUrl || '' }), m.name, `${my.length} ta baho · bosib baho qo'ying`, `<b style="font-size:16px;color:${C.brand}">${avg}</b>`, '', `data-gr="${esc(m.studentId)}"`); }).join(''), 'tight');
   } else if (tab === 'exams') {
     const ex = await api(`/api/groups/${encodeURIComponent(id)}/exams`).catch(() => ({}));
     const list = ex.exams || [];
@@ -70,7 +70,7 @@ route('/group/:id', async ({ id, q }) => {
     body = card(sect('Materiallar', mark ? "Qo'shish" : '', '', 'data-matadd') + (list.map(m => row(tile('book', C.brand, T.brand, 34), m.title || m.name || 'Material', dateLabel(m.createdAt), chev(), m.url || '')).join('') || `<div style="font-size:13px;color:${C.muted}">Material yo'q</div>`), 'tight');
   } else if (tab === 'disc') {
     const dm = mem.filter(m => m.discount || m.price?.discount || m.discountPrice);
-    body = card(sect('Chegirmali narx') + (dm.map(m => { const dc = m.discount || m.price?.discount || {}; return row(avatar(m.name, 36, { bg: STU_G }), m.name, [dc.reason, dc.until ? 'gacha ' + dateLabel(dc.until) : ''].filter(Boolean).join(' · '), `<b style="color:${C.ok}">${fmt(dc.price ?? m.discountPrice ?? m.price?.effective ?? 0)}</b>`, '', `data-mem="${esc(m.id)}"`); }).join('') || `<div style="font-size:13px;color:${C.muted}">Chegirmali o'quvchi yo'q. O'quvchini bosib "Chegirmali narx" tanlang.</div>`), 'tight');
+    body = card(sect('Chegirmali narx') + (dm.map(m => { const dc = m.discount || m.price?.discount || {}; return row(avatar(m.name, 36, { bg: STU_G, src: m.avatarUrl || '' }), m.name, [dc.reason, dc.until ? 'gacha ' + dateLabel(dc.until) : ''].filter(Boolean).join(' · '), `<b style="color:${C.ok}">${fmt(dc.price ?? m.discountPrice ?? m.price?.effective ?? 0)}</b>`, '', `data-mem="${esc(m.id)}"`); }).join('') || `<div style="font-size:13px;color:${C.muted}">Chegirmali o'quvchi yo'q. O'quvchini bosib "Chegirmali narx" tanlang.</div>`), 'tight');
   } else if (tab === 'notes') {
     const nt = await api(`/api/groups/${encodeURIComponent(id)}/notes`).catch(() => ({}));
     const list = (nt.notes || nt.items || []).slice().sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
@@ -113,7 +113,7 @@ async function attendanceScreen(id, q, d) {
     <div class="top"><div class="t"><div class="sub">${esc([g.name, g.courseName || g.course?.name, g.timeStart].filter(Boolean).join(' · '))}</div><h1 class="h" style="font-size:22px">${esc(dateLabel(date))}</h1></div>${pill(`${done}/${mem.length}`, done === mem.length && mem.length ? C.ok : C.warn, done === mem.length && mem.length ? T.ok : T.warn)}</div>
     ${chips(past.slice(-8).reverse().map(x => [x, dateLabel(x)]), date, 'dt')}
     ${can && mem.length ? btn('Hammasi bor edi', 'check', 's', 'data-all') : ''}
-    ${card(mem.map(m => `<div style="padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07);display:flex;flex-direction:column;gap:8px"><div style="display:flex;align-items:center;gap:10px">${avatar(m.name, 36, { bg: STU_G })}<div style="flex:1;font-weight:600;font-size:14.5px">${esc(m.name)}</div>${m.status === 'frozen' ? pill('Muzlatilgan', '#0E7490', 'rgba(14,116,144,.12)') : ''}</div>
+    ${card(mem.map(m => `<div style="padding:10px 0;border-bottom:1px solid rgba(22,35,59,.07);display:flex;flex-direction:column;gap:8px"><div style="display:flex;align-items:center;gap:10px">${avatar(m.name, 36, { bg: STU_G, src: m.avatarUrl || '' })}<div style="flex:1;font-weight:600;font-size:14.5px">${esc(m.name)}</div>${m.status === 'frozen' ? pill('Muzlatilgan', '#0E7490', 'rgba(14,116,144,.12)') : ''}</div>
       <div class="att" data-s="${esc(m.studentId)}">${ATT.map(([v, l, c]) => `<button type="button" class="${c} ${marks[m.studentId] === v ? 'on' : ''}" data-v="${v}" ${!can || m.status === 'frozen' ? 'disabled' : ''}>${l}</button>`).join('')}</div></div>`).join('') || empty("Bu kunda o'quvchi yo'q"), '', 'padding:6px 14px;gap:0')}
     ${can && mem.length ? `<div class="g" style="position:sticky;bottom:12px;border-radius:22px;padding:10px 10px 10px 16px;display:flex;align-items:center;gap:10px;z-index:3"><span data-sum style="flex:1;font-size:13.5px;font-weight:600">Keldi ${mem.filter(m => ['present', 'late'].includes(marks[m.studentId])).length}/${mem.length} · muzlatilgan ${mem.filter(m => m.status === 'frozen').length}</span>${btn('Saqlash', 'check', 'p sm', 'data-save')}</div>` : ''}`;
   return { nobar: true, html, mount(el) {

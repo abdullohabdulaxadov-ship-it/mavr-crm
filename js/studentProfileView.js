@@ -62,8 +62,11 @@
             ${(group.attendance?.lessons || []).map(l => `<div class="sp-day sp-day--${Object.hasOwn(names, l.status) ? l.status : 'unmarked'}"><time>${esc(date(l.date))}</time><span>${esc(names[l.status] || 'Belgilanmagan')}</span></div>`).join('') || '<p>Bu oy uchun darslar topilmadi.</p>'}</div></article>`;
     }
     function full(data) {
-        const avatar = (/^\/uploads\/[A-Za-z0-9_-]+\.(png|jpe?g|webp)$/i.test(data.student.avatarUrl || '') || /^https:\/\/[a-z0-9.-]+\/api\/public\/avatar\/\d+\/[A-Za-z0-9_-]+(\?v=[0-9a-f]+)?$/i.test(data.student.avatarUrl || ''))
-            ? `<img class="sp-avatar" src="${esc(data.student.avatarUrl)}" alt="Talaba surati">` : '<span class="sp-avatar sp-avatar--empty" aria-hidden="true">◎</span>';
+        // Server avatarUrl'ni allaqachon tekshirgan (studentAvatar.safeStudentAvatar); bo'lmasa — bosh harflar
+        const ini = String(data.student.name || '?').trim().split(/\s+/).map(w => w[0] || '').slice(0, 2).join('').toUpperCase();
+        const fb = `<span class="sp-avatar sp-avatar--empty" aria-hidden="true">${esc(ini)}</span>`;
+        const avatar = /^(\/uploads\/|https:\/\/)/.test(data.student.avatarUrl || '')
+            ? `<img class="sp-avatar" src="${esc(data.student.avatarUrl)}" alt="Talaba surati" onerror="this.outerHTML=this.dataset.fb" data-fb="${esc(fb)}">` : fb;
         return `<section class="sp-card sp-passport"><div class="sp-person">${avatar}<div><h1 tabindex="-1" data-sp-heading>${esc(data.student.name)}</h1><p class="sp-muted">ID: ${esc(data.student.id)}</p></div></div>
             <div class="sp-balance-line">${badge(data.balance)}</div><p class="sp-muted">Faqat sizga ko‘rinadigan guruhlar bo‘yicha. Har bir guruhning hisoblash asosi quyida ko‘rsatilgan.</p>
             <dl class="sp-fields sp-fields--grid">${row('Telefon', phone(data.student.phone))}${row('Talaba qo‘shilgan sana', date(data.student.createdAt))}</dl>

@@ -79,7 +79,7 @@ async function snapshot(pool, deps) {
     const now = davomat.localNow();
     const [usersR, empsR, sessR, salesR, board] = await Promise.all([
         pool.query("SELECT id, name, email, role, avatar FROM users WHERE role <> 'student'"),
-        pool.query('SELECT id, name, role, login, gender, department FROM hr_employees WHERE COALESCE(status, \'active\') <> \'inactive\''),
+        pool.query('SELECT id, name, role, login, gender, department, avatar FROM hr_employees WHERE COALESCE(status, \'active\') <> \'inactive\''),
         pool.query("SELECT user_id, MAX(last_seen) AS seen FROM sessions WHERE last_seen > now() - interval '10 minutes' GROUP BY user_id"),
         pool.query(`SELECT id, manager_id, updated_at FROM leads WHERE deleted_at IS NULL AND status = 'tolov-yopildi' AND (updated_at AT TIME ZONE 'Asia/Tashkent')::date = $1::date ORDER BY updated_at DESC LIMIT 30`, [now.date]).catch(() => ({ rows: [] })),
         botData.attendanceToday().catch(() => ({ rows: [] })),
@@ -99,7 +99,7 @@ async function snapshot(pool, deps) {
         const key = String(u.role).toLowerCase() === 'boshqaruvchi' ? 'boshqaruvchi' : MENU.roleKeyOf(u);
         const s = e ? live.get(e.id) : null;
         const gender = genderOf(e || u);
-        people.push({ id: u.id, empId: e?.id || '', name: e?.name || u.name, role: MENU.ROLES[key] || key, roleKey: key, avatar: u.avatar || '',
+        people.push({ id: u.id, empId: e?.id || '', name: e?.name || u.name, role: MENU.ROLES[key] || key, roleKey: key, avatar: u.avatar || e?.avatar || '',
             gender, sprite: spriteOf(key, gender, u.role), room: roomOf(key, e?.id), status: statusOf(s?.liveStatus, active.has(u.id)),
             since: s?.firstIn || '', late: s?.lateMinutes || 0, dept: ['sotuv', 'rop'].includes(key) ? 'sotuv' : ['ustoz', 'yordamchi'].includes(key) ? 'talim' : 'ofis' });
     }
@@ -110,7 +110,7 @@ async function snapshot(pool, deps) {
         if (!s || statusOf(s.liveStatus, false) !== 'ofis') continue;
         const key = /sotuv|sales/.test(e.role) ? 'sotuv' : /rop/.test(e.role) ? 'rop' : /yordam/.test(e.role) ? 'yordamchi' : /teacher|ustoz|oqituvchi|o'qituvchi/.test(e.role) ? 'ustoz' : 'tozalovchi';
         const gender = genderOf(e);
-        people.push({ id: '', empId: e.id, name: e.name, role: MENU.ROLES[key], roleKey: key, avatar: '', gender, sprite: spriteOf(key, gender), room: roomOf(key, e.id),
+        people.push({ id: '', empId: e.id, name: e.name, role: MENU.ROLES[key], roleKey: key, avatar: e.avatar || '', gender, sprite: spriteOf(key, gender), room: roomOf(key, e.id),
             status: 'ofis', since: s.firstIn || '', late: s.lateMinutes || 0, dept: ['sotuv', 'rop'].includes(key) ? 'sotuv' : ['ustoz', 'yordamchi'].includes(key) ? 'talim' : 'ofis' });
     }
     // Xaritadagi qisqa ism: ism; bir xil ismlilar bo'lsa «Ism F.» (Abdulloh A. / Abdulloh R.)

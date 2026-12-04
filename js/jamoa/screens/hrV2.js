@@ -119,7 +119,7 @@ const KIND_CHIP = [['all', 'Hammasi'], ['rop', 'ROP'], ['sotuv', 'Sotuv'], ['ust
 const cur = () => new Date().toISOString().slice(0, 7);
 // ── Maoshlar (desktop D-F3 bilan YAGONA manba: GET /api/v2/salary — serverda hisob, 60 s kesh) ──
 const AVG = 'linear-gradient(135deg,#3568C4,#5EC8F2)';
-const av = (r, size = 40) => `<div class="av" aria-hidden="true" style="width:${size}px;height:${size}px;flex-shrink:0;border-radius:50%;display:grid;place-items:center;overflow:hidden;color:#fff;font-weight:700;font-size:${Math.floor(size / 3)}px;background:${AVG}">${r.avatar ? `<img src="${esc(r.avatar)}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover" onerror="this.remove()">` : esc(String(r.name || '?').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase())}</div>`;
+const av = (r, size = 40) => `<div class="av" aria-hidden="true" style="width:${size}px;height:${size}px;flex-shrink:0;border-radius:50%;display:grid;place-items:center;overflow:hidden;color:#fff;font-weight:700;font-size:${Math.floor(size / 3)}px;background:${AVG}">${r.avatar ? `<img src="${esc(r.avatar)}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover" data-i="${esc(String(r.name || '?').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase())}" onerror="this.replaceWith(this.dataset.i)">` : esc(String(r.name || '?').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase())}</div>`;
 const money = n => n == null ? '' : fmt(n);
 export async function salaryList(q, base = '/salaries', { noHead = false } = {}) {
   const k = q.k || 'all';

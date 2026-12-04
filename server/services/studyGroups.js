@@ -860,7 +860,7 @@ function rowToMember(r) {
         id: r.id, groupId: r.group_id, studentId: r.student_id, status: r.status,
         startDate: date(r.start_date), endDate: date(r.end_date), data: r.data || {},
         name: r.student_name || '', phone: r.student_phone || '', parentPhone: extra.parentPhone || '',
-        avatarUrl: /^(https:\/\/|\/)[^\s"'<>]{1,400}$/.test(extra.avatarUrl || '') ? extra.avatarUrl : '',
+        avatarUrl: require('./studentAvatar').safeStudentAvatar(extra.avatarUrl) || '',
         createdAt: r.created_at?.toISOString?.() || r.created_at,
     };
 }

@@ -273,7 +273,15 @@ router.patch('/me', authRequired, async (req, res) => {
         if (phone !== undefined) fields.phone = String(phone).trim();
         if (bio !== undefined) fields.bio = String(bio).trim();
         if (location !== undefined) fields.location = String(location).trim();
-        if (avatar !== undefined) fields.avatar = String(avatar);
+        if (avatar !== undefined) {
+            // Rasmni olib tashlash = yana o'zining tayyor jamoa avatari (bo'sh doira emas)
+            if (!String(avatar)) fields.avatar = user.role === 'student' ? '' : TEAM_AV.pickTeamAvatar(user.id, TEAM_AV.guessGender(user.name));
+            else {
+                const v = avatarValue(String(avatar));
+                if (v.error && String(avatar) !== String(user.avatar || '')) return res.status(v.status).json({ error: v.error });
+                fields.avatar = String(avatar);
+            }
+        }
         const updated = await updateUser(user.id, fields);
         res.json({ user: publicUser(updated) });
     } catch (err) {
@@ -374,43 +382,43 @@ router.post('/logout', authRequired, async (req, res) => {
 
 const AVATAR_DIR = path.join(DATA_DIR, 'avatars');
 
+// Avatar qiymati: jamoa avatari (/images/team/m01..f15) yoki yuklangan rasm (data:image, ≤2MB)
+const TEAM_AV = require('../services/teamAvatar');
+function avatarValue(dataUrl) {
+    if (typeof dataUrl === 'string' && TEAM_AV.isTeamAvatar(dataUrl)) return { value: dataUrl };
+    if (typeof dataUrl !== 'string' || !/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(dataUrl))
+        return { status: 400, error: 'Yaroqsiz rasm formati' };
+    // Uzunlik tekshiruvi: ~2MB base64 → ~1.5MB rasm
+    if (dataUrl.length > 2 * 1024 * 1024) return { status: 413, error: 'Rasm hajmi katta. Kichikroq rasm tanlang.' };
+    return { value: dataUrl };
+}
+
 router.post('/avatar-for/:userLogin', authRequired, async (req, res) => {
     try {
         if (req.user.role !== 'admin')
             return res.status(403).json({ error: 'Faqat admin boshqa foydalanuvchiga rasm o\'rnatishi mumkin' });
-        const { dataUrl } = req.body || {};
-        // Jamoa avatarlari (images/team/m01..f15) — faqat shu qat'iy yo'l qabul qilinadi
-        if (typeof dataUrl === 'string' && /^\/images\/team\/[mf](0[1-9]|1[0-5])\.webp$/.test(dataUrl)) {
-            await updateUser(req.user.id, { avatar: dataUrl });
-            return res.json({ url: dataUrl, user: publicUser(await findUserById(req.user.id)) });
-        }
-        if (!dataUrl || !dataUrl.startsWith('data:image/'))
-            return res.status(400).json({ error: 'Yaroqsiz rasm formati' });
-        if (dataUrl.length > 2 * 1024 * 1024)
-            return res.status(413).json({ error: 'Rasm hajmi katta. Kichikroq rasm tanlang.' });
         const login = decodeURIComponent(req.params.userLogin);
         const target = await findUserByEmail(login);
         if (!target) return res.status(404).json({ error: 'Foydalanuvchi topilmadi' });
-        await updateUser(target.id, { avatar: dataUrl });
-        res.json({ ok: true, url: dataUrl });
+        const v = avatarValue((req.body || {}).dataUrl);
+        if (v.error) return res.status(v.status).json({ error: v.error });
+        // Avval jamoa avatari req.user.id (adminning o'zi)ga yozilib qolardi — endi faqat tanlangan xodimga
+        const updated = await updateUser(target.id, { avatar: v.value });
+        res.json({ ok: true, url: v.value, user: publicUser(updated) });
     } catch (err) {
         console.error('POST /avatar-for', err);
         res.status(500).json({ error: 'Server xatoligi' });
     }
 });
 
+// Xodim o'zi: galereyadan jamoa avatari yoki o'z rasmi
 router.post('/avatar', authRequired, async (req, res) => {
     try {
-        const { dataUrl } = req.body || {};
-        if (!dataUrl || !dataUrl.startsWith('data:image/'))
-            return res.status(400).json({ error: 'Yaroqsiz rasm formati' });
-        // Uzunlik tekshiruvi: ~2MB base64 → ~1.5MB rasm
-        if (dataUrl.length > 2 * 1024 * 1024)
-            return res.status(413).json({ error: 'Rasm hajmi katta. Kichikroq rasm tanlang.' });
+        const v = avatarValue((req.body || {}).dataUrl);
+        if (v.error) return res.status(v.status).json({ error: v.error });
         // Railway da fayl tizimi yo'qoladi — data URL ni DB ga saqlaymiz
-        await updateUser(req.user.id, { avatar: dataUrl });
-        const updated = await findUserById(req.user.id);
-        res.json({ url: dataUrl, user: publicUser(updated) });
+        const updated = await updateUser(req.user.id, { avatar: v.value });
+        res.json({ url: v.value, user: publicUser(updated) });
     } catch (err) {
         console.error('POST /avatar', err);
         res.status(500).json({ error: 'Server xatoligi' });

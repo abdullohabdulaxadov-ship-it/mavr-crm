@@ -345,6 +345,10 @@ async function initSchema() {
     await pool.query(`ALTER TABLE hr_employees ADD COLUMN IF NOT EXISTS langs TEXT DEFAULT ''`).catch(() => {});
     // 24-vazifa: asosiy o'qituvchining sinov darsi Telegram guruhi havolasi
     await pool.query(`ALTER TABLE hr_employees ADD COLUMN IF NOT EXISTS trial_group_link TEXT DEFAULT ''`).catch(() => {});
+    // Xodim avatari: users.avatar (login bor) yoki hr_employees.avatar (login yo'q) — bo'sh bo'lsa tayyor jamoa avatari
+    await require('./services/teamAvatar').ensureTeamAvatars(pool)
+        .then(r => { if (r.users || r.employees) console.log('[teamAvatar] berildi:', r); })
+        .catch(err => console.error('[teamAvatar] migratsiya:', err.message));
 
     // Migration: leads va students jadvallariga extra_data qo'shish
     await pool.query(`ALTER TABLE leads ADD COLUMN IF NOT EXISTS extra_data JSONB DEFAULT '{}'`).catch(() => {});
@@ -879,10 +883,10 @@ async function saveBookRoadmap(client, items) {
 async function getHrEmployeesData() {
     const rows = await q(`
         SELECT he.*,
-               COALESCE(
+               COALESCE(NULLIF(
                    (SELECT u.avatar FROM users u
-                    WHERE LOWER(TRIM(u.email)) = LOWER(TRIM(he.login))
-                    LIMIT 1),
+                    WHERE he.login <> '' AND LOWER(TRIM(u.email)) = LOWER(TRIM(he.login))
+                    LIMIT 1), ''), he.avatar,
                '') AS avatar
         FROM hr_employees he
         ORDER BY he.name
@@ -1632,9 +1636,19 @@ async function restoreLead(id, actor = {}) {
     return restored;
 }
 
+const TEAM_AV = require('./services/teamAvatar');
+function hrAvatarFor(e, prev) {
+    if (TEAM_AV.isRealAvatar(prev)) return prev;
+    const own = String(e.avatar || '');
+    if (TEAM_AV.isRealAvatar(own) && !own.startsWith('data:')) return own;
+    return TEAM_AV.pickTeamAvatar(e.id, TEAM_AV.guessGender(e.name, e.gender));
+}
+
 async function saveHrEmployeesData(client, employees) {
     if (!isUsableList(employees, 'saveHrEmployeesData')) return;
     await guardBulkDelete(client, 'hr_employees', 'Xodimlar', employees);
+    // Avatar holat (state) orqali kelmaydi: o'chirib qayta yozishda mavjudini saqlaymiz
+    const prevAvatars = new Map((await client.query('SELECT id, avatar FROM hr_employees')).rows.map(r => [r.id, r.avatar || '']));
     await client.query('DELETE FROM hr_employees');
     for (const e of (employees || [])) {
         // langs — normallashtirilgan ro'yxat; lang — doim uning birinchi
@@ -1644,14 +1658,14 @@ async function saveHrEmployeesData(client, employees) {
             `INSERT INTO hr_employees
                 (id, name, first_name, last_name, role, login, phone, email,
                  department, status, join_date, gender, birth_date, start_date,
-                 card_number, passport_series, pinfl, address, lang, trial_group_link, langs)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
+                 card_number, passport_series, pinfl, address, lang, trial_group_link, langs, avatar)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
             [e.id, e.name, e.firstName || '', e.lastName || '',
              e.role || 'employee', e.login || '', e.phone || '', e.email || '',
              e.department || '', e.status || 'active', e.joinDate || '',
              e.gender || '', e.birthDate || '', e.startDate || '',
              e.cardNumber || '', e.passportSeries || '', e.pinfl || '', e.address || '',
-             langs[0], e.trialGroupLink || '', langs.join(',')]
+             langs[0], e.trialGroupLink || '', langs.join(','), hrAvatarFor(e, prevAvatars.get(e.id))]
         );
     }
 }
@@ -4065,8 +4079,8 @@ async function listUsersByRoles(roles = []) {
 async function createUser({ name, email, passwordHash, role }) {
     const id = randomUUID();
     await pool.query(
-        'INSERT INTO users (id, name, email, password_hash, role) VALUES ($1,$2,$3,$4,$5)',
-        [id, name, email, passwordHash, role || 'admin']
+        'INSERT INTO users (id, name, email, password_hash, role, avatar) VALUES ($1,$2,$3,$4,$5,$6)',
+        [id, name, email, passwordHash, role || 'admin', role === 'student' ? '' : TEAM_AV.pickTeamAvatar(id, TEAM_AV.guessGender(name))]
     );
     return findUserById(id);
 }
@@ -4078,8 +4092,8 @@ async function createHrUserAccount({ employee, login, passwordHash, userRole, sa
     const accountId = randomUUID();
     await tx(async client => {
         await client.query(
-            'INSERT INTO users (id, name, email, password_hash, role) VALUES ($1,$2,$3,$4,$5)',
-            [accountId, employee.name, login, passwordHash, userRole]
+            'INSERT INTO users (id, name, email, password_hash, role, avatar) VALUES ($1,$2,$3,$4,$5,$6)',
+            [accountId, employee.name, login, passwordHash, userRole, TEAM_AV.pickTeamAvatar(employee.id || accountId, TEAM_AV.guessGender(employee.name, employee.gender))]
         );
 
         if (userRole === 'sales_manager' && String(salesManagerId || '').trim()) {
@@ -4096,14 +4110,15 @@ async function createHrUserAccount({ employee, login, passwordHash, userRole, sa
             `INSERT INTO hr_employees
                 (id, name, first_name, last_name, role, login, phone, email,
                  department, status, join_date, gender, birth_date, start_date,
-                 card_number, passport_series, pinfl, address, lang, trial_group_link, langs)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
+                 card_number, passport_series, pinfl, address, lang, trial_group_link, langs, avatar)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
             [employee.id, employee.name, employee.firstName || '', employee.lastName || '',
              employee.role || 'employee', login, employee.phone || '', employee.email || '',
              employee.department || '', employee.status || 'active', employee.joinDate || '',
              employee.gender || '', employee.birthDate || '', employee.startDate || '',
              employee.cardNumber || '', employee.passportSeries || '', employee.pinfl || '',
-             employee.address || '', langs[0], employee.trialGroupLink || '', langs.join(',')]
+             employee.address || '', langs[0], employee.trialGroupLink || '', langs.join(','),
+             TEAM_AV.pickTeamAvatar(employee.id, TEAM_AV.guessGender(employee.name, employee.gender))]
         );
     });
     return findUserById(accountId);
@@ -4127,6 +4142,13 @@ async function updateUser(id, fields) {
     if (!sets.length) return findUserById(id);
     vals.push(id);
     await pool.query(`UPDATE users SET ${sets.join(', ')} WHERE id = $${idx}`, vals);
+    // Bir manba: xodim avatari o'zgarsa HR kartasi ham shu rasmni ko'rsatadi
+    if (fields.avatar !== undefined) {
+        const av = String(fields.avatar || '');
+        await pool.query(`UPDATE hr_employees SET avatar = $2 WHERE login <> ''
+            AND LOWER(TRIM(login)) = (SELECT LOWER(TRIM(email)) FROM users WHERE id = $1)`,
+        [id, av.startsWith('data:') ? `/api/auth/avatar/${encodeURIComponent(id)}` : av]).catch(() => {});
+    }
     return findUserById(id);
 }
 
@@ -4155,8 +4177,8 @@ async function resetHrUserAccount({ userId, employeeId, name, login, passwordHas
             if (userResult.rowCount !== 1) throw new Error('Kirish hisobi topilmadi');
         } else {
             await client.query(
-                'INSERT INTO users (id, name, email, password_hash, role) VALUES ($1,$2,$3,$4,$5)',
-                [accountId, name, login, passwordHash, role]
+                'INSERT INTO users (id, name, email, password_hash, role, avatar) VALUES ($1,$2,$3,$4,$5,$6)',
+                [accountId, name, login, passwordHash, role, TEAM_AV.pickTeamAvatar(employeeId || accountId, TEAM_AV.guessGender(name))]
             );
         }
 

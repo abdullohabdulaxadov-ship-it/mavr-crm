@@ -335,7 +335,7 @@ route('/profile/edit', async ({ q }) => {
     : `${hd("Shaxsiy ma'lumotlar", 'p')}${kv('Ism familiya', u.name || '—')}${kv('Email', u.email || '—')}${kv('Telefon', maskPhone(u.phone) || '—')}${kv('Rol', ROLE_U[u.role] || CAB_NAMES[store.cab] || u.role || '—')}${kv("Ro'yxatdan o'tgan", u.createdAt ? iso(new Date(u.createdAt)) : '—')}${u.bio ? kv('Bio', u.bio) : ''}`;
   const addr = ed === 'a' ? `${hd('Manzil', 'a')}${field('Shahar', 'id="lc"', u.location)}` : `${hd('Manzil', 'a')}${kv('Shahar', u.location || '—')}`;
   const html = `${backhead('Profilni tahrirlash')}
-    ${card(`<div style="display:flex;align-items:center;gap:14px">${avatar(u.name, 70, { src: u.avatar })}<div style="flex:1;display:flex;flex-direction:column;gap:6px"><label class="btn p sm" style="width:100%;cursor:pointer">Rasm tanlash<input type="file" accept="image/*" hidden data-file></label><a class="btn s sm" style="width:100%" href="#/profile/avatars">Jamoa avatarlari</a><span style="font-size:11.5px;color:${C.muted}">400×400 px · JPG, PNG, WebP</span></div></div>`)}
+    ${card(`<div style="display:flex;align-items:center;gap:14px">${avatar(u.name, 70, { src: u.avatar })}<div style="flex:1;display:flex;flex-direction:column;gap:6px"><a class="btn p sm" style="width:100%" href="#/profile/avatars">Avatar tanlash</a><label class="btn s sm" style="width:100%;cursor:pointer">Rasm yuklash<input type="file" accept="image/*" hidden data-file></label><span style="font-size:11.5px;color:${C.muted}">30 ta tayyor avatar yoki o'z rasmingiz</span></div></div>`)}
     ${card(personal, '', 'gap:8px')}${card(addr, '', 'gap:8px')}
     ${ed ? `<div class="grid2">${btn('Bekor qilish', '', 's', 'data-cancel')}${btn('Saqlash', 'check', 'p', 'data-ok')}</div>` : ''}
     ${card(`<div class="sect"><h2>Profilni to'ldiring</h2>${pill(pct + '%', pct >= 100 ? C.ok : C.brand, pct >= 100 ? T.ok : T.brand)}</div>${bar(pct, pct >= 100 ? C.ok : C.brand)}${checks.map(([l, w, done]) => `<div style="display:flex;align-items:center;gap:10px;padding:6px 0"><span style="width:22px;height:22px;border-radius:11px;display:grid;place-items:center;background:${done ? C.ok : 'rgba(22,35,59,.08)'};color:#fff">${done ? svg('check', 13, 3) : ''}</span><span style="flex:1;font-size:14px;${done ? `color:${C.muted};text-decoration:line-through` : ''}">${esc(l)}</span><span style="font-size:12.5px;font-weight:700;color:${done ? C.ok : C.brand}">+${w}%</span></div>`).join('')}`, '', 'gap:6px')}`;
@@ -357,17 +357,17 @@ function resizeImage(file, size) {
 
 // Jamoa avatarlari (CRM bilan bir xil 30 ta rasm: images/team)
 route('/profile/avatars', async ({ q }) => {
-  const sex = q.g === 'f' ? 'f' : 'm';
-  const ids = Array.from({ length: 15 }, (_, i) => `${sex}${String(i + 1).padStart(2, '0')}`);
   const cur = store.user.avatar || '';
   const curId = (String(cur).match(/\/images\/team\/([mf]\d\d)\.webp/) || [])[1] || '';
+  const sex = q.g === 'f' || q.g === 'm' ? q.g : (curId[0] || 'm');
+  const ids = Array.from({ length: 15 }, (_, i) => `${sex}${String(i + 1).padStart(2, '0')}`);
   const sel = q.p || (curId && curId[0] === sex ? curId : '');
   const html = `${backhead('Jamoa avatarlari')}
     <div style="display:flex;align-items:center;gap:14px"><div style="width:84px;height:84px;border-radius:42px;overflow:hidden;box-shadow:0 0 0 3px #fff,0 6px 18px rgba(39,81,159,.30);background:#E8EEF8">${sel ? `<img src="/images/team/${sel}.webp" alt="" style="width:100%;height:100%;object-fit:cover">` : cur ? `<img src="${esc(cur)}" alt="" style="width:100%;height:100%;object-fit:cover">` : ''}</div><div style="flex:1"><div style="font-size:16px;font-weight:700">Tanlangan avatar</div><div style="font-size:12.5px;color:${C.muted};margin-top:2px">CRM, Jamoa App va chatlarda shu rasm ko'rinadi</div></div></div>
     ${seg([['m', 'Erkaklar · 15'], ['f', 'Ayollar · 15']], sex, 'g')}
     ${card(`<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 10px;justify-items:center">${ids.map(n => `<button type="button" data-p="${n}" aria-label="Avatar ${n}" aria-pressed="${n === sel}" style="position:relative;width:74px;height:74px;border-radius:37px;background:#E8EEF8;${n === sel ? 'box-shadow:0 0 0 3px #fff,0 0 0 5px #27519F' : 'box-shadow:0 2px 8px rgba(22,35,59,.12)'}"><img src="/images/team/${n}.webp" alt="" loading="lazy" style="width:100%;height:100%;border-radius:37px;object-fit:cover">${n === sel ? `<span style="position:absolute;right:-2px;bottom:-2px;width:24px;height:24px;border-radius:12px;background:#27519F;color:#fff;display:flex;align-items:center;justify-content:center;border:2px solid #fff">${svg('check', 14, 3)}</span>` : ''}</button>`).join('')}</div>`)}
     ${btn('Saqlash', 'check', 'p', `data-ok ${sel ? '' : 'disabled'}`)}
-    <div style="text-align:center;font-size:12px;color:${C.muted}">Yoki o'z rasmingizni yuklang — Profil → Rasm tanlash</div>`;
+    <div style="text-align:center;font-size:12px;color:${C.muted}">Yoki o'z rasmingizni yuklang — Profil → Rasm yuklash</div>`;
   return { nobar: true, html, mount(el) {
     el.querySelectorAll('[data-g]').forEach(b => b.onclick = () => go(`/profile/avatars?g=${b.dataset.g}${sel ? '&p=' + sel : ''}`, true));
     el.querySelectorAll('[data-p]').forEach(b => b.onclick = () => go(`/profile/avatars?g=${sex}&p=${b.dataset.p}`, true));

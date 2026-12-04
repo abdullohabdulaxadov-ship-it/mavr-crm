@@ -50,7 +50,7 @@ async function computeRaw(pool, month) {
     const today = sg.todayTashkent();
     const lateOn = Boolean((await require('./botSettings').getBotSettings().catch(() => ({}))).penalties?.lateEnabled);
     const [emps, groupsR, membersR, attR, ledR, faceR, stuR, penR, rates, ropRules, teams] = await Promise.all([
-        pool.query(`SELECT e.id, e.name, e.role, e.status, e.login, u.id AS user_id, u.avatar FROM hr_employees e
+        pool.query(`SELECT e.id, e.name, e.role, e.status, e.login, u.id AS user_id, COALESCE(NULLIF(u.avatar, ''), e.avatar, '') AS avatar FROM hr_employees e
             LEFT JOIN LATERAL (SELECT id, avatar FROM users WHERE e.login <> '' AND LOWER(email) = LOWER(e.login) LIMIT 1) u ON TRUE
             WHERE COALESCE(e.status,'active') NOT IN ('fired','inactive','archived','deleted')`),
         pool.query(`SELECT id, data FROM study_groups WHERE deleted_at IS NULL`),

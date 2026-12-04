@@ -7,7 +7,7 @@ const S = id => `/api/students/${encodeURIComponent(id)}`;
 const refresh = () => dispatchEvent(new HashChangeEvent('hashchange'));
 const key32 = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
 const foot = (ok = 'Saqlash', kind = 'p') => `<div class="grid2">${btn('Bekor qilish', '', 's', 'data-x')}${btn(ok, kind === 'd' ? 'x' : 'check', kind, 'data-ok')}</div>`;
-const shead = (s, title, sub = '') => `<div style="display:flex;align-items:center;gap:10px">${avatar(s.name, 40, { bg: STU_G })}<div style="flex:1"><div style="font-size:12px;color:${C.muted}">Talaba</div><div style="font-weight:700">${esc(s.name)}</div></div></div><h3 style="margin-top:6px">${esc(title)}</h3>${sub ? `<div style="font-size:13px;color:${C.muted}">${sub}</div>` : ''}`;
+const shead = (s, title, sub = '') => `<div style="display:flex;align-items:center;gap:10px">${avatar(s.name, 40, { bg: STU_G, src: s.avatarUrl || '' })}<div style="flex:1"><div style="font-size:12px;color:${C.muted}">Talaba</div><div style="font-weight:700">${esc(s.name)}</div></div></div><h3 style="margin-top:6px">${esc(title)}</h3>${sub ? `<div style="font-size:13px;color:${C.muted}">${sub}</div>` : ''}`;
 function open(html, fn) { sheet(html, { onMount: (s, close) => { s.querySelector('[data-x]') && (s.querySelector('[data-x]').onclick = close); fn(s, close); } }); }
 const cashHeaders = () => ({ 'X-Cash-Actor-Id': store.user?.id || '', 'Idempotency-Key': crypto.randomUUID() });
 const empt = t => `<div style="font-size:13px;color:${C.muted}">${t}</div>`;
@@ -70,7 +70,7 @@ export function studentActions(id, d) {
     perm.canWriteNotes ? ['bell', 'Eslatmalar', 'rem', C.vio, T.vio] : null,
     perm.canArchive ? ['box', "Guruh a'zoligini arxivlash", 'arc', C.bad, T.bad] : null
   ].filter(Boolean);
-  sheet(`<div style="display:flex;align-items:center;gap:12px">${avatar(s.name, 48, { bg: STU_G })}<div><div style="font-size:12px;color:${C.muted}">Amallar</div><div style="font-weight:700;font-size:16px">${esc(s.name)}</div><div style="font-size:12.5px;color:${C.muted}">${esc([s.serialCode || s.code ? 'ID ' + (s.serialCode || s.code) : '', (d.groups || []).map(g => g.name).join(', ') || 'Guruhsiz', [...new Set((d.groups || []).map(g => g.course).filter(Boolean))].join(', ')].filter(Boolean).join(' · '))}</div></div></div>
+  sheet(`<div style="display:flex;align-items:center;gap:12px">${avatar(s.name, 48, { bg: STU_G, src: s.avatarUrl || '' })}<div><div style="font-size:12px;color:${C.muted}">Amallar</div><div style="font-weight:700;font-size:16px">${esc(s.name)}</div><div style="font-size:12.5px;color:${C.muted}">${esc([s.serialCode || s.code ? 'ID ' + (s.serialCode || s.code) : '', (d.groups || []).map(g => g.name).join(', ') || 'Guruhsiz', [...new Set((d.groups || []).map(g => g.course).filter(Boolean))].join(', ')].filter(Boolean).join(' · '))}</div></div></div>
     ${card(items.map(([ic, t, a, c, b]) => row(tile(ic, c, b, 36), t, '', chev(), a.startsWith('#') ? a : '', a.startsWith('#') ? '' : `data-a="${a}"`)).join(''), 'tight')}`, {
     onMount: (sh, close) => {
       sh.querySelectorAll('a.row').forEach(a => a.addEventListener('click', close));

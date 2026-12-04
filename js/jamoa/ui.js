@@ -15,7 +15,8 @@ export const IMG = n => `/images/jamoa/${n}.png`;
 export const STAFF_G = 'linear-gradient(135deg,#3568C4,#27519F)';
 export const STU_G = 'linear-gradient(135deg,#5EC8F2,#3568C4)';
 export function avatar(name, size = 44, { src = '', bg = STAFF_G, href = '', label = '' } = {}) {
-  const inner = src ? `<img src="${esc(src)}" alt="" loading="lazy" onerror="this.remove()">` : esc(initials(name));
+  // Rasm yuklanmasa bo'sh doira emas — bosh harflar
+  const inner = src ? `<img src="${esc(src)}" alt="" loading="lazy" data-i="${esc(initials(name))}" onerror="this.replaceWith(this.dataset.i)">` : esc(initials(name));
   const st = `width:${size}px;height:${size}px;background:${bg};font-size:${Math.max(11, Math.floor(size / 3))}px`;
   return href ? `<a href="${href}" class="av" aria-label="${esc(label || name)}" style="${st}">${inner}</a>` : `<div class="av" aria-hidden="true" style="${st}">${inner}</div>`;
 }

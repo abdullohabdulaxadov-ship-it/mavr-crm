@@ -11,4 +11,15 @@ function isAppAvatarUrl(value) {
     } catch { return false; }
 }
 
-module.exports = { isAppAvatarUrl };
+// CRM va Jamoa App'da ko'rsatish uchun yagona tekshiruv: ilova havolasi (?v=... bilan ham) yoki
+// CRM'ning o'z yuklamasi (/uploads/x.png, /uploads/avatars/x.png). Boshqa har qanday qiymat — null.
+function safeStudentAvatar(value) {
+    const v = String(value || '').trim();
+    if (!v || v.length > 400) return null;
+    if (/^\/uploads\/(avatars\/)?[A-Za-z0-9_-]+\.(png|jpe?g|webp)$/i.test(v)) return v;
+    const [base, qs] = v.split('?');
+    if (isAppAvatarUrl(base) && (qs === undefined || /^v=[0-9a-f]{1,16}$/.test(qs))) return v;
+    return null;
+}
+
+module.exports = { isAppAvatarUrl, safeStudentAvatar };

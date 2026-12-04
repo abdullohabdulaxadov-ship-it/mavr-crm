@@ -5672,6 +5672,11 @@ function showMiniToast(msg, durationMs = 2000) {
     el._t = setTimeout(() => { el.style.opacity = '0'; }, durationMs);
 }
 
+// 17 joyda chaqiriladi, lekin hech qachon e'lon qilinmagan edi (ReferenceError) — qisqa bildirishnoma
+function showNotification(title, message, type) {
+    showMiniToast(type === 'error' ? `${title}: ${message}` : (message || title), type === 'error' ? 3500 : 2000);
+}
+
 function getUiLang() {
     return localStorage.getItem(LANG_KEY) || 'uz';
 }
@@ -6058,15 +6063,15 @@ function renderProfileEditSection(user) {
                 <div class="profile-card">
                     <div class="profile-avatar-section">
                         <div class="profile-avatar-large" id="profileAvatarPreview">${avatarContent}</div>
-                        ${_isAdminProfileEdit ? `<div class="profile-avatar-actions">
-                            <h4>Yangi rasm yuklash</h4>
+                        <div class="profile-avatar-actions">
+                            <h4>Profil rasmi</h4>
                             <input type="file" id="profileAvatarInput" accept="image/jpeg,image/png,image/webp" hidden>
-                            <button type="button" class="btn-primary-sm" id="profileAvatarBtn">Rasm tanlash</button>
-                            <button type="button" class="btn-ghost" id="profileTeamAvatarBtn" style="margin-left:8px">Jamoa avatarlari</button>
-                            <div id="profileTeamAvatars" hidden style="display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:8px;margin:10px 0;max-width:420px"></div>
-                            ${user.avatar ? '<button type="button" class="btn-danger-sm" id="profileAvatarRemove" style="margin-left:8px">O\'chirish</button>' : ''}
-                            <p>Kamida 400×400 px tavsiya etiladi. JPG, PNG yoki WebP formatlari qabul qilinadi.</p>
-                        </div>` : ''}
+                            <button type="button" class="btn-primary-sm" id="profileTeamAvatarBtn">Avatar tanlash</button>
+                            <button type="button" class="btn-ghost" id="profileAvatarBtn" style="margin-left:8px">Rasm yuklash</button>
+                            ${user.avatar && !/^\/images\/team\//.test(user.avatar) ? '<button type="button" class="btn-danger-sm" id="profileAvatarRemove" style="margin-left:8px">Standart avatar</button>' : ''}
+                            <div id="profileTeamAvatars" style="display:none;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:8px;margin:10px 0;max-width:420px"></div>
+                            <p>Galereyadan tayyor avatar tanlang yoki o'z rasmingizni yuklang (JPG, PNG, WebP).</p>
+                        </div>
                     </div>
                 </div>
                 <div class="profile-card">
@@ -6356,17 +6361,20 @@ function bindProfileEvents() {
             if (!teamGrid.childElementCount) {
                 const names = [...Array(15)].map((_, i) => `m${String(i + 1).padStart(2, '0')}`)
                     .concat([...Array(15)].map((_, i) => `f${String(i + 1).padStart(2, '0')}`));
-                teamGrid.innerHTML = names.map(n => `<button type="button" data-team-avatar="${n}" title="Avatar" style="border:0;padding:0;background:none;cursor:pointer;border-radius:50%"><img src="/images/team/${n}.webp" alt="" loading="lazy" style="width:56px;height:56px;border-radius:50%;object-fit:cover;display:block"></button>`).join('');
+                const cur = String(getCurrentUser()?.avatar || '');
+                teamGrid.innerHTML = names.map(n => `<button type="button" data-team-avatar="${n}" aria-label="Avatar ${n}" style="border:0;padding:0;background:none;cursor:pointer;border-radius:50%;${cur === `/images/team/${n}.webp` ? 'box-shadow:0 0 0 3px #27519F' : ''}"><img src="/images/team/${n}.webp" alt="" loading="lazy" style="width:56px;height:56px;border-radius:50%;object-fit:cover;display:block"></button>`).join('');
             }
-            teamGrid.hidden = !teamGrid.hidden;
+            teamGrid.style.display = teamGrid.style.display === 'none' ? 'grid' : 'none';
         });
         teamGrid.addEventListener('click', async ev => {
             const b = ev.target.closest('[data-team-avatar]');
             if (!b) return;
             try {
-                const blob = await fetch(`/images/team/${b.dataset.teamAvatar}.webp`).then(r => r.blob());
-                const file = new File([blob], `${b.dataset.teamAvatar}.webp`, { type: blob.type || 'image/webp' });
-                await handleProfileAvatarUpload({ target: { files: [file], value: '' } });
+                // Rasm nusxasi emas, jamoa avatarining yo'li saqlanadi (yengil, hamma joyda bir xil)
+                const result = await apiUploadAvatar(`/images/team/${b.dataset.teamAvatar}.webp`);
+                if (!result?.user) throw new Error('Avatar saqlanmadi');
+                applyMyAvatar(result.user);
+                showNotification('Muvaffaqiyatli', 'Avatar tanlandi', 'success');
             } catch (err) {
                 showNotification('Xatolik', err.message || 'Avatar tanlanmadi', 'error');
             }
@@ -6377,10 +6385,7 @@ function bindProfileEvents() {
     if (removeBtn) {
         removeBtn.addEventListener('click', async () => {
             try {
-                _profileUser = await apiUpdateProfile({ avatar: '' });
-                setCurrentUser(_profileUser);
-                syncHeaderAvatar(_profileUser);
-                renderProfileBody();
+                applyMyAvatar(await apiUpdateProfile({ avatar: '' }));
             } catch (err) {
                 alert(err.message);
             }
@@ -6477,6 +6482,22 @@ function compressAvatarImage(file, maxSize = 400, quality = 0.82) {
     });
 }
 
+// Avatar o'zgarganda: header, profil, xodimlar keshi (ro'yxatlar, maoshlar, jamoalar) — darhol
+function applyMyAvatar(user) {
+    if (!user) return;
+    _profileUser = user;
+    setCurrentUser(user);
+    syncHeaderAvatar(user);
+    try {
+        const list = getItem(STORAGE_KEYS.hrEmployees, []);
+        const arr = Array.isArray(list) ? list : (list?.items || []);
+        const login = String(user.email || '').trim().toLowerCase();
+        arr.forEach(e => { if (login && String(e.login || '').trim().toLowerCase() === login) e.avatar = user.avatar; });
+    } catch { /* kesh yo'q */ }
+    renderProfileBody();
+    window.dispatchEvent(new CustomEvent('mavr:avatar', { detail: { user } }));
+}
+
 async function handleProfileAvatarUpload(e) {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -6512,10 +6533,7 @@ async function handleProfileAvatarUpload(e) {
         // Agar server avatarini qaytarmasa — lokal data URL ishlatamiz
         if (!user.avatar) user.avatar = dataUrl;
 
-        _profileUser = user;
-        setCurrentUser(user);
-        syncHeaderAvatar(user);
-        renderProfileBody();
+        applyMyAvatar(user);
         showNotification('Muvaffaqiyatli', 'Profil rasmi yangilandi', 'success');
     } catch (err) {
         // Server xatoligi bo'lsa ham, lokal data URL ni saqlaymiz (offline fallback)
@@ -15593,11 +15611,14 @@ function botSectionVisible() {
 
 // O'quvchi avatari (Mavr English ilovasidagi bilan bir xil) — bo'lmasa bosh harflar
 function studentAvatarMini(s, initials) {
+    // Student App'da tanlangan avatar (ilova havolasi yoki CRM /uploads[/avatars]/ fayli)
     const url = String(s?.avatarUrl || '');
-    if (/^https:\/\/[a-z0-9.-]+\/api\/public\/avatar\/\d+\/[A-Za-z0-9_-]+(\?v=[0-9a-f]+)?$/i.test(url)) {
-        return `<img class="student-avatar-mini" src="${escapeHtml(url)}" alt="" loading="lazy" style="object-fit:cover" onerror="this.style.visibility='hidden'">`;
+    const fb = `<div class="student-avatar-mini">${escapeHtml(initials || '?')}</div>`;
+    if (/^\/uploads\/(avatars\/)?[A-Za-z0-9_-]+\.(png|jpe?g|webp)$/i.test(url)
+        || /^https:\/\/[a-z0-9.-]+\/api\/public\/avatar\/\d+\/[A-Za-z0-9_-]+(\?v=[0-9a-f]+)?$/i.test(url)) {
+        return `<img class="student-avatar-mini" src="${escapeHtml(url)}" alt="" loading="lazy" style="object-fit:cover" onerror="this.outerHTML=this.dataset.fb" data-fb="${escapeHtml(fb)}">`;
     }
-    return `<div class="student-avatar-mini">${escapeHtml(initials)}</div>`;
+    return fb;
 }
 
 async function renderBotPanel() {

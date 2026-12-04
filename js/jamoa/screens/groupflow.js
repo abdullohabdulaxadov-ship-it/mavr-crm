@@ -37,7 +37,7 @@ export function memberActions(g, m) {
     ...(can() ? [['right', "Boshqa guruhga o'tkazish", 'trn', C.brand, T.brand], ['x', "Guruhdan olib tashlash", 'rm', C.bad, T.bad]] : [])
   ];
   const bal = Number(m.balance || 0);
-  sheet(`<div style="display:flex;align-items:center;gap:12px">${avatar(m.name, 48, { bg: STU_G })}<div style="flex:1"><div style="font-weight:700;font-size:16px">${esc(m.name)}</div><div style="font-size:12.5px;color:${bal < 0 ? C.bad : C.muted}">${esc(g.name)} · balans ${bal < 0 ? '−' : ''}${fmt(Math.abs(bal))}</div></div>${m.status === 'frozen' ? pill('Muzlatilgan', '#0E7490', 'rgba(14,116,144,.12)') : ''}</div>
+  sheet(`<div style="display:flex;align-items:center;gap:12px">${avatar(m.name, 48, { bg: STU_G, src: m.avatarUrl || '' })}<div style="flex:1"><div style="font-weight:700;font-size:16px">${esc(m.name)}</div><div style="font-size:12.5px;color:${bal < 0 ? C.bad : C.muted}">${esc(g.name)} · balans ${bal < 0 ? '−' : ''}${fmt(Math.abs(bal))}</div></div>${m.status === 'frozen' ? pill('Muzlatilgan', '#0E7490', 'rgba(14,116,144,.12)') : ''}</div>
     ${card(items.map(([ic, t, a, c, b]) => row(tile(ic, c, b, 36), t, '', chev(), '', `data-a="${a}"`)).join(''), 'tight')}`, {
     onMount: (s, close) => s.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
       close();
@@ -175,7 +175,7 @@ export async function addMember(g, d) {
     const load = async q => {
       const r = await api('/api/students?' + new URLSearchParams(q ? { q, pageSize: '20' } : { pageSize: '30' })).catch(() => ({ data: [] }));
       const list = (r.data || []).filter(x => !inGroup.has(x.id));
-      s.querySelector('[data-res]').innerHTML = list.map(x => `<button type="button" class="opt ${x.id === pick ? 'on' : ''}" data-st="${esc(x.id)}">${avatar(x.name, 34, { bg: STU_G })}<div style="flex:1;min-width:0"><div>${esc(x.name)}</div><div style="font-size:12px;font-weight:500;opacity:.75">${phoneMask(x.phone)}</div></div></button>`).join('') || `<div class="empty">Topilmadi</div>`;
+      s.querySelector('[data-res]').innerHTML = list.map(x => `<button type="button" class="opt ${x.id === pick ? 'on' : ''}" data-st="${esc(x.id)}">${avatar(x.name, 34, { bg: STU_G, src: x.avatarUrl || '' })}<div style="flex:1;min-width:0"><div>${esc(x.name)}</div><div style="font-size:12px;font-weight:500;opacity:.75">${phoneMask(x.phone)}</div></div></button>`).join('') || `<div class="empty">Topilmadi</div>`;
       s.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { pick = b.dataset.st; s.querySelectorAll('[data-st]').forEach(x => x.classList.toggle('on', x === b)); });
     };
     s.querySelector('#q').oninput = debounce(e => load(e.target.value.trim()), 300); load('');
@@ -260,7 +260,7 @@ export function examAdd(g) {
 }
 export function examResults(g, ex, mem) {
   const res = Array.isArray(ex.results) ? Object.fromEntries(ex.results.map(r => [r.studentId, r.score])) : (ex.results || {});
-  open(`${ghead(g, ex.title || 'Imtihon', `${dateLabel(ex.date)} · maks. ${ex.maxScore || 100}`)}<div style="display:flex;flex-direction:column;gap:8px">${mem.map(m => `<div style="display:flex;align-items:center;gap:10px">${avatar(m.name, 32, { bg: STU_G })}<span style="flex:1;font-weight:600">${esc(m.name)}</span><input class="inp" style="width:84px" type="number" min="0" max="${ex.maxScore || 100}" data-sc="${esc(m.studentId)}" value="${esc(res[m.studentId] ?? '')}"></div>`).join('')}</div>${foot()}`, (s, close) => {
+  open(`${ghead(g, ex.title || 'Imtihon', `${dateLabel(ex.date)} · maks. ${ex.maxScore || 100}`)}<div style="display:flex;flex-direction:column;gap:8px">${mem.map(m => `<div style="display:flex;align-items:center;gap:10px">${avatar(m.name, 32, { bg: STU_G, src: m.avatarUrl || '' })}<span style="flex:1;font-weight:600">${esc(m.name)}</span><input class="inp" style="width:84px" type="number" min="0" max="${ex.maxScore || 100}" data-sc="${esc(m.studentId)}" value="${esc(res[m.studentId] ?? '')}"></div>`).join('')}</div>${foot()}`, (s, close) => {
     s.querySelector('[data-ok]').onclick = e => { const results = Object.fromEntries([...s.querySelectorAll('[data-sc]')].filter(i => i.value !== '').map(i => [i.dataset.sc, Number(i.value)]));
       run(e, () => api(`${G(g.id)}/exams/${encodeURIComponent(ex.id)}/results`, { method: 'PUT', body: { results } }), 'Natijalar saqlandi', close); };
   });

@@ -1,6 +1,7 @@
 'use strict';
 
 const { scopedBalance } = require('./studentProfiles');
+const { safeStudentAvatar } = require('./studentAvatar');
 
 const ALLOWED_ROLES = new Set(['admin', 'rop', 'boshliq', 'sales_manager', 'teacher']);
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
@@ -212,6 +213,7 @@ function createService({ pool, groups }) {
             const { rows: students } = await client.query(`SELECT s.id, s.name, s.phone, s.subject,
                 (s.extra_data->>'debtAmount' IS NOT NULL AND s.extra_data->>'debtAmount' NOT IN ('', '0')) AS legacy_debt,
                 s.extra_data->>'serialCode' AS serial_code,
+                s.extra_data->>'avatarUrl' AS avatar_url,
                 s.extra_data->>'status' AS status,
                 s.extra_data->'leadRef'->>'id' AS lead_id,
                 s.extra_data->'leadRef'->>'lang' AS lead_lang,
@@ -268,6 +270,7 @@ function createService({ pool, groups }) {
                 const trial = trialMap.get(student.id);
                 return { id: student.id, name: student.name, phone: student.phone || '', subject: student.subject,
                     serialCode: student.serial_code || null,
+                    avatarUrl: safeStudentAvatar(student.avatar_url) || '',
                     leadRef: student.lead_id && student.lead_lang ? { id: student.lead_id, lang: student.lead_lang } : null,
                     managerName: student.manager_name || null, lifecycle: lifecycle(own, trial, student.status),
                     groups: own.map(member => ({ id: member.group_id, memberId: member.id, name: member.group_data?.name || null,
