@@ -25,7 +25,7 @@ const tile = (l, v, s) => `<div class="g" style="border-radius:18px;padding:12px
 const bigBtn = (t, attrs, primary = true) => `<button type="button" ${attrs} style="display:block;width:100%;text-align:center;padding:12px;border:0;border-radius:14px;${primary ? 'background:#27519F;color:#FFFFFF' : 'background:rgba(39,81,159,.1);color:#16233B'};font-weight:700;font-size:13.5px">${esc(t)}</button>`;
 const note = t => `<div style="font-size:12px;color:#33415C">${t}</div>`;
 const lock = '<span style="font-size:11px;font-weight:700;padding:3px 7px;border-radius:7px;background:rgba(22,35,59,.07);color:#33415C">🔒 faqat admin</span>';
-const STYLE = '<style>section.j2s > div:last-child{border-bottom:none!important}</style>';
+const STYLE = '<style>section.j2s > div:last-child{border-bottom:none!important} .scr{gap:12px}</style>';
 const mount = fn => el => { el.querySelector('[data-back]') && (el.querySelector('[data-back]').onclick = () => history.back()); fn && fn(el); };
 
 const ruleSub = r => r.kind === 'late'
