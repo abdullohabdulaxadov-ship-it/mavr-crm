@@ -139,9 +139,14 @@ route('/salary', async () => {
     : r.kind === 'ustoz' ? row('Stavka', 'stavka × oʻquvchi × kelgan / oydagi darslar', b.rate ? fmt(b.rate) : '—') + row('Hisoblangan', '', fmt(r.gross)) + penL + total
     : r.kind === 'rop' ? row('Fix', '', fmt(b.fix)) + row('Oʻquvchilar', b.counted != null ? `${b.counted} ta` : '', fmt(b.perStudent)) + penL + total
     : row('Belgilangan oylik', '', fmt(r.gross)) + penL + total;
-  const html = `${STYLE}${head(`${mName(d.month)[0]?.toUpperCase()}${mName(d.month).slice(1)} · ${payDay(d.payDate)} beriladi`, sales ? 'Maoshim' : 'Mening maoshim')}
+  // Toʻlovlar tarixi — oldingi 2 oy hisobi (keyingi oyning 1-sanasida beriladi)
+  const prevM = k => { const [y, m] = d.month.split('-').map(Number); const t = new Date(Date.UTC(y, m - 1 - k, 1)); return t.toISOString().slice(0, 7); };
+  const hist = (await Promise.all([1, 2].map(k => api('/api/v2/salary?month=' + prevM(k)).catch(() => null)))).filter(x => x?.rows?.[0]?.net != null);
+  const histHtml = hist.map(x => row(`${mName(x.month)[0]?.toUpperCase()}${mName(x.month).slice(1)} maoshi`, payDay(x.payDate), fmt(x.rows[0].net))).join('') || row('—', 'hali toʻlov yoʻq', '');
+  const html = `${STYLE}${head(`${mName(d.month)[0]?.toUpperCase()}${mName(d.month).slice(1)} · maosh oyning 1-sanasida (${payDay(d.payDate)})`, 'Mening maoshim')}
     ${sales ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${tile('Aylanma', fmt(b.turnover), '≥ 6 mln → fix 1 mln')}${tile('Yangi oʻquvchi', b.newStudents ?? '—', '× 80 000')}</div>` : ''}
-    ${sec(body, sales ? 'Hisob' : 'Tarkibi')}`;
+    ${sec(body, 'Tarkibi')}
+    ${sec(histHtml, 'Toʻlovlar tarixi')}`;
   return { html, mount: mount() };
 });
 
