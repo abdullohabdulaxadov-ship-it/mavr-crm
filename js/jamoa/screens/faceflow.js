@@ -39,8 +39,8 @@ async function home() {
       <div style="font-size:14px;opacity:.9">${tl ? '' : "Bugun hali belgi yo'q."}${sch ? ` Grafik: ${esc(sch)}` : ''}</div>
       ${tl ? `<div style="background:rgba(255,255,255,.08);border-radius:14px;padding:10px 12px;color:#fff">${tl}</div>` : ''}
       ${kb('in', true)}<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${kb('break')}${kb('out')}</div></div>
-    <div style="text-align:center;font-size:12.5px;color:${C.muted}">Har belgi: yuz + ${esc(me.office?.name || 'Mavr binosi')} lokatsiyasi (${me.office?.radius || 150} m)</div>
-    ${card(row(tile('wallet', C.brand, T.brand, 36), 'Mening maoshim', '', chev(), '#/salary') + row(tile('cal', C.vio, T.vio, 36), "Ruxsat so'rash", '', chev(), '#/leave') + row(tile('alert', C.bad, T.bad, 36), 'Jarimalarim', '', chev(), '#/my-penalties'), 'tight')}`);
+    <div style="text-align:center;font-size:12.5px;color:${C.muted}">Har belgi: yuz + Mavr binosi lokatsiyasi · kechikish (+5 daq): oyda 1-chi 30 000, keyingilari 50 000</div>
+    ${card(row(tile('wallet', C.brand, T.brand, 36), 'Mening maoshim', '', chev(), '#/salary') + row(tile('brief', C.warn, T.warn, 36), "Ruxsat so'rash", '', chev(), '#/leave') + row(tile('alert', C.bad, T.bad, 36), 'Jarimalarim', '', chev(), '#/my-penalties'), 'tight')}`);
   root.querySelectorAll('[data-k]').forEach(b => b.onclick = () => check(b.dataset.k, me));
 }
 function wire(map) { for (const [k, fn] of Object.entries(map)) { const el = root?.querySelector(`[data-${k}]`); if (el) el.onclick = fn; } }
