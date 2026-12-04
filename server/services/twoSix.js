@@ -437,7 +437,7 @@ async function faceStats(pool, user, month = sg.todayTashkent().slice(0, 7)) {
     const { rows: hr } = await pool.query('SELECT id, name FROM hr_employees');
     const hrName = id => hr.find(h => h.id === id)?.name || '—';
     const agg = {};
-    const tot = { students: 0, face: 0, came: 0, cameNoFace: 0, lost: 0, risk: 0, hasFace: false };
+    const tot = { students: 0, face: 0, came: 0, cameNoFace: 0, lost: 0, risk: 0, hasFace: false, expected: null };
     const list = []; // D-F2: o'quvchilar bo'yicha subsidiya jadvali
     for (const l of leads) {
         const sid = studentIdOf(l, ctx);
@@ -445,7 +445,11 @@ async function faceStats(pool, user, month = sg.todayTashkent().slice(0, 7)) {
         const mm = sub?.months.find(x => x.month === month);
         const cameN = sid ? (ctx.attendance.get(sid) || []).filter(x => x.date.startsWith(month) && x.status === 'present').length : 0;
         const member = sid ? (ctx.members.get(sid) || [])[0] : null;
-        list.push({ name: l.name || '—', group: member ? (ctx.groups.get(member.group_id)?.name || '—') : '—', came: mm ? cameN : null, lessons: mm ? mm.pastLessons : null, risk: Boolean(sub?.risk) });
+        // Holat: Face ID ma'lumoti yo'q bo'lsa — «Face ID yo'q» (Hisoblandi emas); subsidiya — monthSubsidy
+        const noFaceData = !sub || !sub.months.some(x => x.faceLessons != null);
+        const subAmt = mm && mm.subsidy != null ? mm.subsidy : null;
+        list.push({ name: l.name || '—', group: member ? (ctx.groups.get(member.group_id)?.name || '—') : '—', came: mm ? cameN : null, lessons: mm ? mm.pastLessons : null, risk: Boolean(sub?.risk), noFace: noFaceData, blocked: Boolean(sub?.blocked), subsidy: subAmt, status: noFaceData ? 'noface' : sub.blocked ? 'blocked' : sub.risk ? 'risk' : 'ok' });
+        if (subAmt != null) { tot.expected = (tot.expected || 0) + subAmt; }
         const legacy = sub?.price === TS.LEGACY_PRICE;
         const key = legacy ? 'legacy' : (teamOf(l.managerId) || '-');
         const a = (agg[key] ||= { key, name: legacy ? `Eski o'quvchilar (${TS.LEGACY_PRICE.toLocaleString('ru-RU').replace(/,/g, ' ')})` : key === '-' ? 'Jamoasiz' : `${hrName(key)} jamoasi`, students: 0, face: 0, came: 0, cameNoFace: 0, lost: 0, risk: 0, hasFace: false });
