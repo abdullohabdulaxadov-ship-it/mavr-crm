@@ -382,7 +382,10 @@ router.post('/logout', authRequired, async (req, res) => {
 
 const AVATAR_DIR = path.join(DATA_DIR, 'avatars');
 
-// Avatar qiymati: jamoa avatari (/images/team/m01..f15) yoki yuklangan rasm (data:image, ≤2MB)
+// Ochiq: galereya uchun yangi jamoa avatarlari ro'yxati (papkadan)
+router.get('/team-avatars', (req, res) => res.json({ m: TEAM_AV.TEAM_V2.m, f: TEAM_AV.TEAM_V2.f }));
+
+// Avatar qiymati: jamoa avatari (/images/team/v2/[mf]NN yoki eski m01..f15) yoki yuklangan rasm (data:image, ≤2MB)
 const TEAM_AV = require('../services/teamAvatar');
 function avatarValue(dataUrl) {
     if (typeof dataUrl === 'string' && TEAM_AV.isTeamAvatar(dataUrl)) return { value: dataUrl };

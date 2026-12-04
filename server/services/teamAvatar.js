@@ -1,11 +1,27 @@
 'use strict';
-// Xodimlarning tayyor avatarlari (images/team/m01..m15, f01..f15).
+// Xodimlarning tayyor avatarlari: yangi to'plam images/team/v2/ (eski m01..f15 faqat qabul qilinadi).
 // Rahbar qarori (2026-12-04): avatari bo'sh xodimga jinsiga mos tayyor avatar tasodifiy
 // beriladi; tasodif deterministik (seed = id), shuning uchun qayta ishga tushganda o'zgarmaydi.
 // Yuklangan haqiqiy rasm yoki xodim o'zi tanlagan avatar hech qachon almashtirilmaydi.
 
+const fs = require('fs');
+const path = require('path');
+// ESKI to'plam (m/f 01..15) — eski URL'lar sinmasin deb qabul qilinadi, lekin endi berilmaydi.
 const TEAM_RE = /^\/images\/team\/[mf](0[1-9]|1[0-5])\.webp$/;
-const isTeamAvatar = v => TEAM_RE.test(String(v || ''));
+// YANGI to'plam (2026-12-04): images/team/v2/[mf]NN.webp — soni papkadagi fayllardan o'qiladi.
+const V2_RE = /^\/images\/team\/v2\/([mf])(\d\d)\.webp$/;
+const V2_DIR = path.join(__dirname, '..', '..', 'images', 'team', 'v2');
+function loadV2() {
+    let files = [];
+    try { files = fs.readdirSync(V2_DIR); } catch (_) { /* papka yo'q */ }
+    const ids = files.map(f => (f.match(/^([mf]\d\d)\.webp$/) || [])[1]).filter(Boolean).sort();
+    return { m: ids.filter(i => i[0] === 'm'), f: ids.filter(i => i[0] === 'f') };
+}
+const TEAM_V2 = loadV2();
+const v2Url = id => `/images/team/v2/${id}.webp`;
+const isV2Avatar = v => { const m = String(v || '').match(V2_RE); return !!m && TEAM_V2[m[1]].includes(m[1] + m[2]); };
+const isOldTeamAvatar = v => TEAM_RE.test(String(v || ''));
+const isTeamAvatar = v => isOldTeamAvatar(v) || isV2Avatar(v);
 
 // "Haqiqiy" avatar: yuklangan rasm (data:image / uploads / https) yoki jamoa avatari.
 // Qolgani (bo'sh, bitta-ikki harf, "default" kabi standart qiymat) — bo'sh hisoblanadi.
@@ -60,11 +76,53 @@ function hash(s) {
     return h >>> 0;
 }
 
+// Jinsi aniqlanmasa — erkak to'plamidan (rahbar qarori 2026-12-04)
 function pickTeamAvatar(id, gender) {
     const h = hash(id);
-    const sex = gender === 'f' || gender === 'm' ? gender : (h % 2 ? 'f' : 'm');
-    const n = Math.floor(h / 2) % 15 + 1;
-    return `/images/team/${sex}${String(n).padStart(2, '0')}.webp`;
+    let sex = gender === 'f' ? 'f' : 'm';
+    if (!TEAM_V2[sex].length) sex = sex === 'f' ? 'm' : 'f';
+    const list = TEAM_V2[sex];
+    if (!list.length) return '';
+    return v2Url(list[h % list.length]);
+}
+
+// Login 'admin' / ism 'Admin' — rahbar Abdulloh (erkak)
+const isAdminAcc = (name, login) => norm(login) === 'admin' || norm(name) === 'admin';
+const genderOf = (name, gField, login) => isAdminAcc(name, login) ? 'm' : guessGender(name, gField);
+
+// Bir martalik migratsiya teamAvatarV2_v1: ESKI jamoa avatari turgan har xodim → yangi v2 (jinsga mos).
+// Yuklangan rasmlar va allaqachon v2 tanlanganlar tegilmaydi.
+const V2_KEY = 'teamAvatarV2_v1';
+async function migrateTeamAvatarV2(pool, { force = false } = {}) {
+    if (!TEAM_V2.m.length && !TEAM_V2.f.length) return { skipped: 'v2 yo\'q' };
+    if (!force) {
+        const { rows } = await pool.query('SELECT 1 FROM json_data WHERE key = $1', [V2_KEY]);
+        if (rows.length) return { skipped: true };
+    }
+    const { rows: emps } = await pool.query('SELECT id, name, login, gender, avatar FROM hr_employees');
+    const { rows: users } = await pool.query("SELECT id, name, email, avatar FROM users WHERE COALESCE(role, '') <> 'student'");
+    const empByLogin = new Map(emps.filter(e => e.login).map(e => [norm(e.login), e]));
+    const changed = [], neutral = [];
+    for (const e of emps) {
+        if (!isOldTeamAvatar(e.avatar)) continue;
+        const g = genderOf(e.name, e.gender, e.login);
+        if (!g) neutral.push({ table: 'hr_employees', id: e.id, name: e.name });
+        const pic = pickTeamAvatar(e.id, g);
+        await pool.query('UPDATE hr_employees SET avatar = $1 WHERE id = $2 AND avatar = $3', [pic, e.id, e.avatar]);
+        changed.push({ table: 'hr_employees', id: e.id, name: e.name, from: e.avatar, to: pic });
+    }
+    for (const u of users) {
+        if (!isOldTeamAvatar(u.avatar)) continue;
+        const e = empByLogin.get(norm(u.email));
+        const g = genderOf(e?.name || u.name, e?.gender, u.email);
+        if (!g) neutral.push({ table: 'users', id: u.id, name: e?.name || u.name, login: u.email });
+        const pic = pickTeamAvatar(e?.id || u.id, g);
+        await pool.query('UPDATE users SET avatar = $1 WHERE id = $2 AND avatar = $3', [pic, u.id, u.avatar]);
+        changed.push({ table: 'users', id: u.id, name: e?.name || u.name, from: u.avatar, to: pic });
+    }
+    await pool.query(`INSERT INTO json_data (key, data) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data`,
+        [V2_KEY, JSON.stringify({ at: new Date().toISOString(), changed, neutral })]);
+    return { changed: changed.length, neutral };
 }
 
 // Startup migratsiya: idempotent. users (o'quvchi emas) va hr_employees.
@@ -105,7 +163,7 @@ async function fixTeamAvatarGender(pool, { force = false } = {}) {
     const { rows: emps } = await pool.query('SELECT id, name, login, gender, avatar FROM hr_employees');
     const { rows: users } = await pool.query("SELECT id, name, email, avatar FROM users WHERE COALESCE(role, '') <> 'student'");
     const empByLogin = new Map(emps.filter(e => e.login).map(e => [norm(e.login), e]));
-    const sexOf = v => (String(v).match(/\/team\/([mf])/) || [])[1];
+    const sexOf = v => (String(v).match(/\/team\/(?:v2\/)?([mf])/) || [])[1];
     const changed = [];
     for (const e of emps) {
         const g = guessGender(e.name, e.gender);
@@ -129,4 +187,4 @@ async function fixTeamAvatarGender(pool, { force = false } = {}) {
     return { changed: changed.length };
 }
 
-module.exports = { fixTeamAvatarGender, FIX_KEY, isTeamAvatar, isRealAvatar, guessGender, pickTeamAvatar, ensureTeamAvatars, TEAM_RE };
+module.exports = { migrateTeamAvatarV2, V2_KEY, TEAM_V2, V2_RE, isV2Avatar, isOldTeamAvatar, genderOf, fixTeamAvatarGender, FIX_KEY, isTeamAvatar, isRealAvatar, guessGender, pickTeamAvatar, ensureTeamAvatars, TEAM_RE };

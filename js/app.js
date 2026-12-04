@@ -6353,27 +6353,37 @@ function bindProfileEvents() {
         avatarInput.addEventListener('change', handleProfileAvatarUpload);
     }
 
-    // Jamoa avatarlari (Mavr xodimlari uchun 30 ta tayyor avatar: 15 erkak, 15 ayol)
+    // Jamoa avatarlari (yangi v2 to'plam; ro'yxat serverdan — papkadagi fayllar soniga bog'liq)
     const teamBtn = document.getElementById('profileTeamAvatarBtn');
     const teamGrid = document.getElementById('profileTeamAvatars');
     if (teamBtn && teamGrid) {
-        teamBtn.addEventListener('click', () => {
-            if (!teamGrid.childElementCount) {
-                const names = [...Array(15)].map((_, i) => `m${String(i + 1).padStart(2, '0')}`)
-                    .concat([...Array(15)].map((_, i) => `f${String(i + 1).padStart(2, '0')}`));
-                const cur = String(getCurrentUser()?.avatar || '');
-                teamGrid.innerHTML = names.map(n => `<button type="button" data-team-avatar="${n}" aria-label="Avatar ${n}" style="border:0;padding:0;background:none;cursor:pointer;border-radius:50%;${cur === `/images/team/${n}.webp` ? 'box-shadow:0 0 0 3px #27519F' : ''}"><img src="/images/team/${n}.webp" alt="" loading="lazy" style="width:56px;height:56px;border-radius:50%;object-fit:cover;display:block"></button>`).join('');
+        let teamList = null, teamSex = 'm';
+        const renderTeam = () => {
+            const cur = String(getCurrentUser()?.avatar || '');
+            const tab = (v, l) => `<button type="button" data-team-tab="${v}" style="grid-column:span 1;border:0;border-radius:10px;padding:6px 10px;font:600 13px inherit;cursor:pointer;${teamSex === v ? 'background:#27519F;color:#fff' : 'background:#E8EEF8;color:#16233B'}">${l} · ${teamList[v].length}</button>`;
+            teamGrid.innerHTML = `<div style="grid-column:1/-1;display:flex;gap:6px">${tab('m', 'Yigitlar')}${tab('f', 'Qizlar')}</div>` +
+                teamList[teamSex].map(n => { const url = `/images/team/v2/${n}.webp`; return `<button type="button" data-team-avatar="${n}" aria-label="Avatar ${n}" aria-pressed="${cur === url}" style="border:0;padding:0;background:none;cursor:pointer;border-radius:50%;${cur === url ? 'box-shadow:0 0 0 3px #fff,0 0 0 5px #27519F' : ''}"><img src="${url}" alt="" loading="lazy" style="width:56px;height:56px;border-radius:50%;object-fit:cover;display:block"></button>`; }).join('');
+        };
+        teamBtn.addEventListener('click', async () => {
+            if (!teamList) {
+                try { teamList = await (await fetch('/api/auth/team-avatars')).json(); } catch (_) { teamList = { m: [], f: [] }; }
+                const m = String(getCurrentUser()?.avatar || '').match(/\/team\/(?:v2\/)?([mf])/);
+                teamSex = m ? m[1] : 'm';
+                renderTeam();
             }
             teamGrid.style.display = teamGrid.style.display === 'none' ? 'grid' : 'none';
         });
         teamGrid.addEventListener('click', async ev => {
+            const t = ev.target.closest('[data-team-tab]');
+            if (t) { teamSex = t.dataset.teamTab; renderTeam(); return; }
             const b = ev.target.closest('[data-team-avatar]');
             if (!b) return;
             try {
                 // Rasm nusxasi emas, jamoa avatarining yo'li saqlanadi (yengil, hamma joyda bir xil)
-                const result = await apiUploadAvatar(`/images/team/${b.dataset.teamAvatar}.webp`);
+                const result = await apiUploadAvatar(`/images/team/v2/${b.dataset.teamAvatar}.webp`);
                 if (!result?.user) throw new Error('Avatar saqlanmadi');
                 applyMyAvatar(result.user);
+                renderTeam();
                 showNotification('Muvaffaqiyatli', 'Avatar tanlandi', 'success');
             } catch (err) {
                 showNotification('Xatolik', err.message || 'Avatar tanlanmadi', 'error');

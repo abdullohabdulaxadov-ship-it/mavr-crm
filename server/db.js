@@ -351,6 +351,9 @@ async function initSchema() {
         // Bir martalik: jinsga mos kelmagan tayyor avatarlarni almashtirish (teamAvatarGenderFix_v1)
         .then(() => require('./services/teamAvatar').fixTeamAvatarGender(pool))
         .then(r => { if (r.changed) console.log('[teamAvatar] jins tuzatildi:', r.changed); })
+        // Bir martalik: eski 30 ta avatar → yangi v2 to'plam (teamAvatarV2_v1)
+        .then(() => require('./services/teamAvatar').migrateTeamAvatarV2(pool))
+        .then(r => { if (r.changed) console.log('[teamAvatar] v2 ga o\'tkazildi:', r.changed, 'jinsi noaniq:', r.neutral.length); })
         .catch(err => console.error('[teamAvatar] migratsiya:', err.message));
 
     // Migration: leads va students jadvallariga extra_data qo'shish
