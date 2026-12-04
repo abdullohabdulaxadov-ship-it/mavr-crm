@@ -1,6 +1,6 @@
 // Bosh sahifalar (har kabinet), Ko'proq (menyu), bildirishnomalar, qidiruv
 import { route, store, api, esc, go, fmt, money, dateLabel, todayStr, iso, monthKey, monthName, debounce, CAB_NAMES, CAB_TO_ROLE, cached } from '../core.js';
-import { statBox, statCard, card, sect, row, pill, kpi, grid, avatar, tile, svg, C, T, btn, bar, kv, chev, iconbtn, mtile, empty, IMG, tophead, backhead, search, STU_G } from '../ui.js';
+import { statBox, statCard, card, sect, row, pill, kpi, grid, avatar, tile, svg, C, T, btn, bar, kv, chev, iconbtn, mtile, empty, IMG, tophead, backhead, search, STU_G, wirehead } from '../ui.js';
 import { allLeads, mgrStats, stPill, closedAmount, inMonth, myManagerId, mgrName, COLS, stLabel } from './sales.js';
 import { groupsList, daysLabel, endTime, todayWd, staffName } from './teach.js';
 
@@ -187,9 +187,11 @@ async function targetHome() {
 async function hrHome() {
   const [att, cand] = await Promise.all([api('/api/attendance/day').catch(() => null), api('/api/hr/candidates').catch(() => null)]);
   const b = att?.board || {};
-  const html = `${head()}
-    ${statCard('', [statBox('Bugun ishda / jami', `${b.atWork ?? b.arrived ?? 0} / ${b.expected ?? b.total ?? (store.state.hrEmployees || []).length}`), statBox('Kechikkanlar', b.late ?? 0, C.warn), statBox('Yuz tasdiq kutmoqda', att?.status?.facesPending ?? 0, C.bad), statBox('Yangi nomzodlar', (cand?.candidates || []).length, C.brand)])}
-    ${listCard([['users', C.brand, T.brand, 'Xodimlar', '#/hr'], ['clock', C.ok, T.ok, 'Face ID davomat', '#/hr/attendance'], ['fingerprint', '#0E7490', 'rgba(14,116,144,0.12)', 'Yuz namunalari', '#/hr/faces'], ['brief', C.warn, T.warn, 'Vakansiya', '#/hr/vacancy'], ['alert', C.bad, T.bad, 'Jarimalar', '#/hr/penalties'], ['cal', C.vio, T.vio, 'Ruxsatlar', '#/hr/leaves']].map(([ic, c, bg, t, h]) => todoRow(ic, c, bg, t, '', null, h)))}`;
+  const box = (l, v, sub = '') => `<div class="g" style="border-radius:18px;padding:12px 14px"><div style="font-size:11.5px;font-weight:700;color:#33415C">${esc(l)}</div><div class="h" style="font-size:28px;font-weight:700;color:#16233B;line-height:1.15;margin-top:2px">${esc(String(v))}</div><div style="font-size:11.5px;color:#4A5873">${esc(sub)}</div></div>`;
+  const ln = (t, h) => `<a href="${h}" style="display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;box-sizing:content-box;padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px;color:#16233B"><span>${esc(t)}</span><b style="color:#9AA6BD">›</b></a>`;
+  const html = `<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start">${wirehead('Bosh sahifa', 'HR menejer', iconbtn('bell', 'Bildirishnomalar', '#/notif'))}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${box('Bugun ishda / jami', `${b.atWork ?? b.arrived ?? 0} / ${b.expected ?? b.total ?? (store.state.hrEmployees || []).length}`)}${box('Kechikkanlar', b.late ?? 0)}${box('Yuz tasdigʻi', att?.status?.facesPending ?? 0, 'faqat admin tasdiqlaydi')}${box('Yangi nomzodlar', (cand?.candidates || []).length)}</div>
+    <section class="g j2h" style="border-radius:20px;padding:14px">${[['Xodimlar', '#/hr'], ['Face ID davomat', '#/hr/attendance'], ['Yuz namunalari', '#/hr/faces'], ['Vakansiya', '#/hr/vacancy'], ['Jarimalar', '#/hr/penalties'], ['Ruxsatlar', '#/hr/leaves']].map(([t, h]) => ln(t, h)).join('')}</section></div><style>.j2h>a:last-child{border-bottom:none!important}</style>`;
   return { html };
 }
 

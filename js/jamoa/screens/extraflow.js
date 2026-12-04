@@ -219,11 +219,16 @@ route('/asst/attendance', async ({ q }) => {
   const rows = Object.entries(aa).filter(([k]) => k.startsWith(mk)).flatMap(([, v]) => Object.entries(v || {}).map(([sid, d]) => ({ sid, d })));
   const by = {}; rows.forEach(({ sid, d }) => { const b = by[sid] ||= { sid, n: 0, tot: 0, info: d }; b.tot++; if (d === true || d?.present) b.n++; });
   const stu = id => (store.state.students || []).find(s => s.id === id);
-  return { nobar: true, html: `${backhead('Yordamchi ustoz davomati')}<div style="font-size:12.5px;color:${C.muted}">Ingliz tili — oylik davomat</div>
-    <div class="seg"><button type="button" class="${pat === 'mwf' ? 'on' : ''}" data-p="mwf">Du, Chor, Jum</button><button type="button" class="${pat === 'tts' ? 'on' : ''}" data-p="tts">Sesh, Pay, Shan</button></div>
-    ${card(sect('Tariflar') + kv('15 daq', '75 000 / oy') + kv('30 daq', '150 000 / oy') + kv('60 daq', '300 000 / oy'), '', 'gap:6px')}
-    ${Object.values(by).length ? card(Object.values(by).map(b => row(avatar(stu(b.sid)?.name || "O'quvchi", 38), stu(b.sid)?.name || b.sid, `${b.info?.duration || 30} daq${b.info?.assistantName ? ' · ' + b.info.assistantName : ''}`, `<b>${b.n}/${b.tot}</b>`)).join(''), 'tight') : empty("Bu oyda yordamchi davomati yo'q")}
-    ${['admin', 'rop'].includes(store.cab) ? btn("+ Ustoz qo'shish", '', 's', 'data-addt') : ''}`,
+  const sal = await api('/api/v2/salary').catch(() => ({ rows: [] }));
+  const as = (sal.rows || []).filter(r => r.kind === 'yordamchi' || r.role === 'yordamchi');
+  const wr = (l, sub, v) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:28px;box-sizing:content-box;padding:8px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px"><span style="min-width:0">${l}<div style="font-size:11.5px;color:#4A5873">${sub}</div></span><b style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">${v}</b></div>`;
+  const pill = (k, l) => `<button type="button" data-p="${k}" style="white-space:nowrap;padding:7px 11px;border-radius:12px;font-size:12px;font-weight:700;${k === pat ? 'background:#16233B;color:#FFFFFF' : 'background:rgba(255,255,255,.7);color:#33415C'}">${l}</button>`;
+  const html = `<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start"><div style="display:flex;align-items:center;gap:12px"><button type="button" class="ib g" data-back aria-label="Orqaga">${svg('back', 20)}</button><div style="flex:1;min-width:0"><div style="font-size:13px;color:${C.muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Ingliz tili — oylik davomat</div><div style="font-size:19px;font-weight:700">Yordamchi ustoz davomati</div></div>${iconbtn('bell', 'Bildirishnomalar', '#/notif')}</div>
+    <div style="display:flex;gap:6px">${pill('mwf', 'Du, Ch, Ju')}${pill('tts', 'Se, Pa, Sh')}</div>
+    <section class="g" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">Maosh</b>${as.length ? as.map(r => wr(esc(r.name || 'Yordamchi ustoz'), r.gross ? 'fiks · tarif yoʻq' : '—', r.gross ? `${fmt(r.gross)} / oy` : '—')).join('') : wr('Yordamchi ustoz', '—', '—')}</section>
+    <section class="g" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">O'quvchilar</b>${Object.values(by).length ? Object.values(by).map(b => wr(esc(stu(b.sid)?.name || "O'quvchi"), esc(b.info?.assistantName || '—'), `${b.n}/${b.tot}`)).join('') : wr('—', "Bu oyda yordamchi davomati yoʻq", '')}</section>
+    ${['admin', 'rop'].includes(store.cab) ? btn("+ Ustoz qo'shish", '', 's', 'data-addt') : `<div style="font-size:12px;color:#4A5873">Yordamchi ustoz qoʻshish — faqat admin.</div>`}</div>`;
+  return { html,
     mount(el) { el.querySelectorAll('[data-p]').forEach(b => b.onclick = () => go('/asst/attendance?p=' + b.dataset.p, true)); el.querySelector('[data-addt]') && (el.querySelector('[data-addt]').onclick = () => addAsstTeacher(pat)); } };
 });
 // CRM'dagi "Yordamchi ustoz qo'shish" (teachers[] ga type: 'yordamchi') bilan bir xil
