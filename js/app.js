@@ -38443,7 +38443,8 @@ function paintGroups() {
     else if (_groupsView.mode === 'profile' && _groupsView.detail) root.innerHTML = renderGroupProfileHtml();
     else {
         _groupsView.mode = 'list';
-        root.innerHTML = renderGroupsListHtml();
+        root.innerHTML = document.body.classList.contains('v2') ? renderGroupsListHtmlV2() : renderGroupsListHtml();
+        if (document.body.classList.contains('v2')) window.MavrShell?.setTitle('Guruhlar', `${GROUP_STATUS_LABELS[_groupsView.status] || 'Barcha'} guruhlar`);
     }
     if (focusSearch) {
         const input = root.querySelector('[data-grp-filter="q"]');
@@ -38518,6 +38519,36 @@ function renderGroupsListHtml() {
     </div>`;
 }
 
+
+// V2 (D-G1): guruhlar ro'yxati — kanvas markupi; amallar mavjud data-grp-* hodisalari orqali
+function renderGroupsListHtmlV2() {
+    const v = _groupsView;
+    const { settings, groups } = _groupsData;
+    const list = filterStudyGroups(groups);
+    const canManage = canManageStudyGroups();
+    const cnt = st => groups.filter(g => groupStatusOf(g) === st).length;
+    const teacherIds = [...new Set(groups.flatMap(g => [g.teacherId, g.secondTeacherId]).filter(Boolean))];
+    const tags = [...new Set(groups.flatMap(g => g.tags || []))].sort(groupNaturalCompare);
+    const courses = settings.courses.filter(c => !c.archived || groups.some(g => g.courseId === c.id));
+    const WD = { 1: 'Du', 2: 'Se', 3: 'Chor', 4: 'Pay', 5: 'Ju', 6: 'Sha', 0: 'Ya', 7: 'Ya' };
+    const days = g => (g.weekdays || []).map(d => WD[d]).join('-') || groupDaysLabel(g);
+    const tab = (st, l) => `<a href="#" role="tab" data-grp-v2status="${st}" aria-selected="${v.status === st}" style="height: 36px; padding: 0 14px; border-radius: 12px; display: flex; align-items: center; gap: 6px; font-size: 13.5px; ${v.status === st ? 'font-weight: 700; background: #16233B; color: #FFFFFF' : 'font-weight: 500; color: #33415C'}">${l} <span style="font-size: 11px; opacity: .7">${cnt(st)}</span></a>`;
+    const sel = (filter, options, value, label) => `<label class="g" style="height: 40px; padding: 0 14px; border-radius: 13px; font-size: 13.5px; font-weight: 600; color: #16233B; display: flex; align-items: center; gap: 6px; position: relative; white-space: nowrap">${escapeHtml(options.find(o => String(o[0]) === String(value))?.[0] === 'all' || !value ? label : options.find(o => String(o[0]) === String(value))?.[1] || label)}<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg><select class="grp-filter" data-grp-filter="${filter}" aria-label="${escapeHtml(label)}" style="position: absolute; inset: 0; opacity: 0; cursor: pointer">${options.map(([id, t]) => `<option value="${escapeHtml(id)}"${String(id) === String(value) ? ' selected' : ''}>${escapeHtml(t)}</option>`).join('')}</select></label>`;
+    const th = (t, a = 'left') => `<th scope="col" style="padding: 12px 14px; text-align: ${a}; font-size: 11.5px; color: #4A5873; text-transform: uppercase; letter-spacing: .04em">${t}</th>`;
+    const td = v2 => `<td style="padding: 8px 14px">${v2}</td>`;
+    const row = g => {
+        const room = groupRoom(g); const counts = g.counts || { active: 0 }; const cap = room?.capacity || 20;
+        const pct = Math.min(100, Math.round(counts.active / cap * 100)); const over = counts.active > cap;
+        return `<tr data-grp-open="${escapeHtml(g.id)}" tabindex="0" role="button" style="border-top: 1px solid rgba(22,35,59,0.07); height: 48px; cursor: pointer">${td(`<b>${escapeHtml(g.name)}</b>`)}${td(escapeHtml(groupCourse(g)?.name || '—'))}${td(escapeHtml(groupTeacherName(g.teacherId) || '—'))}${td(`${escapeHtml(days(g))} ${escapeHtml(g.timeStart || '')}`)}${td(escapeHtml(room?.name || '—'))}${td(`<div style="display: flex; align-items: center; gap: 10px"><div style="width: 90px; height: 6px; border-radius: 3px; background: rgba(39,81,159,0.10)"><div style="width: ${pct}%; height: 6px; border-radius: 3px; background: ${over || pct >= 100 ? '#B42318' : '#27519F'}"></div></div><b>${counts.active}</b></div>`)}${td(g.telegramLink ? `<a href="${escapeHtml(g.telegramLink)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 8px; background: rgba(39,81,159,0.10); color: #1D3E7D">✈ Telegram</a>` : '<span style="font-size: 12px; color: #4A5873">—</span>')}${td('<a href="#" style="font-weight: 600">Ochish</a>')}</tr>`;
+    };
+    return `<div style="display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; gap: 8px; align-items: center"><div class="g" role="tablist" style="display: flex; gap: 4px; padding: 5px; border-radius: 16px">${tab('active', 'Faol')}${tab('upcoming', 'Ochilishi kutilmoqda')}${tab('finished', 'Tugatilgan')}</div><span style="margin-left: auto"></span>
+${canManage ? `<select class="g grp-v2more" aria-label="Boshqa amallar" style="height: 40px; border-radius: 13px; padding: 0 10px; border: 0; font-size: 13px; color: #33415C"><option value="">Yana…</option><option value="teachers-report">Dars soatlari</option>${window.StudyPayroll?.canManage?.() ? '<option value="payroll-report">Guruhlar maoshi</option>' : ''}${window.StudyDeliveries?.canManage?.() ? '<option value="deliveries">Xabar yuborish nazorati</option>' : ''}<option value="import">Modme'dan import</option></select>
+<button type="button" class="g" data-grp-action="settings" style="height: 44px; padding: 0 16px; border-radius: 14px; font-weight: 600; font-size: 14px; color: #16233B; display: flex; align-items: center; gap: 8px">⚙ Kurslar va xonalar</button><button type="button" data-grp-action="create" style="height: 44px; padding: 0 18px; border-radius: 14px; border: 0; background: #27519F; color: #FFFFFF; font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 8px; box-shadow: 0 8px 18px rgba(39,81,159,0.28)">＋ Guruh ochish</button>` : (getCurrentUser()?.role === 'teacher' ? '<button type="button" class="g" data-grp-action="teachers-report" style="height: 44px; padding: 0 16px; border-radius: 14px; font-weight: 600">Dars soatlari</button>' : '')}</div>
+<div style="display: flex; gap: 8px">${sel('teacher', [['all', 'Ustoz'], ...teacherIds.map(id => [id, groupTeacherName(id)])], v.teacher, 'Ustoz')}${sel('days', [['all', 'Kunlar'], ['toq', 'Toq kunlar'], ['juft', 'Juft kunlar'], ['daily', 'Har kuni'], ['custom', 'Maxsus grafik']], v.days, 'Kunlar')}${sel('course', [['all', 'Kurs'], ...courses.map(c => [c.id, c.name])], v.course, 'Kurs')}${sel('tag', [['all', 'Teg'], ...tags.map(t => [t, `Teg: ${t}`])], v.tag, 'Teg')}<input type="search" class="g grp-filter" data-grp-filter="q" value="${escapeHtml(v.q)}" placeholder="Qidirish" autocomplete="off" name="groups-search-not-a-login-field" style="height: 40px; border-radius: 13px; padding: 0 14px; border: 0; font-size: 13.5px; width: 160px"></div>
+<section class="g" style="border-radius: 24px; padding: 6px 8px; flex: 1; min-height: calc(100vh - 230px); box-sizing: border-box"><table style="width: 100%; border-collapse: collapse; font-size: 13.5px"><thead><tr>${th('Guruh')}${th('Kurs')}${th('Ustoz')}${th('Kunlar · vaqt')}${th('Xona')}${th("O'quvchilar (sig'im 20)")}${th('Guruh chati')}${th('')}</tr></thead><tbody>${list.map(row).join('') || `<tr><td colspan="8" style="padding: 14px; color: #4A5873">${groups.length ? 'Filtrga mos guruh topilmadi.' : "Hozircha guruh yo'q."}</td></tr>`}</tbody></table></section></div>`;
+}
+
 // ── Hodisalar ──
 
 function bindGroupsRoot(root) {
@@ -38531,6 +38562,7 @@ function bindGroupsRoot(root) {
     });
     root.addEventListener('change', event => {
         const el = event.target;
+        if (el.matches('.grp-v2more') && el.value) { const a = el.value; el.value = ''; return handleGroupAction(a, el); }
         const filter = el.dataset.grpFilter;
         if (filter && filter !== 'q') {
             _groupsView[filter] = el.value;
@@ -38553,6 +38585,8 @@ function bindGroupsRoot(root) {
             event.stopPropagation();
             return openGroupMemberMenu(memberMenu, memberMenu.dataset.grpMemberMenu);
         }
+        const v2st = event.target.closest('[data-grp-v2status]');
+        if (v2st) { event.preventDefault(); _groupsView.status = v2st.dataset.grpV2status; return paintGroups(); }
         const action = event.target.closest('[data-grp-action]');
         if (action) return handleGroupAction(action.dataset.grpAction, action);
         const row = event.target.closest('[data-grp-open]');
