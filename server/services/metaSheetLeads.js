@@ -50,7 +50,13 @@ async function settings() {
 
 async function targets() {
     const s = await settings();
-    const channelId = String(s.channelId || process.env.META_LEADS_CHANNEL_ID || '').trim();
+    let channelId = String(s.channelId || process.env.META_LEADS_CHANNEL_ID || '').trim();
+    if (!channelId) {
+        // Bot admin qilingan kanal nomida "lid/lead" bo'lsa — o'zi topadi
+        const { rows } = await pool.query('SELECT chat_id, title FROM bot_groups WHERE active = TRUE').catch(() => ({ rows: [] }));
+        const hit = rows.find(r => /l[ie]+a?d/i.test(String(r.title || '')) && String(r.chat_id).startsWith('-100'));
+        if (hit) channelId = String(hit.chat_id);
+    }
     let groupId = String(s.groupId || process.env.META_LEADS_GROUP_ID || '').trim();
     if (!groupId) {
         const chats = await reqChats.resolvedChats().catch(() => []);

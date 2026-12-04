@@ -502,7 +502,13 @@ router.post('/webhook', async (req, res) => {
 const metaSheetLeads = require('../services/metaSheetLeads');
 const { webhookSecretRequired } = require('../middleware/webhook');
 
-router.post('/sheet-lead', webhookSecretRequired, async (req, res) => {
+function sheetSecretRequired(req, res, next) {
+    const want = process.env.META_SHEET_SECRET || '';
+    if (want && String(req.headers['x-sheet-secret'] || '') === want) return next();
+    return webhookSecretRequired(req, res, next);
+}
+
+router.post('/sheet-lead', sheetSecretRequired, async (req, res) => {
     try {
         const rows = Array.isArray(req.body?.rows) ? req.body.rows : [req.body?.row || req.body];
         const results = [];
@@ -520,6 +526,13 @@ router.post('/sheet-lead/settings', authRequired, async (req, res) => {
     if (req.body?.channelId !== undefined) patch.channelId = String(req.body.channelId || '').trim();
     if (req.body?.groupId !== undefined) patch.groupId = String(req.body.groupId || '').trim();
     res.json({ ok: true, settings: await metaSheetLeads.saveSettings(patch), targets: await metaSheetLeads.targets() });
+});
+
+// Holat: kanal/guruh topildimi (sir talab qiladi)
+router.get('/sheet-lead/status', sheetSecretRequired, async (_req, res) => {
+    const { pool } = require('../db');
+    const { rows } = await pool.query('SELECT chat_id, title FROM bot_groups WHERE active = TRUE').catch(() => ({ rows: [] }));
+    res.json({ ok: true, targets: await metaSheetLeads.targets(), botChats: rows });
 });
 
 module.exports = router;
