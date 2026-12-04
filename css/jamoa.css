@@ -55,7 +55,7 @@ button{cursor:pointer;border:0;background:none;padding:0}
 .chip.on{background:var(--navy);color:#fff;border-color:var(--navy)}
 .chip .c{margin-left:6px;opacity:.7}
 .seg{display:flex;border-radius:15px;padding:3px;gap:2px;background:rgba(22,35,59,.07)}
-.seg button{flex:1;height:34px;border-radius:12px;font-size:13px;font-weight:600;color:var(--muted)}
+.seg button{flex:1;height:40px;border-radius:12px;font-size:13px;font-weight:600;color:var(--muted)}
 .seg button.on{background:#fff;color:var(--navy);box-shadow:0 2px 8px rgba(22,35,59,.10)}
 .btn{height:50px;border-radius:18px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:15px;font-weight:700;padding:0 18px;width:100%}
 .btn.p{background:var(--brand);color:#fff;box-shadow:0 8px 20px rgba(39,81,159,.30)}
@@ -140,7 +140,7 @@ body.bgw section.g>div:last-child{border-bottom:none!important}
 .hs>*{flex-shrink:0}
 /* Kichik tugmalar ham barmoq uchun kamida 40–44px */
 .btn.sm{min-height:40px}
-.chip{min-height:38px}
+.chip{min-height:40px}
 nav.tb a{min-height:44px}
 /* Matn toshib ketmasin */
 .row .m,.row .tt,.row .ss{min-width:0;overflow-wrap:anywhere}

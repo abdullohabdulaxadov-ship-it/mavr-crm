@@ -27,9 +27,9 @@ function boardQuery(course, stage, offset, f) {
 function leadCardV2(it) {
   const tel = String(it.phone || '').replace(/[^\d+]/g, '');
   const meta = [it.phone ? phoneMask(it.phone) : '—', it.source || '—', 'izoh: ' + (it.lastComment || '—')].join(' · ');
-  const bS = 'flex:1;text-align:center;padding:9px;border-radius:12px;font-weight:700;font-size:12.5px;display:flex;align-items:center;justify-content:center;gap:6px';
+  const bS = 'flex:1;text-align:center;padding:9px;min-height:40px;box-sizing:border-box;border-radius:12px;font-weight:700;font-size:12.5px;display:flex;align-items:center;justify-content:center;gap:6px';
   return `<section class="g" style="border-radius:20px;padding:14px" data-id="${esc(it.id)}">
-    <a href="#/lead/${encodeURIComponent(it.id)}" style="display:block;color:${C.navy}">
+    <a href="#/lead/${encodeURIComponent(it.id)}" style="display:block;min-height:40px;color:${C.navy}">
       <div style="display:flex;justify-content:space-between;gap:8px;font-size:16px"><b style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(it.name || '—')}</b><span style="font-size:11.5px;color:#4A5873;white-space:nowrap">${esc(dateLabel(it.createdAt))}</span></div>
       <div style="font-size:12px;color:#33415C;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(meta)}</div>
       ${it.stage === 'bekor' ? `<span style="display:inline-block;margin-top:4px;font-size:12px;font-weight:700;color:${C.bad};background:${T.bad};border-radius:8px;padding:2px 8px">${esc(it.cancelReason || '—')}</span>` : ''}
@@ -114,11 +114,11 @@ route('/leads', async ({ q }) => {
   const all = Object.fromEntries((await api('/api/leads/board?' + new URLSearchParams({ course, limit: '1', meta: '0', ...(f.q ? { q: f.q } : {}) }))).columns.map(c => [c.id, c.count]));
   const fOn = ['manager', 'type', 'reason'].some(k => f[k]?.length) || Boolean(f.q);
   const todayNew = (col.items || []).filter(i => dateLabel(i.createdAt).includes(':')).length;
-  const pillS = on => `white-space:nowrap;padding:7px 11px;border-radius:12px;font-size:12px;font-weight:700;background:${on ? C.navy : 'rgba(255,255,255,.7)'};color:${on ? '#fff' : '#33415C'};flex-shrink:0`;
+  const pillS = on => `white-space:nowrap;min-height:40px;padding:7px 11px;border-radius:12px;font-size:12px;font-weight:700;background:${on ? C.navy : 'rgba(255,255,255,.7)'};color:${on ? '#fff' : '#33415C'};flex-shrink:0`;
   const html = `<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start">
     ${wirehead('Lidlar', stage === 'yangi' ? `Bugun · ${todayNew} ta yangi` : "Sotuv bo'limi", iconbtn('bell', 'Bildirishnomalar', '#/notif'))}
     <div style="display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)">${ST.STAGES.map(x => `<button type="button" data-st="${x.id}" style="${pillS(x.id === stage)}">${esc(x.label)} ${all[x.id] ?? 0}</button>`).join('')}</div>
-    <div style="display:flex;gap:8px"><button type="button" class="g" data-course style="flex:1;text-align:left;padding:10px 12px;border-radius:14px;font-size:13px;color:#33415C">Kurs: ${esc(courseLabel(course).replace(/ tili$/, ''))} ▾</button><button type="button" class="g" data-flt style="padding:10px 14px;border-radius:14px;font-size:13px;font-weight:700;color:${fOn ? C.brand : C.navy}">Filtr</button></div>
+    <div style="display:flex;gap:8px"><button type="button" class="g" data-course style="flex:1;text-align:left;min-height:40px;padding:10px 12px;border-radius:14px;font-size:13px;color:#33415C">Kurs: ${esc(courseLabel(course).replace(/ tili$/, ''))} ▾</button><button type="button" class="g" data-flt style="min-height:40px;padding:10px 14px;border-radius:14px;font-size:13px;font-weight:700;color:${fOn ? C.brand : C.navy}">Filtr</button></div>
     <div id="ll" style="display:flex;flex-direction:column;gap:12px">${col.items.length ? col.items.map(leadCardV2).join('') : empty("Bu bosqichda lid yo'q", 'rocket')}</div>
     ${col.count > col.items.length ? btn(`Yana yuklash (${col.count - col.items.length})`, '', 's sm', 'data-more') : ''}
     </div>`;
