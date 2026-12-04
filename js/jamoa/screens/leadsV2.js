@@ -92,10 +92,11 @@ function filterSheet(f, course, apply) {
     s.querySelectorAll('[data-fk]').forEach(b => b.onclick = () => { const a = (draft[b.dataset.fk] ||= []); const i = a.indexOf(b.dataset.fv); if (i >= 0) a.splice(i, 1); else a.push(b.dataset.fv); render(s); });
     s.querySelectorAll('[data-fc]').forEach(b => b.onclick = () => { course = b.dataset.fc === 'all' ? '' : b.dataset.fc; render(s); });
   };
-  sheet(`<h3>Filtr</h3><div id="fb" style="display:flex;flex-direction:column;gap:8px"></div>
+  sheet(`<h3>Filtr</h3>${can('leads.stage') ? `<a class="btn s sm" href="#/leads/new?lang=${course || 'english'}" data-newlead>${svg('plus', 16)}Lid qoʻshish</a>` : ''}<div id="fb" style="display:flex;flex-direction:column;gap:8px"></div>
     <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:8px">${btn('Tozalash', '', 'g', 'data-rs style="background:rgba(255,255,255,.9);color:var(--navy)"')}${btn("Ko'rsatish", 'check', 'p', 'data-ok')}</div>`, {
     onMount: (s, close) => {
       render(s);
+      s.querySelector('[data-newlead]') && (s.querySelector('[data-newlead]').onclick = () => close());
       s.querySelector('[data-rs]').onclick = () => { for (const k of ['manager', 'type', 'reason']) draft[k] = []; render(s); };
       s.querySelector('[data-ok]').onclick = () => { draft.q = (s.querySelector('#fq')?.value || '').trim(); close(); apply(draft, course); };
     }
@@ -113,10 +114,9 @@ route('/leads', async ({ q }) => {
   const all = Object.fromEntries((await api('/api/leads/board?' + new URLSearchParams({ course, limit: '1', meta: '0', ...(f.q ? { q: f.q } : {}) }))).columns.map(c => [c.id, c.count]));
   const fOn = ['manager', 'type', 'reason'].some(k => f[k]?.length) || Boolean(f.q);
   const todayNew = (col.items || []).filter(i => dateLabel(i.createdAt).includes(':')).length;
-  const canAdd = can('leads.stage');
   const pillS = on => `white-space:nowrap;padding:7px 11px;border-radius:12px;font-size:12px;font-weight:700;background:${on ? C.navy : 'rgba(255,255,255,.7)'};color:${on ? '#fff' : '#33415C'};flex-shrink:0`;
   const html = `<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start">
-    ${wirehead('Lidlar', stage === 'yangi' ? `Bugun · ${todayNew} ta yangi` : "Sotuv bo'limi", `${canAdd ? iconbtn('plus', "Lid qo'shish", '#/leads/new?lang=' + (course || 'english')) : ''}${iconbtn('bell', 'Bildirishnomalar', '#/notif')}`)}
+    ${wirehead('Lidlar', stage === 'yangi' ? `Bugun · ${todayNew} ta yangi` : "Sotuv bo'limi", iconbtn('bell', 'Bildirishnomalar', '#/notif'))}
     <div style="display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)">${ST.STAGES.map(x => `<button type="button" data-st="${x.id}" style="${pillS(x.id === stage)}">${esc(x.label)} ${all[x.id] ?? 0}</button>`).join('')}</div>
     <div style="display:flex;gap:8px"><button type="button" class="g" data-course style="flex:1;text-align:left;padding:10px 12px;border-radius:14px;font-size:13px;color:#33415C">Kurs: ${esc(courseLabel(course).replace(/ tili$/, ''))} ▾</button><button type="button" class="g" data-flt style="padding:10px 14px;border-radius:14px;font-size:13px;font-weight:700;color:${fOn ? C.brand : C.navy}">Filtr</button></div>
     <div id="ll" style="display:flex;flex-direction:column;gap:12px">${col.items.length ? col.items.map(leadCardV2).join('') : empty("Bu bosqichda lid yo'q", 'rocket')}</div>
