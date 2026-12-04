@@ -400,6 +400,8 @@ router.post('/:id/status', authRequired, clientVersionRequired, leadMutationRequ
     if (!LEAD_STAGES_V2.statusFlow(existing.language).includes(status)) throw httpError(400, "Bosqich bu kurs voronkasida yo'q", 'BAD_STATUS');
     if (typeof existing.activeStudentId === 'string' && existing.activeStudentId) throw httpError(409, "Lid o'quvchiga aylantirilgan — bosqichi o'zgarmaydi", 'LEAD_CONVERTED');
     if (LEAD_STAGES_V2.PAYMENT_STATUSES.includes(status)) throw httpError(409, "To'lov bosqichi — CRM'dagi to'lov oynasi orqali", 'PAYMENT_FLOW');
+    // To'lovi yopilgan lid orqa bosqichga (yoki bekor) bu yo'l bilan qaytarilmaydi — to'lov/qaytarish oqimi orqali
+    if (existing.status === 'tolov-yopildi' && status !== existing.status) throw httpError(409, "To'lov yopilgan — lid bosqichi bu yerdan o'zgarmaydi", 'PAYMENT_CLOSED');
     const patch = { updatedAt: req.body?.updatedAt || existing.updatedAt, status };
     if (LEAD_STAGES_V2.CANCEL_STATUSES.includes(status)) {
         let reason = String(req.body?.reason || '').trim();

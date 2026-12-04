@@ -183,6 +183,16 @@ const apiLimit = rateLimit({
     skip: req => req.path.startsWith('/bot/webhook'),
 });
 
+// Mijoz xatolari (/api/client-error): foydalanuvchi bo'yicha 30/daq (tokensiz — IP bo'yicha) — log toshib ketmasin
+const clientErrorLimit = rateLimit({
+    windowMs: 60 * 1000,
+    max: 30,
+    keyGenerator: (req, res) => apiUserKey(req) || rateLimit.ipKeyGenerator(req.ip || ''),
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (req, res) => res.status(429).end(),
+});
+
 // Telegram bot: minutiga 600 yangilanish
 const botLimit = rateLimit({
     windowMs: 60 * 1000,
@@ -247,7 +257,7 @@ app.use('/api', apiLimit);
 
 // Mijoz xatolari (V2 qobig'i yuklanmasa, ishga tushishda xato) — server logiga. Tokensiz ham qabul
 // qilinadi (yuklanish bosqichida token bo'lmasligi mumkin); hajm kesiladi, faqat log.
-app.post('/api/client-error', (req, res) => {
+app.post('/api/client-error', clientErrorLimit, (req, res) => {
     const b = req.body && typeof req.body === 'object' ? req.body : {};
     const cut = (v, n) => String(v ?? '').replace(/[\r\n]+/g, ' ').slice(0, n);
     console.warn('[client-error]', JSON.stringify({
