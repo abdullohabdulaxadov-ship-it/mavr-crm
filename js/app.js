@@ -12698,6 +12698,7 @@ function renderFinance() {
     );
     // V2 (D-F0): «Umumiy» — moliya bosh sahifasi kanvas markupi (bo'lim tanlanmagan yoki 'kpi')
     if (document.body.classList.contains('v2') && window.V2Ops?.financeHome && (!_tabContext.financeSection || _tabContext.financeSection === 'kpi')) { window.V2Ops.financeHome(); return; }
+    if (document.body.classList.contains('v2') && window.V2Ops?.expenses && _tabContext.financeSection === 'xarajatlar') { window.V2Ops.expenses(); return; }
     window.V2Ops?.leaveRoot?.('tab-finance');
     switchFinanceSection(_tabContext.financeSection || 'tolovlar');
 }

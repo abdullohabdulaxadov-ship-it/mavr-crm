@@ -482,6 +482,30 @@ ${sect('Kirim usullari', kv('Naqd', so(meth(/naqd|cash/i))) + kv('Karta', so(met
         el.querySelectorAll('[id^="tbOld"]').forEach(b => b.onclick = () => { window.__v2tbOld = true; window.switchTab('teachers-section', { teachersSection: 'textbook' }); window.__v2tbOld = false; });
     }
 
+
+    // ── D-F5: Xarajatlar — serverda xarajatlar API'si hali yo'q: yozuvlar shu brauzerda (localStorage) saqlanadi ──
+    const EXP_KEY = 'mv_v2_expenses';
+    const EXP_CATS = [['ijara', 'Ijara', '<path d="M3 11l9-7 9 7v9H3z"/>'], ['kommunal', 'Kommunal', '<path d="M12 3v18M5 8h14"/>'], ['reklama', 'Reklama', '<path d="M3 11v2l13 5V6z"/>'], ['kitob', 'Kitob chop', '<path d="M5 4h11v16H5z"/>'], ['ofis', 'Ofis', '<path d="M4 7h16v12H4z"/>'], ['boshqa', 'Boshqa', '<circle cx="6" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18" cy="12" r="1"/>']];
+    function expenses() {
+        const el = takeRoot('tab-finance'); if (!el) return;
+        shell().setTitle('Moliya', 'Xarajatlar — kategoriya, kim, qayerdan (kassa yoki bank)');
+        let list = []; try { list = JSON.parse(localStorage.getItem(EXP_KEY) || '[]'); } catch { list = []; }
+        const now = new Date(); const mon = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const mine = list.filter(x => String(x.date).startsWith(mon));
+        const sumC = c => mine.filter(x => x.cat === c).reduce((a, x) => a + (Number(x.amount) || 0), 0);
+        const ico = d => `<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+        const inp = 'height: 44px; border-radius: 12px; border: 1px solid rgba(22,35,59,0.14); padding: 0 12px; font-size: 13.5px; background: #FFFFFF';
+        const lab = (l, h) => `<label style="display: grid; gap: 5px; font-size: 12.5px; font-weight: 600">${l}${h}</label>`;
+        const th = t => `<th scope="col" style="padding: 10px; text-align: left; font-size: 11.5px; color: #4A5873; text-transform: uppercase; letter-spacing: .04em">${t}</th>`;
+        const td = v => `<td style="padding: 8px 10px; border-top: 1px solid rgba(22,35,59,0.07)">${v}</td>`;
+        el.innerHTML = `${finTabsSeg('Xarajatlar')}<div style="display: grid; grid-template-columns: repeat(6,1fr); gap: 12px">${EXP_CATS.map(([k, l, d]) => `<div class="g" style="border-radius: 18px; padding: 12px 14px; display: grid; gap: 4px"><span style="font-size: 12.5px; font-weight: 600; display: flex; gap: 6px; align-items: center">${ico(d)}${l}</span><b class="h" style="font-size: 20px">${sumC(k) ? fmt(sumC(k)) : '—'}</b></div>`).join('')}</div>
+<div style="display: grid; grid-template-columns: 1.5fr 1fr; gap: 14px"><section class="g" style="border-radius: 24px; padding: 20px 18px"><div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px"><h2 class="h" style="margin: 0; font-size: 18px">Xarajatlar roʻyxati</h2><button type="button" class="g" id="expXls" style="height: 40px; padding: 0 14px; border-radius: 13px; font-weight: 600; font-size: 13.5px">Excel</button></div><table style="width: 100%; border-collapse: collapse; font-size: 13px"><tr>${th('Sana')}${th('Nima')}${th('Kategoriya')}${th('Qayerdan')}${th('Summa')}${th('Kim')}</tr>${mine.map(x => `<tr>${td(esc(x.date.slice(8, 10) + '-' + MONTHS[now.getMonth()].slice(0, 3)))}${td(`<b>${esc(x.note || '—')}</b>`)}${td(`<span style="font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; background: rgba(22,35,59,0.06)">${esc(EXP_CATS.find(c => c[0] === x.cat)?.[1] || '—')}</span>`)}${td(esc(x.src || '—'))}${td(`<b style="color: #B42318">−${fmt(x.amount)}</b>`)}${td(`<span style="width: 26px; height: 26px; border-radius: 13px; background: linear-gradient(135deg,#3568C4,#5EC8F2); color: #FFF; font-size: 10px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center">${esc(initials(x.by))}</span>`)}</tr>`).join('') || `<tr>${td('—')}</tr>`}</table></section>
+<form id="expForm" class="g" style="border-radius: 24px; padding: 20px 22px; display: grid; gap: 10px; align-content: start"><h2 class="h" style="margin: 0; font-size: 18px">Xarajat qoʻshish</h2>${lab('Summa', `<input id="expSum" type="number" min="1" required placeholder="0 soʻm" style="${inp}">`)}${lab('Kategoriya', `<select id="expCat" required style="${inp}"><option value="">Tanlang</option>${EXP_CATS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>`)}${lab('Qayerdan', `<select id="expSrc" style="${inp}"><option>Kassa (naqd)</option><option>Bank</option><option>Karta</option></select>`)}${lab('Izoh', `<input id="expNote" placeholder="Nima uchun" style="${inp}">`)}${lab('Chek rasmi', `<input type="file" accept="image/*" style="${inp}; padding-top: 10px">`)}<button type="submit" style="height: 44px; border-radius: 13px; border: 0; background: #27519F; color: #FFFFFF; font-weight: 700">Saqlash</button></form></div>`;
+        el.querySelectorAll('[data-fin]').forEach(a => a.onclick = e => { e.preventDefault(); const t = FIN_TABS[a.dataset.fin][1]; window.switchTab(t.tab, { ...t.ctx }); });
+        el.querySelector('#expForm').onsubmit = e => { e.preventDefault(); const u = window.getCurrentUser?.() || {}; list.push({ date: new Date().toISOString().slice(0, 10), amount: Number(el.querySelector('#expSum').value), cat: el.querySelector('#expCat').value, src: el.querySelector('#expSrc').value, note: el.querySelector('#expNote').value, by: u.name || '—' }); localStorage.setItem(EXP_KEY, JSON.stringify(list)); window.showMiniToast?.('Saqlandi'); expenses(); };
+        el.querySelector('#expXls').onclick = () => { const csv = ['Sana;Nima;Kategoriya;Qayerdan;Summa;Kim', ...mine.map(x => [x.date, x.note, x.cat, x.src, x.amount, x.by].map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';'))].join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' })); a.download = `xarajatlar-${mon}.csv`; a.click(); };
+    }
+
     // Bosh sahifa: Boshqaruvchi va Tozalovchi o'z kabinetini ko'radi (app.js → renderDashboard)
 
     // ── Admin bosh sahifa tanasi (D-B1) — kanvas markupi, real ma'lumot bilan ──
@@ -658,5 +682,5 @@ ${sect('Bugun darslar', lessons.map(l => `<div style="display: flex; gap: 12px; 
         pollToasts(); setInterval(pollToasts, 30000);
     }
 
-    window.V2Ops = { textbook, hrStructure, financeHome, hrStaff, myCabinet, timetableWeek, salesPlan, teacherAttendance, takeRoot, leaveRoot, rating, salesLeave, kommunal, managerHome, cleanerHome, renderHome, openOffice, closeOffice, checkLock, syncLock, isLocked, init, _officeHtml: officeHtml };
+    window.V2Ops = { expenses, textbook, hrStructure, financeHome, hrStaff, myCabinet, timetableWeek, salesPlan, teacherAttendance, takeRoot, leaveRoot, rating, salesLeave, kommunal, managerHome, cleanerHome, renderHome, openOffice, closeOffice, checkLock, syncLock, isLocked, init, _officeHtml: officeHtml };
 })();
