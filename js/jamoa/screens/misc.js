@@ -25,7 +25,7 @@ route('/marketing', async ({ q }) => {
   const canEdit = ['admin', 'rop', 'target'].includes(store.cab);
   const ddmm = d => d.slice(8, 10) + '.' + d.slice(5, 7);
   const html = `${tophead('Marketing', 'Target monitoringi', canEdit ? iconbtn('plus', "Qo'shish", '', false, 'data-plus') : '')}
-    ${chips([['t', 'Target monitoringi'], ['k', 'Kontent reja'], ['r', 'Raqobatchilar tahlili'], ['s', 'Statistika'], ['sms', 'SMS rassilka']], 't', 'mk')}
+    ${chips([['t', 'Target monitoringi'], ['sms', 'SMS rassilka']], 't', 'mk')}
     <div style="display:flex;gap:10px;align-items:flex-end"><div style="flex:1;min-width:0">${select('Oy', mOpts, mk, 'id="mo"')}</div><div style="flex:1;min-width:0">${seg([['english', 'Ingliz'], ['russian', 'Rus'], ['pmt', 'PMT']], lang, 'l')}</div></div>
     <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${M.map(([ic, t, p, f]) => `<div style="background:rgba(255,255,255,.75);border-radius:16px;padding:11px 12px;display:flex;flex-direction:column;gap:6px">${tile(ic, C.brand, T.brand, 28)}<div style="font-size:12.5px;font-weight:700">${t}</div><div style="display:flex;gap:14px;font-size:11.5px;color:${C.muted}"><span>Plan <b style="color:${C.navy}">${p}</b></span><span>Fakt <b style="color:${C.navy}">${f}</b></span></div></div>`).join('')}</div>
     ${card(`<div class="sect"><h2>Kunlik reklama ma'lumotlari</h2>${canEdit ? `<button type="button" data-add style="border:0;background:none;color:${C.brand};font-size:13px;font-weight:600">+ Kiritish</button>` : ''}</div>
