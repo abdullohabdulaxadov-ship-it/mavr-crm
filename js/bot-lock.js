@@ -15,21 +15,19 @@
     const BTN = 'display:block;padding:14px;border-radius:14px;background:#27519F;color:#fff;font-weight:600;text-decoration:none;font-size:15px';
     const GHOST = 'margin-top:12px;width:100%;padding:11px;border-radius:14px;border:1px solid #D5DDEB;background:#fff;color:#27519F;font-weight:600;font-size:14px;cursor:pointer';
 
+    // D-K2: kanvas matni — «@mavriy_bot ga ulaning», «Telegram'da ochish», keyingi qadam: kanal va guruhlar
     function linkHtml(info) {
+        const next = (info.required || info.missing || []).map(c => `<div style="font-size:13px;color:#4A5876;padding:3px 0">○ ${esc(c.title)}</div>`).join('');
         return `
           <div style="${CARD}">
             <div style="width:56px;height:56px;margin:0 auto 12px;border-radius:18px;background:#E8EEF9;display:flex;align-items:center;justify-content:center;font-size:26px">🔒</div>
-            <h2 style="margin:0 0 6px;font-size:20px;color:#16233B">Telegram botni ulang</h2>
-            <p style="margin:0 0 14px;font-size:14px;line-height:1.5;color:#4A5876">${esc(info.message || "CRM'dan foydalanish uchun @mavriy_bot'ni Telegram'ingizga ulang. Telefon raqam yuborish shart emas.")}</p>
+            <h2 style="margin:0 0 6px;font-size:20px;color:#16233B">@mavriy_bot ga ulaning</h2>
+            <p style="margin:0 0 14px;font-size:14px;line-height:1.5;color:#4A5876">CRM'dan foydalanish uchun Telegram botga ulanish shart. Telefon raqam kerak emas — havolani oching yoki QR'ni skanerlang va «Start» bosing.</p>
             <div id="botLockQr" style="width:180px;height:180px;margin:0 auto 12px;border-radius:16px;border:1px solid #E3E8F2;display:flex;align-items:center;justify-content:center;color:#8592AB;font-size:12px">Havola tayyorlanmoqda…</div>
-            <a id="botLockBtn" href="#" target="_blank" rel="noopener" style="${BTN};pointer-events:none;opacity:.5">Telegram'da Start bosish</a>
-            <ol style="text-align:left;margin:14px 0 0;padding-left:20px;font-size:13px;line-height:1.7;color:#16233B">
-              <li>Tugmani bosing (kompyuterda — QR kodni telefon kamerasi bilan skanerlang)</li>
-              <li>Telegram'da <b>Start</b> bosing</li>
-              <li>Bot ko'rsatgan kanal va guruhlarga a'zo bo'ling</li>
-            </ol>
+            <a id="botLockBtn" href="#" target="_blank" rel="noopener" style="${BTN};pointer-events:none;opacity:.5">Telegram'da ochish</a>
+            <p id="botLockHint" style="margin:10px 0 0;font-size:12px;color:#8592AB">Havola 15 daqiqa amal qiladi · bir martalik</p>
+            <div style="text-align:left;margin-top:14px;padding-top:12px;border-top:1px solid #E3E8F2"><b style="font-size:13px;color:#16233B">Keyingi qadam: kanal va guruhlar</b>${next || '<div style="font-size:13px;color:#4A5876;padding:3px 0">○ Mavr School</div><div style="font-size:13px;color:#4A5876;padding:3px 0">○ Mavr Updates</div>'}</div>
             <button type="button" id="botLockNew" style="${GHOST}">Yangi havola</button>
-            <p id="botLockHint" style="margin:10px 0 0;font-size:12px;color:#8592AB">Havola 15 daqiqa amal qiladi va faqat bir marta ishlaydi.</p>
           </div>`;
     }
 
@@ -80,7 +78,7 @@
             box.innerHTML = r.qr && r.qr.path
                 ? `<svg viewBox="-2 -2 ${r.qr.size + 4} ${r.qr.size + 4}" width="164" height="164" shape-rendering="crispEdges" aria-label="QR kod"><rect x="-2" y="-2" width="${r.qr.size + 4}" height="${r.qr.size + 4}" fill="#fff"/><path d="${r.qr.path}" fill="#16233B"/></svg>`
                 : '';
-            setHint("Havola 15 daqiqa amal qiladi va faqat bir marta ishlaydi.");
+            setHint("Havola 15 daqiqa amal qiladi · bir martalik");
             if (expiryTimer) clearTimeout(expiryTimer);
             expiryTimer = setTimeout(() => { setHint("Havola eskirdi — «Yangi havola» ni bosing."); btn.style.pointerEvents = 'none'; btn.style.opacity = '.5'; }, 14.5 * 60 * 1000);
         } catch (e) {
