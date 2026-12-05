@@ -87,7 +87,11 @@ function pick(row, ...keys) {
 }
 
 function cleanPhone(raw) {
-    return String(raw || '').replace(/^p:/i, '').trim();
+    const s = String(raw || '').replace(/^p:/i, '').trim();
+    const d = s.replace(/\D/g, '');
+    if (d.length === 9) return '+998' + d;          // 93 441 15 05
+    if (d.length === 12 && d.startsWith('998')) return '+' + d;
+    return s;
 }
 
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -107,8 +111,8 @@ async function intake(row) {
     const existing = await pool.query('SELECT seq, lead_id FROM meta_sheet_leads WHERE meta_lead_id = $1', [metaId]);
     if (existing.rows[0]) return { ok: true, duplicate: true, seq: existing.rows[0].seq };
 
-    const name = pick(row, 'полное_имя', 'full_name', 'full name', 'ism', 'name') || 'Meta lid';
-    const phone = cleanPhone(pick(row, 'номер_телефона', 'phone_number', 'phone', 'telefon'));
+    const name = pick(row, 'ism', 'полное_имя', 'full_name', 'full name', 'name') || 'Meta lid';
+    const phone = cleanPhone(pick(row, 'telefon', 'номер_телефона', 'phone_number', 'phone'));
     const age = pick(row, 'yoshingiz', 'возраст', 'age');
     const adset = pick(row, 'adset_name');
     const adName = pick(row, 'ad_name');
