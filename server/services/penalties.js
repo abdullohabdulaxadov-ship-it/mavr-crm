@@ -138,6 +138,8 @@ async function writePenalty(employeeId, action) {
         const tables = await salaryTablesPresent(client);
         const result = await action(client, tables);
         await client.query('COMMIT');
+        // Maosh hisobi (salaryV2) 60 soniya keshlanadi — jarima yozilsa/bekor qilinsa darhol yangi summa ko'rinsin
+        try { require('./salaryV2').invalidate(); } catch { /* ixtiyoriy */ }
         return result;
     } catch (error) {
         await client.query('ROLLBACK').catch(() => {});
