@@ -112,7 +112,7 @@ async function intake(row) {
     if (existing.rows[0]) return { ok: true, duplicate: true, seq: existing.rows[0].seq };
 
     // Andijon filtri: boshqa viloyatdagilar lid sifatida olinmaydi
-    if (Object.values(row).some(v => /boshqa viloyat/i.test(String(v || '')))) return { ok: true, skipped: 'boshqa viloyat' };
+    if (Object.values(row).some(v => /boshqa viloyat|tumandanman/i.test(String(v || '')))) return { ok: true, skipped: 'boshqa viloyat' };
 
     const name = pick(row, 'ism', 'полное_имя', 'full_name', 'full name', 'name') || 'Meta lid';
     const phone = cleanPhone(pick(row, 'telefon', 'номер_телефона', 'phone_number', 'phone'));
