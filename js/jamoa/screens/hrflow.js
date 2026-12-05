@@ -10,6 +10,7 @@ const MAIN_T = ['oqituvchi', 'ingliz-oqituvchi', 'rus-oqituvchi', 'head-of-teach
 const loginRole = r => r === 'rop' ? 'rop' : r === 'sotuv-menejeri' ? 'sales_manager' : r === 'yordamchi' ? 'yordamchi' : MAIN_T.includes(r) ? 'teacher' : r === 'targetolog' ? 'targetolog' : r === 'administrator' ? 'administrator' : r === 'boshqaruvchi' ? 'boshqaruvchi' : r === 'hr' ? 'hr' : r === 'tozalovchi' ? 'tozalovchi' : 'employee';
 const roleL = r => ROLES.find(x => x[0] === r)?.[1] || r || 'Xodim';
 const phoneLogin = p => { const d = String(p || '').replace(/\D/g, ''); return d.length >= 9 ? d.slice(-9) : ''; };
+export const canEditRoster = () => ['admin', 'hr'].includes(store.cab) && !store.impersonatedBy;
 const refresh = () => dispatchEvent(new HashChangeEvent('hashchange'));
 const foot = (ok = 'Saqlash', kind = 'p') => `<div class="grid2">${btn('Bekor qilish', '', 's', 'data-x')}${btn(ok, kind === 'd' ? 'x' : 'check', kind, 'data-ok')}</div>`;
 function open(html, fn) { sheet(html, { onMount: (s, close) => { s.querySelector('[data-x]') && (s.querySelector('[data-x]').onclick = close); fn(s, close); } }); }
@@ -22,8 +23,10 @@ async function saveEmployees(list) {
 // ── J-HREmployeeMenu ───────────────────────────────────────────────────────
 export function employeeMenu(e) {
   const admin = store.cab === 'admin' && !store.impersonatedBy;
-  const items = [['note', 'Tahrirlash', `#/hr/emp/${encodeURIComponent(e.id)}/edit`, C.brand, T.brand], admin && e.login ? ['eye', 'Kabinetiga kirish', 'imp', C.vio, T.vio] : null,
-    ['alert', 'Jarima yozish', 'pen', C.warn, T.warn], ['cal', 'Ruxsat berish', 'lv', C.ok, T.ok], ['fingerprint', "Qo'lda davomat belgisi", 'mark', '#0E7490', 'rgba(14,116,144,.12)'], ['x', "O'chirish", 'del', C.bad, T.bad]].filter(Boolean);
+  // Rahbar qarori: xodimlar ro'yxatini faqat admin, boshqaruvchi (cab 'admin') va HR o'zgartiradi — ROP'da tahrir/o'chirish yo'q
+  const roster = canEditRoster();
+  const items = [roster ? ['note', 'Tahrirlash', `#/hr/emp/${encodeURIComponent(e.id)}/edit`, C.brand, T.brand] : null, admin && e.login ? ['eye', 'Kabinetiga kirish', 'imp', C.vio, T.vio] : null,
+    ['alert', 'Jarima yozish', 'pen', C.warn, T.warn], ['cal', 'Ruxsat berish', 'lv', C.ok, T.ok], ['fingerprint', "Qo'lda davomat belgisi", 'mark', '#0E7490', 'rgba(14,116,144,.12)'], roster ? ['x', "O'chirish", 'del', C.bad, T.bad] : null].filter(Boolean);
   sheet(`<div style="display:flex;align-items:center;gap:12px">${avatar(e.name, 50, { src: e.avatar || e.photo || '' })}<div style="flex:1"><div style="font-weight:700;font-size:16px">${esc(e.name)}</div><div style="font-size:12.5px;color:${C.muted}">${esc(roleL(e.role))} · ${phoneMask(e.phone)}</div><div style="font-size:12px;color:${C.muted}">${esc([].concat(e.langs || e.lang || []).map(l => LANGS.find(x => x[0] === l)?.[1] || l).join(' · '))}</div></div>${pill(e.status === 'inactive' ? 'NOFAOL' : 'ACTIVE', e.status === 'inactive' ? C.muted : C.ok, e.status === 'inactive' ? T.grey : T.ok)}</div>
     ${card(items.map(([ic, t, a, c, b]) => row(tile(ic, c, b, 36), t, '', chev(), a.startsWith('#') ? a : '', a.startsWith('#') ? '' : `data-a="${a}"`)).join(''), 'tight')}`, {
     onMount: (s, close) => {
@@ -82,8 +85,10 @@ function empForm(e = {}) {
       ${kvRow('Telefon', `<input id="ph" inputmode="tel" placeholder="+998" value="${esc(e.phone || '')}" style="${KVI}">`)}
       ${kvRow('Email', `<input id="em" type="email" placeholder="—" value="${esc(e.email || '')}" style="${KVI}">`)}
       <div style="padding:12px 0;border-bottom:1px solid rgba(22,35,59,.08)"><div style="font-size:14px;color:#33415C;margin-bottom:8px">Yo'nalishlar</div><div class="chips" style="flex-wrap:wrap;flex:none">${LANGS.map(([k, l]) => `<button type="button" class="chip ${ls.includes(k) ? 'on' : ''}" data-lg="${k}" style="${CHIP_S}">${l}</button>`).join('')}</div></div>
+      ${kvRow(e.id ? 'Jinsi' : 'Jinsi *', `<select id="gd" aria-label="Jinsi" style="${KVI};appearance:none;-webkit-appearance:none;cursor:pointer;direction:rtl">${[['', 'Tanlang'], ['erkak', 'Erkak'], ['ayol', 'Ayol']].map(([v, l]) => `<option value="${v}" ${v === (e.gender || '') ? 'selected' : ''}>${l}</option>`).join('')}</select><span aria-hidden="true" style="font-size:11px;color:#16233B">▼</span>`)}
+      ${kvRow(e.id ? "Tug'ilgan sana" : "Tug'ilgan sana *", `<input id="bd" type="date" aria-label="Tug'ilgan sana" max="${iso()}" value="${esc(e.birthDate || '')}" style="${KVI}">`)}
       ${kvRow('Login', `<input id="lg" autocapitalize="none" placeholder="telefon" value="${esc(e.login || '')}" style="${KVI}">`)}
-      ${kvRow(e.id ? 'Yangi parol' : 'Parol', `<input id="pw" type="password" autocomplete="new-password" placeholder="${e.id ? 'ixtiyoriy' : '••••'}" style="${KVI}">`, !e.id)}
+      ${kvRow(e.id ? 'Yangi parol' : 'Parol *', `<input id="pw" type="password" autocomplete="new-password" placeholder="${e.id ? 'ixtiyoriy' : '••••'}" style="${KVI}">`, !e.id)}
       ${e.id ? kvRow('Nofaol (ishdan ketgan)', `<input type="checkbox" id="in" ${e.status === 'inactive' ? 'checked' : ''} style="width:20px;height:20px;margin-left:auto">`, true) : ''}`, '', 'padding:4px 18px')}`;
 }
 function empMount(el, e) {
@@ -95,11 +100,15 @@ function empMount(el, e) {
     const name = v('#nm'), role = v('#rl'), login = v('#lg') || phoneLogin(v('#ph')), pw = el.querySelector('#pw').value.trim();
     const langs = [...el.querySelectorAll('[data-lg].on')].map(b => b.dataset.lg);
     if (!name) return toast('Ism familiyani kiriting', true); if (!langs.length) return toast("Kamida bitta yo'nalishni tanlang", true);
+    const gender = v('#gd'), birthDate = v('#bd');
+    // Rahbar qarori: yangi xodimda parol, jins va tug'ilgan sana majburiy (server ham tekshiradi)
+    if (!e.id && !gender) return toast('Jinsi tanlanishi shart', true);
+    if (!e.id && !birthDate) return toast("Tug'ilgan sana kiritilishi shart", true);
     if (!login) return toast('Login kiritilishi shart', true); if (!e.id && pw.length < 4) return toast("Parol kamida 4 ta belgi bo'lishi kerak", true);
     const list = store.state.hrEmployees || [];
     if (list.some(x => x.id !== e.id && (x.login === login || phoneLogin(x.phone) === login))) return toast('Bu login allaqachon mavjud', true);
     const [first, ...rest] = name.split(' ');
-    const next = { ...e, id: e.id || 'hr' + Date.now(), name, firstName: e.firstName || first, lastName: e.lastName || rest.join(' '), role, department: v('#dp'), phone: v('#ph'), email: v('#em'), login, langs, lang: langs[0], status: el.querySelector('#in')?.checked ? 'inactive' : 'active', joinDate: e.joinDate || iso(), startDate: e.startDate || iso() };
+    const next = { ...e, id: e.id || 'hr' + Date.now(), name, firstName: e.firstName || first, lastName: e.lastName || rest.join(' '), role, department: v('#dp'), phone: v('#ph'), email: v('#em'), login, langs, lang: langs[0], gender: gender || e.gender || '', birthDate: birthDate || e.birthDate || '', status: el.querySelector('#in')?.checked ? 'inactive' : 'active', joinDate: e.joinDate || iso(), startDate: e.startDate || iso() };
     const b = ev.currentTarget; b.disabled = true;
     try {
       // Desktop bilan bir xil: yangi → create (HR yozuvi + login birga), parol bilan → reset,
@@ -114,8 +123,9 @@ function empMount(el, e) {
     } catch (err) { toast(err.message, true); b.disabled = false; }
   };
 }
-route('/hr/emp/new', async () => ({ nobar: true, html: `${subhead("Qo'shish / tahrir", 'Xodim', iconbtn('bell', 'Bildirishnomalar', '#/notif'))}${empForm()}${btn('Saqlash', '', 'p', 'data-ok')}`, mount: el => empMount(el, {}) }));
+route('/hr/emp/new', async () => !canEditRoster() ? '/hr' : ({ nobar: true, html: `${subhead("Qo'shish / tahrir", 'Xodim', iconbtn('bell', 'Bildirishnomalar', '#/notif'))}${empForm()}${btn('Saqlash', '', 'p', 'data-ok')}`, mount: el => empMount(el, {}) }));
 route('/hr/emp/:id/edit', async ({ id }) => {
+  if (!canEditRoster()) return '/hr/emp/' + encodeURIComponent(id);
   const e = (store.state.hrEmployees || []).find(x => x.id === id); if (!e) return '/hr';
   return { nobar: true, html: `${subhead("Qo'shish / tahrir", 'Xodim', iconbtn('bell', 'Bildirishnomalar', '#/notif'))}${empForm(e)}${btn('Saqlash', '', 'p', 'data-ok')}`, mount: el => empMount(el, e) };
 });

@@ -35,6 +35,49 @@ function signToken(user, { impersonatedBy = null } = {}) {
     return { token, jti };
 }
 
+// Rahbar qarori: ishdan ketgan (HR holati «active» emas) xodim tizimga kira olmaydi — login ham, eski
+// token/sessiya ham. users ↔ hr_employees faqat login orqali bog'lanadi (getHrEmployeeByLogin bilan bir xil
+// qoida; telefon-login — oxirgi 9 raqam). Har so'rovga alohida SQL qo'shmaslik uchun butun xarita 15 soniya
+// keshlanadi va HR ro'yxati saqlanganda (saveHrEmployeesData) darhol tozalanadi. Asosiy admin (login
+// 'admin', rol 'admin') hech qachon bloklanmaydi; HR yozuvi yo'q akkauntlar ham bloklanmaydi.
+const INACTIVE_MESSAGE = "Hisobingiz faol emas — HR'ga murojaat qiling";
+const HR_STATUS_TTL = 15 * 1000;
+let hrStatusCache = null;
+function hrLoginKey(login) {
+    const raw = String(login || '').trim();
+    const digits = raw.replace(/\D/g, '');
+    if (/^[+\d\s().-]+$/.test(raw) && digits.length >= 9) return 'p:' + digits.slice(-9);
+    return raw ? 'l:' + raw.toLowerCase() : '';
+}
+function invalidateHrStatusCache() { hrStatusCache = null; }
+async function loadHrStatusMap() {
+    if (hrStatusCache && Date.now() - hrStatusCache.at < HR_STATUS_TTL) return hrStatusCache.promise;
+    const promise = require('../db').pool.query("SELECT login, COALESCE(NULLIF(status, ''), 'active') AS status FROM hr_employees WHERE login <> ''")
+        .then(({ rows }) => {
+            const map = new Map();
+            for (const r of rows) {
+                const key = hrLoginKey(r.login);
+                if (!key) continue;
+                // Bir login bir nechta HR yozuvida bo'lsa — kamida bittasi faol bo'lsa kira oladi
+                map.set(key, map.get(key) === true || r.status === 'active');
+            }
+            return map;
+        });
+    hrStatusCache = { at: Date.now(), promise };
+    promise.catch(() => { if (hrStatusCache?.promise === promise) hrStatusCache = null; });
+    return promise;
+}
+const isMainAdmin = user => String(user?.email || '').trim().toLowerCase() === 'admin'
+    && (user?.realRole || user?.role) === 'admin';
+// true — HR yozuvi bor va faol emas (bloklanadi)
+async function isAccountInactive(user) {
+    if (!user || user.role === 'student' || isMainAdmin(user)) return false;
+    const key = hrLoginKey(user.email);
+    if (!key) return false;
+    const map = await loadHrStatusMap();
+    return map.has(key) && map.get(key) === false;
+}
+
 async function authRequired(req, res, next) {
     const header = req.headers.authorization || '';
     const token = header.startsWith('Bearer ') ? header.slice(7) : null;
@@ -55,6 +98,19 @@ async function authRequired(req, res, next) {
             if (age > 5 * 60 * 1000) await touchSession(req.user.jti);
         } catch (err) {
             console.error('[auth] Session check xatoligi:', err.message);
+        }
+    }
+
+    // Ishdan ketgan xodim: eski tokeni ham ishlamaydi (admin «kabinetiga kirish» — imp — bundan mustasno).
+    // Sessiya o'chiriladi — qayta faollashtirilgach xodim yangidan login qiladi.
+    if (!req.user.imp) {
+        try {
+            if (await isAccountInactive(req.user)) {
+                if (req.user.jti) await require('../db').deleteSessionByJti(req.user.jti).catch(() => {});
+                return res.status(401).json({ error: INACTIVE_MESSAGE, code: 'ACCOUNT_INACTIVE' });
+            }
+        } catch (err) {
+            console.error('[auth] HR holat tekshiruvi xatoligi:', err.message);
         }
     }
 
@@ -112,4 +168,4 @@ async function studentAuthOptional(req, res, next) {
     next();
 }
 
-module.exports = { signToken, authRequired, studentAuthOptional, JWT_SECRET, applyRoleAlias, isRestrictedAdministrator, ADMIN_ALIAS_ROLES };
+module.exports = { signToken, authRequired, isAccountInactive, invalidateHrStatusCache, INACTIVE_MESSAGE, studentAuthOptional, JWT_SECRET, applyRoleAlias, isRestrictedAdministrator, ADMIN_ALIAS_ROLES };

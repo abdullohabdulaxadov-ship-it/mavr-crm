@@ -9,7 +9,7 @@ const {
     findStudentByLogin, findDemoStudentByEmployeeId, getStudentPublicId, setSalesManagerUserLink,
     getHrEmployeeById, getHrEmployeeByLogin, setHrEmployeeLogin, LEAD_LANGUAGES, pool
 } = require('../db');
-const { signToken, authRequired, isRestrictedAdministrator } = require('../middleware/auth');
+const { signToken, authRequired, isRestrictedAdministrator, isAccountInactive, INACTIVE_MESSAGE } = require('../middleware/auth');
 
 const router = express.Router();
 
@@ -64,6 +64,14 @@ router.post('/create-user', authRequired, async (req, res) => {
         }
         if (actorHr && existing && PRIVILEGED_ROLES.has(existing.role))
             return res.status(403).json({ error: "HR imtiyozli akkauntni o'zgartira olmaydi" });
+        // Rahbar qarori: yangi xodim — parol, jins va tug'ilgan sana majburiy (desktop D-H7 va Jamoa J-HREmployeeEdit)
+        if (operation === 'create') {
+            const birth = String(employee?.birthDate || '').trim();
+            if (!['erkak', 'ayol'].includes(String(employee?.gender || '')))
+                return res.status(400).json({ error: 'Jinsi tanlanishi shart', code: 'GENDER_REQUIRED' });
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(birth) || Number.isNaN(Date.parse(birth + 'T00:00:00Z')) || birth > new Date().toISOString().slice(0, 10))
+                return res.status(400).json({ error: "Tug'ilgan sana kiritilishi shart", code: 'BIRTHDATE_REQUIRED' });
+        }
         if (operation === 'create' && existing) {
             return res.status(409).json({ error: 'Bu telefon raqamiga kirish hisobi allaqachon yaratilgan' });
         }
@@ -177,6 +185,9 @@ router.post('/login', async (req, res) => {
         const user = await findUserByEmail(email.trim());
         if (!user || !bcrypt.compareSync(password, user.password_hash))
             return res.status(401).json({ error: 'Login yoki parol noto\'g\'ri' });
+        // Rahbar qarori: HR'da nofaol (ishdan ketgan) xodim kira olmaydi — asosiy admin bundan mustasno
+        if (await isAccountInactive({ email: user.email, role: user.role }))
+            return res.status(403).json({ error: INACTIVE_MESSAGE, code: 'ACCOUNT_INACTIVE' });
         const { token, jti } = signToken(user);
         const userAgent = req.headers['user-agent'] || '';
         const ip = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket?.remoteAddress || '';

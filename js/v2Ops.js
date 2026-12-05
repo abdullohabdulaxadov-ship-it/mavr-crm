@@ -487,7 +487,10 @@ ${sect('Bot va kanallar', [['@mavriy_bot', u.telegramChatId || u.botLinked ? 'Ul
         bindHrTabs(el);
         el.querySelectorAll('[data-hf]').forEach(a => a.onclick = e => { e.preventDefault(); HS.f = a.dataset.hf; hrStaff(); });
         el.querySelectorAll('[data-emp]').forEach(c => c.onclick = () => window.switchTab('v2page', { v2page: 'staff', v2id: c.dataset.emp }));
-        el.querySelector('#v2HrAdd').onclick = () => document.getElementById('btnOpenAddEmployee')?.click();
+        // Rahbar qarori: xodim qo'shish faqat admin, boshqaruvchi va HR'da (ROP — faqat ko'radi)
+        const add = el.querySelector('#v2HrAdd');
+        if (window.canEditHrRoster && !window.canEditHrRoster()) add.style.visibility = 'hidden';
+        else add.onclick = () => document.getElementById('btnOpenAddEmployee')?.click();
     }
 
 
@@ -545,6 +548,7 @@ ${sect('Kirim usullari', kv('Naqd', so(meth('naqd'))) + kv('Karta', so(meth('kar
 <section class="g" style="border-radius: 24px; padding: 20px 22px; "><div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px"><h2 class="h" style="margin: 0; font-size: 18px">Yoʻriqnomalar</h2>${btn("Qoʻshish", 'v2HgAdd')}</div>${guides.slice(0, 8).map(g => `<div style="display: flex; justify-content: space-between; padding: 10px 0; border-top: 1px solid rgba(22,35,59,0.07); font-size: 13.5px"><span>${esc(g.title || g.name || '—')}</span><b>${esc(String(g.type || g.fileType || 'PDF').toUpperCase())}</b></div>`).join('') || '<div style="padding: 10px 0; border-top: 1px solid rgba(22,35,59,0.07); font-size: 13.5px; color: #4A5873">—</div>'}</section></div>`;
         bindHrTabs(el);
         const old = sec => { window.__v2hrOld = true; window.switchTab('hr', { hrSection: sec }); window.__v2hrOld = false; };
+        if (window.canEditHrRoster && !window.canEditHrRoster()) { el.querySelector('#v2HsAdd').style.visibility = 'hidden'; el.querySelector('#v2HgAdd').style.visibility = 'hidden'; }
         el.querySelector('#v2HsAdd').onclick = () => old('org-struktura');
         el.querySelector('#v2HgAdd').onclick = () => old('yoriqnomalar');
     }

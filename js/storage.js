@@ -541,6 +541,13 @@ function getRealRole(user = getCurrentUser()) {
     return user?.realRole || user?.role || '';
 }
 
+// Rahbar qarori: xodimlar ro'yxati, tuzilma va xodim HR yozuvlarini faqat admin, boshqaruvchi va HR o'zgartiradi
+// (ROP va boshqalar — faqat ko'radi). Server ham shu qoidani tekshiradi (routes/state.js canEditHrRoster).
+function canEditHrRoster(user = getCurrentUser()) {
+    const real = getRealRole(user);
+    return (user?.role === 'admin' && real !== 'administrator') || real === 'hr' || real === 'hr-menejer';
+}
+
 function isRestrictedAdministrator(user = getCurrentUser()) {
     return getRealRole(user) === 'administrator';
 }

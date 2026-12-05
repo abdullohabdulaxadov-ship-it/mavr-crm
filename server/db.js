@@ -1718,6 +1718,8 @@ async function saveHrEmployeesData(client, employees) {
     const prevPii = new Map(prevRows.map(r => [r.id, r]));
     const pii = (e, key, col) => e[key] !== undefined ? (e[key] || '') : (prevPii.get(e.id)?.[col] || '');
     await client.query('DELETE FROM hr_employees');
+    // Kirish huquqi HR holatiga bog'liq (middleware/auth) — keshni darhol yangilash
+    try { require('./middleware/auth').invalidateHrStatusCache(); } catch { /* ixtiyoriy */ }
     for (const e of (employees || [])) {
         // langs — normallashtirilgan ro'yxat; lang — doim uning birinchi
         // elementi (bitta qiymat kutadigan eski kod ishlashda davom etadi).
@@ -3815,6 +3817,8 @@ async function patchState(partial) {
         if (partial.langGroups !== undefined) await saveJsonData(client, 'langGroups', normalizeLangGroups(partial.langGroups));
         if (partial.archive !== undefined) await saveJsonData(client, 'archive', partial.archive);
     });
+    // HR holati (faol/nofaol) kirish huquqiga ta'sir qiladi — commitdan keyin ham keshni tozalash
+    if (partial.hrEmployees) { try { require('./middleware/auth').invalidateHrStatusCache(); } catch { /* ixtiyoriy */ } }
 }
 
 // Ustozning bitta o'quvchi/bitta jonli dars uchun davomatini saqlash.

@@ -32519,7 +32519,7 @@ function renderHrEmployeeCard(emp) {
     const statusLabel = isActive ? 'ACTIVE' : 'INACTIVE';
     const statusClass = isActive ? '' : ' inactive';
     const joinFormatted = emp.joinDate ? new Date(emp.joinDate).toLocaleDateString('uz-UZ', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
-    const isAdmin = getCurrentUser()?.role === 'admin';
+    const isAdmin = canEditHrRoster();
 
     return `<div class="employee-card" data-emp-id="${emp.id}">
         ${isAdmin ? `<div class="emp-menu-wrap">
@@ -32527,7 +32527,7 @@ function renderHrEmployeeCard(emp) {
                 <svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/></svg>
             </button>
             <div class="emp-menu-dropdown" id="empMenu_${emp.id}" hidden>
-                ${canImpersonateEmployee(emp) ? `<button class="emp-menu-item" data-emp-impersonate="${escapeHtml(emp.login)}">
+                ${getCurrentUser()?.role === 'admin' && canImpersonateEmployee(emp) ? `<button class="emp-menu-item" data-emp-impersonate="${escapeHtml(emp.login)}">
                     <svg viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>
                     Kabinetiga kirish
                 </button>` : ''}
@@ -32592,8 +32592,8 @@ function renderHrEmployees() {
     const grid = document.getElementById('hrEmployeesGrid');
     if (!grid) return;
 
-    // Faqat admin xodim qo'sha va tahrirlashi mumkin
-    const _isAdminHr = getCurrentUser()?.role === 'admin';
+    // Faqat admin, boshqaruvchi va HR xodim qo'sha va tahrirlashi mumkin (ROP — faqat ko'radi)
+    const _isAdminHr = canEditHrRoster();
     const addBtn = document.getElementById('btnOpenAddEmployee');
     if (addBtn) addBtn.style.display = _isAdminHr ? '' : 'none';
 
@@ -32714,7 +32714,7 @@ function openEditEmployeeModal(empId) {
         `<option value="${d}"${emp.department === d ? ' selected' : ''}>${escapeHtml(d)}</option>`
     ).join('');
 
-    const _canEditEmp = getCurrentUser()?.role === 'admin';
+    const _canEditEmp = canEditHrRoster();
     if (!_canEditEmp) return;
 
     const _empInitials = getUserInitials(emp.name);
@@ -33192,7 +33192,7 @@ function initHrEmployeeTabs() {
 
 document.addEventListener('click', (e) => {
     if (e.target.closest('#btnOpenAddEmployee')) {
-        if (getCurrentUser()?.role !== 'admin') return;
+        if (!canEditHrRoster()) return;
         openAddEmployeeModal();
     }
 });
@@ -36573,10 +36573,10 @@ function buildOrgNodeHtml(node, childrenMap, employeesById) {
     return `
     <div class="org-node-group" data-node-id="${escapeHtml(node.id)}">
         <div class="org-node-box" style="--dept-color:${deptColor}">
-            <div class="org-node-actions">
+            ${canEditHrRoster() ? `<div class="org-node-actions">
                 <button type="button" class="org-node-action-btn" data-org-add-child="${escapeHtml(node.id)}" title="Pozitsiya qo'shish">+</button>
                 <button type="button" class="org-node-action-btn" data-org-edit="${escapeHtml(node.id)}" title="Tahrirlash">✏️</button>
-            </div>
+            </div>` : ''}
             <div class="org-node-avatar${isVacant ? ' org-node-avatar--vacant' : ''}">${escapeHtml(initials)}</div>
             <div class="org-node-name${isVacant ? ' org-node-name--vacant' : ''}">${isVacant ? "Bo'sh o'rin" : escapeHtml(displayName)}</div>
             <div class="org-node-title">${escapeHtml(node.title || '')}</div>

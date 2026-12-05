@@ -885,6 +885,9 @@ const SCHOOL_DIRECTORY_ROLES = ['admin', 'rop', 'boshliq', 'sales_manager', 'tar
 
 // opts.lite — boshlang'ich yuklash va PATCH javobi uchun: lidlar yo'q (ular /api/leads?sync=1 orqali
 // sahifalab keladi). Avval har kirishda 7+ MB JSON (lidlar arxivi bilan) bitta bo'lib kelardi.
+// Xodimlar ro'yxati / tuzilma / xodim HR yozuvlarini o'zgartirish: admin, boshqaruvchi, HR (ROP — yo'q)
+const canEditHrRoster = user => !user?.imp && ((user?.role === 'admin' && user?.realRole !== 'administrator')
+    || ['hr', 'hr-menejer'].includes(user?.realRole || user?.role));
 const canSeeHrPii = user => !user?.imp && ((user?.role === 'admin' && user?.realRole !== 'administrator') || ['hr', 'hr-menejer'].includes(user?.realRole || user?.role));
 async function getStateForUser(user, opts = {}) {
     const lite = Boolean(opts.lite);
@@ -1009,11 +1012,19 @@ router.patch('/', authRequired, crmStateMutationRequired, clientVersionRequired,
         if (isFullAccess) allowed.push('archive');
         // 5-vazifa: Administrator HR (xodimlar, tuzilma, yo'riqnomalar) va Marketing ma'lumotlarini yozmaydi
         const ADMINISTRATOR_BLOCKED = new Set(['hrEmployees', 'orgChart', 'guides', 'targetMonitoringPlan', 'targetDailyAdSpend']);
-        const allowedKeys = req.user.realRole === 'administrator' ? allowed.filter(key => !ADMINISTRATOR_BLOCKED.has(key)) : allowed;
+        // Rahbar qarori: xodimlar ro'yxati va tuzilmani (hrEmployees, orgChart) faqat admin, boshqaruvchi va HR
+        // o'zgartiradi — ROP (va boshqa rollar) bulk-save qilsa ham bu kalitlar e'tiborsiz qoladi, qolganlari saqlanadi
+        const HR_KEYS = new Set(['hrEmployees', 'orgChart']);
+        const hrWriter = canEditHrRoster(req.user);
+        const allowedKeys = allowed.filter(key => !(req.user.realRole === 'administrator' && ADMINISTRATOR_BLOCKED.has(key))
+            && !(HR_KEYS.has(key) && !hrWriter));
         const partial = {};
         allowedKeys.forEach(key => { if (body[key] !== undefined) partial[key] = body[key]; });
-        if (!Object.keys(partial).length)
+        if (!Object.keys(partial).length) {
+            if (!hrWriter && [...HR_KEYS].some(key => body[key] !== undefined))
+                return res.status(403).json({ error: "Xodimlar ro'yxatini faqat admin, boshqaruvchi yoki HR o'zgartiradi", code: 'HR_READONLY' });
             return res.status(400).json({ error: 'Yangilash uchun ma\'lumot yuborilmadi' });
+        }
         await patchState(partial);
         res.json({ ok: true, state: await getStateForUser(req.user, { lite: true }) });
     } catch (err) {
