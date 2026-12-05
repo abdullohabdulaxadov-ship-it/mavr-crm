@@ -54,6 +54,14 @@
     const normRole = r => (typeof r === 'string' ? r : '').replace(/[\u200B-\u200F\u2060\uFEFF\u00AD]/g, '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
         .replace(/[ʻʼ'‘’`´ʹ]/g, '').replace(/[^a-zа-яё0-9]+/g, '-').replace(/^-+|-+$/g, '');
     function isPrivilegedRole(role) { return PRIVILEGED_ROLE_ALIASES.has(normRole(role)); }
+    // HR uchun ALOHIDA himoyalangan nishonlar (HR_PROTECTED_TARGET): ROP va HR. HR bu rollarni bera olmaydi va bunday
+    // akkaunt (hamda uning HR yozuvi) parolini/rolini/loginini o'zgartira olmaydi. Maosh turiga (salaryRules) TA'SIR
+    // QILMAYDI — HR_FORBIDDEN_ROLES / imtiyozli maosh turlari ro'yxatidan alohida.
+    const HR_PROTECTED_TARGET_ROLES = ['rop', 'hr', 'hr-menejer'];
+    function isHrProtectedRole(role) {
+        const r = normRole(role);
+        return HR_PROTECTED_TARGET_ROLES.includes(r) || r.startsWith('rop-') || r === 'sotuv-boshligi';
+    }
     // HR yozuvidagi lavozim kalitining odam o'qiydigan nomi (xom «admin», «sotuv-menejeri» chiqmasin)
     const HR_ROLE_LABELS = {
         admin: 'Rahbar', boshliq: 'Rahbar', rahbar: 'Rahbar', direktor: 'Direktor', boshqaruvchi: 'Boshqaruvchi',
@@ -293,6 +301,6 @@
     return {
         ROLES, LOGIN_ROLE_TO_KEY, BOSHQARUVCHI_AS, ITEMS, MENUS, SALES_TABS, salesTabsFor, JAMOA_TABS, PERMS, PLACEHOLDERS,
         roleKeyOf, can, itemsFor, desktopTabsFor, jamoaMoreFor,
-        HR_FORBIDDEN_ROLES, isPrivilegedRole, hrRoleLabel,
+        HR_FORBIDDEN_ROLES, isPrivilegedRole, hrRoleLabel, HR_PROTECTED_TARGET_ROLES, isHrProtectedRole,
     };
 });

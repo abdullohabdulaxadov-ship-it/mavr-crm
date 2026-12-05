@@ -32307,7 +32307,9 @@ function hrRoleModalEntries(user = getCurrentUser()) {
     const real = getRealRole(user);
     const full = user?.role === 'admin' && real !== 'administrator' && real !== 'hr' && real !== 'hr-menejer';
     const isPriv = window.MAVR_ROLE_MENU?.isPrivilegedRole || (k => ['admin', 'boshqaruvchi', 'administrator'].includes(k));
-    return Object.entries(HR_ROLE_MAP_MODAL).filter(([k]) => full || !isPriv(k));
+    // HR_PROTECTED_TARGET: HR ROP va HR lavozimini ham bera olmaydi (server ham rad etadi)
+    const isProt = window.MAVR_ROLE_MENU?.isHrProtectedRole || (k => ['rop', 'hr', 'hr-menejer'].includes(k));
+    return Object.entries(HR_ROLE_MAP_MODAL).filter(([k]) => full || (!isPriv(k) && !isProt(k)));
 }
 // Tug'ilgan sana qat'iy: YYYY-MM-DD, haqiqiy kun, kelajak emas, 14–90 yosh (server ham shu qoida)
 function hrBirthDateError(v) {
@@ -32730,8 +32732,11 @@ function openEditEmployeeModal(empId) {
     const displayRole = isMainTeacherRole(emp.role) ? 'oqituvchi' : emp.role;
     const preselectedLangs = getEmployeeLangs(emp);
 
-    const roleOptions = hrRoleModalEntries().map(([k, v]) =>
-        `<option value="${k}"${displayRole === k ? ' selected' : ''}>${escapeHtml(v)}</option>`
+    const _roleEntries = hrRoleModalEntries();
+    // HR uchun yashirilgan joriy lavozim (ROP/HR) tahrirda o'zicha qoladi — tanlov boshqa lavozimga sakramasin
+    if (displayRole && !_roleEntries.some(([k]) => k === displayRole)) _roleEntries.unshift([displayRole, HR_ROLE_MAP_MODAL[displayRole] || displayRole]);
+    const roleOptions = _roleEntries.map(([k, v]) =>
+        `<option value="${escapeHtml(k)}"${displayRole === k ? ' selected' : ''}>${escapeHtml(v)}</option>`
     ).join('');
     const deptOptions = HR_DEPARTMENTS.map(d =>
         `<option value="${d}"${emp.department === d ? ' selected' : ''}>${escapeHtml(d)}</option>`

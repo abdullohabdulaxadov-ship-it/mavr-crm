@@ -28,6 +28,15 @@ async function isPrivilegedLogin(login) {
     const { rows } = await pool.query('SELECT email FROM users WHERE role = ANY($1::text[])', [HR_FORBIDDEN_ROLES]);
     return rows.some(r => hrLoginKey(r.email) === key);
 }
+// HR_PROTECTED_TARGET: ROP va HR akkauntlari (js/roleMenu.js isHrProtectedRole) — login kaliti bo'yicha (hrLoginKey)
+const { isHrProtectedRole } = require('../../js/roleMenu');
+async function isHrProtectedLogin(login) {
+    const key = hrLoginKey(login);
+    if (!key) return false;
+    const { rows } = await pool.query("SELECT email, role FROM users WHERE role <> 'student'");
+    return rows.some(r => isHrProtectedRole(r.role) && hrLoginKey(r.email) === key);
+}
+const HR_PROTECTED_MSG = { error: "HR ROP yoki HR rolini bera olmaydi va ROP/HR akkaunti (yoki uning HR yozuvi) parolini, rolini, loginini o'zgartira olmaydi", code: 'HR_PROTECTED_TARGET' };
 const isHrActor = req => !req.user?.imp && ['hr', 'hr-menejer'].includes(req.user?.realRole || req.user?.role);
 async function findHrEmployeeByLogin(login, exceptId) {
     const digits = String(login || '').replace(/\D/g, '');
@@ -95,6 +104,16 @@ router.post('/create-user', authRequired, async (req, res) => {
         // HR hech bir yozuvga imtiyozli akkauntning loginini (har qanday yozuvda: '901112233', '+998 90 ...') qo'ya olmaydi
         if (actorHr && (await isPrivilegedLogin(login) || await isPrivilegedLogin(employee?.login)))
             return res.status(403).json({ error: "HR imtiyozli akkauntga ulab bo'lmaydi", code: 'HR_PRIVILEGED_ROLE' });
+        // HR_PROTECTED_TARGET: HR rop/hr rolini bera olmaydi, ROP/HR akkaunti va uning HR yozuviga tegmaydi
+        if (actorHr) {
+            if (isHrProtectedRole(role) || isHrProtectedRole(employee?.role)) return res.status(403).json(HR_PROTECTED_MSG);
+            if (employeeId) {
+                const { rows: [t] } = await pool.query('SELECT role, login FROM hr_employees WHERE id = $1', [String(employeeId)]);
+                if (t && (isHrProtectedRole(t.role) || await isHrProtectedLogin(t.login))) return res.status(403).json(HR_PROTECTED_MSG);
+            }
+            if (await isHrProtectedLogin(login) || await isHrProtectedLogin(employee?.login) || await isHrProtectedLogin(previousLogin))
+                return res.status(403).json(HR_PROTECTED_MSG);
+        }
         if (!name?.trim() || !login?.trim() || !password)
             return res.status(400).json({ error: 'Ism, login va parol talab qilinadi' });
         if (String(password).length < 4)
@@ -119,6 +138,7 @@ router.post('/create-user', authRequired, async (req, res) => {
         }
         if (actorHr && existing && PRIVILEGED_ROLES.has(existing.role))
             return res.status(403).json({ error: "HR imtiyozli akkauntni o'zgartira olmaydi" });
+        if (actorHr && existing && isHrProtectedRole(existing.role)) return res.status(403).json(HR_PROTECTED_MSG);
         // Rahbar qarori: yangi xodim — parol, jins va tug'ilgan sana majburiy (desktop D-H7 va Jamoa J-HREmployeeEdit)
         if (operation === 'create') {
             const birth = String(employee?.birthDate || '').trim();
@@ -223,6 +243,8 @@ router.post('/sync-roles', authRequired, async (req, res) => {
                 const user = PRIVILEGED_ROLES.has(entry?.role) ? null : await findUserByEmail(login);
                 if (PRIVILEGED_ROLES.has(entry?.role) || (user && PRIVILEGED_ROLES.has(user.role)) || login === 'admin')
                     return res.status(403).json({ error: "HR imtiyozli lavozim (admin, boshqaruvchi, qabulxona) bera olmaydi va bunday akkauntni o'zgartira olmaydi", code: 'HR_PRIVILEGED_ROLE' });
+                if (isHrProtectedRole(entry?.role) || (user && isHrProtectedRole(user.role)) || await isHrProtectedLogin(login))
+                    return res.status(403).json(HR_PROTECTED_MSG);
             }
         }
         let updated = 0;

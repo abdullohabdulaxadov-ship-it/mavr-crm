@@ -1727,6 +1727,12 @@ async function guardHrPrivilegedEmployees(client, employees) {
         [require('../js/roleMenu').HR_FORBIDDEN_ROLES])).rows.map(r => hrLoginKey(r.email)).filter(Boolean));
     privUsers.add(hrLoginKey('admin'));
     const loginPriv = login => { const k = hrLoginKey(login); return !!k && privUsers.has(k); };
+    // HR_PROTECTED_TARGET (js/roleMenu.js isHrProtectedRole): ROP/HR — HR ularning rolini/loginini o'zgartirmaydi,
+    // hech kimga rop/hr lavozimini yoki ROP/HR akkaunti loginini bermaydi. Maosh turiga ta'sir qilmaydi.
+    const { isHrProtectedRole } = require('../js/roleMenu');
+    const protUsers = new Set((await client.query("SELECT email, role FROM users WHERE role <> 'student'")).rows
+        .filter(r => isHrProtectedRole(r.role)).map(r => hrLoginKey(r.email)).filter(Boolean));
+    const loginProt = login => { const k = hrLoginKey(login); return !!k && protUsers.has(k); };
     // Imtiyozli yozuv: maosh qoidasi bo'yicha rahbar/boshqaruvchi/qabulxona (js/salaryRules.js salaryKindOf —
     // rol VA ism, /api/v2/salary bilan aynan bir xil), roleMenu ro'yxatidagi lavozim yoki imtiyozli akkaunt logini
     const recPriv = r => isPrivilegedKind(r) || isPrivilegedRole(r.role);
@@ -1768,6 +1774,23 @@ async function guardHrPrivilegedEmployees(client, employees) {
         if (loginPriv(next.login)) {
             warnings.push(`«${next.name || next.id}» — imtiyozli akkauntga (${next.login}) ulab bo'lmaydi`);
             next.login = prev ? (prev.login || '') : '';
+        }
+        if (prev && (isHrProtectedRole(prev.role) || loginProt(prev.login))) {
+            // ROP/HR yozuvi: lavozim va login avvalgi holicha (boshqa maydonlar tahrirlanadi)
+            if ((next.role !== undefined && String(next.role ?? '') !== String(prev.role ?? ''))
+                || (next.login !== undefined && String(next.login ?? '') !== String(prev.login ?? '')))
+                warnings.push(`«${prev.name}» — ROP/HR xodimining lavozimi va loginini HR o'zgartira olmaydi`);
+            next.role = prev.role; next.login = prev.login || '';
+        } else {
+            if (isHrProtectedRole(next.role)) {
+                warnings.push(`«${next.name || next.id}» — ROP/HR lavozimini HR bera olmaydi`);
+                if (!prev) continue;
+                next.role = prev.role;
+            }
+            if (loginProt(next.login)) {
+                warnings.push(`«${next.name || next.id}» — ROP/HR akkauntiga (${next.login}) ulab bo'lmaydi`);
+                next.login = prev ? (prev.login || '') : '';
+            }
         }
         out.push(next);
     }

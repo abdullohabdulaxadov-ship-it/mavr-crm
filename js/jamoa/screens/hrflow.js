@@ -12,6 +12,7 @@ const RM = () => window.MAVR_ROLE_MENU || {};
 const roleL = r => ROLES.find(x => x[0] === r)?.[1] || RM().hrRoleLabel?.(r) || r || 'Xodim';
 // HR (admin/boshqaruvchi emas) imtiyozli lavozim bera olmaydi va imtiyozli xodimga tegmaydi — ro'yxat js/roleMenu.js (server bilan yagona)
 const hrLimited = () => store.cab !== 'admin';
+const hrBlockedRole = k => !!(RM().isPrivilegedRole?.(k) || RM().isHrProtectedRole?.(k));
 const isPriv = e => !!RM().isPrivilegedRole?.(e?.role) || String(e?.login || '').trim() === 'admin';
 const canTouch = e => canEditRoster() && !(hrLimited() && isPriv(e));
 const phoneLogin = p => { const d = String(p || '').replace(/\D/g, ''); return d.length >= 9 ? d.slice(-9) : ''; };
@@ -83,8 +84,9 @@ const kvRow = (label, inner, last = false) => `<div style="display:flex;align-it
 function empForm(e = {}) {
   const ls = [].concat(e.langs || e.lang || []);
   const role = e.role || 'sotuv-menejeri';
-  const allowed = hrLimited() ? ROLE_CHIPS.filter(([k]) => !RM().isPrivilegedRole?.(k)) : ROLE_CHIPS;
-  const chipsL = allowed.some(x => x[0] === role) || (hrLimited() && RM().isPrivilegedRole?.(role)) ? allowed : [...allowed, [role, roleL(role)]];
+  // HR: imtiyozli (admin/boshqaruvchi/qabulxona) va himoyalangan (ROP/HR — HR_PROTECTED_TARGET) lavozimlar ko'rinmaydi
+  const allowed = hrLimited() ? ROLE_CHIPS.filter(([k]) => !hrBlockedRole(k)) : ROLE_CHIPS;
+  const chipsL = allowed.some(x => x[0] === role) || (hrLimited() && hrBlockedRole(role)) ? allowed : [...allowed, [role, roleL(role)]];
   return `${card(`<div class="fld"><label for="nm">Ism familiya</label><input class="inp" id="nm" value="${esc(e.name || '')}" placeholder="Ism familiya" autocomplete="name"></div>
       <div style="font-size:13px;font-weight:700;color:#33415C">Lavozim</div><input type="hidden" id="rl" value="${esc(role)}">
       <div class="chips" style="flex-wrap:wrap;flex:none">${chipsL.map(([k, l]) => `<button type="button" class="chip ${k === role ? 'on' : ''}" data-rl="${esc(k)}" style="${CHIP_S}">${esc(l)}</button>`).join('')}</div>`, '', 'gap:10px')}
@@ -106,6 +108,7 @@ function empMount(el, e) {
     const v = s => el.querySelector(s)?.value.trim() || '';
     const name = v('#nm'), role = v('#rl'), login = v('#lg') || phoneLogin(v('#ph')), pw = el.querySelector('#pw').value.trim();
     const langs = [...el.querySelectorAll('[data-lg].on')].map(b => b.dataset.lg);
+    if (hrLimited() && hrBlockedRole(role) && role !== e.role) return toast('HR bu lavozimni bera olmaydi', true);
     if (hrLimited() && RM().isPrivilegedRole?.(role)) return toast('HR bu lavozimni bera olmaydi', true);
     if (!name) return toast('Ism familiyani kiriting', true); if (!langs.length) return toast("Kamida bitta yo'nalishni tanlang", true);
     const gender = v('#gd'), birthDate = v('#bd');
