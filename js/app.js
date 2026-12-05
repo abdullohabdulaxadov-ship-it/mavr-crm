@@ -15635,6 +15635,8 @@ function renderMarketing() {
     // V2 (D-M1): Target monitoringi — kanvas ekrani; SMS va eski tahrir — eski sahifada
     window.V2Ops?.leaveRoot?.('tab-marketing');
     if (sec === 'target' && window.V2Screens?.route('marketing:target')) return;
+    // V2 (D-M2): SMS va Telegram xabarlar — kanvas ekrani (server preview + rollar)
+    if (sec === 'sms' && !restrictedToSms && window.V2Screens?.route('marketing:sms')) return;
     switchMarketingSection(sec);
     if (sec !== 'sms') renderMarketingTargetPanel();
 }
