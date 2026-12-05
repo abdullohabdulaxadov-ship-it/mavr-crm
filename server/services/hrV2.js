@@ -95,13 +95,15 @@ async function listRules(pool) {
         const base = { ruleId: String(r.id), roles, rolesLabel: rolesLabel(roles), mode: r.mode, effectiveFrom: r.effective_from ? d10(r.effective_from) : '' };
         if (r.kind === 'late') {
             const grace = p.graceMinutes;
-            out.push({ ...base, id: 'late-first', kind: 'late', title: 'Kechikish — oyda 1-chi', when: `Face ID «Keldim» ish boshidan +${grace} daqiqadan keyin`, amount: p.firstAmount, enabled: Boolean(p.lateEnabled) });
-            out.push({ ...base, id: 'late-next', kind: 'late', title: 'Kechikish — oyda 2-chi va keyingilar', when: 'har bir kechikish uchun', amount: p.nextAmount, enabled: Boolean(p.lateEnabled) });
+            base.rolesLabel = 'Hamma xodimlar (admin va boshqaruvchidan tashqari)';
+            if (!base.effectiveFrom && p.lateSince > '2000-01-01') base.effectiveFrom = p.lateSince;
+            out.push({ ...base, id: 'late-first', kind: 'late', title: 'Kechikish — oyda 1-chi', when: `Face ID «Keldim» ish boshidan +${grace} daqiqadan keyin`, amount: p.firstAmount, enabled: penalties.lateActive(p) });
+            out.push({ ...base, id: 'late-next', kind: 'late', title: 'Kechikish — oyda 2-chi va keyingilar', when: 'har bir kechikish uchun', amount: p.nextAmount, enabled: penalties.lateActive(p) });
         } else {
             out.push({ ...base, id: String(r.id), kind: 'custom', title: r.title, when: r.when_text, amount: Number(r.first_amount), nextAmount: r.next_amount == null ? null : Number(r.next_amount), enabled: true });
         }
     }
-    return { rules: out, lateEnabled: Boolean(p.lateEnabled), roles: ROLE_KEYS.map(k => ({ id: k, label: ROLE_MENU.ROLES[k] })) };
+    return { rules: out, lateEnabled: penalties.lateActive(p), lateSince: p.lateSince || '', lateExemptRoles: penalties.LATE_EXEMPT_ROLES, roles: ROLE_KEYS.map(k => ({ id: k, label: ROLE_MENU.ROLES[k] })) };
 }
 
 async function addRule(pool, user, body, actor) {
@@ -153,7 +155,7 @@ async function myPenalties(pool, user, month) {
     const lateCount = m.penalties.filter(p => p.kind === 'late' && p.status === 'active').length;
     const p = (await botSettings.getBotSettings()).penalties;
     return { employee: { id: emp.id, name: emp.name }, month: m.month, rules: mine, penalties: m.penalties, disputes, total: m.total, count: m.count,
-        lateCount, nextLate: p.lateEnabled ? (lateCount ? p.nextAmount : p.firstAmount) : null, payDate: require('../../js/salaryRules').payDate(m.month) };
+        lateCount, nextLate: penalties.lateActive(p) && !(await penalties.isLateExempt(emp.id)) ? (lateCount ? p.nextAmount : p.firstAmount) : null, payDate: require('../../js/salaryRules').payDate(m.month) };
 }
 
 const rowDispute = r => ({ id: String(r.id), penaltyId: String(r.penalty_id), employeeId: r.employee_id, text: r.text, status: r.status,

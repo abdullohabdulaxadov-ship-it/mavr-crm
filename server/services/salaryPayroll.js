@@ -488,11 +488,13 @@ function createService({ pool, groups = require('./studyGroups'),
                 ? { newStudents: sales.newStudents, targetNewStudents: plan.targetNewStudents } : {}) } });
         items.push(...sales.items);
         items.push(...await teacherItems(c, emp, rules, start, end, issues, approvedPeriods));
-        const lateOn = Boolean((await require('./botSettings').getBotSettings().catch(() => ({}))).penalties?.lateEnabled);
+        // Kechikish jarimasi — penalties.js dagi yagona qoida (salaryV2 bilan bir xil)
+        const P = require('./penalties');
+        const lateWhere = P.lateSql(await P.lateRule());
         const { rows: penalties } = await c.query(`SELECT id::text,date::text,
             COALESCE(salary_effective_date,date)::text AS effective_date,
             amount::text,reason,kind,created_by
-            FROM staff_penalties WHERE employee_id=$1 AND status='active'${lateOn ? '' : " AND kind <> 'late'"}
+            FROM staff_penalties WHERE employee_id=$1 AND status='active'${lateWhere}
                 AND COALESCE(salary_effective_date,date) BETWEEN $2::date AND $3::date
                 ORDER BY effective_date,id`, [emp.id, start, end]);
         for (const p of penalties) items.push({ sourceKey: `penalty:${p.id}`, kind: 'penalty',

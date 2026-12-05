@@ -531,7 +531,12 @@ init().then(() => require('./services/studyGroups').ensureStudyTables())
     .then(() => require('./services/studentAvatar').ensureStudentAutoAvatars(require('./db').pool)
         .then(n => { if (n) console.log(`[avatar] ${n} ta o'quvchiga avtomatik avatar qo'yildi`); })
         .catch(err => console.error('[avatar] avtomatik avatar migratsiyasi:', err.message)))
-    .then(() => initHrSchema()).then(() => initAttendanceSchema()).then(() => initBotSchema()).then(() => {
+    .then(() => initHrSchema()).then(() => initAttendanceSchema()).then(() => initBotSchema())
+    // Rahbar qarori: avto kechikish jarimasi yoqiladi (bir marta; boshlanish sanasi — shu kun, orqaga qarab jarima yo'q)
+    .then(() => require('./services/botSettings').ensureLateAutoOn()
+        .then(r => { if (r.changed) console.log(`[jarimalar] kechikish jarimasi yoqildi, ${r.penalties.lateSince} dan boshlab`); })
+        .catch(err => console.error('[jarimalar] kechikish sozlamasi:', err.message)))
+    .then(() => {
     app.listen(PORT, BIND_HOST, () => {
         console.log(`Mavriyat.uz server: port ${PORT}`);
         console.log(telegramApi.isConfigured()

@@ -48,7 +48,10 @@ async function compute(pool, month, { fresh = false } = {}) {
 async function computeRaw(pool, month) {
     const { start, end } = sg.monthBounds(month);
     const today = sg.todayTashkent();
-    const lateOn = Boolean((await require('./botSettings').getBotSettings().catch(() => ({}))).penalties?.lateEnabled);
+    // Kechikish jarimasi — penalties.js dagi yagona qoida (yoqilgan, boshlanish sanasidan keyin, admin/boshqaruvchi emas)
+    const P = require('./penalties');
+    const lateRule = await P.lateRule();
+    const lateOn = P.lateActive(lateRule);
     const [emps, groupsR, membersR, attR, ledR, faceR, stuR, penR, rates, ropRules, teams] = await Promise.all([
         pool.query(`SELECT e.id, e.name, e.role, e.status, e.login, u.id AS user_id, COALESCE(NULLIF(u.avatar, ''), e.avatar, '') AS avatar FROM hr_employees e
             LEFT JOIN LATERAL (SELECT id, avatar FROM users WHERE e.login <> '' AND LOWER(email) = LOWER(e.login) LIMIT 1) u ON TRUE
@@ -59,7 +62,7 @@ async function computeRaw(pool, month) {
         pool.query(`SELECT student_id, member_id, kind, amount, period_index, date::text AS date FROM study_ledger WHERE voided_at IS NULL AND date <= $1::date`, [end]),
         pool.query(`SELECT student_id, date::text AS date FROM twosix_faceid WHERE revoked_at IS NULL AND date BETWEEN $1::date AND $2::date`, [start, end]).catch(() => ({ rows: [] })),
         pool.query(`SELECT s.id, s.name, s.extra_data, l.manager_id FROM students s LEFT JOIN leads l ON l.id = s.extra_data->'leadRef'->>'id' WHERE NOT ${require('./staffDemo').staffDemoSql('s')}`),
-        pool.query(`SELECT employee_id, SUM(amount)::bigint AS sum FROM staff_penalties WHERE status = 'active'${lateOn ? '' : " AND kind <> 'late'"} AND date BETWEEN $1::date AND $2::date GROUP BY employee_id`, [start, end]).catch(() => ({ rows: [] })),
+        pool.query(`SELECT employee_id, SUM(amount)::bigint AS sum FROM staff_penalties WHERE status = 'active'${P.lateSql(lateRule)} AND date BETWEEN $1::date AND $2::date GROUP BY employee_id`, [start, end]).catch(() => ({ rows: [] })),
         json(pool, 'teacherRates', {}), json(pool, 'ropSalaryRules', {}), leadBoard.getTeams(pool),
     ]);
     const empRows = emps.rows.filter(e => !R.isExcluded(e.name));

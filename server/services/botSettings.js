@@ -20,8 +20,11 @@ const DEFAULT_BOT_SETTINGS = {
     // Kechikish jarimasi: chegaradan keyingi har daqiqa uchun `perMinute`, ustiga `fixed`,
     // kuniga ko'pi bilan `maxPerDay` (0 — cheklov yo'q). Summalar so'mda.
     // 5-bosqich (Abdulloh): Face ID +5 daqiqadan keyin; oyda 1-chi 30 000, keyingilari 50 000 — hamma rol.
-    // lateEnabled standart holatda o'chiq: admin Bot sozlamalarida yoqadi (jonli bazada darrov jarima yozilmasin)
-    penalties: { lateEnabled: false, mode: 'monthly-tier', graceMinutes: 5,
+    // lateEnabled standart (bo'sh sozlama) holatda o'chiq; jonli bazada server ishga tushganda BIR MARTA
+    // yoqiladi (ensureLateAutoOn, rahbar qarori) — lateSince = yoqilgan kun (Toshkent), undan oldingi
+    // kechikishlar uchun jarima yozilmaydi va hisobga kirmaydi (orqaga qarab jarima yo'q).
+    // Admin va boshqaruvchiga kechikish jarimasi hech qachon yozilmaydi (penalties.js LATE_EXEMPT_ROLES).
+    penalties: { lateEnabled: false, lateSince: '', lateAutoOnAt: '', mode: 'monthly-tier', graceMinutes: 5,
         firstAmount: 30000, nextAmount: 50000, perMinute: 0, fixed: 0, maxPerDay: 0 },
     notify: {
         workdayStart: true, workdayEnd: true, latePenalty: true, manualPenalty: true,
@@ -58,6 +61,11 @@ function chatIdValue(raw) {
     return /^-?\d{5,20}$/.test(s) ? s : '';
 }
 
+const isDay = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+function todayTashkent(now = new Date()) {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tashkent', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}
+
 function normalizeBotSettings(raw) {
     const d = DEFAULT_BOT_SETTINGS;
     const s = raw && typeof raw === 'object' ? raw : {};
@@ -79,6 +87,8 @@ function normalizeBotSettings(raw) {
         salesGroupChatId: chatIdValue(s.salesGroupChatId),
         penalties: {
             lateEnabled: Boolean(p.lateEnabled),
+            lateSince: isDay(p.lateSince) ? p.lateSince : '',
+            lateAutoOnAt: typeof p.lateAutoOnAt === 'string' ? p.lateAutoOnAt.slice(0, 40) : '',
             mode: ['monthly-tier', 'per-minute'].includes(p.mode) ? p.mode
                 : (Number(p.perMinute) || Number(p.fixed) ? 'per-minute' : 'monthly-tier'),
             graceMinutes: clampInt(p.graceMinutes, d.penalties.graceMinutes, 0, 240),
@@ -101,13 +111,42 @@ async function getBotSettings() {
 
 async function saveBotSettings(raw, author = '') {
     const next = normalizeBotSettings(raw);
+    // Kechikish jarimasining boshlanish sanasi klientdan olinmaydi: o'chiq → yoqiq o'tishda bugun,
+    // aks holda avvalgisi saqlanadi (o'chiq davrdagi kechikishlar keyin yoqilganda ham jarimaga aylanmaydi)
+    const prev = await getBotSettings();
+    const prevOn = prev.penalties.lateEnabled && prev.penalties.lateSince;
+    next.penalties.lateSince = next.penalties.lateEnabled && !prevOn ? todayTashkent() : prev.penalties.lateSince;
+    next.penalties.lateAutoOnAt = prev.penalties.lateAutoOnAt;
     next.updatedAt = new Date().toISOString();
     next.updatedBy = String(author || '');
     await pool().query(`
         INSERT INTO json_data (key, data) VALUES ('botSettings', $1::jsonb)
         ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data
     `, [JSON.stringify(next)]);
+    // Maosh hisobi (salaryV2) keshlanadi — kechikish qoidasi o'zgarsa darhol qayta hisoblansin
+    try { require('./salaryV2').invalidate(); } catch { /* ixtiyoriy */ }
     return next;
 }
 
-module.exports = { DEFAULT_BOT_SETTINGS, normalizeBotSettings, getBotSettings, saveBotSettings, clampTime, chatIdValue };
+// Rahbar qarori (bir martalik): avtomatik kechikish jarimasini jonli bazada yoqish. Faqat hali hech qachon
+// ishlamagan bo'lsa (lateAutoOnAt bo'sh). Avval o'chiq bo'lgan — bugundan boshlab (orqaga qarab jarima yo'q);
+// avval allaqachon yoqilgan bo'lsa — mavjud jarimalar o'zgarmasligi uchun boshlanish sanasi cheklanmaydi.
+// Keyin admin sozlamada o'chirsa — qayta yoqilmaydi.
+async function ensureLateAutoOn(now = new Date()) {
+    const { rows } = await pool().query("SELECT data FROM json_data WHERE key = 'botSettings'");
+    const raw = rows[0]?.data && typeof rows[0].data === 'object' ? rows[0].data : {};
+    const cur = normalizeBotSettings(raw);
+    if (cur.penalties.lateAutoOnAt) return { changed: false, penalties: cur.penalties };
+    const wasOn = cur.penalties.lateEnabled;
+    const penalties = { ...cur.penalties, lateEnabled: true,
+        lateSince: wasOn ? (cur.penalties.lateSince || '2000-01-01') : todayTashkent(now),
+        lateAutoOnAt: now.toISOString() };
+    const next = { ...raw, penalties: { ...(raw.penalties || {}), ...penalties } };
+    await pool().query(`
+        INSERT INTO json_data (key, data) VALUES ('botSettings', $1::jsonb)
+        ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data
+    `, [JSON.stringify(next)]);
+    return { changed: true, penalties: normalizeBotSettings(next).penalties };
+}
+
+module.exports = { ensureLateAutoOn, todayTashkent, DEFAULT_BOT_SETTINGS, normalizeBotSettings, getBotSettings, saveBotSettings, clampTime, chatIdValue };

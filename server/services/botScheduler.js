@@ -249,12 +249,14 @@ async function jobLateArrivals(ctx) {
         const s = row.summary;
         if (!s.lateMinutes || !s.firstIn || s.onLeave) continue;
         if (await penalties.isExcusedDay(row.employee.id, ctx.now.date)) continue; // uydan ishlash / ruxsat
-        const user = await ident.recipientByEmployeeId(row.employee.id);
-        if (!user) continue;
+        // Jarima botga ulanmagan xodimga ham yoziladi (rahbar qarori: hamma xodimga, admin/boshqaruvchidan tashqari);
+        // xabar esa faqat botga ulanganlarga ketadi
         const penalty = await penalties.recordLatePenalty({ employeeId: row.employee.id,
             date: ctx.now.date, minutes: s.lateMinutes, rule: ctx.settings.penalties,
             note: `Kelgan vaqt ${s.firstIn}, ish boshlanishi ${row.employee.schedule.start}` })
             .catch(error => { console.warn('[late-penalty] yozilmadi:', error.code || error.message); return null; });
+        const user = await ident.recipientByEmployeeId(row.employee.id);
+        if (!user) continue;
         const amount = penalty?.amount || 0;
         const lines = [
             `⚠️ <b>Bugun ishga ${s.lateMinutes} daqiqa kechikdingiz</b>`,
