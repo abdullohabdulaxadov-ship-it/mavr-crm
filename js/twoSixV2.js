@@ -5,6 +5,8 @@
     'use strict';
     const TS = window.MAVR_TWOSIX;
     const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    // Telefon kanvasdagidek: +998 93 224 47 70 (yashirilgan raqam — o'zgarmaydi)
+    const fmtPh = v => { const t = String(v || '').trim(); if (!t) return '—'; const d = t.replace(/\D/g, ''); if (/[•*]/.test(t) || d.length < 9) return t; const n = d.slice(-9); return `+998 ${n.slice(0, 2)} ${n.slice(2, 5)} ${n.slice(5, 7)} ${n.slice(7)}`; };
     const api = (p, o) => window.apiFetch(p, o);
     const shell = () => window.MavrShell;
     const fmt = n => n == null ? '—' : String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
@@ -79,7 +81,7 @@
     function cell(k, i) {
         switch (k) {
             case 'name': return `<td class="b">${esc(i.name)}</td>`;
-            case 'phone': return `<td>${esc(i.phone || '—')}</td>`;
+            case 'phone': return `<td style="white-space:nowrap">${esc(fmtPh(i.phone))}</td>`;
             case 'school': return `<td>${esc(i.school || '—')}</td>`;
             case 'manager': return `<td>${esc(managerName(i.managerId))}</td>`;
             case 'reg': return `<td>${d8(i.registeredAt)}</td>`;
@@ -230,7 +232,7 @@
         };
         const dr = document.getElementById('tsDrawer');
         dr.innerHTML = `<button type="button" class="x" aria-label="Yopish">✕</button>
-            <div><h2>${esc(d.name)}</h2><div style="font-size:13.5px;color:#4A5873;margin-top:4px">${esc([d.phone, d.school, managerName(d.managerId)].filter(Boolean).join(' · '))}</div></div>
+            <div><h2>${esc(d.name)}</h2><div style="font-size:13.5px;color:#4A5873;margin-top:4px">${esc([fmtPh(d.phone), d.school, managerName(d.managerId)].filter(Boolean).join(' · '))}</div></div>
             <div class="v2-row"><div class="v2-dd" id="tsStageDd"><button type="button" class="v2-tag" style="background:${bg};color:${col};border:0;cursor:${can ? 'pointer' : 'default'};height:30px">${esc(TS.STAGES.find(s => s.id === d.stage).short)} ${can ? '▾' : ''}</button>
                 <div class="g v2-dd-menu" role="listbox" style="top:36px">${TS.STAGES.map(s => `<div role="option" data-st="${s.id}" class="${s.id === d.stage ? 'on' : ''}"><span>${esc(s.label)}</span><span></span></div>`).join('')}</div></div>
                 <span class="v2-tag blue">${esc((TS.CATEGORIES.find(c => c.id === d.category) || {}).label || '—')}</span>${d.group ? `<span class="v2-tag grey">✈️ ${esc(d.group)}</span>` : ''}</div>

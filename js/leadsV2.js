@@ -283,8 +283,15 @@
     }
 
     // ── Lid kartasi (kanvas D-S2): o'ng tomonda panel — aloqa tugmalari, bosqich, ma'lumot, tarix, izoh ──
-    const DRAWER_STEPS = ['yangi', 'urinilmoqda', 'tashrif', 'aylandi'];
-    const STEP_LABEL = { yangi: 'Yangi', urinilmoqda: 'Urinilmoqda', tashrif: 'Tashrif', aylandi: "O'quvchi" };
+    // Kanvas D-S2: 5 qadam (Yangi · Bog'lanildi · Qaror · To'lov · Yopildi) — faqat ko'rsatkich, bosqich statusdan olinadi
+    const DRAWER_STEPS = ['yangi', 'boglanildi', 'qaror', 'tolov', 'yopildi'];
+    const STEP_LABEL = { yangi: 'Yangi', boglanildi: "Bog'lanildi", qaror: 'Qaror', tolov: "To'lov", yopildi: 'Yopildi' };
+    const STEP_OF_STATUS = {
+        'yangi-lidlar': 0, 'boglanishga-urinilmoqda': 1, boglanildi: 1, 'malumot-berildi': 1,
+        'level-testga-yozildi': 2, 'testga-yozildi': 2, 'test-topshirdi': 2, kelmadi: 2, 'testga-kelmadi': 2, 'yonalish-tanlandi': 2, 'sinov-darsida': 2, 'qaror-jarayonida': 2,
+        'tolov-jarayonida': 3, 'tolov-kutilyapti': 3, 'tolov-yopildi': 4,
+    };
+    const stepIdx = it => (it.stage === 'aylandi' ? 4 : ST.CANCEL_STATUSES.includes(it.status) ? -1 : (STEP_OF_STATUS[it.status] ?? 0));
     function fullManagerName(id) {
         const e = (typeof window.getHrEmployees === 'function' ? window.getHrEmployees() : []).find(x => String(x.id) === String(id));
         return e?.name || '—';
@@ -324,7 +331,10 @@
             return `<div style="display: flex; gap: 12px"><span style="width: 30px; height: 30px; border-radius: 15px; background: rgba(39,81,159,0.1); color: #27519F; display: flex; align-items: center; justify-content: center; flex-shrink: 0">${ico(k)}</span><div style="min-width: 0"><div style="font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical">${esc(title || '—')}</div><div style="font-size: 12px; color: #4A5873">${esc([c.author || '', whenShort(c.createdAt)].filter(Boolean).join(' · '))}</div></div></div>`;
         }).join('');
     }
+    let drawerTitle = null;
     function closeDrawer() {
+        if (drawerTitle && document.getElementById('v2LeadDrawer')) { shell()?.setTitle(...drawerTitle); }
+        drawerTitle = null;
         document.getElementById('v2LeadDrawer')?.remove();
         document.getElementById('v2LeadDrawerBg')?.remove();
         document.removeEventListener('keydown', drawerKey, true);
@@ -332,14 +342,14 @@
     function drawerKey(e) { if (e.key === 'Escape') { e.stopPropagation(); closeDrawer(); } }
     function drawerHtml(it, lead) {
         const converted = it.stage === 'aylandi';
-        const curIdx = DRAWER_STEPS.indexOf(it.stage);
+        const curIdx = stepIdx(it);
         const type = TYPE_LABEL[it.leadType] || 'Organik';
         const sub = [it.school, it.program, type].filter(Boolean).join(' · ');
         const phone = fmtPhone(it.phone);
         const digits = String(it.phone || '').replace(/\D/g, '');
         const btnA = 'height: 44px; border-radius: 13px; border: 0; font-weight: 700; font-size: 13.5px; display: flex; align-items: center; justify-content: center; gap: 7px; text-decoration: none';
         const steps = DRAWER_STEPS.map((id, i) => {
-            const on = it.stage !== 'bekor' && i <= curIdx;
+            const on = i <= curIdx;
             const cur = i === curIdx;
             const can = false; // bosqich — pastdagi «Bosqich» ro'yxatidan (eski CRM bosqichlari)
             return `<button type="button" ${can ? `data-dstep="${id}"` : 'disabled'} style="flex: 1; display: grid; gap: 6px; border: 0; background: none; padding: 0; text-align: left; font: inherit; cursor: ${can ? 'pointer' : 'default'}"><div style="height: 6px; border-radius: 3px; background: ${on ? '#27519F' : 'rgba(39,81,159,0.15)'}"></div><span style="font-size: 11.5px; font-weight: ${cur ? 700 : 500}; color: ${on ? '#16233B' : '#4A5873'}">${esc(STEP_LABEL[id])}</span></button>`;
@@ -365,14 +375,16 @@ ${!converted && shell()?.can('leads.convert') ? `<button type="button" data-dcon
         const it = findItem(id);
         if (!it) return;
         closeDrawer();
-        document.body.insertAdjacentHTML('beforeend', `<div id="v2LeadDrawerBg" style="position: fixed; inset: 0; background: rgba(22,35,59,0.28); z-index: 900"></div><aside id="v2LeadDrawer" class="g v2-drawer open" role="dialog" aria-modal="true" aria-label="Lid kartasi" style="position: fixed; right: 18px; top: 18px; bottom: 18px; width: 460px; max-width: calc(100vw - 36px); box-sizing: border-box; border-radius: 26px; padding: 22px; display: flex; flex-direction: column; gap: 16px; background: rgba(255,255,255,0.9); z-index: 901; overflow: auto"></aside>`);
+        document.body.insertAdjacentHTML('beforeend', `<div id="v2LeadDrawerBg" style="position: fixed; inset: 0; background: rgba(22,35,59,0.28); z-index: 900"></div><aside id="v2LeadDrawer" class="g v2-drawer open" role="dialog" aria-modal="true" aria-label="Lid kartasi" style="position: fixed; right: 18px; top: 18px; bottom: 18px; width: 505px; max-width: calc(100vw - 36px); box-sizing: border-box; border-radius: 26px; padding: 22px; display: flex; flex-direction: column; gap: 16px; background: rgba(255,255,255,0.9); z-index: 901; overflow: auto"></aside>`);
         const el = document.getElementById('v2LeadDrawer');
+        // Kanvas D-S2: karta ochiq turganda sarlavha «Sotuv bo'limi · Lid kartasi»; yopilganda avvalgisi qaytadi
+        if (S.view === 'board' && !S.toifa) { drawerTitle = ['Lidlar', canStage() ? "Voronka · bosqichlar orasida sudrab o'tkazish · kartada oxirgi izoh" : "Lidlar — faqat ko'rish"]; shell()?.setTitle("Sotuv bo'limi", 'Lid kartasi — barcha amallar bir joyda'); }
         document.getElementById('v2LeadDrawerBg').onclick = closeDrawer;
         document.addEventListener('keydown', drawerKey, true);
         let lead = null;
         const paintDrawer = () => { el.innerHTML = drawerHtml(it, lead); };
         paintDrawer();
-        el.querySelector('[data-dclose]')?.focus();
+        el.querySelector('[data-dclose]')?.focus({ preventScroll: true });
         // To'liq lid (izohlar tarixi) — bitta so'rov; mahalliy keshda bo'lsa darhol
         const local = typeof window.getLeadById === 'function' ? window.getLeadById(it.language, it.id) : null;
         if (local) { lead = local; paintDrawer(); }
@@ -416,7 +428,7 @@ ${!converted && shell()?.can('leads.convert') ? `<button type="button" data-dcon
                 lead = window.getLeadById?.(it.language, it.id) || lead;
                 if (lead?.updatedAt) it.updatedAt = lead.updatedAt;
                 it.lastComment = text;
-                if (el.isConnected) { paintDrawer(); el.querySelector('[data-dcomment]')?.focus(); }
+                if (el.isConnected) { paintDrawer(); el.querySelector('[data-dcomment]')?.focus({ preventScroll: true }); }
                 window.showMiniToast?.("Izoh qo'shildi");
             } catch (err) { inp.disabled = false; window.showMiniToast?.(err.message || 'Saqlanmadi'); }
         });
@@ -457,6 +469,31 @@ ${!converted && shell()?.can('leads.convert') ? `<button type="button" data-dcon
         document.body.insertAdjacentHTML('beforeend', '<div class="v2-filter-bg" id="v2FilterBg"></div><aside class="g v2-filter" id="v2Filter" role="dialog" aria-label="Filtr"></aside>');
         document.getElementById('v2FilterBg').onclick = close;
         render();
+    }
+
+    // D-S5m: Statistika · Muassasalar — maktab/texnikum/universitet kesimida (ma'lumot «Muassasalar» bazasidan)
+    async function schoolStatsHtml() {
+        const d = await api('/api/v2/institutions');
+        const ORD = ['maktab', 'litsey', 'texnikum', 'kollej', 'universitet'];
+        const types = [...(d.types || [])].sort((a, b) => ORD.indexOf(a.id) - ORD.indexOf(b.id));
+        const T5 = S.schType || 'all';
+        const items = (d.items || []).filter(i => T5 === 'all' || i.type === T5);
+        const leadsSum = (d.items || []).reduce((a, i) => a + (Number(i.leads) || 0), 0);
+        const chev = '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
+        const kp = (l, v, sub, img, col = '#27519F') => `<div class="g rise" style="position: relative; border-radius: 22px; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow: hidden">${img ? `<img src="images/v2/${img}" alt="" class="fl" style="position: absolute; right: 12px; top: 10px; width: 54px; height: 54px; animation-delay: -2s">` : ''}<span style="font-size: 12px; font-weight: 600; color: #4A5873; text-transform: uppercase; letter-spacing: .04em; padding-right: 56px">${l}</span><span class="h" style="font-size: 28px; font-weight: 700; color: #16233B">${esc(v)}</span><span style="font-size: 12.5px; color: ${col}; font-weight: 600">${sub}</span></div>`;
+        const TC = { texnikum: ['rgba(194,65,12,0.10)', '#9A3412'], universitet: ['rgba(21,128,61,0.10)', '#15803D'], maktab: ['rgba(39,81,159,0.10)', '#1D3E7D'] };
+        const segS = on => `height: 36px; padding: 0 14px; border-radius: 12px; display: flex; align-items: center; font-size: 13.5px; ${on ? 'font-weight: 700; background: #16233B; color: #FFFFFF' : 'font-weight: 500; color: #33415C'}`;
+        const th = (t, a = 'left') => `<th scope="col" style="padding: 12px 14px; text-align: ${a}">${t}</th>`;
+        const td = (v, a = 'left') => `<td style="padding: 8px 14px; text-align: ${a}">${v}</td>`;
+        const tabs = [['all', 'Hammasi'], ...types.filter(t => ['maktab', 'texnikum', 'universitet'].includes(t.id) || (d.items || []).some(i => i.type === t.id)).map(t => [t.id, t.label])];
+        return `<div style="display: grid; grid-template-columns: repeat(4,1fr); gap: 14px">${kp('Muassasalar', (d.items || []).length + (d.schoolsInCatalog || 0), 'bazada')}${kp('Lidlar', leadsSum || '—', 'muassasalardan', 'funnel.png')}${kp("O'quvchi", '—', '—', 'cap.png')}${kp('Qamrov', '—', 'sinf/kurs boʻyicha')}</div>
+<div style="display: flex; gap: 8px"><div class="g" role="tablist" style="display: flex; gap: 4px; padding: 5px; border-radius: 16px">${tabs.map(([v, l]) => `<a href="#" role="tab" data-sch="${v}" aria-selected="${v === T5}" style="${segS(v === T5)}">${esc(l)}</a>`).join('')}</div><button type="button" class="g" style="height: 40px; padding: 0 14px; border-radius: 13px; font-size: 13.5px; font-weight: 600; color: #16233B; display: flex; align-items: center; gap: 6px; align-self: center">Tuman${chev}</button><button type="button" class="g" style="height: 40px; padding: 0 14px; border-radius: 13px; font-size: 13.5px; font-weight: 600; color: #16233B; display: flex; align-items: center; gap: 6px; align-self: center">Davr${chev}</button></div>
+<section class="g" style="border-radius: 24px; padding: 6px 8px"><table style="width: 100%; border-collapse: collapse; font-size: 13.5px"><thead><tr style="font-size: 11.5px; color: #4A5873; text-transform: uppercase; letter-spacing: .04em">${th('Muassasa')}${th('Turi')}${th('Sinf / kurs')}${th('Lidlar', 'right')}${th("O'quvchi", 'right')}${th('Konversiya', 'right')}${th('', 'right')}</tr></thead><tbody>${items.map(i => { const t = types.find(x => x.id === i.type); const c = TC[i.type] || ['rgba(39,81,159,0.10)', '#1D3E7D']; return `<tr data-inst="${esc(i.id)}" style="border-top: 1px solid rgba(22,35,59,0.07); height: 48px; cursor: pointer">${td(`<b>${esc(i.name)}</b><div style="font-size: 12px; color: #4A5873">${esc(i.region || '—')}</div>`)}${td(`<span style="font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; background: ${c[0]}; color: ${c[1]}; white-space: nowrap">${esc(t?.label || i.type)}</span>`)}${td(`<span style="font-size: 12.5px; color: #33415C">${t ? (t.grades.length > 3 ? `${esc(t.grades[0])} … ${esc(t.grades[t.grades.length - 1])}` : t.grades.map(esc).join(' · ')) : '—'}</span>`)}${td(i.leads || '—', 'right')}${td('—', 'right')}${td('—', 'right')}${td('<a href="#" style="font-weight: 600">Ichiga</a>', 'right')}</tr>`; }).join('') || '<tr><td colspan="7" style="padding: 14px; color: #4A5873">—</td></tr>'}</tbody></table></section>
+<div style="font-size: 12.5px; color: #4A5873">Maʼlumotlar «Muassasalar» bazasidan olinadi — baza oʻchmaydi, faqat toʻldiriladi.</div>`;
+    }
+    function bindSchoolStats(body) {
+        body.querySelectorAll('[data-sch]').forEach(a => a.onclick = e => { e.preventDefault(); S.schType = a.dataset.sch; paint(); });
+        body.querySelectorAll('[data-inst]').forEach(r => r.onclick = e => { e.preventDefault(); window.switchTab('v2page', { v2page: 'school', v2id: r.dataset.inst }); });
     }
 
     async function statsHtml() {
@@ -558,7 +595,7 @@ ${!converted && shell()?.can('leads.convert') ? `<button type="button" data-dcon
         el.querySelector('#v2FilterBtn')?.addEventListener('click', () => S.toifa ? window.TwoSixV2?.openFilter({ q: S.q, onQ: q => { S.q = q; } }) : openFilter());
         el.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { S.mode = b.dataset.mode; paint(); });
         el.querySelector('#v2AddLead')?.addEventListener('click', () => { window.__v2AfterModal = () => refresh(); window.openAddLeadModal?.(); });
-        el.querySelectorAll('[data-sk]').forEach(b => b.onclick = () => { S.statsKind = b.dataset.sk; if (S.statsKind === 'schools') return shell().go('schools'); paint(); });
+        el.querySelectorAll('[data-sk]').forEach(b => b.onclick = () => { S.statsKind = b.dataset.sk; paint(); });
     }
     // Hodisalar delegatsiyasi: doskaga bitta marta (har kartaga alohida handler yo'q)
     function bindBoard(el) {
@@ -605,7 +642,7 @@ ${!converted && shell()?.can('leads.convert') ? `<button type="button" data-dcon
         const keepSearch = document.activeElement?.id === 'v2LeadSearch';
         document.body.classList.toggle('v2-leads-board', S.view === 'board'); // «Onlayn ofis» tugmasi faqat shu yerda (D-K9b)
         if (S.view === 'stats') {
-            shell().setTitle("Sotuv bo'limi", S.statsKind === '2+6' ? "Yordamchi ustozlar yechgan testlar → sertifikat zaxirasi → o'quvchilar" : "Voronka — lid biriktirilgan kun bo'yicha");
+            shell().setTitle("Sotuv bo'limi", S.statsKind === '2+6' ? "Yordamchi ustozlar yechgan testlar → sertifikat zaxirasi → o'quvchilar" : S.statsKind === 'schools' ? "Maktab, texnikum, universitet kesimida — qoʻldagi baza" : "Voronka — lid biriktirilgan kun bo'yicha");
             const chev = '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
             const fb = (t, id = '') => `<button type="button" class="g" ${id ? `id="${id}"` : ''} style="height: 40px; padding: 0 14px; border-radius: 13px; font-size: 13.5px; font-weight: 600; color: #16233B; display: flex; align-items: center; gap: 6px">${t}${chev}</button>`;
             const MON = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
@@ -613,7 +650,9 @@ ${!converted && shell()?.can('leads.convert') ? `<button type="button" data-dcon
             root.innerHTML = `<div class="v2-page">${tabsHtml('stats')}${statsKindChips()}${S.statsKind === 'umumiy' ? filt : ''}<div id="v2Body" style="display:grid;gap:14px"><div class="v2-empty">Yuklanmoqda…</div></div></div>`;
             bindCommon(root);
             const body = root.querySelector('#v2Body');
-            try { body.innerHTML = S.statsKind === '2+6' ? await window.TwoSixV2.statsHtml(S.tsPart || 'certs') : await statsHtml(); window.TwoSixV2?.bindStats?.(body);
+            try {
+                if (S.statsKind === 'schools') { body.innerHTML = await schoolStatsHtml(); bindSchoolStats(body); return; }
+                body.innerHTML = S.statsKind === '2+6' ? await window.TwoSixV2.statsHtml(S.tsPart || 'certs') : await statsHtml(); window.TwoSixV2?.bindStats?.(body);
                 body.querySelectorAll('[data-tspart]').forEach(a => a.onclick = e => { e.preventDefault(); S.tsPart = a.dataset.tspart; paint(); }); }
             catch (e) { body.innerHTML = `<div class="v2-empty">${esc(e.message)}</div>`; }
             return;

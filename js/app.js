@@ -6821,7 +6821,7 @@ function closeModal() {
     overlay?.querySelectorAll('[data-parent-secret]').forEach(input => { input.value = ''; });
     const modal = overlay?.querySelector('.modal');
     if (modal) modal.classList.remove('modal--wide');
-    if (modal?.classList.contains('modal--g3')) { modal.classList.remove('modal--g3'); document.body.classList.remove('g3-open'); if (typeof paintGroups === 'function' && _groupsView.mode === 'list') paintGroups(); }
+    if (modal?.classList.contains('modal--g3')) { modal.classList.remove('modal--g3'); document.body.classList.remove('g3-open', 'g3-lead'); if (typeof paintGroups === 'function' && _groupsView.mode === 'list') paintGroups(); }
     if (overlay) overlay.style.display = 'none';
     document.body.classList.remove('modal-open');
     if (_groupModalKeyHandler) document.removeEventListener('keydown', _groupModalKeyHandler, true);
@@ -25221,8 +25221,12 @@ async function openCanonicalPromotionModal(lang, leadId) {
     const bg = document.createElement('div');
     bg.style.cssText = 'position:fixed;inset:0;z-index:1300;background:rgba(22,35,59,0.32);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center';
     bg.innerHTML = `<div role="dialog" aria-label="O‘quvchiga aylantirish" class="g" style="width: 774px; box-sizing: border-box; max-width: 94vw; max-height: 94vh; overflow: auto; border-radius: 30px; padding: 26px 27px; display: grid; gap: 12px; background: rgba(255,255,255,0.94)"><div style="display: flex; justify-content: space-between; align-items: flex-start"><div><h2 class="h" style="margin: 0; font-size: 22px">O'quvchiga aylantirish</h2><div style="font-size: 13.5px; color: #4A5873; margin-top: 4px">${esc(lead.name || 'Lid')} · lid ma'lumotlari o'quvchiga ko'chadi, lid tarixi saqlanadi</div></div><button type="button" data-x aria-label="Yopish" style="width: 36px; height: 36px; border: 0; border-radius: 12px; background: rgba(22,35,59,0.06); display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div data-body><p role="status" style="margin: 0; font-size: 13.5px; color: #4A5873">Guruhlar yuklanmoqda…</p></div></div>`;
+    // V2 Sotuv sahifasidan ochilganda (kanvas D-O4): orqada doska emas, «Sotuv bo'limi · Lidni o'quvchiga aylantirish»
+    const onBoard = document.body.classList.contains('v2') && Boolean(document.getElementById('leads2Root')?.offsetParent);
+    if (onBoard) { bg.style.backdropFilter = 'none'; bg.style.webkitBackdropFilter = 'none'; document.body.classList.add('g3-lead'); window.MavrShell?.setTitle("Sotuv bo'limi", "Lidni o'quvchiga aylantirish"); }
+    const unBoard = () => { if (!onBoard) return; document.body.classList.remove('g3-lead'); if (!document.getElementById('modalOverlay')?.style.display || document.getElementById('modalOverlay').style.display === 'none') window.LeadsV2?.refresh?.(); };
     document.body.appendChild(bg);
-    const close = () => { bg.remove(); renderLeads(); };
+    const close = () => { bg.remove(); unBoard(); renderLeads(); };
     bg.querySelector('[data-x]').onclick = close;
     bg.addEventListener('mousedown', e => { if (e.target === bg) close(); });
     const body = bg.querySelector('[data-body]');
@@ -25287,7 +25291,7 @@ async function openCanonicalPromotionModal(lang, leadId) {
                 window.StudentRoster?.refresh();
                 let refreshed = true;
                 try { await refreshSingleLeadFromApi(leadId); } catch { refreshed = false; }
-                bg.remove(); renderLeads();
+                bg.remove(); document.body.classList.remove('g3-lead'); renderLeads();
                 showMiniToast(refreshed ? 'Talaba faollashtirildi.' : 'Talaba faollashtirildi. Lid kartasini yangilang.', 4000);
                 // «→ to'lov oynasi»: o'quvchi profili (D-O2) va D-O3 to'lov oynasi
                 if (res?.studentId && window.V2Stu) { window.V2Stu.payNext = res.studentId; window.switchTab('v2page', { v2page: 'student', v2id: res.studentId }); }
@@ -31419,7 +31423,54 @@ function openAddLeadModal() {
     const managerOptions = `<option value="">— Biriktirilmagan —</option>
         ${managers.map(m => `<option value="${escapeHtml(m.id)}"${m.id === autoManagerId ? ' selected' : ''}>${escapeHtml(m.name)}</option>`).join('')}`;
 
-    openModal("Yangi lid qo'shish",
+    // D-S10 (V2): kanvas — 640px karta, 2 ustunli maydonlar, telefon bo'yicha dublikat ogohlantirishi
+    const g3 = document.body.classList.contains('v2');
+    const g3f = (label, ctl, extra = '') => `<label style="display: grid; gap: 5px; font-size: 12.5px; font-weight: 600; min-width: 0"${extra}>${label}${ctl}</label>`;
+    const g3c = 'height: 44px; border-radius: 12px; border: 1px solid rgba(22,35,59,0.14); padding: 0 12px; font-size: 14px; background: #FFFFFF; color: #16233B; width: 100%; min-width: 0; box-sizing: border-box; font-weight: 400; font-family: inherit';
+    const myManager = _isSmModal ? allManagers.find(m => m.id === autoManagerId) : null;
+    if (g3) openModal("Lid qo'shish", `<div class="lead-g3" style="display: grid; gap: 14px">
+            <div style="display: flex; justify-content: space-between"><div><h2 class="h" style="margin: 0; font-size: 21px">Lid qo'shish</h2><div style="font-size: 13px; color: #4A5873; margin-top: 4px">Telefon bo'yicha dublikat avtomatik tekshiriladi</div></div><button type="button" aria-label="Yopish" data-g3-close style="width: 36px; height: 36px; border: 0; border-radius: 12px; background: rgba(22,35,59,0.06); display: grid; place-items: center; cursor: pointer; color: #16233B"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px">
+                ${g3f('Ism familiya', `<input id="mLeadName" autocomplete="off" style="${g3c}">`)}
+                ${g3f('Telefon', `<input id="mLeadPhone" value="+998 " inputmode="tel" autocomplete="off" style="${g3c}">`)}
+                ${g3f('2-telefon (ota-ona)', `<input id="mLeadPhone2" inputmode="tel" autocomplete="off" style="${g3c}">`)}
+                ${g3f("Yo'nalish", `<select id="mLeadLang" style="${g3c}">${leadLangOptionsHtml(leadLangKey(defaultLang))}</select>`)}
+                ${g3f('Manba', `<select id="mLeadType" style="${g3c}"><option value="organic">Organik</option><option value="target">Target (reklama)</option><option value="promo">Promo</option></select>`)}
+                ${g3f('Menejer', _isSmModal
+        ? `<input readonly value="${escapeHtml(myManager?.name || getCurrentUser()?.name || '')}" style="${g3c}; background: rgba(22,35,59,0.03)"><input type="hidden" id="mLeadManagerId" value="${escapeHtml(autoManagerId)}">`
+        : `<select id="mLeadManagerId" style="${g3c}">${managerOptions}</select>`)}
+            </div>
+            <div id="mLeadPmtBlock" class="lead-g3-school"${leadHasSchoolInfo(leadLangKey(defaultLang)) ? '' : ' hidden'}>
+                <div data-school-info-title style="font-size: 12px; font-weight: 700; color: #4A5873; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 8px">${escapeHtml(getSchoolInfoTitle(leadLangKey(defaultLang)))}</div>
+                <div data-school-info-fields>${renderPmtInfoFields(null, { lang: leadLangKey(defaultLang) })}</div>
+            </div>
+            <div data-lead-dup hidden style="padding: 12px; border-radius: 14px; background: rgba(194,65,12,0.08); color: #9A3412; font-size: 13px"></div>
+            <div style="display: flex; justify-content: flex-end; align-items: center; gap: 10px"><button type="button" id="openLeadImport" style="margin-right: auto; border: 0; background: none; color: #27519F; font-weight: 600; font-size: 13px; cursor: pointer; padding: 0">Fayldan import</button><button type="button" class="g" data-g3-close style="height: 44px; padding: 0 16px; border-radius: 14px; font-weight: 600; font-size: 14px; color: #16233B; display: flex; align-items: center; gap: 8px; border: 0; cursor: pointer">Bekor</button><button type="button" id="saveLead" style="height: 44px; padding: 0 18px; border-radius: 14px; border: 0; background: #27519F; color: #FFFFFF; font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 8px; box-shadow: 0 8px 18px rgba(39,81,159,0.28); cursor: pointer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Saqlash</button></div>
+        </div>`, '', { g3: true });
+    if (g3) {
+        document.body.classList.add('g3-lead');
+        window.MavrShell?.setTitle("Sotuv bo'limi", 'Yangi lid');
+        document.querySelectorAll('#modalBody [data-g3-close]').forEach(b => b.addEventListener('click', () => closeModal()));
+        // Dublikat: telefonning oxirgi 9 raqami bo'yicha (barcha yo'nalishlar)
+        const dupBox = document.querySelector('#modalBody [data-lead-dup]');
+        const checkDup = () => {
+            const key = String(document.getElementById('mLeadPhone')?.value || '').replace(/\D/g, '').slice(-9);
+            let hit = null;
+            if (key.length === 9) {
+                const buckets = getLeadBuckets();
+                for (const [lang, list] of Object.entries(buckets)) {
+                    const f = (list || []).find(l => [l.phone, l.phone2].some(ph => String(ph || '').replace(/\D/g, '').slice(-9) === key));
+                    if (f) { hit = { lang, lead: f }; break; }
+                }
+            }
+            dupBox.hidden = !hit;
+            if (hit) {
+                dupBox.innerHTML = `Bu raqam bilan lid bor: <b>${escapeHtml(hit.lead.name || '—')}</b> — <a href="#" data-dup-open>ochish</a>`;
+                dupBox.querySelector('[data-dup-open]').onclick = e => { e.preventDefault(); closeModal(); window.LeadsV2?.search?.(key); };
+            }
+        };
+        ['input', 'change'].forEach(ev => document.getElementById('mLeadPhone')?.addEventListener(ev, checkDup));
+    } else openModal("Yangi lid qo'shish",
         `<button type="button" class="btn-ghost lead-import-open-btn" id="openLeadImport">📄 Lidlarni fayldan import qilish (optom)</button>
          <div class="form-group"><label>Ism-familiya</label><input id="mLeadName" class="form-control" placeholder="Masalan: Ali Valiyev"></div>
          <div class="form-group"><label>Telefon</label><input id="mLeadPhone" class="form-control" placeholder="+998 90 123 45 67"></div>
@@ -31496,7 +31547,7 @@ function openAddLeadModal() {
         const newLead = {
             id: 'l' + Date.now(),
             name,
-            phone: document.getElementById('mLeadPhone').value.trim(),
+            phone: (v => (/^\+?998$/.test(v.replace(/\s/g, '')) ? '' : v))(document.getElementById('mLeadPhone').value.trim()),
             phone2: document.getElementById('mLeadPhone2').value.trim(),
             managerId: _newLeadManagerId,
             source: sourceLabel,
