@@ -6,6 +6,7 @@ const sg = require('../services/studyGroups');
 const pmt = require('../services/pmtMemberMigration').createService({ pool, groups: sg, upsertLeadWithClient });
 const staffDemo = require('../services/staffDemo');
 const staffLogins = require('../services/staffLogins');
+const twoSixFlag = require('../services/twoSixFlagMigration');
 
 const r = express.Router();
 const adminOnly = (req, res, next) => (req.user?.role === 'admin' && req.user?.realRole !== 'administrator'
@@ -25,5 +26,8 @@ r.post('/staff-demo/unhide', h('POST staff-demo unhide', req => staffDemo.unhide
 // Akkaunti yo'q faol oddiy xodimlarga login (telefon) + parol (oxirgi 4 raqam) — parol javobda ko'rsatilmaydi
 r.get('/staff-logins/preview', h('GET staff-logins preview', () => staffLogins.preview(pool)));
 r.post('/staff-logins/apply', h('POST staff-logins apply', req => staffLogins.apply(pool, ids(req))));
+// 2+6 lid aylantirilgan, lekin o'quvchi/a'zolikda program '2+6' yo'q — belgi qo'yish (tarifga tegmaydi)
+r.get('/twosix-flag/preview', h('GET twosix-flag preview', async () => { await sg.ensureStudyTables(); return twoSixFlag.preview(pool); }));
+r.post('/twosix-flag/apply', h('POST twosix-flag apply', async req => { await sg.ensureStudyTables(); return twoSixFlag.apply(pool, ids(req), req.user); }));
 
 module.exports = r;
