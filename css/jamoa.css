@@ -165,3 +165,7 @@ nav.tb a{min-height:44px}
 .j2c input{position:relative}
 .j2c input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:auto;height:auto;opacity:0;cursor:pointer}
 .j2c input::-webkit-datetime-edit{padding:0}
+/* J-LeadDetail: lid kartasi bottom sheet — kanvasdagidek tepadan 100px, 30px burchak */
+.sheet.j2-ld{top:100px;max-height:none;border-radius:30px 30px 0 0;padding:10px 18px calc(var(--safe-b) + 28px);box-shadow:0 -10px 40px rgba(22,35,59,.18)}
+.sheet.j2-ld .grab{margin:0 auto;flex-shrink:0}
+#sheet-root:has(.sheet.j2-ld) .sheet-bg{background:rgba(22,35,59,.38)}

@@ -205,16 +205,24 @@ async function render() {
     const nobar = res.nobar ?? m.r.opts.nobar;
     document.body.classList.toggle('bgw', wideBg(path.split('?')[0]));
     app.innerHTML = `<div class="scr ${nobar ? 'nobar' : ''}">${res.html}</div>${nobar ? '' : tabbar(path.split('?')[0])}${res.fab || ''}`;
+    // Scroll: o'sha sahifa qayta chizilsa (bosqich/izoh saqlangach) — joyida qoladi; ichki sahifadan orqaga
+    // qaytilsa (lid kartasi → ro'yxat) — avvalgi joyiga qaytadi; yangi sahifa — tepadan.
+    let y = 0;
+    if (path === navStack[navStack.length - 1]) y = scrollMem[path] || 0;
+    else if (path === navStack[navStack.length - 2]) { navStack.pop(); y = scrollMem[path] || 0; }
+    else { navStack.push(path); if (navStack.length > 30) navStack.shift(); }
     window.scrollTo(0, 0);
     app.querySelectorAll('[data-back]').forEach(b => b.onclick = () => { if (history.length > 1) history.back(); else go('/', true); });
     res.mount?.(app);
+    if (y) window.scrollTo(0, Math.min(y, document.documentElement.scrollHeight));
   } catch (e) {
     if (e.status === 423) return;
     console.error(e);
     app.innerHTML = `<div class="scr"><div class="soon"><img src="${IMG('headset')}" alt="" style="width:100px"><div style="font-size:17px;font-weight:700;color:var(--navy)">Ma'lumot yuklanmadi</div><div>${esc(e.message)}</div><button class="btn p sm" onclick="location.reload()">Qayta urinish</button></div></div>${tabbar(path)}`;
   }
 }
-window.addEventListener('hashchange', () => { $('#sheet-root').innerHTML = ''; if (!store.locked) render(); });
+const navStack = []; const scrollMem = {};
+window.addEventListener('hashchange', () => { const cur = navStack[navStack.length - 1]; if (cur) scrollMem[cur] = window.scrollY; $('#sheet-root').innerHTML = ''; if (!store.locked) render(); });
 export const rerender = () => render();
 
 async function boot() {

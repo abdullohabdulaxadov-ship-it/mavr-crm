@@ -2,7 +2,7 @@
 // J-LeadContactFail, LeadInfo, LeadLevelTest, LeadTestResult, LeadDirection, LeadTrial, LeadTrialMove,
 // LeadDecision, LeadPayment, LeadPaid, LeadFail, PmtNoShow, PmtTestResult, PmtWait,
 // LeadAssign, LeadComments, LeadReminder, LeadSms, LeadTelegram, LeadRecordings, LeadSurvey, LeadFilter, LeadImport
-import { route, store, api, esc, toast, sheet, go, fmt, dateLabel, phoneMask, iso, loadState } from '../core.js';
+import { route, store, api, esc, toast, sheet, go, fmt, dateLabel, phoneMask, iso, loadState, match } from '../core.js';
 import { backhead, card, sect, row, pill, empty, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, iconbtn } from '../ui.js';
 import { loadXlsx } from './groupflow.js';
 import { saveLead, stLabel, stPill, managers, mgrName, allLeads, LANGS } from './sales.js';
@@ -13,9 +13,8 @@ const cmt = (type, text, extra = {}) => ({ id: 'c' + Date.now() + Math.random().
 const refresh = () => dispatchEvent(new HashChangeEvent('hashchange'));
 const LEAD_G = 'linear-gradient(135deg,#5EC8F2,#3568C4)';
 
-// Oyna sarlavhasi: "Lid kartasi" + ism + joriy bosqich (dizayndagidek)
-export const head = (l, title, note = '') => `<div style="display:flex;align-items:center;gap:10px">${avatar(l.name, 40, { bg: LEAD_G })}<div style="flex:1;min-width:0"><div style="font-size:12px;color:${C.muted}">Lid kartasi</div><div style="font-weight:700;font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(l.name || 'Ismsiz')}</div></div>${stPill(l.status)}</div>
-  <h3 style="margin-top:6px">${esc(title)}</h3>${note ? `<div style="font-size:13px;color:${C.muted};line-height:1.45">${note}</div>` : ''}`;
+// Oyna sarlavhasi (kanvas J-Lead*): sarlavha 21px + izoh (yoki «ism · bosqich») + yopish tugmasi
+export const head = (l, title, note = '') => `<div style="display:flex;align-items:flex-start;gap:10px"><div style="flex:1;min-width:0"><h2 class="h" style="margin:0;font-size:21px;font-weight:700;color:#16233B">${esc(title)}</h2><div style="font-size:13px;color:#4B5870;margin-top:2px;line-height:1.4">${note || esc(`${l.name || 'Ismsiz'} · ${stLabel(l.status)}`)}</div></div><button type="button" data-x aria-label="Yopish" style="width:36px;height:36px;border-radius:18px;border:0;background:rgba(22,35,59,0.07);color:#16233B;display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"></path></svg></button></div>`;
 const opts = (name, items, val = '') => `<div style="display:flex;flex-direction:column;gap:8px">${items.map(([v, lbl]) => `<button type="button" class="opt ${v === val ? 'on' : ''}" data-${name}="${esc(v)}"><span style="width:18px;height:18px;border-radius:9px;border:2px solid currentColor;display:inline-grid;place-items:center;flex:none">${v === val ? '<i style="width:8px;height:8px;border-radius:4px;background:currentColor"></i>' : ''}</span><span style="flex:1">${esc(lbl)}</span></button>`).join('')}</div>`;
 const chipRow = (name, items, val = '') => `<div class="chips" style="flex-wrap:wrap;flex:none">${items.map(([v, lbl]) => `<button type="button" class="chip ${v === val ? 'on' : ''}" data-${name}="${esc(v)}">${esc(lbl)}</button>`).join('')}</div>`;
 const yn = (key, label, val = '') => `<div style="display:flex;flex-direction:column;gap:6px"><div style="font-size:13.5px;font-weight:600">${esc(label)}</div>${chipRow('yn-' + key, [['Ha', 'Ha'], ["Yo'q", "Yo'q"]], val)}</div>`;
@@ -32,6 +31,7 @@ function wire(s, name, st, key = name, multi = false) {
 function open(html, onOk) {
   sheet(html, {
     onMount: (s, close) => {
+      s.classList.add('cs');
       s.querySelectorAll('[data-x]').forEach(x => x.onclick = close);
       const ctx = { s, close, st: {} };
       onOk(ctx);
@@ -366,13 +366,22 @@ const findLead = id => allLeads().find(l => l.id === id);
 export function assignSheet(l) {
   const counts = {}; allLeads().forEach(x => { if (x.managerId && !['tolov-yopildi', 'muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar'].includes(x.status)) counts[x.managerId] = (counts[x.managerId] || 0) + 1; });
   const ms = managers();
-  open(`${head(l, 'Menejer biriktirish')}<div style="display:flex;flex-direction:column;gap:8px">${ms.map(m => `<button type="button" class="opt ${m.id === l.managerId ? 'on' : ''}" data-mg="${esc(m.id)}">${avatar(m.name, 36, { src: m.avatar })}<div style="flex:1"><div>${esc(m.name)}</div><div style="font-size:12px;font-weight:500;opacity:.75">${esc((m.langs || [m.lang]).filter(Boolean).join(', '))} · faol lidlar ${counts[m.id] || 0}</div></div>${m.onLeave ? pill('Ruxsatda', C.warn, T.warn) : ''}</button>`).join('') || empty("Menejerlar yo'q")}</div>
-    <label class="opt"><input type="checkbox" id="nb" checked style="width:18px;height:18px"><span style="flex:1">Menejerga botdan xabar<br><small style="font-weight:500;color:${C.muted}">«Yangi lid biriktirildi»</small></span></label>${foot('Biriktirish')}`, ctx => {
-    ctx.st.mg = l.managerId || ''; wire(ctx.s, 'mg', ctx.st);
+  const langL = (LANGS.find(x => x[0] === l.language) || [, 'Sotuv menejeri'])[1];
+  const pillT = (t, on) => `<span style="display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:12px;background:${on ? 'rgba(39,81,159,0.12)' : 'rgba(75,88,112,0.12)'};color:${on ? '#27519F' : '#4B5870'};font-size:12px;font-weight:600;white-space:nowrap">${t}</span>`;
+  const rowM = (m, sel) => `<button type="button" data-mg="${esc(m.id)}" style="display:flex;align-items:center;gap:12px;padding:10px 0;border:0;border-bottom:1px solid rgba(22,35,59,0.07);background:none;color:#16233B;text-align:left;font-family:inherit;width:100%;cursor:pointer"><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(m.name)}</div><div style="font-size:12.5px;color:#4B5870;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(langL)} · faol lidlar ${counts[m.id] || 0}</div></div><span data-pill>${sel ? pillT('Tanlandi', true) : ''}</span></button>`;
+  const sw = on => `<span aria-hidden="true" style="width:50px;height:30px;border-radius:15px;background:${on ? '#15803D' : 'rgba(22,35,59,0.18)'};position:relative;flex-shrink:0;transition:background .15s"><span style="position:absolute;${on ? 'right' : 'left'}:3px;top:3px;width:24px;height:24px;border-radius:12px;background:#FFFFFF"></span></span>`;
+  open(`${head(l, 'Menejer biriktirish', '')}
+    <div class="g j2mg" style="border-radius:22px;display:flex;flex-direction:column;padding:6px 14px;gap:0;flex:none">${ms.map(m => rowM(m, m.id === l.managerId)).join('') || `<div style="padding:10px 0;font-size:13px;color:#4B5870">Menejerlar yoʻq</div>`}</div>
+    <button type="button" data-nb="1" aria-pressed="true" class="g" style="border-radius:20px;display:flex;align-items:center;gap:12px;padding:10px 14px;border:0;color:#16233B;text-align:left;font-family:inherit;cursor:pointer;flex:none"><div aria-hidden="true" style="width:34px;height:34px;border-radius:11px;background:rgba(39,81,159,0.12);color:#27519F;display:flex;align-items:center;justify-content:center;flex-shrink:0">${svg('bell', 17)}</div><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600">Menejerga botdan xabar</div><div style="font-size:12.5px;color:#4B5870;margin-top:2px">Yangi lid biriktirildi</div></div><span data-sw>${sw(true)}</span></button>
+    <style>.j2mg>:last-child{border-bottom:none!important}</style>${foot('Biriktirish')}`, ctx => {
+    ctx.st.mg = l.managerId || '';
+    ctx.s.querySelectorAll('[data-mg]').forEach(b => b.onclick = () => { ctx.st.mg = b.dataset.mg; ctx.s.querySelectorAll('[data-mg]').forEach(x => { x.querySelector('[data-pill]').innerHTML = x === b ? pillT('Tanlandi', true) : ''; }); });
+    const nb = ctx.s.querySelector('[data-nb]');
+    nb.onclick = () => { const on = nb.dataset.nb !== '1'; nb.dataset.nb = on ? '1' : '0'; nb.setAttribute('aria-pressed', String(on)); nb.querySelector('[data-sw]').innerHTML = sw(on); };
     ctx.s.querySelector('[data-ok]').onclick = () => {
       if (!ctx.st.mg) return toast('Menejerni tanlang', true);
       if (ctx.st.mg === l.managerId) return ctx.close();
-      commit(l, { managerId: ctx.st.mg, managerAssignedAt: now(), notifyManager: ctx.s.querySelector('#nb').checked }, cmt('manager-assigned', `Menejer biriktirildi: ${mgrName(ctx.st.mg)}`), 'Biriktirildi', ctx);
+      commit(l, { managerId: ctx.st.mg, managerAssignedAt: now(), notifyManager: nb.dataset.nb === '1' }, cmt('manager-assigned', `Menejer biriktirildi: ${mgrName(ctx.st.mg)}`), 'Biriktirildi', ctx);
     };
   });
 }
@@ -438,51 +447,86 @@ export function telegramSheet(l) {
   });
 }
 
-// J-LeadComments — to'liq izohlar tarixi (eslatmalar qizil)
-route('/lead/:id/comments', async ({ id }) => {
-  const l = findLead(id); if (!l) return '/leads';
-  const cs = (l.comments || []).slice().sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
-  const item = c => { const rem = c.type === 'follow-up-reminder' || c.reminderAt; return `<div style="padding:11px 12px;border-radius:14px;${rem ? `background:${T.bad};color:${C.bad}` : 'background:rgba(255,255,255,.6)'}"><div style="font-size:14px;line-height:1.45;white-space:pre-wrap">${rem ? svg('bell', 14) + ' ' : ''}${esc(c.text || '')}</div><div style="font-size:12px;color:${rem ? C.bad : C.muted};margin-top:4px">${esc(c.author || 'Tizim')} · ${dateLabel(c.createdAt)} ${String(c.createdAt || '').slice(11, 16)}</div></div>`; };
-  return { nobar: true, html: `${backhead('Izohlar tarixi', iconbtn('plus', "Izoh qo'shish", '', false, 'data-add'))}${card(`<div style="display:flex;align-items:center;gap:10px">${avatar(l.name, 40, { bg: LEAD_G })}<div style="flex:1"><b>${esc(l.name)}</b><div style="font-size:12px;color:${C.muted}">${cs.length} ta yozuv</div></div>${stPill(l.status)}</div>`)}
-    ${cs.length ? `<div style="display:flex;flex-direction:column;gap:8px">${cs.map(item).join('')}</div>` : empty("Hali izoh yo'q")}`,
-    mount(el) {
-      el.querySelector('[data-add]').onclick = () => open(`${head(l, "Izoh qo'shish")}${area('Izoh', 'id="ct" rows="4"')}${foot()}`, ctx => {
-        ctx.s.querySelector('[data-ok]').onclick = () => { const t = ctx.s.querySelector('#ct').value.trim(); if (t) commit(l, {}, cmt('note', t), 'Izoh saqlandi', ctx); };
-      });
-    } };
-});
-
-// J-LeadRecordings — GET /api/state/call-recordings
-route('/lead/:id/calls', async ({ id }) => {
-  const l = findLead(id); if (!l) return '/leads';
-  const list = await api(`/api/state/call-recordings?lang=${encodeURIComponent(l.language)}&leadId=${encodeURIComponent(id)}`).catch(() => []);
+// J-LeadComments / J-LeadRecordings / J-LeadSurvey (kanvas): lid kartasi ustida bottom sheet (.sheet.cs).
+// Ro'yxatdagi lid oynasidan to'g'ridan-to'g'ri ochiladi; #/lead/:id/... havolalari — lid kartasi + shu oyna.
+const XB = `<button type="button" data-x aria-label="Yopish" style="width:36px;height:36px;border-radius:18px;border:0;background:rgba(22,35,59,0.07);color:#16233B;display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"></path></svg></button>`;
+const csHead = (t, sub) => `<div style="display:flex;align-items:flex-start;gap:10px"><div style="flex:1;min-width:0"><h2 class="h" style="margin:0;font-size:21px;font-weight:700;color:#16233B">${esc(t)}</h2>${sub ? `<div style="font-size:13px;color:#4B5870;margin-top:2px">${esc(sub)}</div>` : ''}</div>${XB}</div>`;
+const hm = v => String(v || '').slice(11, 16);
+const whenL = v => { const d = dateLabel(v); return /^\d\d:\d\d$/.test(d) ? `Bugun, ${d}` : d === 'Kecha' ? `Kecha, ${hm(v)}` : `${d}${hm(v) && !/\d\d:\d\d/.test(d) ? ', ' + hm(v) : ''}`; };
+function csSheet(html, onMount, onClose) {
+  sheet(html, { onMount: (s, close) => {
+    s.classList.add('cs');
+    const done = () => { close(); onClose?.(); };
+    s.querySelectorAll('[data-x]').forEach(x => x.onclick = done);
+    document.querySelector('#sheet-root [data-close]')?.addEventListener('click', () => onClose?.());
+    onMount?.(s, done, close);
+  } });
+}
+export function commentsSheet(l0, onClose) {
+  let l = l0;
+  const paint = () => {
+    const cs = (l.comments || []).slice().sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+    const item = c => { const rem = c.type === 'follow-up-reminder' || c.reminderAt; return `<div style="background:${rem ? 'rgba(220,38,38,0.08)' : 'rgba(255,255,255,0.85)'};border-radius:16px;padding:10px 12px;font-size:14px;line-height:1.4;color:${rem ? '#DC2626' : '#16233B'};white-space:pre-wrap">${esc(c.text || '')}<div style="font-size:12px;color:#4B5870;margin-top:4px;white-space:normal">${esc(c.author || 'Tizim')} · ${esc(dateLabel(c.createdAt).includes(':') ? dateLabel(c.createdAt) : `${dateLabel(c.createdAt)} ${hm(c.createdAt)}`.trim())}</div></div>`; };
+    const canEdit = ['admin', 'rop', 'sales'].includes(store.cab);
+    csSheet(`${csHead('Izohlar tarixi', `${cs.length} ta yozuv`)}
+      <div style="display:flex;flex-direction:column;gap:8px;flex:0 1 auto;min-height:0;overflow:auto">${cs.length ? cs.map(item).join('') : `<div style="font-size:13px;color:#4B5870">Hali izoh yoʻq</div>`}</div>
+      ${canEdit ? `<div style="display:flex;gap:8px;align-items:center;flex:none"><label style="flex:1;height:50px;border-radius:16px;background:rgba(255,255,255,0.85);border:1px solid rgba(22,35,59,0.10);display:flex;align-items:center;padding:0 14px;box-sizing:border-box"><input type="text" id="ct" maxlength="1000" placeholder="Izoh yozing..." aria-label="Izoh" style="flex:1;min-width:0;border:0;outline:0;background:transparent;font-size:15px;font-family:inherit;color:#16233B"></label><button type="button" data-send aria-label="Yuborish" style="width:50px;height:50px;border-radius:16px;border:0;background:#27519F;color:#FFFFFF;display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"></path><path d="M22 2l-7 20-4-9-9-4z"></path></svg></button></div>` : ''}`,
+    (s, done, close) => {
+      const send = async () => {
+        const inp = s.querySelector('#ct'); const t = inp?.value.trim(); if (!t) return;
+        inp.disabled = true;
+        try { const next = { ...l, comments: [...(l.comments || []), cmt('note', t)] }; const saved = await saveLead(l.language, next); l = (saved && saved.id ? saved : null) || allLeads().find(x => x.id === l.id) || next; toast('Izoh saqlandi'); close(); paint(); }
+        catch (e) { inp.disabled = false; toast(e.message, true); }
+      };
+      const b = s.querySelector('[data-send]'); if (b) b.onclick = send;
+      s.querySelector('#ct')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
+    }, onClose);
+  };
+  paint();
+}
+export async function callsSheet(l, onClose) {
+  const list = await api(`/api/state/call-recordings?lang=${encodeURIComponent(l.language)}&leadId=${encodeURIComponent(l.id)}`).catch(() => []);
   const dur = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
-  return { nobar: true, html: `${backhead("Qo'ng'iroq yozuvlari")}${card(`<b>${esc(l.name)}</b><div style="font-size:12.5px;color:${C.muted}">${list.length} ta qo'ng'iroq</div>`)}
-    ${list.length ? card(list.map(r => `<div style="display:flex;align-items:center;gap:10px;padding:8px 0">${tile('phone', r.duration ? C.ok : C.bad, r.duration ? T.ok : T.bad, 36)}<div style="flex:1;min-width:0"><div style="font-weight:600">${dateLabel(r.createdAt)} ${String(r.createdAt || '').slice(11, 16)}</div><div style="font-size:12px;color:${C.muted}">${esc(r.uploadedBy || (r.source === 'beeline' ? 'Telefoniya' : '—'))}${r.duration ? '' : ' · javob bermadi'}</div></div><b style="font-size:13px">${dur(r.duration || 0)}</b>${r.audioAvailable ? `<button type="button" class="ib g" style="width:36px;height:36px" data-play="${esc(r.id)}" aria-label="Eshitish">${svg('mic', 16)}</button>` : ''}</div><audio data-au="${esc(r.id)}" controls style="width:100%;display:none"></audio>`).join(''), 'tight') : empty("Yozuvlar yo'q")}
-    <div style="font-size:12.5px;color:${C.muted};text-align:center">Yozuvlar telefoniya orqali avtomatik saqlanadi</div>`,
-    mount(el) {
-      el.querySelectorAll('[data-play]').forEach(b => b.onclick = async () => {
-        const au = el.querySelector(`[data-au="${b.dataset.play}"]`);
-        try { if (!au.src) { const r = await api(`/api/state/call-recordings/${encodeURIComponent(b.dataset.play)}/audio`, { raw: true, timeout: 60000 }); au.src = URL.createObjectURL(await r.blob()); } au.style.display = 'block'; au.play(); } catch (e) { toast(e.message, true); }
-      });
-    } };
-});
-
-// J-LeadSurvey — ulangan so'rovnoma (@talimchilar_bot / connectedSurvey / englishSurvey / pmtSurvey)
-route('/lead/:id/survey', async ({ id }) => {
-  const l = findLead(id); if (!l) return '/leads';
+  const kind = r => !r.duration ? 'javob bermadi' : r.direction === 'in' || r.direction === 'incoming' ? 'kiruvchi' : 'chiquvchi';
+  const who = r => { const n = String(r.uploadedBy || (r.source === 'beeline' ? 'Telefoniya' : '') || '—').trim().split(/\s+/); return n.length > 1 ? `${n[0]} ${n[1][0]}.` : n[0]; };
+  csSheet(`${csHead("Qoʻngʻiroq yozuvlari", `${list.length} ta qoʻngʻiroq`)}
+    ${list.length ? `<div class="g j2rec" style="border-radius:22px;display:flex;flex-direction:column;padding:6px 14px;gap:0">${list.map(r => `<div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(22,35,59,0.07);color:#16233B"><button type="button" data-play="${esc(r.id)}" ${r.audioAvailable ? '' : 'disabled'} aria-label="Eshitish" style="width:40px;height:40px;border-radius:20px;border:0;background:#27519F;color:#FFFFFF;display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer;${r.audioAvailable ? '' : 'opacity:.45'}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"></path></svg></button><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(whenL(r.createdAt))}</div><div style="font-size:12.5px;color:#4B5870;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(who(r))} · ${kind(r)}</div></div><span style="font-size:13px;font-weight:700;color:#4B5870">${dur(r.duration || 0)}</span></div>`).join('')}</div><audio data-au controls style="width:100%;display:none;flex:none"></audio><style>.j2rec>:last-child{border-bottom:none!important}</style>` : `<div style="font-size:13px;color:#4B5870">Yozuvlar yoʻq</div>`}
+    <div style="font-size:12.5px;color:#4B5870">Yozuvlar telefoniya orqali avtomatik saqlanadi</div>`,
+  s => {
+    const au = s.querySelector('[data-au]');
+    s.querySelectorAll('[data-play]').forEach(b => b.onclick = async () => {
+      try { const r = await api(`/api/state/call-recordings/${encodeURIComponent(b.dataset.play)}/audio`, { raw: true, timeout: 60000 }); if (au.src) URL.revokeObjectURL(au.src); au.src = URL.createObjectURL(await r.blob()); au.style.display = 'block'; au.play(); } catch (e) { toast(e.message, true); }
+    });
+  }, onClose);
+}
+export function surveySheet(l, onClose) {
   const sv = l.connectedSurvey || l.leadSurvey || l.survey || l.englishSurvey || l.pmtSurvey;
-  const LBL = { level: 'Til darajasi', who: 'Kim qoldirgan', contactPerson: 'Kim qoldirgan', age: 'Yoshi', region: 'Hudud', address: 'Hudud', goals: 'Maqsad', goal: 'Maqsad', gender: 'Jinsi', englishBefore: 'Ingliz tili', mathLevel: 'Matematika', pmtBefore: 'Avval PMT' };
-  const rows = sv ? Object.entries(sv).filter(([k, v]) => v !== '' && v != null && !/At$|By$|^id$/.test(k) && typeof v !== 'object' || Array.isArray(v)).map(([k, v]) => kv(LBL[k] || k, Array.isArray(v) ? v.join(', ') : String(v))).join('') : '';
-  return { nobar: true, html: `${backhead("Ulangan so'rovnoma")}${sv ? card(`<div style="display:flex;align-items:center;gap:10px">${tile('file', C.brand, T.brand, 40)}<div style="flex:1"><b>${esc(sv.title || "Ota-onalar so'rovnomasi")}</b><div style="font-size:12px;color:${C.muted}">${esc(sv.source || '@talimchilar_bot')} · ${dateLabel(sv.createdAt || sv.updatedAt)}</div></div>${pill('Ulangan', C.ok, T.ok)}</div>${rows}`, '', 'gap:8px') : empty("Bu lidga so'rovnoma ulanmagan")}
-    ${sv && ['admin', 'rop', 'sales'].includes(store.cab) ? btn('Lid kartasiga ko\'chirish', 'check', 'p', 'data-cp') : ''}`,
-    mount(el) {
-      el.querySelector('[data-cp]') && (el.querySelector('[data-cp]').onclick = async () => {
-        const age = Number(sv.age); const patch = { englishSurvey: { ...(l.englishSurvey || {}), level: sv.level || '', who: sv.who || sv.contactPerson || '', age: age || '', gender: sv.gender || '', goals: [].concat(sv.goals || sv.goal || []), updatedAt: now(), updatedBy: ME() } };
-        try { await saveLead(l.language, { ...l, ...patch }); toast("Lid kartasiga ko'chirildi"); history.back(); } catch (e) { toast(e.message, true); }
-      });
-    } };
-});
+  const LBL = { level: 'Til darajasi', who: 'Kim qoldirgan', contactPerson: 'Kim qoldirgan', age: 'Yoshi', region: 'Hudud', address: 'Hudud', goals: 'Maqsad', goal: 'Maqsad', parent: 'Ota-ona', time: 'Qulay vaqt', gender: 'Jinsi', englishBefore: 'Ingliz tili', mathLevel: 'Matematika', pmtBefore: 'Avval PMT' };
+  const rows = sv ? Object.entries(sv).filter(([k, v]) => v !== '' && v != null && !/At$|By$|^id$|^title$|^source$/.test(k) && typeof v !== 'object' || Array.isArray(v)).map(([k, v]) => `<div style="display:flex;justify-content:space-between;gap:10px;font-size:14px"><span style="color:#4B5870">${esc(LBL[k] || k)}</span><span style="font-weight:600;text-align:right">${esc(Array.isArray(v) ? v.join(', ') : String(v))}</span></div>`).join('') : '';
+  const canCopy = sv && ['admin', 'rop', 'sales'].includes(store.cab);
+  csSheet(`${csHead("Ulangan soʻrovnoma")}
+    ${sv ? `<div class="g" style="border-radius:20px;display:flex;flex-direction:column;padding:6px 14px"><div style="display:flex;align-items:center;gap:12px;padding:10px 0;color:#16233B"><div aria-hidden="true" style="width:34px;height:34px;border-radius:11px;background:rgba(124,58,237,0.12);color:#7C3AED;display:flex;align-items:center;justify-content:center;flex-shrink:0">${svg('file', 17)}</div><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600">${esc(sv.title || "Ota-onalar soʻrovnomasi")}</div><div style="font-size:12.5px;color:#4B5870;margin-top:2px">${esc(sv.source || '@talimchilar_bot')} · ${esc(dateLabel(sv.createdAt || sv.updatedAt))}</div></div><span style="display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:12px;background:rgba(21,128,61,0.12);color:#15803D;font-size:12px;font-weight:600;white-space:nowrap">Ulangan</span></div></div>
+      ${rows ? `<div class="g" style="border-radius:22px;padding:16px;display:flex;flex-direction:column;gap:12px">${rows}</div>` : ''}` : `<div style="font-size:13px;color:#4B5870">Bu lidga soʻrovnoma ulanmagan</div>`}
+    ${canCopy ? `<button type="button" data-cp style="flex:none;height:50px;border-radius:16px;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;background:#27519F;color:#FFFFFF;border:0;box-shadow:0 8px 20px rgba(39,81,159,0.30);font-family:inherit;cursor:pointer">${svg('check', 18)}Lid kartasiga koʻchirish</button>` : ''}`,
+  (s, done) => {
+    const b = s.querySelector('[data-cp]'); if (!b) return;
+    b.onclick = async () => {
+      const age = Number(sv.age); const patch = { englishSurvey: { ...(l.englishSurvey || {}), level: sv.level || '', who: sv.who || sv.contactPerson || '', age: age || '', gender: sv.gender || '', goals: [].concat(sv.goals || sv.goal || []), updatedAt: now(), updatedBy: ME() } };
+      try { await saveLead(l.language, { ...l, ...patch }); toast("Lid kartasiga koʻchirildi"); done(); } catch (e) { toast(e.message, true); }
+    };
+  }, onClose);
+}
+// Havola bilan ochilganda: lid kartasi sahifasi + ustida oyna; oyna yopilsa — orqaga (lid kartasiga)
+async function overLeadCard(id, open) {
+  const l = findLead(id); if (!l) return '/leads';
+  const m = match('/lead/' + encodeURIComponent(id));
+  const base = await m.r.handler({ ...m.p, q: {}, path: '/lead/' + id });
+  if (typeof base === 'string') return base;
+  return { ...base, mount(el) { base.mount?.(el); open(l, () => { if (/\/(comments|calls|survey)$/.test(location.hash)) history.length > 1 ? history.back() : go('/lead/' + encodeURIComponent(id), true); }); } };
+}
+route('/lead/:id/comments', ({ id }) => overLeadCard(id, commentsSheet));
+route('/lead/:id/calls', ({ id }) => overLeadCard(id, callsSheet));
+route('/lead/:id/survey', ({ id }) => overLeadCard(id, surveySheet));
 
 // J-LeadFilter — lidlar ro'yxati filtri (localStorage'da)
 export const leadFilter = () => { try { return JSON.parse(localStorage.getItem('jm_lead_filter') || '{}'); } catch { return {}; } };

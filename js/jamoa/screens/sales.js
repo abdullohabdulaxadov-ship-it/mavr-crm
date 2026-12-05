@@ -12,7 +12,13 @@ export const ST_COLOR = s => ({ 'yangi-lidlar': [C.brand, T.brand], 'tolov-yopil
 export const stPill = s => { const [c, b] = ST_COLOR(s); return pill(stLabel(s), c, b); };
 
 export const allLeads = () => Object.entries(store.state?.leads || {}).flatMap(([lang, arr]) => (arr || []).map(l => ({ ...l, language: l.language || lang })));
-export const managers = () => store.state?.salesManagers || [];
+// Sotuv menejerlari — desktop (leadsV2 managers()) bilan bir manba: HR xodimlari (sotuv-menejeri), salesManagers jadvali qo'shimcha
+export const managers = () => {
+  const st = store.state || {}; const out = []; const seen = new Set();
+  (st.hrEmployees || []).filter(e => /^sotuv[-_]menejeri$/.test(String(e.role || '')) && !e.archived).forEach(e => { seen.add(e.id); out.push({ id: e.id, name: e.name, avatar: e.avatar || e.photo || '' }); });
+  (st.salesManagers || []).forEach(m => { if (m?.id && !seen.has(m.id)) { seen.add(m.id); out.push(m); } });
+  return out;
+};
 // Ism manbasi: salesManagers → hrEmployees (id/linkedManagerId) → lid ichidagi managerName (desktop bilan bir xil zanjir)
 export const mgrName = id => {
   if (!id) return '';
@@ -252,7 +258,8 @@ route('/lead/:id/edit', async ({ id }) => {
 route('/rating', async ({ q }) => {
   const mk = monthKey(); const per = q.p || 'm'; const view = 'res'; // Bonus («Merralar») ko'rinishi olib tashlandi
   const d0 = new Date(); const from = per === 'd' ? iso(d0) : per === 'w' ? iso(new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() - ((d0.getDay() + 6) % 7))) : '';
-  const st = mgrStats(mk, from).sort((a, b) => b.deals - a.deals || b.sum - a.sum || b.leads - a.leads);
+  const by = q.s === 'sum' ? 'sum' : 'deals'; // kanvas J-SalesRating: «Aylanma ▾» — saralash mezoni
+  const st = mgrStats(mk, from).sort((a, b) => by === 'sum' ? (b.sum - a.sum || b.deals - a.deals) : (b.deals - a.deals || b.sum - a.sum || b.leads - a.leads));
   const top = st.slice(0, 3); const colors = ['#F59E0B', '#94A3B8', '#EA580C'];
   const order = top.length === 3 ? [top[1], top[0], top[2]] : top;
   const pod = order.map(m => { const place = top.indexOf(m); const h = [190, 150, 130][place];
@@ -270,11 +277,12 @@ route('/rating', async ({ q }) => {
   const sec = (t, inner) => `<section class="g" style="border-radius:20px;padding:14px">${t ? `<b class="h" style="font-size:15px">${esc(t)}</b>` : ''}${inner}</section>`;
   const teamSec = teams.length ? sec('Jamoa', teams.map(([rop, ids]) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;box-sizing:content-box;padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px"><span>${esc(mgrName(rop) || 'ROP')} jamoasi<div style="font-size:11.5px;color:#4A5873">${esc(ids.map(id => String(mgrName(id) || '').split(/\s+/)[0]).filter(Boolean).slice(0, 3).join(' · '))}</div></span><b style="white-space:nowrap">${ids.length} menejer</b></div>`).join('')) : '';
   const html = `${subhead(`Sotuv bo'limi · ${MN[d0.getMonth()]}`, 'Reyting', '')}
-    <div style="display:flex;gap:6px;align-items:center">${pseg}</div>
+    <div style="display:flex;gap:6px;align-items:center">${pseg}<button type="button" class="g" data-by style="flex:1;padding:10px 12px;border-radius:13px;font-size:12px;font-weight:700;color:#16233B;border:0;font-family:inherit;cursor:pointer">${by === 'sum' ? 'Aylanma' : 'Bitimlar'} ▾</button></div>
     ${anyDeal || view !== 'res' ? `${top.length && anyDeal ? `<div style="display:flex;gap:8px;align-items:flex-end">${pod}</div>` : ''}${sec('', table)}`
     : sec('', `<div style="text-align:center;padding:22px 8px"><div style="width:56px;height:56px;margin:0 auto 10px;border-radius:18px;background:rgba(39,81,159,.1);color:${C.brand};display:grid;place-items:center">${svg('trophy', 26)}</div><b style="font-size:15px">Hali bitim yo'q</b><div style="font-size:12.5px;color:#4A5873;margin-top:4px">Shu davrda birorta lid o'quvchiga aylantirilmagan. Birinchi sotuvdan keyin reyting shu yerda chiqadi.</div></div>`)}
     ${teamSec}`;
-  return { html, mount(el) { const nav = p => go('/rating?' + new URLSearchParams({ p: per, v: view, ...p }), true);
+  return { html, mount(el) { const nav = p => go('/rating?' + new URLSearchParams({ p: per, v: view, s: by, ...p }), true);
+    el.querySelector('[data-by]').onclick = () => sheet(`<h3>Saralash</h3>${[['deals', 'Bitimlar soni'], ['sum', 'Aylanma (soʻm)']].map(([v, l]) => `<button type="button" class="opt ${v === by ? 'on' : ''}" data-sb="${v}"><span style="flex:1">${l}</span></button>`).join('')}`, { onMount: (s2, close) => s2.querySelectorAll('[data-sb]').forEach(b => b.onclick = () => { close(); nav({ s: b.dataset.sb }); }) });
     el.querySelectorAll('[data-p]').forEach(b => b.onclick = () => nav({ p: b.dataset.p })); el.querySelectorAll('[data-v]').forEach(b => b.onclick = () => nav({ v: b.dataset.v }));
   } };
 });
