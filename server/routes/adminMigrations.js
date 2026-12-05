@@ -5,6 +5,7 @@ const { authRequired } = require('../middleware/auth');
 const sg = require('../services/studyGroups');
 const pmt = require('../services/pmtMemberMigration').createService({ pool, groups: sg, upsertLeadWithClient });
 const staffDemo = require('../services/staffDemo');
+const staffLogins = require('../services/staffLogins');
 
 const r = express.Router();
 const adminOnly = (req, res, next) => (req.user?.role === 'admin' && req.user?.realRole !== 'administrator'
@@ -21,5 +22,8 @@ r.post('/pmt-members/apply', h('POST pmt apply', async req => { await sg.ensureS
 r.get('/staff-demo/preview', h('GET staff-demo preview', () => staffDemo.preview(pool)));
 r.post('/staff-demo/apply', h('POST staff-demo apply', req => staffDemo.apply(pool, ids(req), req.user)));
 r.post('/staff-demo/unhide', h('POST staff-demo unhide', req => staffDemo.unhide(pool, ids(req), req.user)));
+// Akkaunti yo'q faol oddiy xodimlarga login (telefon) + parol (oxirgi 4 raqam) — parol javobda ko'rsatilmaydi
+r.get('/staff-logins/preview', h('GET staff-logins preview', () => staffLogins.preview(pool)));
+r.post('/staff-logins/apply', h('POST staff-logins apply', req => staffLogins.apply(pool, ids(req))));
 
 module.exports = r;
