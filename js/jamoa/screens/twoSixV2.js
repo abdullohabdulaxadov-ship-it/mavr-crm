@@ -159,9 +159,11 @@ function bindRec(el) {
 }
 
 export async function recHome() {
-  const [d, att] = await Promise.all([api('/api/books'), api('/api/attendance/team-day').catch(() => null)]);
+  // «Davomat belgilanmagan» — D-B1 «Bugun belgilanmagan davomat» bilan bir manba (home-summary.attendance);
+  // avval xodimlar davomati (/api/attendance/team-day) dan olinardi — unda bu maydon yo'q, doim «0/—»
+  const [d, hs] = await Promise.all([api('/api/books'), api('/api/v2/home-summary').catch(() => null)]);
   const st = d.stats;
-  const notMarked = att?.unmarkedGroups ?? null;
+  const notMarked = hs?.attendance?.unmarkedGroups ?? null;
   const box = (l, v, s) => `<div class="g" style="border-radius:18px;padding:12px"><div style="font-size:11px;font-weight:700;color:#33415C;text-transform:uppercase">${l}</div><div class="h" style="font-size:20px;font-weight:700">${v}</div><div style="font-size:11.5px;color:${C.brand};font-weight:600">${s}</div></div>`;
   const q = d.rows.filter(r => r.state === 'topshirildi');
   const bS = 'flex:1;text-align:center;padding:12px;border-radius:12px;font-weight:700;font-size:12.5px';

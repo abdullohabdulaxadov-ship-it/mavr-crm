@@ -86,7 +86,7 @@ r.get('/home-summary', authRequired, h('GET home summary', async req => {
     const todayItems = income ? income.items.filter(x => x.date === today) : [];
     // Bugungi davomat to'ldirish — D-B1 «Bugun belgilanmagan davomat [N] guruh» va J-AdminHome2 «Davomat to'ldirish [%]»
     // (bir manba: bugun dars kuni bo'lgan faol guruhlar × faol a'zolar × study_attendance belgilari; ustoz — o'z guruhlari)
-    const tg = [...(await sg.groupsForUser(pool, req.user)).values()].filter(g => g.status === 'active' && !g.archived && (g.weekdays || []).includes(sg.dateWeekday(today)) && (!g.startDate || g.startDate <= today));
+    const tg = [...(await sg.groupsForUser(pool, req.user).catch(() => new Map())).values()].filter(g => g.status === 'active' && !g.archived && (g.weekdays || []).includes(sg.dateWeekday(today)) && (!g.startDate || g.startDate <= today));
     const tIds = tg.map(g => g.id);
     const attR = tIds.length ? (await pool.query(`SELECT m.group_id, COUNT(*)::int AS members, COUNT(a.student_id)::int AS marked
             FROM study_group_members m LEFT JOIN study_attendance a ON a.group_id = m.group_id AND a.student_id = m.student_id AND a.date = $2::date
