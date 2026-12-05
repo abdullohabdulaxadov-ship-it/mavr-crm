@@ -61,6 +61,9 @@ app.set('trust proxy', 1);
 // so'rov va javob o'zgarishsiz oqim sifatida uzatiladi (server/services/studentAppProxy.js).
 const STUDENT_APP_URL = String(process.env.STUDENT_APP_URL || '').trim();
 if (STUDENT_APP_URL) app.use('/student', require('./services/studentAppProxy').createProxy(STUDENT_APP_URL));
+// Sir bo'lmasa mavr-app'ning X-Mavr-Client-* imzosi tekshirilmaydi — login cheklovi barcha o'quvchilar uchun bitta IP'da
+if (STUDENT_APP_URL && !String(process.env.STUDENT_APP_SHARED_SECRET || '').trim())
+    console.warn('[student-app] STUDENT_APP_URL bor, lekin STUDENT_APP_SHARED_SECRET yo\'q — mavr-app so\'rovlari asl IP\'siz (login cheklovi bitta IP\'da). Ikkala servisga bir xil sir qo\'ying.');
 
 // ── Xavfsizlik middleware'lari ────────────────────────────────────────────────
 

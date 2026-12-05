@@ -131,11 +131,12 @@ function createService({ pool }) {
             const patch = { login, appLoginAuto: false, appLoginAt: new Date().toISOString(), appLoginBy: String(user.id), appLoginByName: byName };
             if (password) patch.passwordHash = bcrypt.hashSync(password, 10);
             if (courseId !== undefined) patch.platformCourseId = courseId;
-            await client.query("UPDATE students SET extra_data = (COALESCE(extra_data, '{}'::jsonb) - 'appLoginNotice') || $2::jsonb WHERE id = $1", [row.id, JSON.stringify(patch)]);
+            // Javob bazadagi joriy holatdan (appLoginNotice o'chirilgan) — eski eslatma qaytmasin
+            const { rows: [upd] } = await client.query("UPDATE students SET extra_data = (COALESCE(extra_data, '{}'::jsonb) - 'appLoginNotice') || $2::jsonb WHERE id = $1 RETURNING extra_data", [row.id, JSON.stringify(patch)]);
             // Parol almashtirildi — eski ilova sessiyalari bekor (o'quvchi yangi parol bilan qayta kiradi)
             if (password && extra.passwordHash) await client.query('DELETE FROM sessions WHERE user_id = $1', [row.id]);
             await client.query('COMMIT');
-            return { ok: true, ...publicState(row.id, { ...extra, ...patch }), passwordChanged: !!password };
+            return { ok: true, ...publicState(row.id, upd?.extra_data || { ...extra, ...patch, appLoginNotice: undefined }), passwordChanged: !!password };
         } catch (err) {
             await client.query('ROLLBACK').catch(() => {});
             throw err;
