@@ -940,6 +940,8 @@ async function applyLeaveDecision(botUser, id, status, note, chatId) {
         await tg.sendMessage(chatId, `⚠️ ${esc(err.message)}`, { reply_markup: menuFor(botUser.role) });
         return null;
     }
+    // CRM'dagi kabi: tasdiqlangan ruxsat kunlaridagi avto kechikish jarimasi bekor (routes/leaves.js bilan yagona funksiya)
+    if (status === 'approved') await leaves.cancelLateForApprovedLeave(request, botUser.name || 'Bot').catch(e => console.error('[bot] late cancel', e.message));
     await leaves.closeApproverMessages(request, leaves.summaryText(request)).catch(() => {});
     try {
         const owner = await ident.recipientByEmployeeId(request.employeeId);
@@ -1350,6 +1352,7 @@ async function handleMessage(message) {
 
 module.exports = {
     notifyLeaveApprovers,
+    applyLeaveDecision,
     BTN,
     MENUS,
     RESULT_LABELS,

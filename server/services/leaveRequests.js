@@ -519,7 +519,29 @@ async function announceDecision(request) {
     return notified;
 }
 
+// Tasdiqlangan ruxsat kunlariga avval yozilgan avto kechikish jarimasi bekor qilinadi (ruxsatli kun — jarima yo'q).
+// Yagona joy: CRM (routes/leaves.js) va @mavriy_bot (botHandlers.applyLeaveDecision) ikkalasi shuni chaqiradi.
+// Har bekor qilish penalty_events tarixiga ham yoziladi (Jamoa «Jarima tarixi»da ko'rinadi).
+const LEAVE_LATE_CANCEL_REASON = 'Ruxsat tasdiqlandi — kechikish hisoblanmaydi';
+async function cancelLateForApprovedLeave(request, actor) {
+    if (request?.status !== 'approved' || !request.employeeId || !request.from) return [];
+    const penalties = require('./penalties');
+    const { rows } = await pool.query(`SELECT id FROM staff_penalties WHERE employee_id = $1 AND kind = 'late' AND status = 'active'
+        AND date BETWEEN $2::date AND $3::date`, [String(request.employeeId), request.from, request.to || request.from]).catch(() => ({ rows: [] }));
+    const done = [];
+    for (const r of rows) {
+        try {
+            await penalties.cancelPenalty(String(r.id), LEAVE_LATE_CANCEL_REASON, actor || 'Tizim');
+            done.push(String(r.id));
+            await require('./hrV2').logEvent(pool, r.id, 'cancelled', actor || 'Tizim', `${LEAVE_LATE_CANCEL_REASON} (ruxsat #${request.id})`)
+                .catch(e => console.error('[leaves] late cancel event', e.message));
+        } catch (e) { console.error('[leaves] late cancel', e.message); }
+    }
+    return done;
+}
+
 module.exports = {
+    cancelLateForApprovedLeave,
     LEAVE_KINDS,
     LEAVE_KIND_KEYS,
     LEAVE_STATUSES,

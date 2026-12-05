@@ -43,14 +43,8 @@ const handle = (where, fn) => async (req, res) => {
 
 // Qarordan keyin: xodimga xabar + rahbarlardagi tugmali xabarni yopish (javob kutilmaydi)
 const announce = request => leaves.announceDecision(request).catch(() => {});
-// Tasdiqlangan ruxsat kunlariga avval yozilgan avto kechikish jarimasi bekor qilinadi (ruxsatli kun — jarima yo'q)
-async function clearLateForLeave(request, actor) {
-    if (request?.status !== 'approved' || !request.employeeId || !request.from) return;
-    const penalties = require('../services/penalties');
-    const { rows } = await pool.query(`SELECT id FROM staff_penalties WHERE employee_id = $1 AND kind = 'late' AND status = 'active'
-        AND date BETWEEN $2::date AND $3::date`, [String(request.employeeId), request.from, request.to || request.from]).catch(() => ({ rows: [] }));
-    for (const r of rows) await penalties.cancelPenalty(r.id, 'Ruxsat tasdiqlandi — kechikish hisoblanmaydi', actor).catch(e => console.error('[leaves] late cancel', e.message));
-}
+// Tasdiqlangan ruxsat kunlaridagi avto kechikish jarimasi — yagona funksiya (bot ham shuni chaqiradi)
+const clearLateForLeave = (request, actor) => leaves.cancelLateForApprovedLeave(request, actor);
 
 // O'z-o'ziga xizmat (Jamoa App «Ruxsat so'rash»): xodim faqat O'ZINING so'rovlarini ko'radi va faqat o'zi
 // uchun «kutilmoqda» so'rov yaratadi. Xodim login orqali hr_employees'ga bog'lanadi (Face ID bilan bir xil).
