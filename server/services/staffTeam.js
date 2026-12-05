@@ -93,7 +93,7 @@ async function setMember(pool, user, employeeId, ropId) {
 async function setAvatar(pool, user, employeeId, avatar) {
     if (!hrV2.isHrOrAdmin(user)) throw fail('Faqat HR yoki admin', 403);
     const TEAM_AV = require('./teamAvatar');
-    if (!TEAM_AV.isV2Avatar(avatar)) throw fail('Faqat yangi jamoa avatarlari (images/team/v2)');
+    if (typeof avatar !== 'string' || !TEAM_AV.isV2Avatar(avatar)) throw fail('Faqat yangi jamoa avatarlari (images/team/v2)');
     const { rows: [e] } = await pool.query('SELECT id, name, role, login, first_name, last_name FROM hr_employees WHERE id = $1', [String(employeeId || '')]);
     if (!e) throw fail('Xodim topilmadi', 404);
     if (!hrV2.isAdmin(user) && !A.hrCanManage(A.fromRow(e), await A.loadAccountIndex(pool))) throw fail(A.DENY.error, 403);

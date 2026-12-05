@@ -19,7 +19,7 @@ function loadV2() {
 }
 const TEAM_V2 = loadV2();
 const v2Url = id => `/images/team/v2/${id}.webp`;
-const isV2Avatar = v => { const m = String(v || '').match(V2_RE); return !!m && TEAM_V2[m[1]].includes(m[1] + m[2]); };
+const isV2Avatar = v => { if (typeof v !== 'string') return false; const m = v.match(V2_RE); return !!m && TEAM_V2[m[1]].includes(m[1] + m[2]); };
 const isOldTeamAvatar = v => TEAM_RE.test(String(v || ''));
 const isTeamAvatar = v => isOldTeamAvatar(v) || isV2Avatar(v);
 
