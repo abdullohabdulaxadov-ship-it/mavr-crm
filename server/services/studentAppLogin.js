@@ -57,18 +57,33 @@ async function assertCanManage(client, pool, user, row) {
     if (!leadBoard.leadInScope(scope, { managerId })) throw fail("Bu o'quvchi sizning jamoangizda emas", 403);
 }
 
-// Login boshqa o'quvchi yoki xodimda bandmi (katta-kichik harf farqsiz; telefon-loginlar oxirgi 9 raqam bo'yicha)
+// Login boshqa o'quvchi yoki xodimda bandmi (katta-kichik harf farqsiz; telefon-loginlar oxirgi 9 raqam bo'yicha).
+// Student App 2-QA: boshqa o'quvchining TELEFONI ham band hisoblanadi (o'quvchi telefoni = uning kelajakdagi avto logini).
 async function loginTaken(client, login, studentId) {
     const key = loginKey(login);
     const lower = login.toLowerCase();
-    const { rows: st } = await client.query(`SELECT id, extra_data->>'login' AS login FROM students
-        WHERE id <> $1 AND COALESCE(extra_data->>'login', '') <> ''`, [studentId]);
-    if (st.some(r => String(r.login).trim().toLowerCase() === lower || loginKey(r.login) === key)) return 'student';
+    const { rows: st } = await client.query(`SELECT id, extra_data->>'login' AS login, phone FROM students
+        WHERE id <> $1 AND (COALESCE(extra_data->>'login', '') <> '' OR COALESCE(phone, '') <> '')`, [studentId]);
+    if (st.some(r => (r.login && (String(r.login).trim().toLowerCase() === lower || loginKey(r.login) === key))
+        || (key.startsWith('p:') && phoneLogin(r.phone) && loginKey(phoneLogin(r.phone)) === key))) return 'student';
     const { rows: us } = await client.query("SELECT email FROM users WHERE role <> 'student' AND COALESCE(email, '') <> ''");
     if (us.some(r => String(r.email).trim().toLowerCase() === lower || loginKey(r.email) === key)) return 'staff';
     const { rows: hr } = await client.query("SELECT login FROM hr_employees WHERE COALESCE(login, '') <> ''");
     if (hr.some(r => String(r.login).trim().toLowerCase() === lower || loginKey(r.login) === key)) return 'staff';
     return '';
+}
+
+async function staffName(client, user) {
+    const { rows: [u] } = await client.query('SELECT name, email FROM users WHERE id = $1', [String(user?.id || '')]).catch(() => ({ rows: [] }));
+    const own = String(u?.name || '').trim();
+    if (own && own !== String(u?.email || '').trim()) return own;
+    const key = loginKey(u?.email || user?.email || '');
+    if (key) {
+        const { rows: hr } = await client.query("SELECT name, login FROM hr_employees WHERE COALESCE(login, '') <> ''").catch(() => ({ rows: [] }));
+        const m = hr.find(r => loginKey(r.login) === key && String(r.name || '').trim());
+        if (m) return String(m.name).trim();
+    }
+    return own || 'Xodim';
 }
 
 function publicState(id, extra) {
@@ -106,8 +121,14 @@ function createService({ pool }) {
             await assertCanManage(client, pool, user, row);
             const extra = row.extra_data && typeof row.extra_data === 'object' ? row.extra_data : {};
             if (!password && !extra.passwordHash) throw fail("Parol kamida 4 ta belgi bo'lsin");
+            // Student App 2-QA: telefon ko'rinishidagi login faqat shu o'quvchining O'Z telefoni bo'lishi mumkin
+            // (avto login ham faqat students.phone'dan) — boshqa o'quvchining raqamini band qilib qo'yib bo'lmaydi
+            if (loginKey(login).startsWith('p:') && loginKey(login) !== loginKey(phoneLogin(row.phone)) && loginKey(login) !== loginKey(extra.login || ''))
+                throw fail("Telefon ko'rinishidagi login faqat o'quvchining o'z telefon raqami bo'lishi mumkin — boshqa login kiriting", 400, 'LOGIN_NOT_OWN_PHONE');
             if (await loginTaken(client, login, row.id)) throw fail('Bu login band — boshqa login kiriting', 409, 'LOGIN_TAKEN');
-            const patch = { login, appLoginAuto: false, appLoginAt: new Date().toISOString(), appLoginBy: String(user.id), appLoginByName: String(user.name || user.email || '') };
+            // Kim berdi — xodim ISMI (email/login emas): users.name, bo'lmasa HR yozuvidagi ism
+            const byName = await staffName(client, user);
+            const patch = { login, appLoginAuto: false, appLoginAt: new Date().toISOString(), appLoginBy: String(user.id), appLoginByName: byName };
             if (password) patch.passwordHash = bcrypt.hashSync(password, 10);
             if (courseId !== undefined) patch.platformCourseId = courseId;
             await client.query("UPDATE students SET extra_data = (COALESCE(extra_data, '{}'::jsonb) - 'appLoginNotice') || $2::jsonb WHERE id = $1", [row.id, JSON.stringify(patch)]);
