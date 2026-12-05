@@ -203,7 +203,7 @@ async function give(pool, user, id) {
 // Eski profil belgisi (students.extra_data.bookGiven, oqimdan oldin qo'yilgan) — oqimda «berildi» bo'lmasa hisobga olinadi.
 async function forStudent(pool, user, studentId) {
     const key = roleKey(user);
-    if (!user || user.role === 'student') throw httpError(403, "Ruxsat yo'q");
+    if (!user || user.role === 'student' || !VIEW_ROLES.includes(key)) throw httpError(403, "Ruxsat yo'q");
     const { rows: [st] } = await pool.query(`SELECT id, COALESCE(extra_data->>'bookGiven', '') = 'true' AS legacy FROM students WHERE id = $1`, [String(studentId || '')]);
     if (!st) throw httpError(404, "O'quvchi topilmadi");
     const { rows: orders } = await pool.query('SELECT id, part, state, amount, given_at, given_by FROM book_orders WHERE student_id = $1', [st.id]);
