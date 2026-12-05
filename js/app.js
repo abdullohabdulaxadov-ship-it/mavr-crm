@@ -6827,7 +6827,7 @@ function closeModal() {
     overlay?.querySelectorAll('[data-parent-secret]').forEach(input => { input.value = ''; });
     const modal = overlay?.querySelector('.modal');
     if (modal) modal.classList.remove('modal--wide');
-    if (modal?.classList.contains('modal--g3')) { modal.classList.remove('modal--g3'); document.body.classList.remove('g3-open', 'g3-lead'); if (typeof paintGroups === 'function' && _groupsView.mode === 'list') paintGroups(); }
+    if (modal?.classList.contains('modal--g3')) { modal.classList.remove('modal--g3'); document.body.classList.remove('g3-open', 'g3-lead', 'g3-staff'); if (typeof paintGroups === 'function' && _groupsView.mode === 'list') paintGroups(); }
     if (overlay) overlay.style.display = 'none';
     document.body.classList.remove('modal-open');
     if (_groupModalKeyHandler) document.removeEventListener('keydown', _groupModalKeyHandler, true);
@@ -32991,7 +32991,41 @@ function openAddEmployeeModal() {
         `<option value="${d}">${escapeHtml(d)}</option>`
     ).join('');
 
-    openModal("Yangi xodim qo'shish",
+    // D-H7 (V2): kanvas uslubi — 874px karta, 3 ustunli maydonlar. Rahbar qarori: parolni admin/HR o'zi qo'yadi
+    // («havola yuborish» oqimi yo'q); jins, tug'ilgan sana va parol majburiy (server ham tekshiradi).
+    const g3 = document.body.classList.contains('v2');
+    const sf = (label, ctl, req = false, extra = '') => `<label class="sg3-f"${extra}><span>${label}${req ? ' <i aria-hidden="true">*</i>' : ''}</span>${ctl}</label>`;
+    const today10 = new Date().toISOString().slice(0, 10);
+    if (g3) openModal("Xodim qo'shish", `<div class="staff-g3">
+            <div class="sg3-head"><div><h2 class="h">Xodim qo'shish</h2><div class="sg3-sub">Login yaratiladi — parolni admin yoki HR o'zi qo'yadi, xodim shu login va parol bilan kiradi</div></div><button type="button" aria-label="Yopish" data-g3-close class="sg3-x"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+            <div class="sg3-grid">
+                ${sf('Ism', '<input type="text" id="empFirstName" autocomplete="off">', true)}
+                ${sf('Familiya', '<input type="text" id="empLastName" autocomplete="off">', true)}
+                ${sf('Telefon', '<input type="tel" id="empPhone" value="+998 " inputmode="tel" autocomplete="off">', true)}
+                ${sf('Lavozim', `<select id="empRole">${roleOptions}</select>`, true)}
+                ${sf("Bo'lim", `<select id="empDepartment">${deptOptions}</select>`)}
+                ${sf('Jinsi', '<select id="empGender"><option value="">Tanlang</option><option value="erkak">Erkak</option><option value="ayol">Ayol</option></select>', true)}
+                ${sf("Tug'ilgan sana", `<input type="date" lang="en-GB" id="empBirthDate" max="${today10}">`, true)}
+                ${sf('Ishga kirgan', `<input type="date" lang="en-GB" id="empStartDate" value="${today10}">`, true)}
+                ${sf('Email', '<input type="email" id="empEmail" placeholder="ixtiyoriy" autocomplete="off">')}
+            </div>
+            ${employeeLangsHtml(['english'])}
+            ${trialGroupLinkHtml()}
+            <div class="sg3-grid">
+                ${sf('Login', '<input type="text" id="empLogin" placeholder="telefon raqami (avtomatik)" readonly autocomplete="username">')}
+                ${sf('Parol', `<span class="sg3-pw"><input type="password" id="empPassword" placeholder="kamida 4 belgi" autocomplete="new-password"><button type="button" id="empPasswordEye" tabindex="-1" aria-label="Parolni ko'rsat"><svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></span>`, true)}
+                ${sf('Holati', '<select id="empStatus"><option value="active">Faol</option><option value="inactive">Nofaol</option></select>')}
+            </div>
+            <details class="sg3-docs"><summary>Shaxsiy hujjatlar (ixtiyoriy) — karta, pasport, manzil</summary><div class="sg3-grid">
+                ${sf('Plastik karta raqami', '<input type="text" id="empCardNumber" placeholder="8600 XXXX XXXX XXXX">')}
+                ${sf('Pasport seriyasi', '<input type="text" id="empPassportSeries" placeholder="AB1234567">')}
+                ${sf('Yashash manzili', '<input type="text" id="empAddress" placeholder="Shahar, tuman, ko\'cha">')}
+            </div></details>
+            <div class="sg3-foot"><span class="sg3-ava" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></span><span class="sg3-avt">Avatar — jinsiga qarab Jamoa App'dagi rasmlardan avtomatik tanlanadi</span>
+                <button type="button" class="g sg3-cancel" id="cancelAddEmployee">Bekor</button>
+                <button type="button" class="sg3-save" id="saveAddEmployee"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Saqlash</button></div>
+        </div>`, '', { g3: true });
+    else openModal("Yangi xodim qo'shish",
         `<div style="display:flex;gap:10px">
             <div class="form-group" style="flex:1">
                 <label>Ism <span style="color:var(--danger)">*</span></label>
@@ -33078,6 +33112,12 @@ function openAddEmployeeModal() {
          <button type="button" class="btn-primary-sm" id="saveAddEmployee">Saqlash</button>`,
         { wide: false }
     );
+
+    if (g3) {
+        document.body.classList.add('g3-staff');
+        window.MavrShell?.setTitle("HR bo'limi", 'Yangi xodim');
+        document.querySelectorAll('#modalBody [data-g3-close]').forEach(b => b.addEventListener('click', () => closeModal()));
+    }
 
     // Login = tel raqam avtomatik
     document.getElementById('empPhone').addEventListener('input', () => {

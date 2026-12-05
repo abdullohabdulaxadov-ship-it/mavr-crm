@@ -269,3 +269,34 @@ body.g3-lead #leads2Root{visibility:hidden}
 .lead-g3 .pmt-info-fields .form-group[hidden]{display:none}
 .lead-g3 .pmt-info-fields label{font-size:12.5px;font-weight:600;color:#16233B;margin:0}
 .lead-g3 .pmt-info-fields .form-select,.lead-g3 .pmt-info-fields .form-control{height:44px;border-radius:12px;border:1px solid rgba(22,35,59,.14);padding:0 12px;font-size:14px;background:#fff;color:#16233B;width:100%;box-sizing:border-box}
+
+/* D-H7 «Xodim qo'shish» (V2) — kanvas kartasi 874px, 3 ustun; parol, jins, tug'ilgan sana majburiy (rahbar qarori) */
+.modal.modal--g3:has(.staff-g3){width:874px;max-height:calc(100dvh - 40px);overflow-y:auto}
+.modal-overlay:has(.staff-g3){background:rgba(22,35,59,.30)}
+body.g3-staff #tab-hr{visibility:hidden}
+.staff-g3{display:grid;gap:14px;color:#16233B}
+.staff-g3 .sg3-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.staff-g3 .sg3-head h2{margin:0;font-size:21px}
+.staff-g3 .sg3-sub{font-size:13px;color:#4A5873;margin-top:4px}
+.staff-g3 .sg3-x{width:36px;height:36px;border:0;border-radius:12px;background:rgba(22,35,59,.06);display:grid;place-items:center;cursor:pointer;color:#16233B;flex-shrink:0}
+.staff-g3 .sg3-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 12px}
+.staff-g3 .sg3-f{display:grid;gap:5px;font-size:12.5px;font-weight:600;min-width:0;margin:0}
+.staff-g3 .sg3-f i{color:#B42318;font-style:normal}
+.staff-g3 .sg3-f input,.staff-g3 .sg3-f select,.staff-g3 #empTrialGroupLink{height:44px;border-radius:12px;border:1px solid rgba(22,35,59,.14);padding:0 12px;font-size:14px;background:#fff;color:#16233B;width:100%;min-width:0;box-sizing:border-box;font-weight:400;font-family:inherit}
+.staff-g3 .sg3-f select{-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%234A5873' stroke-width='2.4'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:32px}
+.staff-g3 .sg3-f input[readonly]{background:rgba(22,35,59,.03)}
+.staff-g3 .sg3-pw{position:relative;display:block}
+.staff-g3 .sg3-pw input{padding-right:42px}
+.staff-g3 .sg3-pw button{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:32px;height:32px;border:0;background:none;color:#4A5873;cursor:pointer;display:grid;place-items:center}
+.staff-g3 #empLangsWrap,.staff-g3 #empTrialGroupWrap{margin:0}
+.staff-g3 #empLangsWrap > label,.staff-g3 #empTrialGroupWrap > label{font-size:12.5px;font-weight:600;color:#16233B;display:block;margin-bottom:6px}
+.staff-g3 .emp-lang-sub{display:flex;flex-wrap:wrap;gap:8px}
+.staff-g3 .sg3-docs{border-radius:14px;background:rgba(22,35,59,.035);padding:10px 14px}
+.staff-g3 .sg3-docs summary{font-size:13px;font-weight:600;color:#27519F;cursor:pointer}
+.staff-g3 .sg3-docs[open] summary{margin-bottom:10px}
+.staff-g3 .sg3-foot{display:flex;align-items:center;gap:10px;padding-top:2px}
+.staff-g3 .sg3-ava{width:46px;height:46px;border-radius:50%;background:linear-gradient(135deg,#3568C4,#5EC8F2);color:#fff;display:grid;place-items:center;flex-shrink:0}
+.staff-g3 .sg3-avt{font-size:13px;color:#4A5873;margin-right:auto}
+.staff-g3 .sg3-cancel{height:44px;padding:0 18px;border-radius:14px;font-weight:600;font-size:14px;color:#16233B;cursor:pointer}
+.staff-g3 .sg3-save{height:44px;padding:0 20px;border-radius:14px;border:0;background:#27519F;color:#fff;font-weight:700;font-size:14px;display:flex;align-items:center;gap:8px;cursor:pointer;box-shadow:0 8px 18px rgba(39,81,159,.28)}
+.staff-g3 .sg3-save:disabled{opacity:.6;cursor:default}
