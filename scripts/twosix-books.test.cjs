@@ -21,6 +21,16 @@ test('2+6: import holatlari va toifalar map qilinadi', () => {
     assert.deepEqual(TS.STAGES.map(s => s.label), ["Ro'yxatdan o'tish kutilmoqda", "Ro'yxatdan o'tdi", 'Tasdiqlandi', "To'lov qildi", 'Bekor qildi']);
 });
 
+test("2+6 lid → o'quvchi: aylantirishda program '2+6' belgisi (faqat «2+6 dasturi» toifasi)", () => {
+    const { leadIsTwoSix } = require('../server/services/studentPromotion');
+    assert.equal(leadIsTwoSix({ extra_data: { program: '2+6', twoSixStatus: 'Tasdiqlandi' } }), true);
+    assert.equal(leadIsTwoSix({ extra_data: { twoSixCategory: '2+6' } }), true);
+    assert.equal(leadIsTwoSix({ extra_data: { program: '2+6', twoSixStatus: 'K-Kasblar' } }), false);
+    assert.equal(leadIsTwoSix({ extra_data: { program: '2+6', twoSixCategory: 'naqd' } }), false);
+    assert.equal(leadIsTwoSix({ extra_data: {} }), false);
+    assert.equal(leadIsTwoSix({}), false);
+});
+
 test('Face ID subsidiya formulasi va 70% qoidasi', () => {
     assert.equal(TS.monthSubsidy({ price: 660000, faceLessons: 12, monthLessons: 13 }), 609231);
     assert.equal(TS.monthSubsidy({ price: 612000, faceLessons: 12, monthLessons: 12 }), 612000);
