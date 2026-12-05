@@ -94,21 +94,33 @@ route('/sms', async ({ q }) => {
         ${h.length ? h.map(m => row(tile('sms', C.muted, T.grey, 34), m.name || m.phone || 'SMS', `${String(m.message || '').slice(0, 60)} · ${dateLabel(m.sentAt || m.createdAt)}`, m.status === 'sent' ? pill('Yuborildi', C.ok, T.ok) : pill('Xato', C.bad, T.bad))).join('') : `<div style="font-size:13px;color:${C.muted}">Hali SMS yuborilmagan</div>`}`);
     };
     el.querySelector('[data-send]').onclick = async ev => {
+      const b = ev.currentTarget; // await'dan keyin currentTarget null bo'ladi — oldindan olinadi
       const message = tx.value.trim(); if (!message) return toast('Xabar matnini kiriting', true); if (!smsSel.size) return toast('Kamida bitta qabul qiluvchi tanlang', true);
       const look = new Map(); ['lidlar', 'oquvchilar', 'qarzdorlar'].forEach(x => smsList(x).forEach(r => look.set(key(r), r)));
       const recipients = [...smsSel].map(k => look.get(k)).filter(Boolean).map(r => { const t = teacherRec(r.teacherId); const ctx = { '{ism}': r.name || '', '{ustoz}': t?.name || '', '{sinov_guruh}': String(t?.trialGroupLink || '').trim() };
         return { id: r.id, type: r.type, name: r.name, phone: r.phone, message: SMS_PH.reduce((o, [p]) => o.split(p).join(ctx[p] || ''), message), _mg: message.includes('{sinov_guruh}') && !ctx['{sinov_guruh}'] }; });
-      if (recipients.length > 500) return toast("Bir martada eng ko'pi bilan 500 ta qabul qiluvchi tanlanishi mumkin", true);
       const miss = recipients.filter(r => r._mg);
       if (miss.length && !await confirmSheet('Sinov guruhi topilmadi', `${miss.length} ta qabul qiluvchining sinov darsi guruhi aniqlanmadi (${miss.slice(0, 5).map(r => r.name).join(', ')}${miss.length > 5 ? ' va boshqalar' : ''}). Ularga havolasiz SMS ketadi. Davom etilsinmi?`, 'Davom etish')) return;
       recipients.forEach(r => delete r._mg);
-      // Server preview: kimga ketadi, noto'g'ri/takror raqamlar, segmentlar (rol serverda tekshiriladi — 403)
-      let pv; try { pv = await api('/api/sms/preview', { method: 'POST', body: { recipients, message } }); } catch (e) { return toast(e.message, true); }
-      if (!await confirmSheet('SMS yuborish', `${pv.valid} ta raqamga yuboriladi (${pv.segments} segment).${pv.invalid.length ? ` Noto'g'ri raqam: ${pv.invalid.length} ta.` : ''}${pv.duplicates.length ? ` Takror: ${pv.duplicates.length} ta.` : ''} Namuna: «${esc(pv.sample[0]?.message || message)}». ${pv.dryRun ? '(Sinov rejimi — SMS ketmaydi)' : 'SMS pullik.'}`, 'Yuborish')) return;
-      const b = ev.currentTarget; b.disabled = true;
-      try { const r = await api('/api/sms/send', { method: 'POST', body: { recipients, message, audience: a }, timeout: Math.min(120000, 15000 + recipients.length * 1500) });
-        toast(`${r.sent ?? 0} ta yuborildi${r.failed ? `, ${r.failed} ta xato` : ''}`, !!r.failed); smsSel.clear(); tx.value = ''; cc(); upd(); el.querySelectorAll('[data-rc],[data-all]').forEach(c => c.checked = false);
-      } catch (e) { toast(e.message, true); } finally { b.disabled = false; }
+      // Server bir so'rovda 500 tagacha qabul qiladi: «Hammasini tanlash (3878)» — avval takror raqamlar bo'laklar orasida ham
+      // olib tashlanadi, keyin 500 talik bo'laklarga bo'linib, ketma-ket yuboriladi (har bo'lak serverda yana tekshiriladi)
+      const LIM = 500; const seenPh = new Set(); let dupAll = 0;
+      const uniq = recipients.filter(r => { let d = String(r.phone || '').replace(/\D/g, ''); if (d.length === 9) d = '998' + d; if (d && seenPh.has(d)) { dupAll++; return false; } if (d) seenPh.add(d); return true; });
+      const parts = []; for (let i = 0; i < uniq.length; i += LIM) parts.push(uniq.slice(i, i + LIM));
+      // Server preview: kimga ketadi, noto'g'ri/takror raqamlar, segmentlar (ommaviy rassilka huquqi serverda tekshiriladi — 403)
+      const pv = { valid: 0, invalid: 0, dup: dupAll, segments: 0, sample: null, dryRun: false };
+      for (const part of parts) { let x; try { x = await api('/api/sms/preview', { method: 'POST', body: { recipients: part, message, audience: a } }); } catch (e) { return toast(e.message, true); }
+        pv.valid += x.valid; pv.invalid += x.invalid.length; pv.dup += x.duplicates.length; pv.segments += x.segments; pv.sample = pv.sample || x.sample[0]?.message; pv.dryRun = x.dryRun; }
+      if (!await confirmSheet('SMS yuborish', `${pv.valid} ta raqamga yuboriladi (${pv.segments} segment)${parts.length > 1 ? `, ${parts.length} ta bo'lakda (har biri ${LIM} tagacha)` : ''}.${pv.invalid ? ` Noto'g'ri raqam: ${pv.invalid} ta.` : ''}${pv.dup ? ` Takror: ${pv.dup} ta (bir marta yuboriladi).` : ''} Namuna: «${esc(pv.sample || message)}». ${pv.dryRun ? '(Sinov rejimi — SMS ketmaydi)' : 'SMS pullik.'}`, 'Yuborish')) return;
+      b.disabled = true; let sent = 0, failed = 0, done = 0;
+      try {
+        for (const part of parts) {
+          if (parts.length > 1) b.lastChild.textContent = `Yuborilmoqda ${done + 1}/${parts.length}`;
+          const r = await api('/api/sms/send', { method: 'POST', body: { recipients: part, message, audience: a }, timeout: Math.min(900000, 15000 + part.length * 1500) });
+          sent += r.sent ?? 0; failed += r.failed ?? 0; done++;
+        }
+        toast(`${sent} ta yuborildi${failed ? `, ${failed} ta xato` : ''}`, !!failed); smsSel.clear(); tx.value = ''; cc(); upd(); el.querySelectorAll('[data-rc],[data-all]').forEach(c => c.checked = false);
+      } catch (e) { toast(done ? `${e.message} — ${done}/${parts.length} bo'lak yuborildi (${sent} ta SMS), qolganlari yuborilmadi` : e.message, true); } finally { b.disabled = false; if (parts.length > 1) b.lastChild.textContent = 'Yuborish'; }
     };
   } };
 });

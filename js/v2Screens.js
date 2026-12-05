@@ -572,12 +572,19 @@
             const recipients = [...MSG.sel].map(k => look.get(k)).filter(Boolean).map(r => { const t = teachers.find(x => x.id === r.teacherId);
                 const ctx = { '{ism}': r.name, '{guruh}': r.group, '{qarz}': r.debt ? fmt(r.debt) : '0', '{ustoz}': t?.name || r.teacherName || '', '{sinov_vaqti}': '' };
                 return { id: r.id, type: r.type, name: r.name, phone: r.phone, message: Object.entries(ctx).reduce((m, [k, v]) => m.split(k).join(v || ''), message) }; });
-            let pv; try { pv = await api('/api/sms/preview', { method: 'POST', body: JSON.stringify({ recipients, message }) }); } catch (err) { return toast(err.message || 'Ruxsat yo\'q', 3500); }
-            const ok = window.confirm(`SMS: ${pv.valid} ta raqamga yuboriladi (${pv.segments} segment).` + (pv.invalid.length ? `\nNoto'g'ri raqam: ${pv.invalid.length} ta (${pv.invalid.slice(0, 3).map(x => x.name).join(', ')})` : '') + (pv.duplicates.length ? `\nTakror raqam: ${pv.duplicates.length} ta` : '') + `\n\nNamuna: «${pv.sample[0]?.message || message}»` + (pv.dryRun ? '\n\n(Sinov rejimi — SMS haqiqatda ketmaydi)' : '\n\nSMS pullik. Yuborilsinmi?'));
+            // Server bir so'rovda 500 tagacha: takrorlar bo'laklar orasida ham olinadi, so'ng 500 talik bo'laklar ketma-ket yuboriladi
+            const seenPh = new Set(); let dupAll = 0;
+            const uniq = recipients.filter(r => { let d = String(r.phone || '').replace(/\D/g, ''); if (d.length === 9) d = '998' + d; if (d && seenPh.has(d)) { dupAll++; return false; } if (d) seenPh.add(d); return true; });
+            const parts = []; for (let i = 0; i < uniq.length; i += 500) parts.push(uniq.slice(i, i + 500));
+            const pv = { valid: 0, invalid: [], dup: dupAll, segments: 0, sample: '', dryRun: false };
+            for (const part of parts) { let x; try { x = await api('/api/sms/preview', { method: 'POST', body: JSON.stringify({ recipients: part, message, audience: MSG.aud }) }); } catch (err) { return toast(err.message || 'Ruxsat yo\'q', 3500); }
+                pv.valid += x.valid; pv.invalid.push(...x.invalid); pv.dup += x.duplicates.length; pv.segments += x.segments; pv.sample = pv.sample || x.sample[0]?.message; pv.dryRun = x.dryRun; }
+            const ok = window.confirm(`SMS: ${pv.valid} ta raqamga yuboriladi (${pv.segments} segment)` + (parts.length > 1 ? `, ${parts.length} ta bo'lakda` : '') + '.' + (pv.invalid.length ? `\nNoto'g'ri raqam: ${pv.invalid.length} ta (${pv.invalid.slice(0, 3).map(x => x.name).join(', ')})` : '') + (pv.dup ? `\nTakror raqam: ${pv.dup} ta (bir marta yuboriladi)` : '') + `\n\nNamuna: «${pv.sample || message}»` + (pv.dryRun ? '\n\n(Sinov rejimi — SMS ketmaydi)' : '\n\nSMS pullik. Yuborilsinmi?'));
             if (!ok) return;
-            send.disabled = true;
-            try { const r = await api('/api/sms/send', { method: 'POST', body: JSON.stringify({ recipients, message, audience: MSG.aud }) }); toast(`${r.sent ?? 0} ta yuborildi${r.failed ? `, ${r.failed} ta xato` : ''}${r.dryRun ? ' (sinov)' : ''}`); MSG.sel.clear(); messages(); }
-            catch (err) { toast(err.message || 'Xato', 3500); upd(); }
+            send.disabled = true; let sent = 0, failed = 0, done = 0, dry = false;
+            try { for (const part of parts) { if (parts.length > 1) send.textContent = `Yuborilmoqda ${done + 1}/${parts.length}`; const r = await api('/api/sms/send', { method: 'POST', timeout: 900000, body: JSON.stringify({ recipients: part, message, audience: MSG.aud }) }); sent += r.sent ?? 0; failed += r.failed ?? 0; dry = !!r.dryRun; done++; }
+                toast(`${sent} ta yuborildi${failed ? `, ${failed} ta xato` : ''}${dry ? ' (sinov)' : ''}`); MSG.sel.clear(); messages(); }
+            catch (err) { toast(done ? `${err.message || 'Xato'} — ${done}/${parts.length} bo'lak yuborildi (${sent} ta), qolganlari yuborilmadi` : (err.message || 'Xato'), 5000); upd(); }
         };
     }
 
