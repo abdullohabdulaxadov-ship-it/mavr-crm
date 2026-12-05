@@ -51,12 +51,25 @@
     async function load(id) {
         const mk = today().slice(0, 7);
         const local = gi('students').find(s => s.id === id) || {};
-        const [d, prev, rows] = await Promise.all([api(`/api/students/${encodeURIComponent(id)}`),
+        const [d, prev, rows, book] = await Promise.all([api(`/api/students/${encodeURIComponent(id)}`),
             api(`/api/students/${encodeURIComponent(id)}?month=${shiftMonth(mk, -1)}`).catch(() => null),
-            api(`/api/students?${new URLSearchParams({ q: id, pageSize: '5' })}`).catch(() => null)]);
+            api(`/api/students?${new URLSearchParams({ q: id, pageSize: '5' })}`).catch(() => null),
+            // Kitob: yagona manba — Kitoblar oqimi (server/services/books.js forStudent); eski mahalliy belgi server javobida (legacy)
+            api(`/api/books/student/${encodeURIComponent(id)}`).catch(() => null)]);
         const mems = (d.groups || []).flatMap(g => (g.memberships || []).map(m => ({ g, m })));
         const ledgers = await Promise.all(mems.map(({ g, m }) => api(`/api/groups/${encodeURIComponent(g.id)}/members/${encodeURIComponent(m.id)}/ledger`).then(r => ({ g, m, r })).catch(() => ({ g, m, r: null }))));
-        return { d, prev, ledgers, row: rows?.data?.find(x => x.id === id) || null, local };
+        return { d, prev, ledgers, row: rows?.data?.find(x => x.id === id) || null, local, book };
+    }
+    // Kitob holati (profil): oqim bo'lsa oqimdan, bo'lmasa (server javob bermasa) eski mahalliy belgi
+    const BOOK_STATE = { menejerda: 'puli menejerda', topshirildi: 'puli qabulxonaga topshirildi', qabul: 'puli qabul qilindi — berish kutilmoqda' };
+    const BOOK_SHORT = { menejerda: 'Pul menejerda', topshirildi: 'Qabulxonaga topshirildi', qabul: 'Berishga tayyor' };
+    function bookInfo(x) {
+        const b = x.book, ls = x.local || {};
+        if (!b) return { given: !!ls.bookGiven, label: ls.bookGiven ? 'Berilgan' : '—', when: '', canGive: false };
+        const lg = b.lastGiven;
+        const when = lg?.givenAt ? dS(String(lg.givenAt).slice(0, 10)) : '';
+        if (b.given) return { given: true, label: lg ? `Berilgan · ${lg.label.split(' ').slice(-2).join(' ')}` : 'Berilgan (eski belgi)', when: lg ? when : 'eski belgi', canGive: b.canGive, giveOrderId: b.giveOrderId, open: b.open };
+        return { given: false, label: b.open ? BOOK_SHORT[b.open.state] || b.open.state : '—', when: '', canGive: b.canGive, giveOrderId: b.giveOrderId, open: b.open };
     }
     const entTitle = e => ['charge', 'debit'].includes(e.kind) ? (e.note || `${e.groupName || ''} — hisob`) : e.kind === 'payment' ? [PM[e.method] || e.method || "To'lov", (e.note || '').replace(/\s*\(.*\)$/, '').replace(/^2\+6 — /, '')].filter(Boolean).join(' · ') : (e.note || ({ refund: 'Qaytarish', adjust: "Boshlang'ich balans", credit: 'Kredit' }[e.kind] || e.kind));
     const plus = e => ['payment', 'credit'].includes(e.kind) || (e.kind === 'adjust' && e.amount > 0);
@@ -93,17 +106,18 @@
         const login = ls.login || ls.studentAppLogin || '';
         const g = (d.groups || [])[0];
         const m0 = (g?.memberships || [])[0];
+        const bk = bookInfo(x);
         const kpi = (ic, label, v) => `<div style="display: grid; gap: 4px; padding: 14px; border-radius: 16px; background: rgba(255,255,255,0.12)"><span style="display: flex; gap: 6px; align-items: center; font-size: 12px; color: #D5E1F7">${SVG(ic, 14, '#D5E1F7')}${label}</span><b class="h" style="font-size: 22px">${esc(v)}</b></div>`;
         const appCard = `<section class="gd" style="border-radius: 24px; padding: 20px; color: #FFFFFF; display: grid; gap: 12px"><div style="display: flex; justify-content: space-between; align-items: center"><b class="h" style="font-size: 17px">Student App</b>${app ? tag('Ulangan', 'green') : tag('Ulanmagan', 'grey')}</div><div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px">${kpi(IC.coin, 'Coin', ls.coins != null ? fmt(ls.coins) : '—')}${kpi(IC.fire, 'Seriya', ls.streak != null ? `${ls.streak} kun` : '—')}${kpi(IC.book, "Yo'l xaritasi", `${ls.roadmapDone ?? '—'}/48`)}${kpi(IC.cup, 'Guruhda', ls.groupRank ? '#' + ls.groupRank : '#—')}</div><span style="font-size: 12.5px; color: #D5E1F7">Oxirgi kirish: ${esc(ls.appLastSeen ? ago(ls.appLastSeen) : '—')} · login: ${esc(login || '—')}</span></section>`;
-        const steps = [['Guruhga qo\'shildi', m0?.startDate ? dS(m0.startDate) : '', !!m0], ['Login berildi', login ? '' : '', !!login], ["Ilova o'rnatildi va kirdi", ls.appLastSeen ? ago(ls.appLastSeen) : '', app], [`Kitob berildi${g?.course ? '' : ''} (1-qism · 40 000)`, '', !!ls.bookGiven], ['Ota-ona botga ulandi', '', !!ls.parentBotLinked]];
+        const steps = [['Guruhga qo\'shildi', m0?.startDate ? dS(m0.startDate) : '', !!m0], ['Login berildi', login ? '' : '', !!login], ["Ilova o'rnatildi va kirdi", ls.appLastSeen ? ago(ls.appLastSeen) : '', app], [`Kitob berildi${g?.course ? '' : ''} (1-qism · 40 000)`, bk.when, bk.given], ['Ota-ona botga ulandi', '', !!ls.parentBotLinked]];
         const done = steps.filter(x2 => x2[2]).length;
         const stepRow = ([t, when, ok]) => `<div style="display: flex; gap: 10px; align-items: center; padding: 9px 0; ${LINE}; font-size: 13.5px"><span style="width: 24px; height: 24px; border-radius: 12px; background: ${ok ? '#15803D' : 'rgba(22,35,59,0.08)'}; display: flex; align-items: center; justify-content: center">${ok ? SVG(IC.check, 14, '#FFFFFF') : ''}</span><span style="flex: 1">${esc(t)}</span><span style="font-size: 12px; color: #4A5873">${esc(ok ? (when || '✓') : '—')}</span></div>`;
-        const startCard = SECT('Boshlash holati', steps.map(stepRow).join('') + (ls.bookGiven ? '' : `<button type="button" data-o2-book style="margin-top: 10px; width: 100%; height: 40px; border-radius: 12px; border: 0; background: rgba(39,81,159,0.10); color: #1D3E7D; font-weight: 700">Kitob berildi deb belgilash</button>`), `<b style="font-size: 13px; color: ${done === 5 ? '#15803D' : '#9A3412'}">${done}/5</b>`);
+        const startCard = SECT('Boshlash holati', steps.map(stepRow).join('') + (bk.canGive ? `<button type="button" data-o2-book="${esc(bk.giveOrderId)}" style="margin-top: 10px; width: 100%; height: 40px; border-radius: 12px; border: 0; background: rgba(39,81,159,0.10); color: #1D3E7D; font-weight: 700">Kitob berildi</button>` : !bk.given && bk.open ? `<div style="margin-top: 10px; font-size: 12.5px; color: #4A5873">Kitob ${esc(BOOK_STATE[bk.open.state] || bk.open.state)} · <a href="#" data-o2-books style="font-weight: 600">Kitoblar</a></div>` : ''), `<b style="font-size: 13px; color: ${done === 5 ? '#15803D' : '#9A3412'}">${done}/5</b>`);
         const ts = d.twoSix;
         const link = (k, v, attr = '') => `<a href="#" ${attr} style="display: flex; justify-content: space-between; padding: 10px 0; ${LINE}; font-size: 13.5px; color: #16233B"><span>${esc(k)}</span><span style="color: #27519F; font-weight: 600">${esc(v)}</span></a>`;
         const tsRow = ts ? `<div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; ${LINE}; font-size: 13.5px"><span>2+6 faollashgan sana${ts.activatedAt && ts.by ? `<div style="font-size: 12px; color: #4A5873">${esc(ts.by)} · ${esc(dDot(String(ts.at || '').slice(0, 10)))}</div>` : ''}</span><span style="display: flex; align-items: center; gap: 8px">${ts.activatedAt ? `<b>${esc(dDot(ts.activatedAt))}</b>` : `<b style="color: #B42318; font-size: 12.5px">Kiritilmagan — oʻqituvchiga hisoblanmaydi</b>`}${ts.canEdit ? `<button type="button" data-o2-ts style="height: 32px; padding: 0 10px; border-radius: 10px; border: 1px solid rgba(22,35,59,0.12); background: #FFFFFF; font-size: 12.5px; font-weight: 600; color: #16233B">${ts.activatedAt ? 'Oʻzgartirish' : 'Kiritish'}</button>` : ''}</span></div>` : '';
         const asst = ls.assistantTeacherId ? (gi('teachers').find(t => t.id === ls.assistantTeacherId)?.name || '—') : '—';
-        const rel = SECT("Bog'liq", tsRow + link('Lid', x.row?.leadRef ? 'Sotuv kartasi' : '—', 'data-o2-lead') + (g ? link('Guruh', g.name, `data-o2-grp="${esc(g.id)}"`) : link('Guruh', '—')) + link('Kitob', ls.bookGiven ? 'Berilgan' : '—') + link('Ota-ona', phoneFmt(x.local.parentPhone || '') || '—') + link('Yordamchi ustoz', asst));
+        const rel = SECT("Bog'liq", tsRow + link('Lid', x.row?.leadRef ? 'Sotuv kartasi' : '—', 'data-o2-lead') + (g ? link('Guruh', g.name, `data-o2-grp="${esc(g.id)}"`) : link('Guruh', '—')) + link('Kitob', bk.label, 'data-o2-books') + link('Ota-ona', phoneFmt(x.local.parentPhone || '') || '—') + link('Yordamchi ustoz', asst));
         return `<aside style="width: 330px; display: flex; flex-direction: column; gap: 14px">${appCard}${startCard}${rel}</aside>`;
     }
 
@@ -187,10 +201,13 @@
         el.querySelector('[data-o2-grp]')?.addEventListener('click', e => { e.preventDefault(); window.switchTab('guruhlar', { groupId: e.currentTarget.dataset.o2Grp }); });
         el.querySelector('[data-o2-lead]')?.addEventListener('click', e => { e.preventDefault(); const r = x.row?.leadRef; if (r && typeof window.openLeadDetails === 'function') window.openLeadDetails(r.lang, r.id); else if (r) window.switchTab('leads2'); });
         el.querySelectorAll('[data-o5-soon]').forEach(b => b.onclick = () => toast("Student App bilan bog'lanish hali ulanmagan"));
-        el.querySelector('[data-o2-book]')?.addEventListener('click', async () => {
-            try { const list = gi('students'); if (!list.some(s => s.id === id)) throw new Error("O'quvchi holatda topilmadi");
-                window.setItem(window.STORAGE_KEYS.students, list.map(s => s.id === id ? { ...s, bookGiven: true } : s)); toast('Kitob berildi deb belgilandi'); re(); } catch (e) { toast(e.message); }
+        // «Kitob berildi» — Kitoblar oqimidagi amal (POST /api/books/:id/give; ruxsat: admin, qabulxona, boshqaruvchi)
+        el.querySelector('[data-o2-book]')?.addEventListener('click', async e => {
+            const b = e.currentTarget; b.disabled = true;
+            try { await api(`/api/books/${encodeURIComponent(b.dataset.o2Book)}/give`, { method: 'POST' }); toast('Kitob berildi'); re(); }
+            catch (err) { toast(err.message); b.disabled = false; }
         });
+        el.querySelectorAll('[data-o2-books]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); window.switchTab('books2'); }));
         el.querySelector('[data-o2-addnote]')?.addEventListener('click', async e => {
             const text = el.querySelector('[data-o2-note]').value.trim(); if (!text) return;
             e.currentTarget.disabled = true;
@@ -305,7 +322,7 @@
     const balTxt = b => b?.amount == null ? '—' : b.amount < 0 ? `<b style="color: #B42318">−${fmt(Math.abs(b.amount))} so'm</b>` : b.amount > 0 ? `<b style="color: #15803D">+${fmt(b.amount)} so'm</b>` : '<b>0 so\'m</b>';
     const kpiCard = (label, v, sub, img, delay) => `<div class="g rise" style="position: relative; border-radius: 22px; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow: hidden">${img ? `<img src="images/v2/${img}" alt="" class="fl" style="position: absolute; right: 12px; top: 10px; width: 54px; height: 54px; animation-delay: ${delay}">` : ''}<span style="font-size: 12px; font-weight: 600; color: #4A5873; text-transform: uppercase; letter-spacing: .04em; padding-right: 56px">${esc(label)}</span><span class="h" style="font-size: 28px; font-weight: 700; color: #16233B">${esc(v)}</span><span style="font-size: 12.5px; color: #27519F; font-weight: 600">${esc(sub)}</span></div>`;
     const catTag = c => c === 'naqd' ? tag("Naqd toʻlovchi", 'green') : `${tag('2+6 oʻquvchisi', 'blue')}${c === 'kasblar' || c === 'ilm-fan' ? `<span style="font-size: 12px; color: #4A5873">· ${c === 'kasblar' ? 'Kelajak kasblari' : 'Ilm-fan'}</span>` : ''}`;
-    const appMark = s => { const ls = gi('students').find(z => z.id === s.id) || {}; return `${ls.bookGiven ? '📘 ✓' : '📘 —'} · ${ls.appLinked || ls.appLastSeen ? '📱 ✓' : '📱 —'}`; };
+    const appMark = s => { const ls = gi('students').find(z => z.id === s.id) || {}; return `${s.bookGiven || ls.bookGiven ? '📘 ✓' : '📘 —'} · ${ls.appLinked || ls.appLastSeen ? '📱 ✓' : '📱 —'}`; };
     const stuName = (s, size = 34, sub = '') => `<div style="display: flex; gap: 10px; align-items: center">${avatar(s.name, s.avatarUrl, size)}${sub ? `<div><b>${esc(s.name)}</b><div style="font-size: 12px; color: #4A5873">${esc(sub)}</div></div>` : `<b>${esc(s.name)}</b>`}</div>`;
     const bindRows = el => el.querySelectorAll('[data-stu]').forEach(tr => { tr.style.cursor = 'pointer'; tr.onclick = () => window.switchTab('v2page', { v2page: 'student', v2id: tr.dataset.stu }); });
 

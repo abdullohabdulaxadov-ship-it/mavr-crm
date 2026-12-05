@@ -308,6 +308,8 @@ function createService({ pool, groups }) {
                   AND (NOT $3::boolean OR data->>'visibility' = 'academic')
                 ORDER BY student_id, created_at DESC, id DESC`, [ids, visibleGroupIds, user.role === 'teacher']) : { rows: [] };
             const latestNotes = new Map(notes.map(note => [note.student_id, note]));
+            // Kitob: Kitoblar oqimi (book_orders 'berildi') — yagona manba; eski profil belgisi UI'da qo'shimcha hisobga olinadi
+            const booksGiven = await require('./books').givenSet(client, ids);
             const memberMap = new Map(ids.map(id => [id, []]));
             for (const member of memberships) memberMap.get(member.student_id)?.push(member);
             const trialMap = new Map(trials.map(trial => [trial.student_id, trial]));
@@ -323,6 +325,7 @@ function createService({ pool, groups }) {
                     serialCode: student.serial_code || null,
                     avatarUrl: effectiveStudentAvatar({ avatarUrl: student.avatar_url, avatarAuto: student.avatar_auto, gender: student.gender }, student.id, student.name) || '',
                     leadRef: student.lead_id && student.lead_lang ? { id: student.lead_id, lang: student.lead_lang } : null,
+                    bookGiven: booksGiven.has(student.id),
                     managerName: student.manager_name || null, category: student.category || 'naqd', lifecycle: student.lifecycle || lifecycle(own, trial, student.status),
                     groups: own.map(member => ({ id: member.group_id, memberId: member.id, name: member.group_data?.name || null,
                         courseId: member.group_data?.courseId || null, teacherName: member.teacher_name || null,
