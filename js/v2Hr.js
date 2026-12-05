@@ -139,7 +139,7 @@
                 <div style="flex:1;display:grid;gap:6px"><h2 class="h" style="margin:0;font-size:26px">${esc(e.name)}</h2>
                     <div style="display:flex;gap:6px;flex-wrap:wrap">${tag(ROLE_L[e.role] || e.role || '—', 'blue')}${e.department ? tag(e.department) : ''}${live.length ? tag('● onlayn', 'green') : ''}${a?.avgIn ? tag('Face ID · ' + a.avgIn, 'green') : ''}</div>
                     <span style="font-size:13px;color:#4A5873">Ishga kirgan: ${esc(e.startDate || '—')} · ${esc(e.phone || '—')}${e.login ? ' · ' + esc(e.login) : ''}</span></div>
-                <div style="display:grid;gap:8px">${primary('Maosh hisobi', 'data-sal', false)}${d.can.impersonate ? ghost('Kabinetiga kirish', 'data-imp') : ''}${d.can.manualFace ? ghost('Face ID qoʻlda', 'data-face') : ''}</div>
+                <div style="display:grid;gap:8px">${primary('Maosh hisobi', 'data-sal', false)}${(() => { const emp = (window.getHrEmployees?.() || []).find(x => x.id === e.id); return emp && window.hrCanTouchEmployee?.(emp) && typeof window.openEditEmployeeModal === 'function' ? ghost('Tahrirlash · login/parol', 'data-edit-emp') : ''; })()}${d.can.impersonate ? ghost('Kabinetiga kirish', 'data-imp') : ''}${d.can.manualFace ? ghost('Face ID qoʻlda', 'data-face') : ''}</div>
             </section>
             <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:14px">${kpi('Maosh (jonli)', fmt(d.salary?.gross), mn)}${kpi('Jarimalar', fmt(d.penalties.total), `${d.penalties.count} ta · ${mn}`, d.penalties.total > 0)}${kpi('Keldi (Face ID)', a ? `${a.came}/${a.workDays}` : '—', 'kun')}${kpi('CRM vaqti · bugun', t ? hm(t.today.desktop + t.today.mobile) : '—', 'kompyuter / telefon')}${kpi('Sessiyalar', String(d.sessions.length), live.length ? `${live.length} ta faol` : 'faol yoʻq')}</div>
             <div style="display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:14px">
@@ -153,6 +153,7 @@
             </div></div>`;
         const re = () => staff(el, id);
         el.querySelector('[data-sal]').onclick = () => window.switchTab('v2page', { v2page: 'salary' });
+        el.querySelector('[data-edit-emp]') && (el.querySelector('[data-edit-emp]').onclick = () => window.openEditEmployeeModal(e.id));
         el.querySelector('[data-imp]') && (el.querySelector('[data-imp]').onclick = () => window.startImpersonation(e.login));
         el.querySelector('[data-face]') && (el.querySelector('[data-face]').onclick = () => modal('Face ID belgisini qoʻlda qoʻyish', `${inp('Sana', `id="fd" type="date" value="${window.tkIso()}"`)}${inp('Vaqt', 'id="ft" type="time" value="09:00"')}<label style="display:grid;gap:4px;font-size:12.5px;font-weight:600;color:#4A5873">Turi<select id="fk" class="g v2-input" style="height:40px"><option value="in">Keldi</option><option value="out">Ketdi</option></select></label>${inp('Sabab (majburiy)', 'id="fn"')}`, async (m, close) => {
             await api('/api/face-attendance/manual', { method: 'POST', body: JSON.stringify({ employeeId: e.id, date: m.querySelector('#fd').value, time: m.querySelector('#ft').value, kind: m.querySelector('#fk').value, note: m.querySelector('#fn').value }) });
