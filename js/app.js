@@ -582,6 +582,11 @@ async function bootApp() {
             window.location.href = 'login.html';
             return;
         }
+        // Bot majburiyati (423): xato kartasi emas — skeleton ustida bot-ulanish oynasi (ulangach sahifa yangilanadi)
+        if (err.status === 423 && /^BOT_(LINK|CHATS)_REQUIRED$/.test(err.message || '')) {
+            if (typeof window.showBotLock === 'function') window.showBotLock({ error: err.message });
+            return;
+        }
         // V2: eski UI ochilmaydi — skeleton ustida «Ma'lumot yuklanmadi · Qayta urinish» (index.html boot)
         if (window.__mavrBoot?.error) window.__mavrBoot.error(err.message); else window.__mavrBoot?.plain();
         const main = document.querySelector('.content-main') || document.body;

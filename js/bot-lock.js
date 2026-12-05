@@ -116,7 +116,7 @@
         overlay.id = 'botLockOverlay';
         overlay.setAttribute('role', 'dialog');
         overlay.setAttribute('aria-modal', 'true');
-        overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(22,35,59,.72);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font-family:Inter,system-ui,sans-serif;overflow:auto';
+        overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483646;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(22,35,59,.72);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font-family:Inter,system-ui,sans-serif;overflow:auto';
         document.body.appendChild(overlay);
         render(wantChats ? 'chats' : 'link', info);
         pollTimer = setInterval(() => check(false), 3000);
