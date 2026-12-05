@@ -137,7 +137,7 @@ export function targetDaily(date = iso()) {
     s.querySelector('#dt').onchange = ev => { close(); targetDaily(ev.target.value); };
     s.querySelector('[data-ok]').onclick = async ev => { const d = s.querySelector('#dt').value, m = d.slice(0, 7); const b = ev.currentTarget; b.disabled = true;
       const next = { ...all, [m]: { ...(all[m] || {}), [d]: { ...(all[m]?.[d] || {}), budget: Number(s.querySelector('#bu').value) || 0, leadCount: Number(s.querySelector('#lc').value) || 0 } } };
-      try { const r = await api('/api/state', { method: 'PATCH', body: { targetDailyAdSpend: next } }); store.state.targetDailyAdSpend = r?.state?.targetDailyAdSpend || next; close(); toast('Saqlandi'); refresh(); } catch (err) { toast(err.message, true); b.disabled = false; } };
+      try { await api('/api/marketing/target/daily', { method: 'PUT', body: { date: d, budget: s.querySelector('#bu').value, leadCount: s.querySelector('#lc').value || 0 } }); store.state.targetDailyAdSpend = next; close(); toast('Saqlandi'); refresh(); } catch (err) { toast(err.message, true); b.disabled = false; } };
   });
 }
 export { pill };

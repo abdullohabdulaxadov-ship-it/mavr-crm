@@ -119,12 +119,16 @@ export function bookCard(i) {
 export function targetPlan(mk = monthKey()) {
   const all = store.state.targetMonitoringPlan || {}; const p = all[mk] || {};
   open(`<h3>Rejani kiritish</h3>${select('Oy', months(), mk, 'id="mo"')}${field('Budget (USD)', 'id="bu" type="number"', p.budget || '')}<div class="grid2">${field('Lid soni', 'id="ls" type="number"', p.lidSoni || '')}${field('Lid narxi ($)', 'id="lp" readonly')}</div>
-    <div class="grid2">${field('Sifatli lid soni', 'id="ks" type="number"', p.kvalLidSoni || '')}${field('Sifatli lid narxi ($)', 'id="kp" readonly')}</div>${field('Lid → sifatli %', 'id="pc" readonly')}${foot()}`, (s, close) => {
-    const calc = () => { const b = +s.querySelector('#bu').value, l = +s.querySelector('#ls').value, k = +s.querySelector('#ks').value; s.querySelector('#lp').value = l ? (b / l).toFixed(2) : ''; s.querySelector('#kp').value = k ? (b / k).toFixed(2) : ''; s.querySelector('#pc').value = l ? (k / l * 100).toFixed(1) : ''; };
+    <div class="grid2">${field('Sifatli lid soni', 'id="ks" type="number"', p.kvalLidSoni || '')}${field('Sifatli lid narxi ($)', 'id="kp" readonly')}</div>${field('Lid → sifatli %', 'id="pc" type="number" step="0.1" max="100"', p.kvalLidPct ?? '')}${foot()}`, (s, close) => {
+    const calc = () => { const b = +s.querySelector('#bu').value, l = +s.querySelector('#ls').value, k = +s.querySelector('#ks').value; s.querySelector('#lp').value = l ? (b / l).toFixed(2) : ''; s.querySelector('#kp').value = k ? (b / k).toFixed(2) : ''; if (s.querySelector('#pc').dataset.t !== '1') s.querySelector('#pc').value = l && k ? (k / l * 100).toFixed(1) : ''; };
+    s.querySelector('#pc').addEventListener('input', e => { e.target.dataset.t = '1'; });
     ['#bu', '#ls', '#ks'].forEach(q => s.querySelector(q).oninput = calc); calc();
     s.querySelector('#mo').onchange = e => { close(); targetPlan(e.target.value); };
     s.querySelector('[data-ok]').onclick = ev => { const budget = +s.querySelector('#bu').value, lidSoni = +s.querySelector('#ls').value, kvalLidSoni = +s.querySelector('#ks').value;
-      saveBtn(ev, () => patchState('targetMonitoringPlan', { ...all, [s.querySelector('#mo').value]: { budget, lidSoni, kvalLidSoni, kvalLidPct: lidSoni ? Math.round(kvalLidSoni / lidSoni * 1000) / 10 : 0 } }), 'Reja saqlandi', close); };
+      // Yagona server hisobi: PUT /api/marketing/target/plan (faqat shu oy yozuvi birlashtiriladi)
+      const month = s.querySelector('#mo').value, kvalLidPct = s.querySelector('#pc').value;
+      saveBtn(ev, async () => { await api('/api/marketing/target/plan', { method: 'PUT', body: { month, budget, lidSoni, kvalLidSoni, kvalLidPct } });
+        store.state.targetMonitoringPlan = { ...all, [month]: { budget, lidSoni, kvalLidSoni, kvalLidPct: kvalLidPct === '' ? null : Number(kvalLidPct) } }; }, 'Reja saqlandi', close); };
   });
 }
 

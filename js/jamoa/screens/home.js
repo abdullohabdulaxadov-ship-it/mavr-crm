@@ -8,7 +8,7 @@ const first = n => String(n || '').trim().split(/\s+/)[0] || '';
 const LANG_L = { english: 'ingliz tili', russian: 'rus tili', pmt: 'PMT' };
 const roleLine = () => { const c = store.cab, lg = LANG_L[store.user.subject || store.user.language || 'english'] || 'ingliz tili';
   return { rop: "Sotuv bo'limi rahbari (ROP)", sales: `Sotuv menejeri · ${lg}`, asst: `Yordamchi ustoz · ${lg}`, rec: 'Qabulxona administratori', target: 'Targetolog', hr: 'HR menejer' }[c] || todayStr(); };
-const titleLine = () => store.cab === 'admin' ? `Xush kelibsiz, ${first(store.user.name) || 'Admin'}!` : store.cab === 'teacher' ? `${first(store.user.name)} ustoz` : (store.user.name || '');
+const titleLine = () => store.cab === 'target' ? 'Bosh sahifa' : store.cab === 'admin' ? `Xush kelibsiz, ${first(store.user.name) || 'Admin'}!` : store.cab === 'teacher' ? `${first(store.user.name)} ustoz` : (store.user.name || '');
 const head = () => `<div class="top">${avatar(store.user.name, 44, { src: store.user.avatar, href: '#/profile', label: 'Mening kabinetim' })}
   <div class="t"><div class="sub">${esc(roleLine())}</div><div style="font-size:19px;font-weight:700;line-height:1.2;${store.cab === 'admin' ? '' : 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis'}">${esc(titleLine())}</div></div>
   ${['admin', 'rec'].includes(store.cab) ? iconbtn('search', 'Qidirish', '#/search') : ''}${iconbtn('bell', 'Bildirishnomalar', '#/notif', notifCount() > 0)}</div>`;
@@ -219,12 +219,10 @@ async function recHome() {
 
 // ── Targetolog ──────────────────────────────────────────────────────────────
 async function targetHome() {
-  const L = allLeads(); const T2 = L.filter(l => l.leadType === 'target' || /target/i.test(l.source || ''));
-  const mt = T2.filter(l => inMonth(l.createdAt)); const sold = mt.filter(l => l.status === 'tolov-yopildi');
-  // «Sotuv summasi» — lid kartasidagi yopish summasi to'ldirilmaydi (0 chiqardi); yagona manba: shu oy to'lovlari → target lidlar (home-summary.sales.target)
-  const hs = await cached('home:hs', () => api('/api/v2/home-summary').catch(() => null), 30000); const tSum = hs?.sales?.target?.sum;
+  // Yagona hisob: /api/marketing/target (shu oy, target lidlar) — Desktop Marketing va Sotuv statistikasi bilan bir xil SQL
+  const m = await cached('mkt:' + monthKey(), () => api('/api/marketing/target?month=' + monthKey()).catch(() => null), 30000); const sl = m?.sales;
   const html = `${head()}
-    ${card(statCard('Target statistikasi', [statBox('Target lidlar', mt.length), statBox('Yopilgan sotuvlar', sold.length, C.ok), statBox('Konversiya', (mt.length ? Math.round(sold.length / mt.length * 100) : 0) + '%'), statBox('Sotuv summasi', (tSum == null ? '—' : fmt(tSum)) + " so'm", C.ok)]), '', 'gap:12px')}
+    ${card(statCard('Target statistikasi', [statBox('Target lidlar', sl ? sl.leads : '—'), statBox('Yopilgan sotuvlar', sl ? sl.won : '—', C.ok), statBox('Konversiya', sl && sl.conversion != null ? Math.round(sl.conversion) + '%' : '0%'), statBox('Sotuv summasi', (sl?.closedSum == null ? '—' : fmt(sl.closedSum)) + " so'm", C.ok)]), '', 'gap:12px')}
     ${listCard([todoRow('target', '#DB2777', 'rgba(219,39,119,0.10)', 'Target monitoringi', '', null, '#/marketing'), todoRow('chat', C.brand, T.brand, 'Lidlar (faqat ko\'rish)', '', null, '#/leads'), todoRow('sms', C.vio, T.vio, 'SMS rassilka', '', null, '#/sms')])}`;
   return { html };
 }

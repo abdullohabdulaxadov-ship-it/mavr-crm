@@ -49,6 +49,8 @@ async function summary(pool, user, query = {}) {
             COUNT(*) FILTER (WHERE ${leadBoard.LINKED_SQL})::int AS won
           FROM leads WHERE ${where.join(' AND ')}`, params);
     const { leads, qualified, won } = rows[0];
+    // Sotuv statistikasi (D-S5 / J-AnSales) bilan aynan bir funksiya: target lidlar voronkasi, o'quvchiga aylanganlar va yopilgan summa
+    const fn = await leadBoard.funnel(pool, user, { course, from: `${month}-01`, to: lastDay(month), kind: 'target' }).catch(() => null);
     const plan = {
         budget: Number(p.budget) || 0, leads: Number(p.lidSoni) || 0, qualified: Number(p.kvalLidSoni) || 0,
         qualPct: Number.isFinite(Number(p.kvalLidPct)) && p.kvalLidPct !== null && p.kvalLidPct !== '' ? Number(p.kvalLidPct) : null,
@@ -68,6 +70,7 @@ async function summary(pool, user, query = {}) {
             cac: spend && won ? r2(spend / won) : null,
         },
         days,
+        sales: fn ? { leads: fn.total, won: fn.won, conversion: fn.conversion, closedSum: fn.closedSum } : null,
     };
 }
 
