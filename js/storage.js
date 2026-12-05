@@ -548,6 +548,11 @@ function canEditHrRoster(user = getCurrentUser()) {
     return (user?.role === 'admin' && real !== 'administrator') || real === 'hr' || real === 'hr-menejer';
 }
 
+// HR (admin/boshqaruvchi emas) uchun oddiy bo'lmagan xodimlar ID'lari — server hisoblaydi (server/services/hrAccess.js)
+function getHrLockedIds() {
+    return Array.isArray(_cache.hrLockedIds) ? _cache.hrLockedIds : [];
+}
+
 function isRestrictedAdministrator(user = getCurrentUser()) {
     return getRealRole(user) === 'administrator';
 }

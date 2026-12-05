@@ -32311,6 +32311,16 @@ function hrRoleModalEntries(user = getCurrentUser()) {
     const isProt = window.MAVR_ROLE_MENU?.isHrProtectedRole || (k => ['rop', 'hr', 'hr-menejer'].includes(k));
     return Object.entries(HR_ROLE_MAP_MODAL).filter(([k]) => full || (!isPriv(k) && !isProt(k)));
 }
+// HR faqat oddiy xodimlarni boshqaradi (server/services/hrAccess.js hrCanManage — server ro'yxati state.hrLockedIds):
+// oddiy bo'lmagan xodimda HR uchun Tahrirlash/O'chirish/Nofaol qilish yo'q. Admin/boshqaruvchi — cheklovsiz.
+function hrCanTouchEmployee(emp, user = getCurrentUser()) {
+    if (!emp || !canEditHrRoster(user)) return false;
+    const real = getRealRole(user);
+    if (user?.role === 'admin' && real !== 'administrator' && real !== 'hr' && real !== 'hr-menejer') return true;
+    const RMx = window.MAVR_ROLE_MENU || {};
+    if (RMx.isPrivilegedRole?.(emp.role) || RMx.isHrProtectedRole?.(emp.role) || String(emp.login || '').trim() === 'admin') return false;
+    return !(typeof getHrLockedIds === 'function' ? getHrLockedIds() : []).includes(emp.id);
+}
 // Tug'ilgan sana qat'iy: YYYY-MM-DD, haqiqiy kun, kelajak emas, 14–90 yosh (server ham shu qoida)
 function hrBirthDateError(v) {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || '').trim());
@@ -32544,7 +32554,7 @@ function renderHrEmployeeCard(emp) {
     const statusLabel = isActive ? 'ACTIVE' : 'INACTIVE';
     const statusClass = isActive ? '' : ' inactive';
     const joinFormatted = emp.joinDate ? new Date(emp.joinDate).toLocaleDateString('uz-UZ', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
-    const isAdmin = canEditHrRoster();
+    const isAdmin = canEditHrRoster() && (hrCanTouchEmployee(emp) || (getCurrentUser()?.role === 'admin' && canImpersonateEmployee(emp)));
 
     return `<div class="employee-card" data-emp-id="${emp.id}">
         ${isAdmin ? `<div class="emp-menu-wrap">
@@ -32556,14 +32566,14 @@ function renderHrEmployeeCard(emp) {
                     <svg viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>
                     Kabinetiga kirish
                 </button>` : ''}
-                <button class="emp-menu-item" data-emp-edit="${emp.id}">
+${hrCanTouchEmployee(emp) ? `                <button class="emp-menu-item" data-emp-edit="${emp.id}">
                     <svg viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                     Tahrirlash
                 </button>
                 <button class="emp-menu-item emp-menu-item--danger" data-emp-delete="${emp.id}">
                     <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 011-1h4a1 1 0 011 1v2"/></svg>
                     O'chirish
-                </button>
+                </button>` : ''}
             </div>
         </div>` : ''}
         <div class="employee-avatar-placeholder" ${emp.avatar ? `data-emp-avatar="${escapeHtml(emp.id)}"` : ''}>
@@ -32699,7 +32709,7 @@ function deleteHrEmployee(id) {
 function confirmDeleteEmployee(empId) {
     const employees = getHrEmployees() || [];
     const emp = employees.find(e => e.id === empId);
-    if (!emp) return;
+    if (!emp || !hrCanTouchEmployee(emp)) return;
     openModal(
         "Xodimni o'chirish",
         `<div style="text-align:center;padding:16px 0">
@@ -32724,7 +32734,7 @@ function confirmDeleteEmployee(empId) {
 function openEditEmployeeModal(empId) {
     const employees = getHrEmployees() || [];
     const emp = employees.find(e => e.id === empId);
-    if (!emp) return;
+    if (!emp || !hrCanTouchEmployee(emp)) return;
 
     // Eski ingliz/rus-oqituvchi ro'yxatda umumiy 'oqituvchi' sifatida
     // ko'rsatiladi (saqlanganda ham 'oqituvchi' bo'ladi); ularning tili
@@ -32996,7 +33006,7 @@ function openEditEmployeeModal(empId) {
                 }]);
             } catch (err) {
                 // HR imtiyozli lavozim berishga urinsa server 403 qaytaradi — HR yozuvi ham saqlanmaydi
-                if (err.code === 'HR_PRIVILEGED_ROLE') {
+                if (err.code === 'HR_NOT_ORDINARY') {
                     alert(err.message);
                     if (saveBtn) saveBtn.disabled = false;
                     return;

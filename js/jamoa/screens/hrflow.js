@@ -13,8 +13,9 @@ const roleL = r => ROLES.find(x => x[0] === r)?.[1] || RM().hrRoleLabel?.(r) || 
 // HR (admin/boshqaruvchi emas) imtiyozli lavozim bera olmaydi va imtiyozli xodimga tegmaydi — ro'yxat js/roleMenu.js (server bilan yagona)
 const hrLimited = () => store.cab !== 'admin';
 const hrBlockedRole = k => !!(RM().isPrivilegedRole?.(k) || RM().isHrProtectedRole?.(k));
-const isPriv = e => !!RM().isPrivilegedRole?.(e?.role) || String(e?.login || '').trim() === 'admin';
-const canTouch = e => canEditRoster() && !(hrLimited() && isPriv(e));
+// HR faqat oddiy xodimlarni boshqaradi — ro'yxat serverdan (state.hrLockedIds, server/services/hrAccess.js hrCanManage)
+const isLocked = e => (store.state.hrLockedIds || []).includes(e?.id) || hrBlockedRole(e?.role) || String(e?.login || '').trim() === 'admin';
+const canTouch = e => canEditRoster() && !(hrLimited() && isLocked(e));
 const phoneLogin = p => { const d = String(p || '').replace(/\D/g, ''); return d.length >= 9 ? d.slice(-9) : ''; };
 export const canEditRoster = () => ['admin', 'hr'].includes(store.cab) && !store.impersonatedBy;
 const refresh = () => dispatchEvent(new HashChangeEvent('hashchange'));
@@ -24,6 +25,7 @@ async function saveEmployees(list) {
   const clean = list.map(({ password, ...r }) => r);
   const r = await api('/api/state', { method: 'PATCH', body: { hrEmployees: clean } });
   store.state.hrEmployees = r?.state?.hrEmployees || clean;
+  if (r?.state?.hrLockedIds) store.state.hrLockedIds = r.state.hrLockedIds;
   if (r?.warnings?.length) toast(r.warnings.join('; '), true);
 }
 
