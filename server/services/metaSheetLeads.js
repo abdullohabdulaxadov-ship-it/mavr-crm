@@ -121,6 +121,8 @@ async function intake(row) {
     const autoPhone = cleanPhone(pick(row, 'номер_телефона', 'phone_number'));
     const altName = autoName && autoName !== name ? autoName : '';
     const altPhone = autoPhone && autoPhone.replace(/\D/g, '') !== String(phone || '').replace(/\D/g, '') ? autoPhone : '';
+    const cityOk = Object.values(row).some(v => /shahardaman|andijonda yashayman/i.test(String(v || ''))) || /^ha$/i.test(pick(row, 'shahar'));
+    const igUser = pick(row, 'instagram').replace(/^@/, '');
     const age = pick(row, 'yoshingiz', 'возраст', 'age');
     const adset = pick(row, 'adset_name');
     const adName = pick(row, 'ad_name');
@@ -132,7 +134,7 @@ async function intake(row) {
         : String(metaId).startsWith('ig:web') ? 'Target (Direct) orqali — sayt orqali ro\'yxatdan o\'tgan'
         : 'Instagram izoh/Direct orqali — sayt orqali ro\'yxatdan o\'tgan';
 
-    const noteParts = [`Manba: ${srcText}`, altName && `Profildagi ism: ${altName}`, altPhone && `Profildagi raqam: ${altPhone}`, lang.label.replace(/^\S+\s/, ''), age && `Yosh: ${age}`, adset && `To'plam: ${adset}`, adName && `Reklama: ${adName}`, platform && `Platforma: ${platform}`].filter(Boolean);
+    const noteParts = [`Manba: ${srcText}`, cityOk && 'Andijon shahridan: Ha', igUser && `Instagram username: ${igUser}`, altName && `Profildagi ism: ${altName}`, altPhone && `Profildagi raqam: ${altPhone}`, lang.label.replace(/^\S+\s/, ''), age && `Yosh: ${age}`, adset && `To'plam: ${adset}`, adName && `Reklama: ${adName}`, platform && `Platforma: ${platform}`].filter(Boolean);
 
     let leadId = '';
     if (!isTest) {
@@ -146,7 +148,9 @@ async function intake(row) {
 
     const summary = [
         `📍 ${esc(srcText)}`,
+        cityOk && `🏙 Andijon shahridanmi: Ha`,
         `👤 ${esc(name)}`,
+        igUser && `📷 Instagram username: <a href="https://instagram.com/${esc(igUser)}">${esc(igUser)}</a>`,
         altName && `👤 Profilda: ${esc(altName)}`,
         `📞 ${esc(phone || '—')}`,
         altPhone && `📞 Profilda: ${esc(altPhone)}`,
