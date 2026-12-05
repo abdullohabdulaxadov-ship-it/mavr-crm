@@ -8,21 +8,23 @@ import { emps, roleL } from './staff.js';
 
 // ── Marketing (Target monitoringi) ─────────────────────────────────────────
 route('/marketing', async ({ q }) => {
-  // Yagona hisob: /api/marketing/target (server SQL) — Desktop D-M1 bilan bir xil raqamlar; til tanlansa lidlar shu yo'nalish bo'yicha
-  const mk = q.m || monthKey(); const lang = q.l || 'english';
-  const d = await api('/api/marketing/target?' + new URLSearchParams({ month: mk, course: lang })).catch(e => ({ error: e.message }));
+  // Yagona hisob: /api/marketing/target (server SQL) — standart BARCHA kurslar (Desktop D-M1 / J-TargetHome bilan bir xil raqamlar);
+  // kurs tanlansa lidlar shu yo'nalish bo'yicha, sarf esa kursga bo'linmagani uchun narxlar (CPL/CPQL) server tomonidan berilmaydi
+  const mk = q.m || monthKey(); const lang = ['english', 'russian', 'pmt'].includes(q.l) ? q.l : '';
+  const d = await api('/api/marketing/target?' + new URLSearchParams({ month: mk, ...(lang ? { course: lang } : {}) })).catch(e => ({ error: e.message }));
   if (d.error) return { html: `${tophead('Marketing', 'Target monitoringi')}${soon(d.error, '')}` };
   const plan = d.plan || {}, F = d.fact, month = Object.fromEntries((d.days || []).map(x => [x.date, x]));
   const usd = v => v ? '$' + Number(v).toFixed(Number(v) % 1 ? 2 : 0) : '—', n = v => v ? fmt(v) : '—', pc = v => v == null ? '—' : Math.round(v) + '%';
-  const M = [['coin', 'Budget (USD)', usd(plan.budget), usd(F.spend)], ['file', 'Lid soni', n(plan.leads), n(F.leads)], ['cardw', 'Lid narxi', usd(plan.cpl), usd(F.cpl)],
-    ['check', 'Sifatli lid soni', n(plan.qualified), n(F.qualified)], ['flag', 'Sifatli lid narxi', usd(plan.cpql), usd(F.cpql)], ['chart', 'Lid → Sifatli lid %', pc(plan.qualPct), pc(F.qualPct)]];
-  const mOpts = Array.from({ length: 6 }, (_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); const k = iso(d).slice(0, 7); const mn = monthName(d.getMonth()); return [k, `${mn[0].toUpperCase() + mn.slice(1)} ${d.getFullYear()}${i ? '' : ' (joriy)'}`]; });
+  const M = [['coin', 'Budget (USD)', usd(plan.budget), usd(F.spend)], ['file', 'Lid soni', n(plan.leads), n(F.leads)], ['cardw', 'Lid narxi', usd(plan.cpl), d.spendByCourse === false ? '—*' : usd(F.cpl)],
+    ['check', 'Sifatli lid soni', n(plan.qualified), n(F.qualified)], ['flag', 'Sifatli lid narxi', usd(plan.cpql), d.spendByCourse === false ? '—*' : usd(F.cpql)], ['chart', 'Lid → Sifatli lid %', pc(plan.qualPct), pc(F.qualPct)]];
+  const mOpts = Array.from({ length: 6 }, (_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); const k = iso(d).slice(0, 7); const mn = monthName(d.getMonth()); return [k, `${mn[0].toUpperCase() + mn.slice(1)} ${d.getFullYear()}`]; });
   const days = Object.keys(month).sort().reverse();
   const canEdit = !!d.canEdit;
   const ddmm = d => d.slice(8, 10) + '.' + d.slice(5, 7);
   const html = `${tophead('Marketing', 'Target monitoringi', canEdit ? iconbtn('plus', "Qo'shish", '', false, 'data-plus') : '')}
     ${chips(MK_CH.filter(([k]) => k !== 'sms').map(([k, l]) => [{ kontent: 'k', raqobat: 'r', mstat: 's' }[k] || k, l]), 't', 'mk')}
-    <div style="display:flex;gap:10px;align-items:flex-end"><div style="flex:1;min-width:0">${select('Oy', mOpts, mk, 'id="mo"')}</div><div style="flex:1;min-width:0">${seg([['english', 'Ingliz'], ['russian', 'Rus'], ['pmt', 'PMT']], lang, 'l')}</div></div>
+    <div style="display:flex;gap:10px;align-items:flex-end"><div style="flex:1;min-width:0">${select('Oy', mOpts, mk, 'id="mo" style="padding:0 30px 0 12px;font-size:14px;background-position:right 10px center;text-overflow:ellipsis;white-space:nowrap"')}</div><div style="flex:1.15;min-width:0">${seg([['', 'Barcha'], ['english', 'Ingliz'], ['russian', 'Rus'], ['pmt', 'PMT']], lang, 'l').replace(/<button /g, '<button style="font-size:12px;padding:0 2px;min-width:0" ')}</div></div>
+    ${d.spendByCourse === false ? `<div style="font-size:12px;color:${C.muted};margin-top:-4px">* ${esc(d.spendNote || "Sarf kursga bo'linmagan")}</div>` : ''}${d.salesError ? `<div style="font-size:12px;color:${C.bad}">Sotuv voronkasi: ${esc(d.salesError)}</div>` : ''}
     <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${M.map(([ic, t, p, f]) => `<div style="background:rgba(255,255,255,.75);border-radius:16px;padding:11px 12px;display:flex;flex-direction:column;gap:6px">${tile(ic, C.brand, T.brand, 28)}<div style="font-size:12.5px;font-weight:700">${t}</div><div style="display:flex;gap:14px;font-size:11.5px;color:${C.muted}"><span>Plan <b style="color:${C.navy}">${p}</b></span><span>Fakt <b style="color:${C.navy}">${f}</b></span></div><div style="height:4px;border-radius:2px;background:rgba(39,81,159,.10);overflow:hidden"><i class="mkbar" style="display:block;height:100%;width:0;border-radius:2px;background:${C.brand};transition:width .6s cubic-bezier(.2,.8,.2,1)"></i></div></div>`).join('')}</div>
     ${card(`<div class="sect"><h2>Kunlik reklama ma'lumotlari</h2>${canEdit ? `<button type="button" data-add style="border:0;background:none;color:${C.brand};font-size:13px;font-weight:600">+ Kiritish</button>` : ''}</div>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;font-size:11.5px;font-weight:700;color:${C.muted};text-transform:uppercase;padding:0 4px"><span>Sana</span><span>Sarf ($)</span><span>Lidlar</span></div>
@@ -30,14 +32,8 @@ route('/marketing', async ({ q }) => {
   const RT = [[F.spend, plan.budget], [F.leads, plan.leads], [plan.cpl, F.cpl], [F.qualified, plan.qualified], [plan.cpql, F.cpql], [F.qualPct, plan.qualPct]];
   return { html, mount(el) { el.querySelectorAll('.mkbar').forEach((b, i) => { const [x, y] = RT[i]; const v = x && y ? Math.min(100, Math.round(x / y * 100)) : 0; b.style.background = v >= 90 ? C.ok : v >= 60 ? C.brand : C.warn; requestAnimationFrame(() => requestAnimationFrame(() => { b.style.width = v + '%'; })); });
     el.querySelector('[data-tplan]') && (el.querySelector('[data-tplan]').onclick = async () => (await import('./extraflow.js')).targetPlan());
-    el.querySelector('#mo').onchange = e => go('/marketing?' + new URLSearchParams({ m: e.target.value, l: lang }), true); el.querySelectorAll('[data-l]').forEach(b => b.onclick = () => go('/marketing?' + new URLSearchParams({ m: mk, l: b.dataset.l }), true));
+    el.querySelector('#mo').onchange = e => go('/marketing?' + new URLSearchParams({ m: e.target.value, ...(lang ? { l: lang } : {}) }), true); el.querySelectorAll('[data-l]').forEach(b => b.onclick = () => go('/marketing?' + new URLSearchParams({ m: mk, ...(b.dataset.l ? { l: b.dataset.l } : {}) }), true));
     el.querySelectorAll('[data-mk]').forEach(b => b.onclick = () => go({ t: '/marketing', k: '/soon/kontent', r: '/soon/raqobat', s: '/soon/mstat', sms: '/sms' }[b.dataset.mk]));
-    const open = d => { const e = month[d] || {}; sheet(`<h3>Kunlik reklama ma'lumoti</h3>${field('Sana', `id="dt" type="date" value="${d}" max="${iso()}"`)}${field('Reklamaga sarflangan ($)', 'id="bd" inputmode="decimal"', e.budget ?? '')}${field('Kelgan lidlar soni', 'id="lc" inputmode="numeric"', e.leadCount ?? '')}<div style="display:flex;gap:8px">${btn('Bekor qilish', '', 's', 'data-x style="flex:1"')}${btn('Saqlash', 'check', 'p', 'data-ok style="flex:1"')}</div>`, {
-      onMount: (s, close) => { s.querySelector('[data-x]').onclick = close; s.querySelector('[data-ok]').onclick = async () => {
-        const dk = s.querySelector('#dt').value; const m2 = dk.slice(0, 7);
-        const cur = store.state.targetDailyAdSpend || {}; const next = { ...cur, [m2]: { ...(cur[m2] || {}), [dk]: { budget: Number(s.querySelector('#bd').value) || 0, leadCount: Number(s.querySelector('#lc').value) || 0 } } };
-        try { await api('/api/state', { method: 'PATCH', body: { targetDailyAdSpend: next } }); store.state.targetDailyAdSpend = next; close(); toast('Saqlandi'); dispatchEvent(new HashChangeEvent('hashchange')); } catch (err) { toast(err.message, true); }
-      }; } }); };
     el.querySelector('[data-add]') && (el.querySelector('[data-add]').onclick = async () => (await import('./finalflow.js')).targetDaily());
     el.querySelector('[data-plus]') && (el.querySelector('[data-plus]').onclick = () => sheet(`<h3>Qo'shish</h3><button type="button" class="opt" data-pa="d">Kunlik reklama ma'lumoti</button><button type="button" class="opt" data-pa="p">Oylik reja (Plan)</button><button type="button" class="opt" data-pa="m">Ko'rsatkichni qo'lda kiritish</button>`, { onMount: (s2, c) => s2.querySelectorAll('[data-pa]').forEach(x => x.onclick = async () => { c(); x.dataset.pa === 'd' ? (await import('./finalflow.js')).targetDaily() : x.dataset.pa === 'p' ? (await import('./extraflow.js')).targetPlan() : (await import('./extraflow.js')).manualMetric(); }) }));
     el.querySelector('[data-man]') && (el.querySelector('[data-man]').onclick = async () => (await import('./extraflow.js')).manualMetric());

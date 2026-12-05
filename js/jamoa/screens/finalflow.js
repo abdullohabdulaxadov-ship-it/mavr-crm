@@ -4,6 +4,8 @@ import { tophead, backhead, card, sect, row, pill, kpi, grid, empty, avatar, til
 
 const refresh = () => dispatchEvent(new HashChangeEvent('hashchange'));
 const foot = (ok = 'Saqlash') => `<div class="grid2">${btn('Bekor qilish', '', 's', 'data-x')}${btn(ok, 'check', 'p', 'data-ok')}</div>`;
+// Kanvasdagi sheet sarlavhasi: nom + o'ngda X (Yopish) tugmasi
+const xhead = title => `<div style="display:flex;align-items:flex-start;gap:10px"><h2 class="h" style="flex:1;min-width:0;margin:0;font-size:21px;font-weight:700;color:${C.navy}">${esc(title)}</h2><button type="button" data-x aria-label="Yopish" style="width:36px;height:36px;border-radius:18px;border:0;background:rgba(22,35,59,.07);color:${C.navy};display:flex;align-items:center;justify-content:center;flex-shrink:0">${svg('x', 18)}</button></div>`;
 function open(html, fn) { sheet(html, { onMount: (s, close) => { s.querySelector('[data-x]') && (s.querySelector('[data-x]').onclick = close); fn(s, close); } }); }
 
 // ── Mobil ilova: J-AppDars / AppNotify / AppStats ──────────────────────────
@@ -133,11 +135,11 @@ route('/profile/notifs', async () => {
 // ── J-TargetDaily: kunlik reklama ma'lumoti ────────────────────────────────
 export function targetDaily(date = iso()) {
   const all = store.state.targetDailyAdSpend || {}; const mk = date.slice(0, 7); const e = all[mk]?.[date] || {};
-  open(`<h3>Kunlik reklama ma'lumoti</h3>${field('Sana', `id="dt" type="date" value="${date}" max="${iso()}"`)}${field('Reklamaga sarflangan ($)', 'id="bu" type="number" step="0.01"', e.budget ?? '')}${field('Kelgan lidlar soni', 'id="lc" type="number"', e.leadCount ?? '')}${foot()}`, (s, close) => {
+  open(`${xhead("Kunlik reklama ma'lumoti")}${field('Sana', `id="dt" type="date" value="${date}" max="${iso()}"`)}${field('Reklamaga sarflangan ($)', 'id="bu" type="number" step="0.01"', e.budget ?? '')}${field('Kelgan lidlar soni', 'id="lc" type="number"', e.leadCount ?? '')}${foot()}`, (s, close) => {
     s.querySelector('#dt').onchange = ev => { close(); targetDaily(ev.target.value); };
     s.querySelector('[data-ok]').onclick = async ev => { const d = s.querySelector('#dt').value, m = d.slice(0, 7); const b = ev.currentTarget; b.disabled = true;
       const next = { ...all, [m]: { ...(all[m] || {}), [d]: { ...(all[m]?.[d] || {}), budget: Number(s.querySelector('#bu').value) || 0, leadCount: Number(s.querySelector('#lc').value) || 0 } } };
-      try { await api('/api/marketing/target/daily', { method: 'PUT', body: { date: d, budget: s.querySelector('#bu').value, leadCount: s.querySelector('#lc').value || 0 } }); store.state.targetDailyAdSpend = next; close(); toast('Saqlandi'); refresh(); } catch (err) { toast(err.message, true); b.disabled = false; } };
+      try { await api('/api/marketing/target/daily', { method: 'PUT', body: { date: d, budget: s.querySelector('#bu').value.trim(), leadCount: s.querySelector('#lc').value.trim() } }); store.state.targetDailyAdSpend = next; close(); toast('Saqlandi'); refresh(); } catch (err) { toast(err.message, true); b.disabled = false; } };
   });
 }
 export { pill };
