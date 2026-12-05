@@ -27,9 +27,9 @@ async function upload(file) {
 route('/kommunal', async () => {
   const d = await api('/api/v2/kommunal');
   const card = m => sec(`${row('Rasm', m.photoUrl ? `${esc(m.by)} · ${hm(m.at)}` : '', `<label style="cursor:pointer">${m.photoUrl ? 'Yuklandi ✓' : 'Yuklash'}${d.canEdit ? `<input type="file" accept="image/*" capture="environment" data-file="${m.id}" hidden>` : ''}</label>`)}
-    ${row('Koʻrsatkich', `oldingi: ${fmt2(m.start)} · tarif: ${fmt(m.tariff)} soʻm`, d.canEdit ? `<input data-val="${m.id}" inputmode="decimal" placeholder="[n]" value="${m.end == null ? '' : String(m.end).replace('.', ',')}" aria-label="${esc(m.label)} koʻrsatkichi" style="width:110px;text-align:right;border:0;border-bottom:1px dashed #27519F;background:transparent;font:inherit;font-weight:700">` : fmt2(m.end))}`, m.label);
+    ${row('Koʻrsatkich', `oldingi: ${fmt2(m.start)} ${esc(m.unit || '')} · tarif: ${fmt(m.tariff)} soʻm`, d.canEdit ? `<input data-val="${m.id}" inputmode="decimal" placeholder="[n]" value="${m.end == null ? '' : String(m.end).replace('.', ',')}" aria-label="${esc(m.label)} koʻrsatkichi" style="width:84px;text-align:right;border:0;border-bottom:1px dashed rgba(39,81,159,.45);background:transparent;font:inherit;font-weight:700">` : fmt2(m.end))}`, m.label);
   const html = `${STYLE}${head('Hisoblagich rasmlari', 'Kommunal')}${d.meters.map(card).join('')}
-    ${sec(row('Jami', `svet ${fmt(d.svet)} · suv ${fmt(d.suv)}`, d.kommunal == null ? '[soʻm]' : fmt(d.kommunal)))}
+    ${sec(row('Jami', d.kommunal == null ? '' : `svet ${fmt(d.svet)} · suv ${fmt(d.suv)}`, d.kommunal == null ? '[soʻm]' : fmt(d.kommunal)))}
     ${d.canEdit ? '<button type="button" id="kSave" style="display:block;width:100%;padding:12px;border:0;border-radius:14px;background:#27519F;color:#FFFFFF;font-weight:700;font-size:13.5px">Tasdiqlash</button>' : ''}`;
   return { html, mount: el => {
     const photos = Object.fromEntries(d.meters.map(m => [m.id, m.photoUrl]));
@@ -52,6 +52,8 @@ route('/kommunal', async () => {
 });
 
 // ── J2-ManagerHome ──────────────────────────────────────────────────────────
+// Kanvas: «ijara 10 mln · Paynet 100k · kanstovar ~2 mln»
+const short = n => { n = Number(n) || 0; return n >= 1e6 ? `${String(Math.round(n / 1e5) / 10).replace('.', ',')} mln` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : fmt(n); };
 export async function managerHome() {
   const [k, lock] = await Promise.all([api('/api/v2/kommunal'), api('/api/v2/kommunal/lock').catch(() => ({}))]);
   const [mo, mn, mw] = k.meters;
@@ -59,7 +61,7 @@ export async function managerHome() {
   const daysLeft = Number(k.deadline.split('-')[0]) - new Date().getDate();
   const html = `${STYLE}${head(`${String(store.user?.name || '').split(' ')[0]} · oyni yopish`, 'Bugun')}
     ${lock.locked ? sec(`<div style="font-size:13px;color:#FFFFFF;line-height:1.5">Oy yopilishi uchun 3 ta hisoblagich rasmini yuklang — shundan keyin kabinet ochiladi.</div><a href="#/kommunal" style="display:block;text-align:center;margin-top:10px;padding:10px;border-radius:12px;background:#FFFFFF;color:#16233B;font-weight:700">📷 Kommunalga oʻtish</a>`, '🔒 Kabinet qulflangan', 'background:linear-gradient(150deg,#16233B,#27519F);color:#FFFFFF') : ''}
-    ${sec(`${row('Svet · eski taraf', '', st(mo), 'data-go="/kommunal"')}${row('Svet · yangi taraf', '', st(mn), 'data-go="/kommunal"')}${row('Suv', '', st(mw), 'data-go="/kommunal"')}${row('Doimiy xarajatlar', k.fixed.map(f => `${f.label.toLowerCase()} ${fmt(f.amount)}`).join(' · '), '✓')}`, `Oyni yopish · ${mName(k.month)}`)}
+    ${sec(`${row('Svet · eski taraf', '', st(mo), 'data-go="/kommunal"')}${row('Svet · yangi taraf', '', st(mn), 'data-go="/kommunal"')}${row('Suv', '', st(mw), 'data-go="/kommunal"')}${row('Doimiy xarajatlar', k.fixed.map(f => `${/^paynet$/i.test(f.label) ? f.label : f.label.toLowerCase()} ${f.approx ? '~' : ''}${short(f.amount)}`).join(' · '), '✓')}`, `Oyni yopish · ${mName(k.month)}`)}
     ${k.photos < 3 ? sec(`<b style="font-size:13px;color:#B42318">⚠ ${esc(k.deadline)} dan 3 ta rasm yuklanmaguncha kabinet qulflanadi · qoldi: ${daysLeft >= 0 ? daysLeft : '—'} kun</b>`, '', 'background:rgba(214,240,252,.7)') : ''}
     ${sec(`${row('Inkassatsiya · qabulxonadan', '', '18:00')}${row('Kanstovar xaridi', '', '— soʻm')}`, 'Bugungi vazifalar')}`;
   return { html, mount: el => el.querySelectorAll('[data-go]').forEach(r => r.onclick = () => go(r.dataset.go)) };

@@ -10,8 +10,9 @@ function open(html, fn) { sheet(html, { onMount: (s, close) => { s.querySelector
 export function kpiTab(lang = 'english') {
   const L = [['english', 'Ingliz tili'], ['russian', 'Rus tili'], ['pmt', 'PMT']];
   const nm = L.find(x => x[0] === lang)[1];
-  return `<div class="chips" style="flex:none">${L.map(([k, l]) => `<button type="button" class="chip ${k === lang ? 'on' : ''}" data-kl="${k}">${l}</button>`).join('')}</div>
-    ${[['Sotuv menejeri', 'chat', C.brand, T.brand], ['Asosiy ustoz', 'grad', C.vio, T.vio], ['Yordamchi ustoz', 'users', C.ok, T.ok], ['ROP', 'trophy', C.warn, T.warn]].map(([r, ic, c, b]) => card(`<div style="display:flex;align-items:center;gap:10px">${tile(ic, c, b, 38)}<b style="flex:1">${r}</b>${pill('Tez orada', C.warn, T.warn)}</div><div style="font-size:13px;color:${C.muted}">${nm} — tez orada to'ldiriladi</div>`, '', 'gap:8px')).join('')}`;
+  const chip = (k, l) => `<button type="button" class="fzc" data-kl="${k}" role="tab" aria-selected="${k === lang}" style="white-space:nowrap;padding:8px 12px;border-radius:12px;font-size:12.5px;font-weight:700;${k === lang ? 'background:#16233B;color:#FFFFFF' : 'background:rgba(255,255,255,.7);color:#33415C'}">${l}</button>`;
+  return `<div role="tablist" style="display:flex;gap:6px;flex-wrap:wrap">${L.map(([k, l]) => chip(k, l)).join('')}</div>
+    ${[['Sotuv menejeri', 'chat', '#27519F', 'rgba(39,81,159,.10)'], ['Asosiy ustoz', 'grad', '#6D28D9', 'rgba(109,40,217,.10)'], ['Yordamchi ustoz', 'users', '#15803D', 'rgba(21,128,61,.10)'], ['ROP', 'trophy', '#9A3412', 'rgba(180,83,9,.10)']].map(([r, ic, c, b]) => `<section class="g" style="border-radius:20px;padding:12px 14px;display:grid;gap:8px"><div style="display:flex;align-items:center;gap:10px"><span style="width:38px;height:38px;border-radius:12px;background:${b};color:${c};display:flex;align-items:center;justify-content:center">${svg(ic, 19)}</span><b style="flex:1">${r}</b><span style="font-size:12px;font-weight:700;padding:4px 9px;border-radius:10px;background:rgba(180,83,9,.10);color:#9A3412">Tez orada</span></div><div style="font-size:13px;color:#4A5873">${nm} — tez orada toʻldiriladi</div></section>`).join('')}`;
 }
 
 // ── J-FinStavka: stavka konstruktori (/api/salaries/settings) ──────────────

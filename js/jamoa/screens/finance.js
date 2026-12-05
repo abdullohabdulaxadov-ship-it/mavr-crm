@@ -1,6 +1,6 @@
 // Moliya: umumiy (tushum/xarajat/sof foyda), xarajatlar, maoshlar, KPI; Qabulxona kassasi
 import { route, store, api, esc, toast, sheet, go, fmt, money, dateLabel, iso, monthKey, monthName, debounce } from '../core.js';
-import { pickRow, tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, avatar, tile, svg, C, T, btn, field, select, kv, chev, iconbtn, bar, soon, STU_G, wirehead } from '../ui.js';
+import { pickRow, backhead, card, sect, row, pill, search, empty, avatar, tile, svg, C, T, btn, field, select, kv, chev, iconbtn, bar, soon, STU_G, wirehead } from '../ui.js';
 
 // Moliya — desktop bilan YAGONA manba: /api/v2/finance/summary (services/revenue.js) va /api/v2/expenses (services/expensesV2.js)
 const EXP_CATS = [['ijara', 'Ijara'], ['kommunal', 'Kommunal'], ['reklama', 'Reklama'], ['kitob', 'Kitob'], ['ofis', 'Ofis'], ['boshqa', 'Boshqa']];
@@ -8,37 +8,61 @@ const expLabel = k => (EXP_CATS.find(c => c[0] === k) || [k, k])[1];
 const METHOD_L = { naqd: 'Naqd', karta: 'Karta', online: 'Click / Payme', yonda: 'Yonda (2+6)', subsidy: 'Subsidiya', other: 'Boshqa' };
 
 let pidDefault = '';
+// ── Kanvas J-Finance / J2-FinExpenses / J2-Salaries / J-FinKpi bloklari (inline markup kanvasdan) ──
+export const FIN_STYLE = '<style>section.fz > div:last-child,section.fz > a:last-child,section.fz > button:last-child{border-bottom:none!important} .scr{gap:12px} .fzc{position:relative;border:0;cursor:pointer;font-family:inherit} .fzc::after{content:"";position:absolute;inset:-6px 0}</style>';
+const MONS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+const capM = ym => { const n = MONS[Number(String(ym).slice(5, 7)) - 1] || ''; return n ? n[0].toUpperCase() + n.slice(1) : ''; };
+// Yorliq tugmasi (kanvas: 8px 12px, 12.5px, radius 12) — bosish maydoni ::after bilan 44px gacha kengaytirilgan
+export const finChip = (v, l, on, key) => `<button type="button" class="fzc" data-${key}="${esc(v)}" role="tab" aria-selected="${on}" style="white-space:nowrap;padding:8px 12px;border-radius:12px;font-size:12.5px;font-weight:700;${on ? 'background:#16233B;color:#FFFFFF' : 'background:rgba(255,255,255,.7);color:#33415C'}">${esc(l)}</button>`;
+export const finChips = (items, on, key) => `<div role="tablist" style="display:flex;gap:6px;flex-wrap:wrap">${items.map(([v, l]) => finChip(v, l, v === on, key)).join('')}</div>`;
+export const finTabs = tab => finChips([['sum', 'Umumiy'], ['exp', 'Xarajatlar'], ['sal', 'Maoshlar'], ['kpi', 'KPI']], tab, 't');
+export const finHead = sub => wirehead('Moliya', sub, iconbtn('bell', 'Bildirishnomalar', '#/notif'));
+const fsec = (title, inner, link = '') => `<section class="g fz" style="border-radius:20px;padding:12px 14px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><b class="h" style="font-size:15px">${esc(title)}</b>${link}</div>${inner}</section>`;
+const fkv = (k, v, color = '#16233B') => `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;box-sizing:content-box;min-height:30px;padding:8px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px"><span style="min-width:0">${esc(k)}</span><b style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;color:${color}">${v}</b></div>`;
+export const finHero = (label, big, mini) => `<div class="gd rise" style="border-radius:22px;padding:16px 16px 14px;color:#FFFFFF"><span style="font-size:12px;opacity:.85">${esc(label)}</span><div class="h" style="font-size:30px;font-weight:700;margin-top:2px">${big} <span style="font-size:15px;opacity:.8">soʻm</span></div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px">${mini.map(([v, l]) => `<div style="padding:8px 10px;border-radius:12px;background:rgba(255,255,255,.10)"><b style="display:block;font-size:14px;white-space:nowrap">${v}</b><span style="font-size:11px;opacity:.85">${esc(l)}</span></div>`).join('')}</div></div>`;
+const ftile = (ic, color, tint, title, sub, href) => `<a href="${href}" class="g" style="border-radius:18px;padding:12px;text-decoration:none;color:#16233B"><span style="width:34px;height:34px;border-radius:11px;background:${tint};color:${color};display:flex;align-items:center;justify-content:center">${ic}</span><b style="display:block;margin-top:8px;font-size:14px">${esc(title)}</b><span style="font-size:12px;color:#4A5873">${esc(sub)}</span></a>`;
+const CV_ALERT = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l10 18H2z"></path><path d="M12 10v5M12 18h.01"></path></svg>';
+const CV_CARD = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="14" rx="3"></rect><path d="M3 10h18M16 15h2"></path></svg>';
+const CV_OUT = '<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 12H3"></path><path d="M10 7l-5 5 5 5"></path><path d="M14 4h5a1 1 0 011 1v14a1 1 0 01-1 1h-5"></path></svg>';
+const CV_PLUS = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"></path></svg>';
+const fnote = t => `<div style="font-size:12px;color:#4A5873;line-height:1.45">${t}</div>`;
+
 route('/finance', async ({ q }) => {
   const tab = ['sum', 'exp', 'sal', 'kpi'].includes(q.t) ? q.t : 'sum';
   const mk = /^\d{4}-\d{2}$/.test(q.m || '') ? q.m : monthKey();
-  let body = '';
+  let body = '', sub = { sum: `${monthName()} · umumiy`, exp: 'Xarajatlar', kpi: 'KPI' }[tab] || '';
   if (tab === 'sum') {
     const f = await api('/api/v2/finance/summary?month=' + mk).catch(e => ({ error: e.message }));
     if (f.error) body = empty(f.error);
     else {
-      const E = f.expenses || {};
-      const meth = Object.entries(f.methods || {}).filter(([, v]) => v > 0);
-      const exps = [['Maoshlar', E.salary], ['Ijara', E.ijara], ['Kommunal', E.kommunal], ['Reklama', E.reklama], ['Kitob', E.kitob], ['Ofis', E.ofis], ['Boshqa', E.boshqa]].filter(([, v]) => v > 0);
-      body = `<div class="hero gd rise"><span class="lbl">${esc(monthName())} · tushum</span><div class="big">${fmt(f.income)} <span style="font-size:15px;opacity:.8">so'm</span></div><div class="mini"><div><b>${f.count}</b><span>to'lov</span></div><div><b>${fmt(E.total || 0)}</b><span>xarajat</span></div><div><b>${fmt(f.profit)}</b><span>sof foyda</span></div></div></div>
-        ${meth.length ? card(sect('Kirim usullari') + meth.map(([k, v]) => kv(METHOD_L[k] || k, fmt(v) + " so'm")).join(''), '', 'gap:6px') : ''}
-        ${exps.length ? card(sect('Xarajatlar', "Batafsil", '#/finance?t=exp') + exps.map(([k, v]) => kv(k, fmt(v) + " so'm", C.bad)).join(''), '', 'gap:6px') : ''}
-        ${!f.hasData ? empty("Bu oyda to'lov yoki xarajat yo'q", 'wallet') : ''}
-        ${grid([kpi('Qarzdorlar', "O'quvchilar qarzi", C.bad, 'alert', T.bad, '#/students?b=debt'), kpi('Kassa', "Bugungi to'lovlar", C.brand, 'wallet', T.brand, '#/cash')])}
+      const E = f.expenses || {}, M = f.methods || {};
+      // Kirim usullari — kanvasdagi 5 qator doim; «Boshqa» faqat summasi bo'lsa (jami tushumdan hech narsa tushib qolmasin)
+      const meth = [['Naqd', M.naqd], ['Karta', M.karta], ['Click / Payme', M.online], ['Yonda (2+6)', M.yonda], ['Subsidiya', M.subsidy], ...(M.other ? [['Boshqa', M.other]] : [])];
+      // Xarajatlar — kanvas: Maoshlar, Ijara, Kommunal, Reklama, «Kitob · Ofis · Boshqa» (yig'indisi)
+      const exps = [['Maoshlar', E.salary], ['Ijara', E.ijara], ['Kommunal', E.kommunal], ['Reklama', E.reklama], ['Kitob · Ofis · Boshqa', (E.kitob || 0) + (E.ofis || 0) + (E.boshqa || 0)]];
+      body = `${finHero(`${capM(f.month)} · tushum`, fmt(f.income), [[f.count, 'toʻlov'], [fmt(E.total || 0), 'xarajat'], [fmt(f.profit), 'sof foyda']])}
+        ${fsec('Kirim usullari', meth.map(([k, v]) => fkv(k, fmt(v || 0))).join(''))}
+        ${fsec('Xarajatlar', exps.map(([k, v]) => fkv(k, fmt(v || 0), '#B42318')).join(''), '<a href="#/finance?t=exp" style="font-size:12.5px;font-weight:700">Batafsil ›</a>')}
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${ftile(CV_ALERT, '#B42318', 'rgba(180,35,24,.10)', 'Qarzdorlar', 'Oʻquvchilar qarzi', '#/students?b=debt')}${ftile(CV_CARD, '#27519F', 'rgba(39,81,159,.10)', 'Kassa', 'Bugungi toʻlovlar', '#/cash')}</div>
+        ${fnote('Desktop «Moliya · umumiy» (D-F0-FinanceHome) bilan bitta manba · bonuslar alohida boʻlim emas — faqat sotuv maoshi ichida.')}
         ${store.cab === 'admin' ? card(row(tile('send', C.brand, T.brand, 34), 'Ota-onaga chek yuborish', 'Telegram / SMS sozlamasi', chev(), '', 'data-rcs'), 'tight') : ''}`;
     }
   } else if (tab === 'exp') {
     const x = await api('/api/v2/expenses?month=' + mk).catch(e => ({ error: e.message }));
-    body = x.error ? empty(x.error) : `${kpi(fmt(x.total) + " so'm", `${monthName()} · xarajat`, C.bad, 'logout', T.bad)}
-      <div class="grid2">${btn('Chiqim', 'plus', 'p', 'data-addexp')}${btn('Kirim (to\'lov)', 'wallet', 's', 'data-addin')}</div>
-      ${x.items.length ? card(x.items.map(i => row(tile('logout', C.bad, T.bad, 34), i.note || expLabel(i.category), [dateLabel(i.date), expLabel(i.category), i.source, i.by].filter(Boolean).join(' · '), `<b style="color:${C.bad};white-space:nowrap">−${fmt(i.amount)}</b>`)).join(''), 'tight') : empty("Bu oyda xarajat yo'q", 'wallet')}`;
+    const xi = i => `<div style="display:flex;align-items:center;gap:10px;box-sizing:content-box;min-height:52px;padding:8px 0;border-bottom:1px solid rgba(22,35,59,.07)"><span style="width:34px;height:34px;border-radius:11px;background:rgba(180,35,24,.10);color:#B42318;display:flex;align-items:center;justify-content:center;flex-shrink:0">${CV_OUT}</span><span style="flex:1;min-width:0"><b style="display:block;font-size:13.5px">${esc(i.note || expLabel(i.category))}</b><span style="display:block;font-size:11.5px;color:#4A5873;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc([dateLabel(i.date), expLabel(i.category), i.source, i.by].filter(Boolean).join(' · '))}</span></span><b style="color:#B42318;white-space:nowrap">−${fmt(i.amount)}</b></div>`;
+    const bb = (t, ic, prim, attr) => `<button type="button" ${attr} style="height:50px;border-radius:16px;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;width:100%;${prim ? 'background:#27519F;color:#FFFFFF;border:0;box-shadow:0 8px 20px rgba(39,81,159,0.30)' : 'background:rgba(255,255,255,0.75);color:#16233B;border:1px solid rgba(22,35,59,0.10)'}">${ic}${esc(t)}</button>`;
+    body = x.error ? empty(x.error) : `<div class="g" style="border-radius:20px;padding:14px 16px"><div style="font-size:12px;color:#4A5873">${capM(x.month || mk)} · xarajat</div><div class="h" style="font-size:26px;font-weight:700;color:#B42318">${fmt(x.total)} <span style="font-size:14px;color:#4A5873">soʻm</span></div></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${bb('Chiqim', CV_PLUS, true, 'data-addexp')}${bb('Kirim (toʻlov)', CV_CARD, false, 'data-addin')}</div>
+      ${x.items.length ? `<section class="g fz" style="border-radius:20px;padding:12px 14px">${x.items.map(xi).join('')}</section>` : empty("Bu oyda xarajat yo'q", 'wallet')}
+      ${fnote('Chiqim — kategoriya, summa, sana, manba, izoh. Kirim faqat oʻquvchi toʻlovi orqali (Kassa). Desktop D-F5-Expenses bilan bitta jadval.')}`;
   } else if (tab === 'sal') {
     // Maoshlar — hamma xodim bitta roʻyxatda (desktop D-F3 bilan yagona manba /api/v2/salary)
-    const L = await (await import('./hrV2.js')).salaryList(q, '/finance?t=sal', { noHead: true });
-    return { html: `${tophead('Moliya', 'Maoshlar')}${chips([['sum', 'Umumiy'], ['exp', 'Xarajatlar'], ['sal', 'Maoshlar'], ['kpi', 'KPI']], tab, 't')}${L.html}`, mount(el) { el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => go('/finance?t=' + b.dataset.t, true)); L.mount(el); } };
+    const L = await (await import('./hrV2.js')).salaryList(q, '/finance?t=sal', { finance: true });
+    return { html: L.html, mount(el) { el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => go('/finance?t=' + b.dataset.t, true)); L.mount(el); } };
   } else if (tab === 'kpi') {
     body = (await import('./finflow.js')).kpiTab(q.kl || 'english');
   }
-  const html = `${tophead('Moliya', { sum: `${monthName()} · umumiy`, exp: 'Xarajatlar', sal: 'Maoshlar', kpi: 'KPI' }[tab])}${chips([['sum', 'Umumiy'], ['exp', 'Xarajatlar'], ['sal', 'Maoshlar'], ['kpi', 'KPI']], tab, 't')}${body}`;
+  const html = `${FIN_STYLE}${finHead(sub)}${finTabs(tab)}${body}`;
   return { html, mount(el) {
     el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => go('/finance?t=' + b.dataset.t, true));
     el.querySelectorAll('[data-kl]').forEach(b => b.onclick = () => go('/finance?t=kpi&kl=' + b.dataset.kl, true));

@@ -25,7 +25,7 @@ const tile = (l, v, s) => `<div class="g" style="border-radius:18px;padding:12px
 const bigBtn = (t, attrs, primary = true) => `<button type="button" ${attrs} style="display:block;width:100%;text-align:center;padding:12px;border:0;border-radius:14px;${primary ? 'background:#27519F;color:#FFFFFF' : 'background:rgba(39,81,159,.1);color:#16233B'};font-weight:700;font-size:13.5px">${esc(t)}</button>`;
 const note = t => `<div style="font-size:12px;color:#33415C">${t}</div>`;
 const lock = '<span style="font-size:11px;font-weight:700;padding:3px 7px;border-radius:7px;background:rgba(22,35,59,.07);color:#33415C">🔒 faqat admin</span>';
-const STYLE = '<style>section.j2s > div:last-child{border-bottom:none!important} .scr{gap:12px}</style>';
+const STYLE = '<style>section.j2s > div:last-child,section.j2s > button:last-child,section.j2s > a:last-child{border-bottom:none!important} .scr{gap:12px}</style>';
 const mount = fn => el => { el.querySelector('[data-back]') && (el.querySelector('[data-back]').onclick = () => history.back()); fn && fn(el); };
 
 const ruleSub = r => r.kind === 'late'
@@ -121,25 +121,37 @@ const cur = () => new Date().toISOString().slice(0, 7);
 const AVG = 'linear-gradient(135deg,#3568C4,#5EC8F2)';
 const av = (r, size = 40) => `<div class="av" aria-hidden="true" style="width:${size}px;height:${size}px;flex-shrink:0;border-radius:50%;display:grid;place-items:center;overflow:hidden;color:#fff;font-weight:700;font-size:${Math.floor(size / 3)}px;background:${AVG}">${r.avatar ? `<img src="${esc(r.avatar)}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover" data-i="${esc(String(r.name || '?').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase())}" onerror="this.replaceWith(this.dataset.i)">` : esc(String(r.name || '?').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase())}</div>`;
 const money = n => n == null ? '' : fmt(n);
-export async function salaryList(q, base = '/salaries', { noHead = false } = {}) {
+// Kanvas (D-F3 / J2-Salaries) tartibi va yorliqlari — faqat koʻrinish; summalar serverdan oʻzgarishsiz
+export const SAL_ORDER = ['rop', 'sotuv', 'ustoz', 'yordamchi', 'qabulxona', 'tozalovchi', 'boshqaruvchi', 'rahbar'];
+export const salSort = rows => rows.map((r, i) => [r, i]).sort((a, b) => ((SAL_ORDER.indexOf(a[0].kind) + 1 || 99) - (SAL_ORDER.indexOf(b[0].kind) + 1 || 99)) || a[1] - b[1]).map(x => x[0]);
+const KIND_CV = { rahbar: 'Rahbar (admin)', qabulxona: 'Qabulxona administratori' };
+export const salKind = r => KIND_CV[r.kind] || r.kindLabel || KIND_L[r.kind] || r.role;
+export const salRule = r => String(r.rule || '').replace(/^([\d ]+) fiks$/, '$1 standart');
+export async function salaryList(q, base = '/salaries', { finance = false } = {}) {
   const k = q.k || 'all';
   const d = await api('/api/v2/salary?month=' + cur()).catch(e => ({ error: e.message }));
   const ts26 = d.scope === 'all' ? await api('/api/twosix/activation/missing').catch(() => null) : null;
   if (d.error) return { html: `${STYLE}${head('Maoshlar', 'Maoshlar')}${sec(row(esc(d.error), '', ''))}`, mount: mount() };
-  const rows = d.rows.filter(r => k === 'all' || r.kind === k || (k === 'rahbariyat' && ['rahbar', 'boshqaruvchi'].includes(r.kind)));
+  const rows = salSort(d.rows.filter(r => k === 'all' || r.kind === k || (k === 'rahbariyat' && ['rahbar', 'boshqaruvchi'].includes(r.kind))));
   const T = d.totals || {};
-  const line = r => `<button type="button" data-emp="${esc(r.id)}" style="all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:10px;width:100%;min-height:56px;padding:8px 0;border-bottom:1px solid rgba(22,35,59,.07)">${av(r)}
-    <span style="flex:1;min-width:0"><b style="display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.name)}</b><span style="display:block;font-size:11.5px;color:#4A5873;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.kindLabel || KIND_L[r.kind] || r.role)} · ${esc(r.rule || '')}</span>${r.missing?.length ? `<span style="display:block;font-size:11.5px;color:#9A3412;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.missing[0])}</span>` : ''}</span>
+  const line = r => `<button type="button" data-emp="${esc(r.id)}" style="all:unset;box-sizing:content-box;cursor:pointer;display:flex;align-items:center;gap:10px;width:100%;min-height:56px;padding:8px 0;border-bottom:1px solid rgba(22,35,59,.07)">${av(r)}
+    <span style="flex:1;min-width:0"><b style="display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.name)}</b><span style="display:block;font-size:11.5px;color:#4A5873;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(salKind(r))} · ${esc(salRule(r))}</span>${r.missing?.length ? `<span style="display:block;font-size:11.5px;color:#9A3412;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.missing[0])}</span>` : ''}</span>
     <span style="text-align:right;white-space:nowrap"><b style="font-size:14px;font-variant-numeric:tabular-nums">${r.net == null ? '<span style="color:#9A3412;font-size:12px">hisoblanmadi</span>' : money(r.net)}</b>${r.forecast != null && r.forecast !== r.net ? `<span style="display:block;font-size:11px;color:#27519F">prognoz ${money(r.forecast)}</span>` : ''}</span></button>`;
   const scopeL = { all: 'Hamma xodim', team: 'Siz va jamoangiz', self: 'Faqat siz' }[d.scope] || '';
-  const html = `${STYLE}${noHead ? `<div style="font-size:13px;color:#4B5870">${esc(scopeL)} · beriladi ${esc(payDay(d.payDate))}</div>` : head(`${scopeL} · ${mName(d.month)} · beriladi ${payDay(d.payDate)}`, 'Maoshlar')}
-    <div class="hero gd rise"><span class="lbl">${esc(mName(d.month))} · maosh fondi (shu daqiqada)</span><div class="big">${fmt(T.fund)} <span style="font-size:15px;opacity:.8">soʻm</span></div><div class="mini"><div><b>${fmt(T.forecast)}</b><span>oy oxiri prognozi</span></div><div><b>${T.count || 0}</b><span>xodim</span></div><div><b>${T.missing || 0}</b><span>hisoblanmagan</span></div></div></div>
+  const Mon = (m => m ? m[0].toUpperCase() + m.slice(1) : '')(mName(d.month));
+  const fChip = (v, l, on, key) => `<button type="button" class="fzc" data-${key}="${esc(v)}" role="tab" aria-selected="${on}" style="white-space:nowrap;padding:8px 12px;border-radius:12px;font-size:12.5px;font-weight:700;${on ? 'background:#16233B;color:#FFFFFF' : 'background:rgba(255,255,255,.7);color:#33415C'}">${esc(l)}</button>`;
+  const fChips = (items, on, key) => `<div role="tablist" style="display:flex;gap:6px;flex-wrap:wrap">${items.map(([v, l]) => fChip(v, l, v === on, key)).join('')}</div>`;
+  const sub = `${scopeL} · beriladi ${payDay(d.payDate).replace(/da$/, '')}`;
+  const top = finance ? `${head(sub, 'Moliya')}${fChips([['sum', 'Umumiy'], ['exp', 'Xarajatlar'], ['sal', 'Maoshlar'], ['kpi', 'KPI']], 'sal', 't')}` : head(sub, 'Maoshlar');
+  const mini = (v, l) => `<div style="padding:8px 10px;border-radius:12px;background:rgba(255,255,255,.10)"><b style="display:block;font-size:14px;white-space:nowrap">${v}</b><span style="font-size:11px;opacity:.85">${esc(l)}</span></div>`;
+  const html = `${STYLE}<style>.fzc{position:relative;border:0;cursor:pointer;font-family:inherit}.fzc::after{content:"";position:absolute;inset:-6px 0}</style>${top}
+    <div class="gd rise" style="border-radius:22px;padding:16px 16px 14px;color:#FFFFFF"><span style="font-size:12px;opacity:.85">${esc(Mon)} · maosh fondi (shu daqiqada)</span><div class="h" style="font-size:30px;font-weight:700;margin-top:2px">${fmt(T.fund)} <span style="font-size:15px;opacity:.8">soʻm</span></div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px">${mini(fmt(T.forecast), 'oy oxiri prognozi')}${mini(T.count || 0, 'xodim')}${mini(T.missing || 0, 'hisoblanmagan')}</div></div>
     ${d.unlinked ? sec(row(esc(d.unlinked), '', '')) : ''}
-    ${d.scope === 'all' ? chipsBar(KIND_CHIP, k, 'k') : ''}
-    ${sec(rows.map(line).join('') || row('—', 'Bu boʻlimda xodim yoʻq', ''))}
+    ${d.scope === 'all' ? fChips(KIND_CHIP, k, 'k') : ''}
+    ${sec(rows.map(line).join('') || row('—', 'Bu boʻlimda xodim yoʻq', ''), '', 'padding:12px 14px')}
     ${ts26?.count ? `<a href="#/twosix-dates" class="g" style="display:flex;align-items:center;gap:10px;border-radius:16px;padding:12px 14px;background:rgba(180,83,9,.08);color:#9A3412;font-weight:600;font-size:13px"><span style="flex:1">${ts26.count} ta 2+6 oʻquvchida faollashish sanasi yoʻq</span><b style="color:#27519F">Kiritish ›</b></a>` : ''}
     ${(d.notes || []).map(n => `<div style="font-size:12px;color:#9A3412">${esc(n)}</div>`).join('')}
-    <div style="font-size:12px;color:#4A5873;line-height:1.45">Hammasi oy oxirida hisoblanadi, ${esc(payDay(d.payDate))} beriladi. Kechikish jarimasi ${d.lateEnabled ? 'yoqilgan — ayriladi' : 'hozir oʻchiq'}.</div>`;
+    <div style="font-size:12px;color:#4A5873;line-height:1.45">Qatorni bosing — batafsil hisob. Hammasi oy oxirida hisoblanadi, ${esc(payDay(d.payDate))} beriladi.${d.lateEnabled ? ' Kechikish jarimasi yoqilgan — ayriladi.' : ''} Desktop D-F3-Salaries bilan bitta manba.</div>`;
   return { html, mount: mount(el => {
     el.querySelectorAll('[data-k]').forEach(b => b.onclick = () => go(`${base}${base.includes('?') ? '&' : '?'}k=${b.dataset.k}`, true));
     el.querySelectorAll('[data-emp]').forEach(b => b.onclick = () => go('/salaries/' + encodeURIComponent(b.dataset.emp)));
@@ -151,15 +163,20 @@ route('/salaries/:id', async ({ id }) => {
   const r = (d.rows || []).find(x => String(x.id) === String(id));
   if (!r) return { nobar: true, html: `${STYLE}${head('Maosh', 'Xodim', true)}${sec(row(esc(d.error || 'Xodim topilmadi yoki koʻrishga ruxsat yoʻq'), '', ''))}`, mount: mount() };
   const adm = roleKey() === 'admin';
-  const items = (r.items || []).map(i => row(esc(i.label), '', `<span style="color:${i.amount < 0 ? '#B42318' : '#16233B'}">${i.amount < 0 ? '−' : ''}${fmt(Math.abs(i.amount))}</span>`)).join('');
-  const stu = (r.students || []).map(s => row(esc(s.name || s.studentId), esc([s.type, s.group, s.note].filter(Boolean).join(' · ')), s.amount == null ? '—' : fmt(s.amount))).join('');
+  // Kanvas J2-SalaryDetail: bo'lim 12px 14px, qator 30px, nol summa — kulrang, manfiy — qizil
+  const fsec = (title, inner) => `<section class="g j2s" style="border-radius:20px;padding:12px 14px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><b class="h" style="font-size:15px">${esc(title)}</b></div>${inner}</section>`;
+  const fr = (l, sub, v, color = '#16233B') => `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;box-sizing:content-box;min-height:30px;padding:8px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px"><span style="min-width:0">${l}${sub ? `<div style="font-size:11.5px;color:#4A5873">${sub}</div>` : ''}</span><b style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;color:${color}">${v}</b></div>`;
+  const amtColor = v => v == null ? '#16233B' : v < 0 ? '#B42318' : v === 0 ? '#4A5873' : '#16233B';
+  const items = (r.items || []).map(i => fr(esc(i.label), '', `${i.amount < 0 ? '−' : ''}${fmt(Math.abs(i.amount))}`, amtColor(i.amount))).join('');
+  const stu = (r.students || []).map(s => fr(esc(s.name || s.studentId), esc([s.type, s.group, s.note].filter(Boolean).join(' · ')), s.amount == null ? '—' : fmt(s.amount), s.amount === 0 ? '#4A5873' : '#16233B')).join('');
   const stuTitle = r.kind === 'sotuv' ? 'Oʻquvchilar (80 000 / 2+6 ulushi)' : r.kind === 'rop' ? 'Jamoa oʻquvchilari' : 'Oʻquvchilar × davomat';
-  const html = `${STYLE}${head(`${r.kindLabel || KIND_L[r.kind] || r.role} · ${mName(d.month)}`, r.name, true)}
-    <div class="hero gd rise" style="display:flex;gap:12px;align-items:center">${av(r, 52)}<div style="flex:1;min-width:0"><span class="lbl">Shu daqiqada</span><div class="big">${r.net == null ? '—' : fmt(r.net)} <span style="font-size:15px;opacity:.8">soʻm</span></div>${r.forecast != null ? `<div style="font-size:12.5px;opacity:.9">Oy oxiri prognozi: <b>${fmt(r.forecast)}</b> · beriladi ${esc(payDay(d.payDate))}</div>` : ''}</div></div>
-    ${sec(row('Qoida', '', `<span style="font-weight:600;white-space:normal">${esc(r.rule || '—')}</span>`) + (r.team?.length ? row('Jamoa', esc(r.team.join(', ')), r.team.length) : ''), 'Qoida')}
-    ${r.missing?.length ? sec(r.missing.map(m => `<div style="padding:8px 10px;margin-top:6px;border-radius:12px;background:rgba(180,83,9,.08);color:#9A3412;font-size:13px">${esc(m)}</div>`).join(''), 'Yetishmayotgan maʻlumot') : ''}
-    ${items ? sec(items + `<div style="display:flex;justify-content:space-between;padding:9px 0;font-size:13.5px;font-weight:700"><span>Jami</span><b>${r.net == null ? '—' : fmt(r.net)}</b></div>`, 'Tarkibi') : ''}
-    ${stu ? sec(stu, stuTitle) : ''}
+  const pay = payDay(d.payDate).replace(/da$/, '');
+  const html = `${STYLE}${head(`${salKind(r)} · ${mName(d.month)}`, r.name, true).replace(bell, '')}
+    <div class="gd rise" style="border-radius:22px;padding:16px;color:#FFFFFF;display:flex;gap:12px;align-items:center">${av(r, 52).replace('border-radius:50%;', 'border-radius:50%;box-shadow:0 0 0 2px #FFFFFF;')}<div style="flex:1;min-width:0"><span style="font-size:12px;opacity:.85">Shu daqiqada</span><div class="h" style="font-size:28px;font-weight:700">${r.net == null ? '—' : fmt(r.net)} <span style="font-size:14px;opacity:.8">soʻm</span></div>${r.forecast != null ? `<div style="font-size:12.5px;opacity:.9">Oy oxiri prognozi: <b>${fmt(r.forecast)}</b> · beriladi ${esc(pay)}</div>` : ''}</div></div>
+    ${fsec('Qoida', fr('Qoida', esc(salRule(r) || '—'), '') + (r.team?.length ? fr('Jamoa', esc(r.team.join(', ')), r.team.length) : ''))}
+    ${r.missing?.length ? fsec('Yetishmayotgan maʼlumot', r.missing.map(m => `<div style="padding:8px 10px;margin-top:6px;border-radius:12px;background:rgba(180,83,9,.08);color:#9A3412;font-size:13px;line-height:1.4">${esc(m)}</div>`).join('')) : ''}
+    ${items ? fsec('Tarkibi', items + `<div style="display:flex;justify-content:space-between;padding:9px 0 0;font-size:13.5px;font-weight:700"><span>Jami</span><b>${r.net == null ? '—' : fmt(r.net)}</b></div>`) : ''}
+    ${stu ? fsec(stuTitle, stu) : ''}
     ${adm && r.kind === 'ustoz' ? btn(r.breakdown?.rate ? `Stavka: ${fmt(r.breakdown.rate)} — oʻzgartirish` : 'Stavka belgilash', 'coin', 's', 'data-rate') : ''}
     ${adm && r.kind === 'rop' ? btn('ROP qoidasini oʻzgartirish', 'coin', 's', 'data-rop') : ''}`;
   return { nobar: true, html, mount: mount(el => {
@@ -179,10 +196,10 @@ route('/salary', async () => {
   const r = d.rows.find(x => x.id === d.me) || d.rows[0];
   const b = r?.breakdown || {};
   const sales = r?.kind === 'sotuv';
-  const penL = row('Jarima: kechikish', 'oyda 1-chi 30 000, keyingilari 50 000', r?.penalties ? `−${fmt(r.penalties)}` : '—');
+  const penL = row('Jarimalar', '', r?.penalties ? `−${fmt(r.penalties)}` : '0');
   const total = `<div style="display:flex;justify-content:space-between;padding:9px 0;font-size:13px;font-weight:700"><span>Jami</span><b>${fmt(r?.net)}</b></div>`;
   const body = !r ? row('Hisob', esc(d.unlinked || 'akkauntingiz HR xodimiga biriktirilmagan'), '—')
-    : sales ? row('Fix', '', `${fmt(b.fix)}`) + row('Yangi oʻquvchilar', 'yarim toʻlov — 40 000', fmt(b.perStudent)) + row('2+6 ushlab qolish', '2-oy 50 000 · 3–8-oy 20 000/oy · oyda 7 darsdan kam boʻlsa 0', fmt(b.retention)) + row('Yigʻilgan eski qarzlar', 'yigʻilgan oyga', fmt(b.oldDebt)) + row('Top bonus', '≥30 sotuv ichida eng katta aylanma', fmt(b.top)) + penL + total
+    : sales ? row('Fix', '', `${fmt(b.fix)}`) + row('Yangi oʻquvchilar', '', fmt(b.perStudent)) + row('2+6 ushlab qolish', '2-oy 50 000 · 3–8-oy 20 000/oy · Face ID darslariga qarab; oyda 7 darsdan kam — 0', fmt(b.retention)) + row('Yigʻilgan eski qarzlar', 'yigʻilgan oyga', fmt(b.oldDebt)) + row('Top bonus', '≥30 sotuv ichida eng katta aylanma', fmt(b.top)) + penL + total
     : r.kind === 'ustoz' ? row('Stavka', 'stavka × oʻquvchi × kelgan / oydagi darslar', b.rate ? fmt(b.rate) : '—') + row('Hisoblangan', '', fmt(r.gross)) + penL + total
     : r.kind === 'rop' ? row('Fix', '', fmt(b.fix)) + row('Oʻquvchilar', b.counted != null ? `${b.counted} ta` : '', fmt(b.perStudent)) + penL + total
     : row('Belgilangan oylik', '', fmt(r.gross)) + penL + total;
@@ -190,9 +207,9 @@ route('/salary', async () => {
   const prevM = k => { const [y, m] = d.month.split('-').map(Number); const t = new Date(Date.UTC(y, m - 1 - k, 1)); return t.toISOString().slice(0, 7); };
   const hist = (await Promise.all([1, 2].map(k => api('/api/v2/salary?month=' + prevM(k)).catch(() => null)))).map(x => x && { ...x, rows: [x.rows.find(y => y.id === x.me) || x.rows[0]].filter(Boolean) }).filter(x => x?.rows?.[0]?.net != null);
   const histHtml = hist.map(x => row(`${mName(x.month)[0]?.toUpperCase()}${mName(x.month).slice(1)} maoshi`, payDay(x.payDate), fmt(x.rows[0].net))).join('') || row('—', 'hali toʻlov yoʻq', '');
-  const html = `${STYLE}${head(`${mName(d.month)[0]?.toUpperCase()}${mName(d.month).slice(1)} · maosh oyning 1-sanasida (${payDay(d.payDate)})`, 'Mening maoshim')}
+  const html = `${STYLE}${head(`${mName(d.month)[0]?.toUpperCase()}${mName(d.month).slice(1)} · ${payDay(d.payDate)} beriladi`, 'Maoshim')}
     ${sales ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${tile('Aylanma', fmt(b.turnover), '≥ 6 mln → fix 1 mln')}${tile('Yangi oʻquvchi', b.newStudents ?? '—', '× 80 000')}</div>` : ''}
-    ${sec(body, 'Tarkibi')}
+    ${sec(body, 'Hisob')}
     ${r ? `<a href="#/salaries/${encodeURIComponent(r.id)}" style="display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:14px;font-weight:700;font-size:13.5px" class="g">Batafsil hisob ›</a>` : ''}
     ${sec(histHtml, 'Toʻlovlar tarixi')}`;
   return { html, mount: mount() };
