@@ -32,11 +32,15 @@ function publicStudent(s) {
 }
 function mergeServerOwnedStudentKeys(extra, stored) {
     keepStoredPasswordHash(extra, stored);
-    if (!stored || typeof stored !== 'object') return extra;
+    // Student App 2-QA: server kalitlari bazada bo'lmasa ham klientdan QABUL QILINMAYDI (yangi yozuvda ham) — masalan
+    // eskirgan/soxta klient appConnectedAt/appLastSeen/isStaffDemo yozib, «Ulangan» yoki demo qilib qo'ya olmaydi.
+    // (Xodim demolari endi faqat serverda yaratiladi — js/app.js ensureStaffDemoStudents yuklanishda chaqirilmaydi.)
+    const st = stored && typeof stored === 'object' ? stored : {};
     for (const key of SERVER_OWNED_STUDENT_KEYS) {
-        if (Object.prototype.hasOwnProperty.call(stored, key)) extra[key] = stored[key];
-        else if (key === 'demoForEmployeeId' && stored.staffDemoUnhidden === true) delete extra[key];
+        if (Object.prototype.hasOwnProperty.call(st, key)) extra[key] = st[key];
+        else delete extra[key];
     }
+    if (!stored || typeof stored !== 'object') return extra;
     for (const key of CLIENT_EDITABLE_STUDENT_KEYS) {
         if (extra[key] === undefined && stored[key] !== undefined) extra[key] = stored[key];
     }

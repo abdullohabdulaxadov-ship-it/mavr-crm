@@ -19,8 +19,12 @@ test("unhide qilingan: eskirgan tab isStaffDemo/demoForEmployeeId'ni qaytara olm
     assert.ok(!('demoForEmployeeId' in out));
 });
 
-test("yangi yozuv (bazada yo'q) — klientniki o'zgarmaydi", () => {
-    assert.deepStrictEqual(mergeServerOwnedStudentKeys({ id: 'n', isStaffDemo: true }, undefined), { id: 'n', isStaffDemo: true });
+test("server kalitlari bazada bo'lmasa klientdan qabul qilinmaydi (yangi va mavjud yozuv)", () => {
+    assert.deepStrictEqual(mergeServerOwnedStudentKeys({ id: 'n', isStaffDemo: true, note: 'a' }, undefined), { id: 'n', note: 'a' });
+    const forged = { id: 's', note: 'b', appConnectedAt: '2026-01-01', appLastSeen: '2026-01-01', appDevice: 'iPhone', appLoginAuto: true,
+        appLoginNotice: { x: 1 }, appLastLoginAt: '2026-01-01', isStaffDemo: true, demoForEmployeeId: 'e1', appLoginByName: 'X' };
+    assert.deepStrictEqual(mergeServerOwnedStudentKeys({ ...forged }, { note: 'a' }), { id: 's', note: 'b' });
+    assert.deepStrictEqual(mergeServerOwnedStudentKeys({ ...forged }, { appConnectedAt: '2025-05-05' }), { id: 's', note: 'b', appConnectedAt: '2025-05-05' });
 });
 
 // Student App paroli (2026-12-05): klient hash yubora olmaydi, eskirgan tab hash/loginni o'chira olmaydi, GET'da hash yo'q
