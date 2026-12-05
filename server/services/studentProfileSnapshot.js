@@ -97,6 +97,11 @@ function createReader({ pool, groups, scopedBalance, timestamp, validateQuick, l
                 time: t.time_start, attendance: t.attendance || null }));
             const result = { student: { id: student.id, name: student.name, phone: student.phone || '', createdAt: timestamp(student.extra_data?.createdAt),
                 avatarUrl: effectiveStudentAvatar(student.extra_data, student.id, student.name) }, month, today, groups: visible, trials,
+                // Student App holati bazadan (lokal kesh eskirgan bo'lsa ham profil darhol to'g'ri: «Login berildi ✓», «Ulangan · sana · qurilma»).
+                // Parol/hash yo'q — faqat login va belgilar (CRM holatida ham shu ko'rinadi).
+                app: { login: String(student.extra_data?.login || ''), hasAppPassword: !!student.extra_data?.passwordHash,
+                    appConnectedAt: student.extra_data?.appConnectedAt || null, appLastLoginAt: student.extra_data?.appLastLoginAt || null,
+                    appDevice: String(student.extra_data?.appDevice || ''), appLoginNotice: student.extra_data?.appLoginNotice?.text ? { text: String(student.extra_data.appLoginNotice.text) } : null },
                 // 2+6 faollashish sanasi (yagona manba: extra_data.twoSixActivatedAt); admin tahrirlaydi
                 twoSix: require('./twoSixActivation').is26(student.extra_data, rows.map(m => m.data)) ? (() => {
                     const lg = Array.isArray(student.extra_data?.twoSixActivationLog) ? student.extra_data.twoSixActivationLog : [];

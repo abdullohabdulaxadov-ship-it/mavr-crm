@@ -109,7 +109,7 @@ async function profileView({ id, q }) {
   const html = `<style>.scr{gap:14px}.scr .hs{padding-top:0;padding-bottom:0}</style>
     ${backhead('Talaba', ['admin', 'rop', 'rec', 'sales', 'manager'].includes(store.cab) ? iconbtn('grid', 'Amallar', '', false, 'data-act') : '')}
     <div class="g" style="border-radius:24px;padding:14px;display:flex;flex-direction:column;gap:12px"><div style="display:flex;align-items:center;gap:12px">${stuAvatar({ name: s.name, avatarUrl: s.avatarUrl }, 50)}<div style="flex:1;min-width:0"><div style="font-size:18px;font-weight:700">${esc(s.name)}</div><div style="font-size:13px;color:#4B5870">${s.serialCode || s.code ? 'ID ' + esc(s.serialCode || s.code) + ' · ' : ''}${tel ? `<a href="tel:${esc(tel)}" style="color:inherit;text-decoration:none">${esc(maskPhone(s.phone))}</a>` : ''}</div></div></div></div>
-    ${appStrip(id)}
+    ${appStrip(id, d.app)}
     <div class="hs" role="tablist">${TABS.map(([k, l]) => `<button type="button" role="tab" data-t="${k}" aria-selected="${k === tab}" style="${CH(k === tab)}">${esc(l)}</button>`).join('')}</div>
     ${body}`;
   return { nobar: true, html, mount(el) {
@@ -130,8 +130,11 @@ async function profileView({ id, q }) {
 route('/student/:id', profileView);
 
 // Student App holati (avtomatik): «Ulanmagan» / «Ulangan · 05.12 · iPhone», oxirgi kirish, login, eslatma
-function appStrip(id) {
-  const ls = (store.state?.students || []).find(x => x.id === id) || {};
+function appStrip(id, app = null) {
+  // Server profilidagi (bazadagi) holat ustun — store eskirgan bo'lsa ham aylantirish / birinchi kirishdan keyin darhol to'g'ri
+  const ls0 = (store.state?.students || []).find(x => x.id === id) || {};
+  const ls = app ? { ...ls0, ...app } : ls0;
+  if (app && Array.isArray(store.state?.students)) store.state.students = store.state.students.map(x => x.id === id ? { ...x, ...app } : x);
   const on = !!(ls.appConnectedAt || ls.appLinked || ls.appLastSeen);
   // Toshkent vaqti (UTC+5)
   const tk = v => (v ? new Date(new Date(v).getTime() + 5 * 3600e3).toISOString() : '');

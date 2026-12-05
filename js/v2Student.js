@@ -30,6 +30,9 @@
     const appLast = ls => [ls.appLastLoginAt, ls.appLastSeen].filter(Boolean).sort().pop() || '';
     const canAppLogin = () => ['admin', 'boshqaruvchi', 'rop', 'sotuv', 'qabulxona'].includes(roleKey());
     const TAG = { green: 'background: rgba(21,128,61,0.10); color: #15803D', grey: 'background: rgba(22,35,59,0.06); color: #33415C', blue: 'background: rgba(39,81,159,0.10); color: #1D3E7D', red: 'background: rgba(180,35,24,0.10); color: #B42318', amber: 'background: rgba(180,83,9,0.10); color: #9A3412' };
+    // To'q (.gd) kartalar uchun teglar — och fon teglari (TAG) u yerda deyarli ko'rinmaydi (2.9:1). WCAG AA: ≥ 4.9:1 (eng och holatda ham).
+    const TAG_DARK = { green: 'background: rgba(74,222,128,0.20); color: #BBF7D0; border: 1px solid rgba(187,247,208,0.35)', grey: 'background: rgba(255,255,255,0.16); color: #FFFFFF; border: 1px solid rgba(255,255,255,0.28)' };
+    const tagDark = (t, c = 'grey') => `<span data-o2-apptag="${c}" style="font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; ${TAG_DARK[c] || TAG_DARK.grey}; white-space: nowrap">${esc(t)}</span>`;
     const tag = (t, c = 'grey') => `<span style="font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; ${TAG[c]}; white-space: nowrap">${esc(t)}</span>`;
     const SVG = (d, size = 17, stroke = 'currentColor') => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${stroke}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
     const IC = {
@@ -65,7 +68,21 @@
             api(`/api/books/student/${encodeURIComponent(id)}`).catch(() => null)]);
         const mems = (d.groups || []).flatMap(g => (g.memberships || []).map(m => ({ g, m })));
         const ledgers = await Promise.all(mems.map(({ g, m }) => api(`/api/groups/${encodeURIComponent(g.id)}/members/${encodeURIComponent(m.id)}/ledger`).then(r => ({ g, m, r })).catch(() => ({ g, m, r: null }))));
-        return { d, prev, ledgers, row: rows?.data?.find(x => x.id === id) || null, local, book };
+        return { d, prev, ledgers, row: rows?.data?.find(x => x.id === id) || null, local: withApp(id, local, d.app), book };
+    }
+    // Student App holati — server profilidagi (bazadagi) qiymat lokal keshdan ustun: aylantirishdan yoki o'quvchi birinchi
+    // kirganidan keyin profil sahifa yangilanmasdan darhol «Login berildi ✓» / «Ulangan · sana · qurilma» ko'rsatadi.
+    // Lokal kesh ham yangilanadi (ro'yxat/boshqa ekranlar ham eskirmasin).
+    function withApp(id, local, app) {
+        if (!app || typeof app !== 'object') return local;
+        const merged = { ...local, login: app.login || '', hasAppPassword: !!app.hasAppPassword, appConnectedAt: app.appConnectedAt || null,
+            appLastLoginAt: app.appLastLoginAt || null, appDevice: app.appDevice || '', appLoginNotice: app.appLoginNotice || null };
+        try {
+            const list = gi('students');
+            if (list.some(z => z.id === id)) window.setCachedItem?.(window.STORAGE_KEYS.students, list.map(z => z.id === id ? { ...z, login: merged.login, hasAppPassword: merged.hasAppPassword,
+                appConnectedAt: merged.appConnectedAt, appLastLoginAt: merged.appLastLoginAt, appDevice: merged.appDevice, appLoginNotice: merged.appLoginNotice } : z));
+        } catch { /* kesh ixtiyoriy */ }
+        return merged;
     }
     // Kitob holati (profil): oqim bo'lsa oqimdan, bo'lmasa (server javob bermasa) eski mahalliy belgi
     const BOOK_STATE = { menejerda: 'puli menejerda', topshirildi: 'puli qabulxonaga topshirildi', qabul: 'puli qabul qilindi — berish kutilmoqda' };
@@ -115,7 +132,7 @@
         const m0 = (g?.memberships || [])[0];
         const bk = bookInfo(x);
         const kpi = (ic, label, v) => `<div style="display: grid; gap: 4px; padding: 14px; border-radius: 16px; background: rgba(255,255,255,0.12)"><span style="display: flex; gap: 6px; align-items: center; font-size: 12px; color: #D5E1F7">${SVG(ic, 14, '#D5E1F7')}${label}</span><b class="h" style="font-size: 22px">${esc(v)}</b></div>`;
-        const appCard = `<section class="gd" style="border-radius: 24px; padding: 20px; color: #FFFFFF; display: grid; gap: 12px"><div style="display: flex; justify-content: space-between; align-items: center"><b class="h" style="font-size: 17px">Student App</b>${app ? tag(appLabel(ls), 'green') : tag('Ulanmagan', 'grey')}</div><div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px">${kpi(IC.coin, 'Coin', ls.coins != null ? fmt(ls.coins) : '—')}${kpi(IC.fire, 'Seriya', ls.streak != null ? `${ls.streak} kun` : '—')}${kpi(IC.book, "Yo'l xaritasi", `${ls.roadmapDone ?? '—'}/48`)}${kpi(IC.cup, 'Guruhda', ls.groupRank ? '#' + ls.groupRank : '#—')}</div><span style="font-size: 12.5px; color: #D5E1F7">Oxirgi kirish: ${esc(appLast(ls) ? ago(appLast(ls)) : '—')} · login: ${esc(login || '—')}</span>${ls.appLoginNotice?.text ? `<span data-o2-notice style="font-size: 12.5px; padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,0.16); color: #FFFFFF">⚠ ${esc(ls.appLoginNotice.text)}</span>` : ''}${canAppLogin() ? `<button type="button" data-o2-login style="height: 40px; border-radius: 12px; border: 0; background: #FFFFFF; color: #1D3E7D; font-weight: 700; font-size: 13.5px">${login ? 'Login berildi ✓ · parolni yangilash' : 'Ilovaga login berish'}</button>` : ''}</section>`;
+        const appCard = `<section class="gd" style="border-radius: 24px; padding: 20px; color: #FFFFFF; display: grid; gap: 12px"><div style="display: flex; justify-content: space-between; align-items: center"><b class="h" style="font-size: 17px">Student App</b>${app ? tagDark(appLabel(ls), 'green') : tagDark('Ulanmagan', 'grey')}</div><div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px">${kpi(IC.coin, 'Coin', ls.coins != null ? fmt(ls.coins) : '—')}${kpi(IC.fire, 'Seriya', ls.streak != null ? `${ls.streak} kun` : '—')}${kpi(IC.book, "Yo'l xaritasi", `${ls.roadmapDone ?? '—'}/48`)}${kpi(IC.cup, 'Guruhda', ls.groupRank ? '#' + ls.groupRank : '#—')}</div><span style="font-size: 12.5px; color: #D5E1F7">Oxirgi kirish: ${esc(appLast(ls) ? ago(appLast(ls)) : '—')} · login: ${esc(login || '—')}</span>${ls.appLoginNotice?.text ? `<span data-o2-notice style="font-size: 12.5px; padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,0.16); color: #FFFFFF">⚠ ${esc(ls.appLoginNotice.text)}</span>` : ''}${canAppLogin() ? `<button type="button" data-o2-login style="height: 40px; border-radius: 12px; border: 0; background: #FFFFFF; color: #1D3E7D; font-weight: 700; font-size: 13.5px">${login ? 'Login berildi ✓ · parolni yangilash' : 'Ilovaga login berish'}</button>` : ''}</section>`;
         const steps = [['Guruhga qo\'shildi', m0?.startDate ? dS(m0.startDate) : '', !!m0], ['Login berildi', login ? '' : '', !!login], ["Ilova o'rnatildi va kirdi", app ? appLabel(ls).replace(/^Ulangan · /, '') : '', app], [`Kitob berildi${g?.course ? '' : ''} (1-qism · 40 000)`, bk.when, bk.given], ['Ota-ona botga ulandi', '', !!ls.parentBotLinked]];
         const done = steps.filter(x2 => x2[2]).length;
         const stepRow = ([t, when, ok]) => `<div style="display: flex; gap: 10px; align-items: center; padding: 9px 0; ${LINE}; font-size: 13.5px"><span style="width: 24px; height: 24px; border-radius: 12px; background: ${ok ? '#15803D' : 'rgba(22,35,59,0.08)'}; display: flex; align-items: center; justify-content: center">${ok ? SVG(IC.check, 14, '#FFFFFF') : ''}</span><span style="flex: 1">${esc(t)}</span><span style="font-size: 12px; color: #4A5873">${esc(ok ? (when || '✓') : '—')}</span></div>`;

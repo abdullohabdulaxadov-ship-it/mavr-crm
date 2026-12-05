@@ -2432,14 +2432,10 @@ async function getDemoStudentProfile(studentId) {
 async function setDemoStudentAvatarUrl(studentId, avatarUrl) {
     const realId = await resolveStudentId(studentId);
     if (!realId) throw new Error("O'quvchi aniqlanmadi");
-    const row = await q1('SELECT extra_data FROM students WHERE id = $1', [realId]);
+    // Faqat avatarUrl kaliti atomik yangilanadi (butun extra_data qayta yozilmaydi — parallel yozuvlar o'chmasin)
+    const row = await q1(`UPDATE students SET extra_data = COALESCE(extra_data, '{}'::jsonb) || jsonb_build_object('avatarUrl', $1::text)
+        WHERE id = $2 RETURNING id`, [String(avatarUrl || '').slice(0, 500), realId]);
     if (!row) throw new Error("O'quvchi topilmadi");
-    let extra = {};
-    try {
-        extra = typeof row.extra_data === 'object' ? row.extra_data : JSON.parse(row.extra_data || '{}');
-    } catch { extra = {}; }
-    extra = { ...extra, avatarUrl: String(avatarUrl || '').slice(0, 500) };
-    await q1('UPDATE students SET extra_data = $1 WHERE id = $2', [JSON.stringify(extra), realId]);
 }
 
 function isCanonicalStudentSerial(value) {
@@ -2466,11 +2462,10 @@ async function getStudentPublicId(student) {
 
     const publicId = linkedSerial || String(student?.id || '').slice(-6);
     if (publicId && student?.id && student.serialCode !== publicId) {
-        const extra = { ...student, serialCode: publicId };
-        delete extra.id; delete extra.name; delete extra.phone; delete extra.group;
-        delete extra.subject; delete extra.teacherId; delete extra.assistantTeacherId;
-        delete extra.lessonDayOfWeek; delete extra.lessonTime; delete extra.lessonDuration;
-        await q1('UPDATE students SET extra_data = $1 WHERE id = $2', [JSON.stringify(extra), student.id]);
+        // Faqat serialCode kaliti atomik yoziladi. Avval eski student obyekti butun extra_data qilib qayta
+        // yozilardi — birinchi kirishda recordAppLogin yozgan appConnectedAt/appDevice o'chib ketardi.
+        await q1(`UPDATE students SET extra_data = COALESCE(extra_data, '{}'::jsonb) || jsonb_build_object('serialCode', $1::text)
+            WHERE id = $2`, [publicId, student.id]);
     }
     return publicId;
 }
@@ -2516,8 +2511,14 @@ async function getOrCreateStudentContract(studentId) {
         };
     }
     const contract = { number: await getNextContractNumber(), date: new Date().toISOString().slice(0, 10) };
-    extra = { ...extra, contract };
-    await q1('UPDATE students SET extra_data = $1 WHERE id = $2', [JSON.stringify(extra), realId]);
+    // Faqat contract kaliti atomik (boshqa kalitlar bilan poyga bo'lmasin); parallel so'rovda birinchisi qoladi
+    const upd = await q1(`UPDATE students SET extra_data = COALESCE(extra_data, '{}'::jsonb) || jsonb_build_object('contract', $1::jsonb)
+        WHERE id = $2 AND NOT (COALESCE(extra_data, '{}'::jsonb) ? 'contract' AND COALESCE(extra_data->'contract'->>'number', '') <> '')
+        RETURNING extra_data->'contract' AS contract`, [JSON.stringify(contract), realId]);
+    if (!upd) {
+        const cur = await q1(`SELECT extra_data->'contract' AS contract FROM students WHERE id = $1`, [realId]);
+        if (cur?.contract?.number) Object.assign(contract, { number: cur.contract.number, date: cur.contract.date });
+    }
     return {
         number: contract.number, date: contract.date, studentName: row.name,
         phone: student.phone, lessonDuration: student.lessonDuration,

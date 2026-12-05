@@ -166,7 +166,7 @@ function botText({ name, login, password }) {
         `• Android bo'lsa — ${escHtml(android)}${android === web ? " (Chrome'da oching → «Ilovani o'rnatish»)" : ''}`,
         `• iPhone bo'lsa — ${escHtml(web)} (Safari'da oching → «Ulashish» → «Bosh ekranga qo'shish»)`,
         '',
-        `O'quvchi ilovaga birinchi marta kirganda CRM'da «Ilovaga ulangan» deb avtomatik belgilanadi.`,
+        `O'quvchi ilovaga birinchi marta kirganda CRM'dagi profilida (Student App) «Ulangan» deb avtomatik belgilanadi.`,
     ].join('\n');
 }
 const RU_SMS = ({ name, login, password }) => `Assalomu alaykum ${name || 'Hurmatli mijoz'}! Domwork maktabiga xush kelibsiz. Ilovaga kirish loginingiz: ${login} Parol: ${password} Kirish uchun havola: ${WEB_URL()}`;

@@ -56,7 +56,7 @@ function createService({ pool, LEAD_LANGUAGES = [], getStudentPublicId }) {
             throw err;
         } finally { client.release(); }
     }
-    // Faqat haqiqiy o'quvchi (xodim demosi emas) — CRM'da «Ilovaga ulangan» holati shundan
+    // Faqat haqiqiy o'quvchi (xodim demosi emas) — CRM'da «Ulangan» holati shundan
     async function seen(studentId, userAgent) {
         const now = new Date().toISOString();
         const { rowCount } = await pool.query(`UPDATE students SET extra_data = COALESCE(extra_data, '{}'::jsonb)
