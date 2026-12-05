@@ -64,6 +64,7 @@ bk.post('/handover', ...w, h('POST books/handover', req => books.handover(pool, 
 bk.post('/:id/accept', ...w, h('POST books/accept', req => books.accept(pool, req.user, req.params.id)));
 bk.post('/:id/reject', ...w, h('POST books/reject', req => books.reject(pool, req.user, req.params.id, req.body?.reason)));
 bk.post('/:id/give', ...w, h('POST books/give', req => books.give(pool, req.user, req.params.id)));
+bk.get('/student/:studentId', authRequired, h('GET books/student', req => books.forStudent(pool, req.user, req.params.studentId)));
 bk.get('/reminders', authRequired, h('GET books/reminders', req => books.reminders(pool, req.user)));
 bk.get('/:id/receipt', authRequired, h('GET books/receipt', req => books.receipt(pool, req.user, req.params.id)));
 

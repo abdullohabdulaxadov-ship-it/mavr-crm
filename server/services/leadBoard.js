@@ -60,6 +60,7 @@ async function migrate(pool) {
 
 // Lid o'quvchiga aylangan: bosqichi «aylandi», o'quvchi kartasi lidga bog'langan (leadRef) yoki
 // lid telefoni bo'yicha o'quvchi kartasi topilgan (oxirgi 9 raqam; eski CRM'da qo'lda ochilgan kartalar)
+const TARGET_KIND_SQL = `(leads.lead_type = 'target' OR (COALESCE(leads.lead_type, '') <> 'promo' AND lower(COALESCE(leads.source, '')) ~ '(target|reklama|ads)'))`;
 const LINKED_SQL = `(leads.stage = 'aylandi'
     OR EXISTS (SELECT 1 FROM students s WHERE s.extra_data->'leadRef'->>'id' = leads.id)
     OR (length(mavr_phone9(leads.phone)) = 9 AND EXISTS (SELECT 1 FROM students s WHERE mavr_phone9(s.phone) = mavr_phone9(leads.phone))))`;
@@ -189,6 +190,8 @@ function buildFilters(query, scope) {
     if (sources.length) { params.push(sources); where.push(`source = ANY($${params.length})`); }
     const types = list(query.type);
     if (types.length) { params.push(types); where.push(`lead_type = ANY($${params.length})`); }
+    // Marketing: «target» turidagi lidlar (eski getLeadKind bilan bir xil: lead_type='target' yoki manba matnida target/reklama/ads, promo emas)
+    if (query.kind === 'target') where.push(TARGET_KIND_SQL);
     const reasons = list(query.reason);
     if (reasons.length) { params.push(reasons); where.push(`cancel_reason = ANY($${params.length})`); }
     const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
@@ -388,6 +391,6 @@ async function funnel(pool, user, query = {}) {
 }
 
 module.exports = {
-    migrate, board, funnel, reasonLabel, scopeFor, leadInScope,
+    migrate, board, funnel, reasonLabel, scopeFor, leadInScope, buildFilters, TARGET_KIND_SQL, LINKED_SQL,
     getCancelReasons, setCancelReasons, getTeams, setTeams, stageCaseSql,
 };

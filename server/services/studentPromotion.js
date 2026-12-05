@@ -3,6 +3,12 @@
 const { randomBytes } = require('node:crypto');
 const { parseSelection } = require('./studentTrials');
 const { financialKey } = require('./linkedLeadCashGuard');
+const TS = require('../../js/twoSix');
+
+// 2+6 lid (toifa «2+6 dasturi»: twoSixCategory yoki import program='2+6', js/twoSix.js categoryOf) o'quvchiga
+// aylanganda o'quvchi va a'zolik importdagi 2+6 o'quvchilar kabi belgilanadi: extra_data.program / data.program = '2+6'
+// (yagona tekshiruv twoSixActivation.is26 — profil tegi, to'lovda faollashish sanasi, maosh). Tarif o'zgarmaydi.
+const leadIsTwoSix = lead => TS.categoryOf(lead?.extra_data || {}) === '2+6';
 
 const fail = (message, status = 400, code) => Object.assign(new Error(message), { status, ...(code ? { code } : {}) });
 const validDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
@@ -110,26 +116,27 @@ function createService({ pool, groups, upsertLeadWithClient, ensure = () => {}, 
                 if (usage.occupied >= room.capacity) throw fail(`Xona sig‘imi to‘ldi (${usage.occupied}/${room.capacity})`, 409, 'ROOM_FULL');
             }
             const serialCode = linked[0]?.extra_data?.serialCode || lead.extra_data?.serialCode || studentId;
+            const program26 = leadIsTwoSix(lead) ? { program: '2+6' } : {};
             if (!linked.length) {
                 await client.query(`INSERT INTO students
                     (id, name, phone, group_name, subject, teacher_id, lesson_time, extra_data)
                     VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb)`, [studentId, lead.name, lead.phone || '', group.name || '',
                     input.language, group.teacherId || null, group.timeStart || '',
                     JSON.stringify({ leadRef: { id: input.leadId, lang: input.language },
-                        status: 'active', serialCode, createdAt: new Date().toISOString() })]);
+                        status: 'active', serialCode, ...program26, createdAt: new Date().toISOString() })]);
             } else {
                 await client.query(`UPDATE students SET group_name = $2, subject = $3,
                     teacher_id = $4, lesson_time = $5,
                     extra_data = extra_data || $6::jsonb WHERE id = $1`, [studentId, group.name || '',
                     input.language, group.teacherId || null, group.timeStart || '',
-                    JSON.stringify({ status: 'active', serialCode })]);
+                    JSON.stringify({ status: 'active', serialCode, ...program26 })]);
             }
             const memberId = `m_${randomBytes(10).toString('hex')}`;
             await client.query(`INSERT INTO study_group_members
                 (id, group_id, student_id, status, start_date, data)
                 VALUES ($1,$2,$3,'active',$4::date,$5::jsonb)`, [memberId, input.groupId, studentId, input.startDate,
                 JSON.stringify({ addedBy: String(user.name || user.id || '').slice(0, 120),
-                    activatedAt: new Date().toISOString(), fromLeadId: input.leadId })]);
+                    activatedAt: new Date().toISOString(), fromLeadId: input.leadId, ...program26 })]);
             let chargeTotal = 0;
             if (input.startDate <= today) {
                 const schedule = groups.chargeSchedule({ id: memberId, studentId, groupId: input.groupId,
@@ -170,4 +177,4 @@ function createService({ pool, groups, upsertLeadWithClient, ensure = () => {}, 
     return { promote };
 }
 
-module.exports = { createService, parsePromotion };
+module.exports = { createService, parsePromotion, leadIsTwoSix };

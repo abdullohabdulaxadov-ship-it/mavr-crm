@@ -282,7 +282,7 @@ async function staffProfile(pool, user, id) {
     const month = penalties.todayTashkent().slice(0, 7);
     const salaryV2 = require('./salaryV2');
     const sal = await salaryV2.compute(pool, month).catch(() => null);
-    const row = sal?.rows.find(r => r.id === e.id) || null;
+    const row = sal ? (salaryV2.maskTopPay(user, sal.rows).find(r => r.id === e.id) || null) : null;
     const u = e.login ? (await pool.query('SELECT id FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1', [e.login])).rows[0] : null;
     const sessions = u ? (await pool.query('SELECT id, user_agent, ip, created_at, last_seen FROM sessions WHERE user_id = $1 ORDER BY last_seen DESC LIMIT 50', [u.id])).rows : [];
     let attendance = null;
@@ -304,7 +304,7 @@ async function staffProfile(pool, user, id) {
     const reveals = admin ? (await pool.query('SELECT field, actor_name, at FROM staff_sensitive_reveals WHERE employee_id = $1 ORDER BY at DESC LIMIT 20', [e.id])).rows : [];
     return {
         month, employee: { id: e.id, name: e.name, role: e.role, department: e.department || '', phone: e.phone || '', login: e.login || '', startDate: e.start_date || e.join_date || '', birthDate: e.birth_date || '', address: e.address || '', status: e.status || 'active', gender: ['erkak', 'ayol'].includes(e.gender) ? e.gender : '' },
-        salary: row ? { kind: row.kind, gross: row.gross, penalties: row.penalties, net: row.net, breakdown: row.breakdown, payDate: sal.payDate } : null,
+        salary: row ? { kind: row.kind, hidden: !!row.hidden, gross: row.gross, penalties: row.penalties, net: row.net, breakdown: row.breakdown, payDate: sal.payDate } : null,
         crmTime: crmTime(sessions),
         sessions: sessions.map(s => ({ id: s.id, userAgent: s.user_agent, ip: s.ip, createdAt: s.created_at, lastSeen: s.last_seen, mobile: isMobileUA(s.user_agent) })),
         attendance,

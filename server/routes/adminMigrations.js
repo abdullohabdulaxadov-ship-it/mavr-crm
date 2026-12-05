@@ -8,6 +8,7 @@ const staffDemo = require('../services/staffDemo');
 const staffLogins = require('../services/staffLogins');
 const orphanDemo = require('../services/orphanStaffDemo');
 const loginDupes = require('../services/studentLoginDupes');
+const twoSixFlag = require('../services/twoSixFlagMigration');
 
 const r = express.Router();
 const adminOnly = (req, res, next) => (req.user?.role === 'admin' && req.user?.realRole !== 'administrator'
@@ -27,6 +28,9 @@ r.post('/staff-demo/unhide', h('POST staff-demo unhide', req => staffDemo.unhide
 // Akkaunti yo'q faol oddiy xodimlarga login (telefon) + parol (oxirgi 4 raqam) — parol javobda ko'rsatilmaydi
 r.get('/staff-logins/preview', h('GET staff-logins preview', () => staffLogins.preview(pool)));
 r.post('/staff-logins/apply', h('POST staff-logins apply', req => staffLogins.apply(pool, ids(req))));
+// 2+6 lid aylantirilgan, lekin o'quvchi/a'zolikda program '2+6' yo'q — belgi qo'yish (tarifga tegmaydi)
+r.get('/twosix-flag/preview', h('GET twosix-flag preview', async () => { await sg.ensureStudyTables(); return twoSixFlag.preview(pool); }));
+r.post('/twosix-flag/apply', h('POST twosix-flag apply', async req => { await sg.ensureStudyTables(); return twoSixFlag.apply(pool, ids(req), req.user); }));
 
 // HR'dan o'chirilgan xodimlarning demo o'quvchilari (demo_hr7, demo_hr8 …) — to'lovi/a'zoligi bo'lmasa o'chiriladi (arxivga)
 r.get('/orphan-staff-demo/preview', h('GET orphan-staff-demo preview', () => orphanDemo.preview(pool)));

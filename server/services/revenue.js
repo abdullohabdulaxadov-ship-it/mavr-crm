@@ -67,12 +67,16 @@ async function summary(pool, user, mm) {
     const inc = await month(pool, mm);
     const exp = await require('./expensesV2').list(pool, user, inc.month).catch(() => null);
     const sal = await require('./salaryV2').compute(pool, inc.month).catch(() => null);
-    const salary = sal ? sal.rows.reduce((a, r) => a + (Number(r.net ?? r.gross) || 0), 0) : 0;
+    // Rahbar qarori: rahbar/boshqaruvchi maoshi faqat asosiy admin uchun hisobga ko'rinadi (boshqalarga — ularsiz)
+    const SV2 = require('./salaryV2');
+    const salRows = sal ? SV2.maskTopPay(user, sal.rows).filter(r => !r.hidden) : [];
+    const salaryHidden = !!sal && salRows.length < sal.rows.length;
+    const salary = salRows.reduce((a, r) => a + (Number(r.net ?? r.gross) || 0), 0);
     const t = exp?.totals || {};
     const expense = (exp?.total || 0) + salary;
     return { month: inc.month, income: inc.total, count: inc.items.length, methods: inc.methods,
         expenses: { salary, ijara: t.ijara || 0, kommunal: t.kommunal || 0, reklama: t.reklama || 0, kitob: t.kitob || 0, ofis: t.ofis || 0, boshqa: t.boshqa || 0, total: expense },
-        profit: inc.total - expense, hasData: inc.items.length > 0 || expense > 0 };
+        profit: inc.total - expense, ...(salaryHidden ? { salaryNote: 'rahbariyat maoshisiz' } : {}), hasData: inc.items.length > 0 || expense > 0 };
 }
 
 module.exports = { cashierName, payments, month, day, summary, methodGroup, COURSE, METHOD };

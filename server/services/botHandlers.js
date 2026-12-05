@@ -242,6 +242,7 @@ async function mySalaryText(botUser) {
     if (botUser.kind !== 'employee' || !botUser.employee_id) return "Bu bo‘lim faqat tasdiqlangan xodimlar uchun.";
     const today = penalties.todayTashkent();
     const result = await salaryPayroll.botMine(botUser.employee_id, `${today.slice(0, 7)}-01`, today);
+    if (result.hidden) return `💵 <b>Mening maoshim</b>\n\n${esc(result.employee.name)} · ${today.slice(0, 7)}\nTez orada.`;
     if (!result.totals || result.issues.length)
         return `💵 <b>Mening maoshim</b>\n\n${esc(result.employee.name)} · ${today.slice(0, 7)}\nHisoblash uchun stavka yoki dalillar tekshirilishi kerak. Batafsil ma’lumot CRM shaxsiy kabinetingizda.`;
     const t = result.totals;

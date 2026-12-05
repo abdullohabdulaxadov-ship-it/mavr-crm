@@ -198,6 +198,38 @@ async function give(pool, user, id) {
     return { ok: true };
 }
 
+// O'quvchi profili uchun yagona manba: shu o'quvchining Kitoblar oqimidagi holati (har qism) va «Kitob berildi»
+// amali kimga va qaysi buyurtmada mumkinligi (give() bilan bir xil qoida: CASHIER_ROLES, holat 'qabul').
+// Eski profil belgisi (students.extra_data.bookGiven, oqimdan oldin qo'yilgan) — oqimda «berildi» bo'lmasa hisobga olinadi.
+async function forStudent(pool, user, studentId) {
+    const key = roleKey(user);
+    if (!user || user.role === 'student' || !VIEW_ROLES.includes(key)) throw httpError(403, "Ruxsat yo'q");
+    const { rows: [st] } = await pool.query(`SELECT id, COALESCE(extra_data->>'bookGiven', '') = 'true' AS legacy FROM students WHERE id = $1`, [String(studentId || '')]);
+    if (!st) throw httpError(404, "O'quvchi topilmadi");
+    const { rows: orders } = await pool.query('SELECT id, part, state, amount, given_at, given_by FROM book_orders WHERE student_id = $1', [st.id]);
+    const parts = TS.BOOK_PARTS.map(p => {
+        const o = orders.find(x => x.part === p.id);
+        return { id: p.id, label: p.label, state: o ? o.state : 'tolanmagan', orderId: o?.id || null,
+            givenAt: o?.given_at || null, givenBy: o?.given_by || '' };
+    });
+    const flowGiven = parts.filter(p => p.state === 'berildi');
+    const ready = parts.find(p => p.state === 'qabul') || null;
+    const open = parts.find(p => ['menejerda', 'topshirildi', 'qabul'].includes(p.state)) || null;
+    const legacy = st.legacy && !flowGiven.length;
+    return { studentId: st.id, parts, given: flowGiven.length > 0 || legacy, givenParts: flowGiven.map(p => p.id),
+        lastGiven: flowGiven[flowGiven.length - 1] || null, legacy, open,
+        canGive: CASHIER_ROLES.includes(key) && Boolean(ready), giveOrderId: CASHIER_ROLES.includes(key) && ready ? ready.orderId : null };
+}
+
+// Ro'yxatlar uchun: oqimda kamida bitta qism berilgan o'quvchilar
+async function givenSet(client, ids) {
+    if (!ids.length) return new Set();
+    const { rows: [t] } = await client.query("SELECT to_regclass('book_orders') IS NOT NULL AS ok");
+    if (!t?.ok) return new Set();
+    const { rows } = await client.query(`SELECT DISTINCT student_id FROM book_orders WHERE state = 'berildi' AND student_id = ANY($1::text[])`, [ids]);
+    return new Set(rows.map(r => r.student_id));
+}
+
 // ROP/admin uchun eslatma: menejer pulni 3 kundan ortiq ushlab turibdi
 async function reminders(pool, user) {
     const key = roleKey(user);
@@ -216,4 +248,4 @@ async function receipt(pool, user, orderId) {
     return rows[0].receipt;
 }
 
-module.exports = { migrate, list, take, handover, accept, reject, give, reminders, receipt };
+module.exports = { migrate, list, take, handover, accept, reject, give, reminders, receipt, forStudent, givenSet };

@@ -98,7 +98,7 @@ ${sect("Shaxsiy ma'lumotlar", `<form id="pfForm" style="display: grid; gap: 12px
 <button type="submit" style="height: 44px; border-radius: 14px; border: 0; background: #27519F; color: #FFFFFF; font-weight: 700; cursor: pointer">Saqlash</button></form>`)}
 ${sect('Xavfsizlik', `<form id="pwForm" style="display: grid; gap: 10px">${fld('Joriy parol', `<input id="pwCur" type="password" required autocomplete="current-password" style="${inp}">`)}${fld('Yangi parol', `<input id="pwNew" type="password" required minlength="6" autocomplete="new-password" style="${inp}">`)}
 <button type="submit" style="height: 44px; border-radius: 14px; border: 0; background: #27519F; color: #FFFFFF; font-weight: 700; cursor: pointer">Parolni almashtirish</button></form>
-<h3 class="h" style="margin: 16px 0 6px; font-size: 15px">Sessiyalar</h3><div id="pfSess" style="font-size: 13.5px; color: #4A5873">Yuklanmoqda…</div>`)}</div>
+<h3 class="h" style="margin: 16px 0 6px; font-size: 15px">Sessiyalar</h3><div id="pfSess" style="font-size: 13.5px; color: #4A5873">Yuklanmoqda…</div><div style="display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; align-items: center"><button type="button" id="pfLogout" style="height: 44px; padding: 0 18px; border-radius: 14px; border: 1px solid rgba(180,35,24,0.25); background: rgba(180,35,24,0.08); color: #B42318; font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 8px; cursor: pointer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>Tizimdan chiqish</button><span style="font-size: 12.5px; color: #4A5873">Shu qurilmadagi sessiya yopiladi · tasdiq soʻraladi</span></div>`)}</div>
 <div style="display: flex; justify-content: space-between">${back('Mening kabinetim')}<a href="#" id="pfMore" style="font-size: 13px; font-weight: 600">Bildirishnomalar, qoʻllab-quvvatlash, bio →</a></div>`;
         bindBack(el, () => window.switchTab('profile'));
         el.querySelector('#pfMore').onclick = e => { e.preventDefault(); window.__v2profOld = true; try { window.switchTab('profile'); } finally { window.__v2profOld = false; } };
@@ -115,6 +115,12 @@ ${sect('Xavfsizlik', `<form id="pwForm" style="display: grid; gap: 10px">${fld('
             try { await api('/api/auth/change-password', { method: 'POST', body: JSON.stringify({ currentPassword: cur.value, newPassword: nw.value }) }); cur.value = ''; nw.value = ''; toast('Parol almashtirildi'); }
             catch (x) { toast(x.message, 3500); }
         };
+        el.querySelector('#pfLogout')?.addEventListener('click', async () => {
+            if (!window.confirm('Tizimdan chiqasizmi?')) return;
+            try { await apiLogout(); } catch { /* sessiya baribir tozalanadi */ }
+            try { localStorage.removeItem('mv_student_token'); localStorage.removeItem('mv_student_info'); } catch { /* */ }
+            window.location.href = 'login.html';
+        });
         const loadSess = async () => {
             const box = el.querySelector('#pfSess'); if (!box) return;
             try {

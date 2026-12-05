@@ -7,8 +7,9 @@
 })(typeof self !== 'undefined' ? self : this, function () {
     'use strict';
 
-    // Belgilangan oyliklar (rol bo'yicha) — Abdulloh, 5-bosqich
-    const FIXED = { rahbar: 30000000, boshqaruvchi: 20000000, qabulxona: 3000000, yordamchi: 1500000, tozalovchi: 1500000 };
+    // Belgilangan oyliklar (rol bo'yicha) — Abdulloh, 5-bosqich. Rahbar va boshqaruvchi summasi bu ommaviy
+    // (statik) faylda YO'Q — faqat serverda: server/config/topPay.js (salaryV2 to'ldiradi; rahbar qarori 2026-12-05)
+    const FIXED = { rahbar: null, boshqaruvchi: null, qabulxona: 3000000, yordamchi: 1500000, tozalovchi: 1500000 };
     // Ustoz stavkasi (bir o'quvchi uchun, oyiga) — ism bo'yicha boshlang'ich qiymatlar; HR'da o'zgartiriladi
     const TEACHER_RATES = { kozimxon: 150000, fotimaxon: 130000, ilyosbek: 100000, zilolaxon: 80000 };
 

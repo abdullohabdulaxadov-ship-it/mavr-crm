@@ -941,6 +941,8 @@ async function getStateForUser(user, opts = {}) {
         state.leads = Object.fromEntries(LEAD_LANGUAGES.map(lang => [lang, []]));
         state.archive = [];
     }
+    // Marketing moliyasi (target reja va reklama sarfi) — faqat admin/ROP/targetolog; sotuv, ustoz va boshqalarga yuborilmaydi
+    if (!require('../services/marketing').canView(user)) { delete state.targetMonitoringPlan; delete state.targetDailyAdSpend; }
     // Shaxsiy ma'lumot (pasport, PINFL, karta) faqat HR / admin / boshqaruvchi'ga — boshqa rollarga sizmaydi
     if (!canSeeHrPii(user) && Array.isArray(state.hrEmployees)) {
         state.hrEmployees = state.hrEmployees.map(({ cardNumber, passportSeries, pinfl, ...rest }) => rest);
@@ -1008,7 +1010,9 @@ router.patch('/', authRequired, crmStateMutationRequired, clientVersionRequired,
             // individualSalesPlans avvaldan shu yerda yo'q edi - shu sabab
             // saqlanmay, faqat brauzer keshida qolib ketardi. targetMonitoringPlan
             // (10-vazifa) - Target Monitoringi rejasi.
-            'individualSalesPlans', 'targetMonitoringPlan', 'targetDailyAdSpend',
+            // targetMonitoringPlan / targetDailyAdSpend — endi faqat PUT /api/marketing/target/{plan,daily} orqali (birlashtiriladi);
+            // PATCH orqali butun obyektni almashtirish yopiq — eski klient yuborsa jim e'tiborsiz qoladi (TARGET_KEYS)
+            'individualSalesPlans',
             // 11-vazifa: PMT guruhlari (PMT 1–50) — faqat admin / ROP / boshliq yozadi
             // (server/services/pmtGroups.js normalizatori orqali); o'qish esa barcha
             // CRM rollariga — getStateForUser bu kalitni hech bir rol uchun kesmaydi.
@@ -1020,7 +1024,7 @@ router.patch('/', authRequired, crmStateMutationRequired, clientVersionRequired,
         ] : req.user.role === 'teacher'
             ? ['mainAttendance', 'assistantAttendance', 'liveGrades']
             : req.user.role === 'hr' ? ['hrEmployees', 'orgChart']
-            : ['targetMonitoringPlan', 'targetDailyAdSpend'];
+            : [];
         if (isFullAccess) allowed.push('archive');
         // 5-vazifa: Administrator HR (xodimlar, tuzilma, yo'riqnomalar) va Marketing ma'lumotlarini yozmaydi
         const ADMINISTRATOR_BLOCKED = new Set(['hrEmployees', 'orgChart', 'guides', 'targetMonitoringPlan', 'targetDailyAdSpend']);
@@ -1032,6 +1036,9 @@ router.patch('/', authRequired, crmStateMutationRequired, clientVersionRequired,
             && !(HR_KEYS.has(key) && !hrWriter));
         const partial = {};
         allowedKeys.forEach(key => { if (body[key] !== undefined) partial[key] = body[key]; });
+        const TARGET_KEYS = ['targetMonitoringPlan', 'targetDailyAdSpend'];
+        if (!Object.keys(partial).length && TARGET_KEYS.some(key => body[key] !== undefined))
+            return res.json({ ok: true, ignored: TARGET_KEYS.filter(key => body[key] !== undefined), state: await getStateForUser(req.user, { lite: true }) });
         if (!Object.keys(partial).length) {
             if (!hrWriter && [...HR_KEYS].some(key => body[key] !== undefined))
                 return res.status(403).json({ error: "Xodimlar ro'yxatini faqat admin, boshqaruvchi yoki HR o'zgartiradi", code: 'HR_READONLY' });
