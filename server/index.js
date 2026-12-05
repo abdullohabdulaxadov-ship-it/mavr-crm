@@ -325,6 +325,9 @@ app.use('/api/students', createStudentRouter({
         groups: require('./services/studyGroups'),
         upsertLeadWithClient: require('./db').upsertLeadWithClient,
         ensure: require('./services/studyGroups').ensureStudyTables,
+        appLoginAuto: require('./services/studentAppLogin').createAutoService({ pool: require('./db').pool,
+            // Lokal stend: STUDENT_APP_BOT_DRYRUN=1 — Telegram/SMS'ga yubormaydi, matnni (parol maskalangan) faylga yozadi
+            ...(process.env.STUDENT_APP_BOT_DRYRUN === '1' ? require('./services/studentAppLogin').dryRunSenders(process.env.STUDENT_APP_BOT_DRYRUN_FILE) : {}) }),
     }),
     createStudent: require('./services/studentCreate').createService({ pool: require('./db').pool }),
     bulkMessages: task10BulkMessages,

@@ -331,7 +331,9 @@ export async function paymentFlow(l) {
         await saveLead(l.language, { ...l, englishPayment: { type: ctx.st.pt, groupId: grp.id, tariff: price(grp), paidAmount: paid, debt: Math.max(0, price(grp) - paid), nextDate: s.querySelector('#pn').value || '', updatedAt: now(), updatedBy: ME() } });
         const fresh = allLeads().find(x => x.id === l.id) || l;
         const r = await api('/api/students/promotions', { method: 'POST', body: { leadId: l.id, language: l.language, groupId: grp.id, startDate: s.querySelector('#sd').value, expectedLeadUpdatedAt: fresh.updatedAt } });
-        await loadState(true); ctx.close(); toast('Guruhga biriktirildi ✓');
+        await loadState(true); ctx.close();
+        // Student App logini avtomatik (server): natija — parolsiz
+        const al = r.appLogin; toast(al?.status === 'created' ? (al.bot === 'sent' ? `Guruhga biriktirildi ✓ · ilova logini ${al.login} — botingizga yuborildi` : `Guruhga biriktirildi ✓ · ilova logini ${al.login}, parol — telefonning oxirgi 4 raqami (bot xabari ketmadi)`) : al?.notice ? `Guruhga biriktirildi ✓ · ${al.notice}` : 'Guruhga biriktirildi ✓', !!al?.notice);
         if (r.studentId) paidFlow({ ...fresh, activeStudentId: r.studentId, status: 'tolov-jarayonida' }, grp);
         refresh();
       } catch (err) { toast(err.message, true); e.target.disabled = false; }

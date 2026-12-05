@@ -6,7 +6,9 @@
 // bulk saqlash unga tegmaydi.)
 const SERVER_OWNED_STUDENT_KEYS = ['isStaffDemo', 'demoForEmployeeId', 'staffDemoMarkedAt', 'staffDemoMarkedBy',
     'staffDemoUnhidden', 'staffDemoUnhiddenAt', 'staffDemoUnhiddenBy', 'staffDemoUnhiddenFrom',
-    'avatarAuto', 'avatarAutoGender', 'avatarAutoSrc', 'avatarAutoV'];
+    'avatarAuto', 'avatarAutoGender', 'avatarAutoSrc', 'avatarAutoV',
+    // Student App: login berilgan vaqt/kim, avto-login eslatmasi, ilovaga ulanganlik (server yozadi)
+    'appLoginAt', 'appLoginBy', 'appLoginByName', 'appLoginAuto', 'appLoginNotice', 'appConnectedAt', 'appLastLoginAt', 'appDevice'];
 // login: eskirgan tab (login berilishidan oldin yuklangan) bulk saqlashda yangi berilgan loginni o'chirmasin
 const CLIENT_EDITABLE_STUDENT_KEYS = ['status', 'login'];
 // Parol hash'i faqat server yozadi (PUT /api/students/:id/app-login yoki forma `password` maydoni) — klient yuborgan

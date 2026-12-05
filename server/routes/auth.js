@@ -300,6 +300,10 @@ router.post('/student-login', async (req, res) => {
         const userAgent = req.headers['user-agent'] || '';
         const ip = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket?.remoteAddress || '';
         await createSession({ userId: student.id, jti, userAgent, ip });
+        // Ilovaga ulanganlik (birinchi kirish sanasi, oxirgi kirish, qurilma) — CRM kabinetlarida avtomatik ko'rinadi.
+        // mavr-app serverdan chaqirgani uchun asl qurilma x-client-user-agent'da keladi (bo'lmasa o'zi)
+        await require('../services/studentAppLogin').recordAppLogin(require('../db').pool, student.id,
+            req.headers['x-client-user-agent'] || userAgent).catch(() => {});
         res.json({ token, student: {
             id: student.id,
             // CRM/Sotuvdagi ID bilan bir xil ko'rinadigan identifikator.

@@ -25298,7 +25298,10 @@ async function openCanonicalPromotionModal(lang, leadId) {
                 let refreshed = true;
                 try { await refreshSingleLeadFromApi(leadId); } catch { refreshed = false; }
                 bg.remove(); document.body.classList.remove('g3-lead'); renderLeads();
-                showMiniToast(refreshed ? 'Talaba faollashtirildi.' : 'Talaba faollashtirildi. Lid kartasini yangilang.', 4000);
+                // Student App logini avtomatik (server) — natija parolsiz
+                const al = res?.appLogin;
+                const alMsg = al?.status === 'created' ? (al.bot === 'sent' ? ` Ilova logini ${al.login} — botingizga yuborildi.` : ` Ilova logini ${al.login}, parol — telefonning oxirgi 4 raqami (bot xabari ketmadi).`) : al?.notice ? ' ' + al.notice : '';
+                showMiniToast((refreshed ? 'Talaba faollashtirildi.' : 'Talaba faollashtirildi. Lid kartasini yangilang.') + alMsg, al?.notice || al?.status === 'created' ? 9000 : 4000);
                 // «→ to'lov oynasi»: o'quvchi profili (D-O2) va D-O3 to'lov oynasi
                 if (res?.studentId && window.V2Stu) { window.V2Stu.payNext = res.studentId; window.switchTab('v2page', { v2page: 'student', v2id: res.studentId }); }
             } catch (err) { error.textContent = err.message || 'Faollashtirish bajarilmadi'; error.focus(); save.disabled = false; }
@@ -29883,31 +29886,12 @@ function sendAutoSmsMessages(lead, messages) {
 // generatsiya qilib qaytaradi. Allaqachon bor bo'lsa — null (qayta
 // yubormaslik uchun).
 function ensureStudentLoginForLead(lang, lead) {
-    const students = getItem(STORAGE_KEYS.students, []);
-    let idx = StudentLeadIdentity.linkedIndex(students, lead.id);
-    if (idx === -1) {
-        students.unshift({
-            id: 's' + Date.now(),
-            leadRef: { lang, id: lead.id },
-            name: lead.name || '', phone: lead.phone || '',
-            group: '', subject: lead.language || lang || 'english',
-            teacherId: lead.paymentOnboarding?.teacherId || '',
-            assistantTeacherId: null, source: 'lead', managerId: lead.managerId || ''
-        });
-        idx = 0;
-    }
-    if (students[idx].login) return null;
-    const login = String(lead.phone || '').replace(/\s/g, '');
-    const password = generatePasswordFromPhone(lead.phone);
-    students[idx] = { ...students[idx], login, password };
-    setItem(STORAGE_KEYS.students, students);
-    // 49-vazifa: SMS matni uchun parol yuqorida qaytarib yuborilgach,
-    // mijoz xotirasida oddiy matn holida QOLIB KETMASLIGI kerak — aks
-    // holda shu o'quvchi keyingi har qanday (unga aloqasi bo'lmagan)
-    // saqlashda ham eski parolni qayta yuborib, uni doim o'sha qiymatga
-    // "qaytarib" turaverardi.
-    delete students[idx].password;
-    return { login, password };
+    // Rahbar qarori (2026-12-05): Student App logini endi YAGONA yo'ldan — server lid o'quvchiga aylanganda
+    // (POST /api/students/promotions) avtomatik yaratadi (login = telefon, parol = oxirgi 4 raqam), menejerga
+    // @mavriy_bot orqali yuboradi, rus tili lidlariga login/parol SMS'ini ham server yuboradi. Klient endi
+    // login/parol yaratmaydi va SMS'ga parol qo'shmaydi (aks holda ikki xil parol paydo bo'lardi).
+    void lang; void lead;
+    return null;
 }
 
 function maybeSendAutoStageSms(lang, lead, oldStatus, newStatus) {

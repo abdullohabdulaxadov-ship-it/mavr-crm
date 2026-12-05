@@ -402,7 +402,7 @@
         const local = new Map(gi('students').map(s => [s.id, s]));
         const dots = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg>';
         rows(el.querySelector('table'), data.map(s => ({ ...s, __attr: ` data-stu="${esc(s.id)}"` })), s => {
-            const g = s.groups?.[0]; const ls = local.get(s.id) || {}; const app = ls.appLinked || ls.appLastSeen || ls.studentAppLogin;
+            const g = s.groups?.[0]; const ls = local.get(s.id) || {}; const app = ls.appConnectedAt || ls.appLinked || ls.appLastSeen;
             return [`<div style="display: flex; gap: 12px; align-items: center">${shell().studentAvatar(s.name, s.avatarUrl || '', 38)}<div><b>${esc(s.name)}</b><div style="font-size: 11.5px; font-weight: 600; color: ${app ? '#15803D' : '#4A5873'}">${app ? `● Ilovada${ls.coins != null ? ` · ${fmt(ls.coins)} coin` : ''}` : '○ Ilovaga ulanmagan'}</div></div></div>`,
                 esc(phoneFmt(s.phone) || '—'), g ? `<b>${esc(g.name)}</b> · ${esc(/eng/.test(g.courseId || s.subject) ? 'Ingliz tili' : /pmt/i.test(g.courseId || '') ? 'PMT' : (g.courseId || '—'))}` : s.subject === 'pmt' && s.groupName ? `<b>${esc(s.groupName)}</b> · PMT` : '—',
                 `${esc((g?.teacherName || '—').split(' ')[0])}<div style="font-size: 11.5px; color: #4A5873">${esc((s.managerName || '—').split(' ')[0])}</div>`,
@@ -492,7 +492,7 @@
         tabs(el, { 'Kontent': () => old('student-app'), 'Bildirishnomalar': () => old('student-app') });
         const prev = byText(el, 'a,button', 'Ilovani ko\'rish'); if (prev) prev.onclick = e => { e.preventDefault(); old('student-app'); };
         const st = gi('students').filter(s => !s.archived && !s.isStaffDemo);
-        const linked = st.filter(s => s.appLinked || s.appLastSeen || s.studentAppLogin);
+        const linked = st.filter(s => s.appConnectedAt || s.appLinked || s.appLastSeen);
         const week = Date.now() - 7 * 864e5;
         const active = st.filter(s => s.appLastSeen && new Date(s.appLastSeen).getTime() > week);
         const done = st.reduce((a, s) => a + (Number(s.lessonsDone ?? s.appProgress?.done) || 0), 0);

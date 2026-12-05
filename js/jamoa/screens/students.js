@@ -107,8 +107,9 @@ async function profileView({ id, q }) {
   const TABS = [['main', 'Guruhlar'], ['notes', 'Izohlar'], ['att', 'Davomat'], ['pay', "To'lovlar"], ['lead', 'Lid tarixi'], ['calls', "Qo'ng'iroqlar"], ['sms', 'SMS'], ['hist', 'Tarix']];
   const CH = on => `flex-shrink:0;height:36px;padding:0 14px;border-radius:18px;font-size:13px;font-weight:600;white-space:nowrap;${on ? 'background:#16233B;color:#fff;border:1px solid #16233B' : 'background:rgba(255,255,255,0.6);color:#16233B;border:1px solid rgba(255,255,255,0.9)'}`;
   const html = `<style>.scr{gap:14px}.scr .hs{padding-top:0;padding-bottom:0}</style>
-    ${backhead('Talaba', ['admin', 'rop', 'rec'].includes(store.cab) ? iconbtn('grid', 'Amallar', '', false, 'data-act') : '')}
+    ${backhead('Talaba', ['admin', 'rop', 'rec', 'sales', 'manager'].includes(store.cab) ? iconbtn('grid', 'Amallar', '', false, 'data-act') : '')}
     <div class="g" style="border-radius:24px;padding:14px;display:flex;flex-direction:column;gap:12px"><div style="display:flex;align-items:center;gap:12px">${stuAvatar({ name: s.name, avatarUrl: s.avatarUrl }, 50)}<div style="flex:1;min-width:0"><div style="font-size:18px;font-weight:700">${esc(s.name)}</div><div style="font-size:13px;color:#4B5870">${s.serialCode || s.code ? 'ID ' + esc(s.serialCode || s.code) + ' · ' : ''}${tel ? `<a href="tel:${esc(tel)}" style="color:inherit;text-decoration:none">${esc(maskPhone(s.phone))}</a>` : ''}</div></div></div></div>
+    ${appStrip(id)}
     <div class="hs" role="tablist">${TABS.map(([k, l]) => `<button type="button" role="tab" data-t="${k}" aria-selected="${k === tab}" style="${CH(k === tab)}">${esc(l)}</button>`).join('')}</div>
     ${body}`;
   return { nobar: true, html, mount(el) {
@@ -127,6 +128,18 @@ async function profileView({ id, q }) {
   } };
 }
 route('/student/:id', profileView);
+
+// Student App holati (avtomatik): «Ulanmagan» / «Ulangan · 05.12 · iPhone», oxirgi kirish, login, eslatma
+function appStrip(id) {
+  const ls = (store.state?.students || []).find(x => x.id === id) || {};
+  const on = !!(ls.appConnectedAt || ls.appLinked || ls.appLastSeen);
+  // Toshkent vaqti (UTC+5)
+  const tk = v => (v ? new Date(new Date(v).getTime() + 5 * 3600e3).toISOString() : '');
+  const dm = v => { const x = tk(v).slice(0, 10); return x ? `${x.slice(8, 10)}.${x.slice(5, 7)}` : ''; };
+  const label = on ? ['Ulangan', dm(ls.appConnectedAt || ls.appLastSeen), ls.appDevice].filter(Boolean).join(' · ') : 'Ulanmagan';
+  const last = ls.appLastLoginAt || ls.appLastSeen;
+  return `<div data-appstrip class="g" style="border-radius:18px;padding:10px 14px;display:flex;flex-direction:column;gap:4px;font-size:13px"><div style="display:flex;justify-content:space-between;gap:8px"><b>Student App</b><span style="font-weight:700;color:${on ? '#15803D' : '#4B5870'}">${esc(label)}</span></div><div style="color:#4B5870">Login: ${esc(ls.login || '—')}${last ? ` · oxirgi kirish ${esc(dm(last))} ${esc(tk(last).slice(11, 16))}` : ''}</div>${ls.appLoginNotice?.text ? `<div style="color:#9A3412">⚠ ${esc(ls.appLoginNotice.text)}</div>` : ''}</div>`;
+}
 
 async function applyPaidPrefs(id) {
   let p = null; try { p = JSON.parse(sessionStorage.getItem('jm_paid_prefs') || 'null'); } catch {}

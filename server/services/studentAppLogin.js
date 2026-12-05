@@ -72,7 +72,9 @@ async function loginTaken(client, login, studentId) {
 }
 
 function publicState(id, extra) {
-    return { id, login: extra.login || '', hasAppPassword: !!extra.passwordHash, appLoginAt: extra.appLoginAt || null, appLoginByName: extra.appLoginByName || '' };
+    return { id, login: extra.login || '', hasAppPassword: !!extra.passwordHash, appLoginAt: extra.appLoginAt || null, appLoginByName: extra.appLoginByName || '',
+        appLoginAuto: !!extra.appLoginAuto, appConnectedAt: extra.appConnectedAt || null, appLastLoginAt: extra.appLastLoginAt || null,
+        appDevice: extra.appDevice || '', notice: extra.appLoginNotice?.text || '' };
 }
 
 function createService({ pool }) {
@@ -105,10 +107,10 @@ function createService({ pool }) {
             const extra = row.extra_data && typeof row.extra_data === 'object' ? row.extra_data : {};
             if (!password && !extra.passwordHash) throw fail("Parol kamida 4 ta belgi bo'lsin");
             if (await loginTaken(client, login, row.id)) throw fail('Bu login band — boshqa login kiriting', 409, 'LOGIN_TAKEN');
-            const patch = { login, appLoginAt: new Date().toISOString(), appLoginBy: String(user.id), appLoginByName: String(user.name || user.email || '') };
+            const patch = { login, appLoginAuto: false, appLoginAt: new Date().toISOString(), appLoginBy: String(user.id), appLoginByName: String(user.name || user.email || '') };
             if (password) patch.passwordHash = bcrypt.hashSync(password, 10);
             if (courseId !== undefined) patch.platformCourseId = courseId;
-            await client.query("UPDATE students SET extra_data = COALESCE(extra_data, '{}'::jsonb) || $2::jsonb WHERE id = $1", [row.id, JSON.stringify(patch)]);
+            await client.query("UPDATE students SET extra_data = (COALESCE(extra_data, '{}'::jsonb) - 'appLoginNotice') || $2::jsonb WHERE id = $1", [row.id, JSON.stringify(patch)]);
             // Parol almashtirildi — eski ilova sessiyalari bekor (o'quvchi yangi parol bilan qayta kiradi)
             if (password && extra.passwordHash) await client.query('DELETE FROM sessions WHERE user_id = $1', [row.id]);
             await client.query('COMMIT');
@@ -121,4 +123,131 @@ function createService({ pool }) {
     return { get, set };
 }
 
-module.exports = { createService, phoneLogin, suggestion };
+// ── Avtomatik login (rahbar qarori, 2026-12-05): lid o'quvchiga aylanganda ─────────────────────────────────────
+// login = o'quvchi telefoni (students.phone — promotion'da lid telefonidan olinadi), parol = oxirgi 4 raqam.
+// Mavjud logini bor o'quvchiga tegilmaydi; login band / telefon yo'q bo'lsa — yaratilmaydi, sabab eslatma sifatida
+// o'quvchi yozuvida (appLoginNotice) qoladi va menejerga botdan aytiladi. Parol faqat bot xabarida (va rus tili
+// lidlari uchun avvalgidek SMS'da) — javob, log va state'da yo'q.
+const WEB_URL = () => String(process.env.STUDENT_APP_WEB_URL || 'https://mavriyat.uz/student/').trim();
+const ANDROID_URL = () => String(process.env.STUDENT_APP_ANDROID_URL || '').trim() || WEB_URL();
+const escHtml = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+function botText({ name, login, password }) {
+    const android = ANDROID_URL(), web = WEB_URL();
+    return [
+        `📱 <b>Student App logini tayyor</b>`,
+        `O'quvchi: <b>${escHtml(name)}</b>`,
+        `Login: <code>${escHtml(login)}</code>`,
+        `Parol: <code>${escHtml(password)}</code>`,
+        '',
+        `Shu login-parolni o'quvchiga bering va ilovani ulab bering:`,
+        `• Android bo'lsa — ${escHtml(android)}${android === web ? " (Chrome'da oching → «Ilovani o'rnatish»)" : ''}`,
+        `• iPhone bo'lsa — ${escHtml(web)} (Safari'da oching → «Ulashish» → «Bosh ekranga qo'shish»)`,
+        '',
+        `O'quvchi ilovaga birinchi marta kirganda CRM'da «Ilovaga ulangan» deb avtomatik belgilanadi.`,
+    ].join('\n');
+}
+const RU_SMS = ({ name, login, password }) => `Assalomu alaykum ${name || 'Hurmatli mijoz'}! Domwork maktabiga xush kelibsiz. Ilovaga kirish loginingiz: ${login} Parol: ${password} Kirish uchun havola: ${WEB_URL()}`;
+
+async function managerChatId(db, managerId) {
+    if (!managerId) return null;
+    const { rows } = await db.query(`SELECT chat_id FROM bot_users WHERE active AND NOT blocked AND kind <> 'student'
+        AND (user_id IN (SELECT user_id FROM user_sales_manager_links WHERE manager_id = $1) OR employee_id = $1)
+        ORDER BY last_seen_at DESC LIMIT 1`, [managerId]).catch(() => ({ rows: [] }));
+    return rows[0]?.chat_id || null;
+}
+
+function createAutoService({ pool, sendBot, sendSms, logger = console }) {
+    const tgSend = sendBot || (async (chatId, text) => {
+        const tg = require('./telegramApi');
+        if (!String(process.env.TELEGRAM_BOT_TOKEN || '').trim()) { const e = new Error('bot o\'chiq'); e.code = 'BOT_DISABLED'; throw e; }
+        return tg.sendMessage(chatId, text);
+    });
+    const smsSend = sendSms || ((phone, text) => require('./eskiz').sendSms(phone, text));
+    async function setNotice(id, notice) {
+        await pool.query("UPDATE students SET extra_data = COALESCE(extra_data, '{}'::jsonb) || jsonb_build_object('appLoginNotice', $2::jsonb) WHERE id = $1",
+            [id, JSON.stringify({ ...notice, at: new Date().toISOString() })]);
+    }
+    // → { status: 'created'|'exists'|'no-phone'|'taken', login?, bot: 'sent'|'not-linked'|'failed'|..., notice? } (parolsiz)
+    async function afterPromotion({ studentId, language }) {
+        const client = await pool.connect();
+        let created = null, row = null, managerId = '';
+        try {
+            await client.query('BEGIN');
+            await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['student-app-login']);
+            ({ rows: [row] } = await client.query('SELECT id, name, phone, extra_data FROM students WHERE id = $1 FOR UPDATE', [studentId]));
+            if (!row) { await client.query('ROLLBACK'); return { status: 'not-found' }; }
+            const extra = row.extra_data || {};
+            managerId = await studentManagerId(client, row);
+            if (extra.login) { await client.query('COMMIT'); return { status: 'exists', login: extra.login }; }
+            const login = phoneLogin(row.phone);
+            if (!login) {
+                await client.query('COMMIT');
+                const notice = { kind: 'no-phone', text: "Ilova logini avtomatik yaratilmadi: o'quvchi telefoni yo'q yoki noto'g'ri. O'quvchi profilida «Ilovaga login berish» orqali qo'lda bering." };
+                await setNotice(studentId, notice);
+                return { status: 'no-phone', notice: notice.text };
+            }
+            if (await loginTaken(client, login, row.id)) {
+                await client.query('COMMIT');
+                const notice = { kind: 'taken', login, text: `Ilova logini avtomatik yaratilmadi: ${login} boshqa o'quvchi yoki xodimda band. O'quvchi profilida «Ilovaga login berish» orqali boshqa login bilan qo'lda bering.` };
+                await setNotice(studentId, notice);
+                return { status: 'taken', login, notice: notice.text };
+            }
+            const password = login.replace(/\D/g, '').slice(-4);
+            await client.query("UPDATE students SET extra_data = COALESCE(extra_data, '{}'::jsonb) || $2::jsonb WHERE id = $1", [row.id, JSON.stringify({
+                login, passwordHash: bcrypt.hashSync(password, 10), appLoginAuto: true, appLoginAt: new Date().toISOString(),
+                appLoginBy: 'auto', appLoginByName: 'Avtomatik (o\'quvchiga aylantirilganda)' })]);
+            await client.query('COMMIT');
+            created = { name: row.name, login, password };
+        } catch (err) {
+            await client.query('ROLLBACK').catch(() => {});
+            logger.error('[student-app-login] auto', studentId, err.code || err.message);
+            return { status: 'error' };
+        } finally { client.release(); }
+        // Rus tili lidlari: avvalgi SMS (login/parol) endi shu yagona yo'ldan — klient endi login yaratmaydi
+        if (language === 'russian' && row.phone) {
+            try { await smsSend(row.phone, RU_SMS(created)); } catch (err) { logger.warn('[student-app-login] ru sms', studentId, err.code || 'xato'); }
+        }
+        const chatId = await managerChatId(pool, managerId);
+        let bot = 'not-linked';
+        if (chatId) {
+            try { await tgSend(chatId, botText(created)); bot = 'sent'; }
+            catch (err) { bot = err.code === 'BOT_DISABLED' ? 'bot-disabled' : 'failed'; logger.warn('[student-app-login] bot', studentId, err.code || 'xato'); }
+        }
+        if (bot !== 'sent') {
+            await setNotice(studentId, { kind: 'bot-not-sent', login: created.login,
+                text: `Ilova logini yaratildi: ${created.login}, parol — telefonning oxirgi 4 raqami. Botga ulanmaganingiz uchun xabar yuborilmadi — o'quvchiga shu ma'lumotni bering.` });
+        } else await pool.query("UPDATE students SET extra_data = extra_data - 'appLoginNotice' WHERE id = $1", [studentId]);
+        return { status: 'created', login: created.login, bot };
+    }
+    return { afterPromotion, botText };
+}
+
+// ── Ulanganlik: o'quvchi Student App'ga muvaffaqiyatli kirganda (POST /api/auth/student-login) ──────────────────
+function deviceOf(ua) {
+    const s = String(ua || '');
+    if (/iPhone/i.test(s)) return 'iPhone';
+    if (/iPad/i.test(s)) return 'iPad';
+    if (/Android/i.test(s)) return 'Android';
+    if (/Windows/i.test(s)) return 'Windows';
+    if (/Macintosh|Mac OS/i.test(s)) return 'Mac';
+    if (/mavr-app/i.test(s)) return 'Ilova';
+    return s ? 'Boshqa' : '';
+}
+async function recordAppLogin(pool, studentId, userAgent) {
+    const now = new Date().toISOString();
+    await pool.query(`UPDATE students SET extra_data = COALESCE(extra_data, '{}'::jsonb)
+        || jsonb_build_object('appLastLoginAt', $2::text, 'appDevice', $3::text)
+        || CASE WHEN COALESCE(extra_data->>'appConnectedAt', '') = '' THEN jsonb_build_object('appConnectedAt', $2::text) ELSE '{}'::jsonb END
+        WHERE id = $1`, [studentId, now, deviceOf(userAgent)]);
+}
+
+// Lokal stend: haqiqiy Telegram/SMS o'rniga — parol maskalangan matn faylga (test natijasi uchun)
+function dryRunSenders(file = '/tmp/student-app-bot-outbox.jsonl') {
+    const fs = require('fs');
+    const mask = t => String(t).replace(/(Parol: (?:<code>)?)([^<\s]+)/g, (m, a, p) => a + '•'.repeat(p.length));
+    const put = (kind, to, text) => fs.appendFileSync(file, JSON.stringify({ kind, to: String(to), text: mask(text), at: new Date().toISOString() }) + '\n');
+    return { sendBot: async (chatId, text) => put('telegram', chatId, text), sendSms: async (phone, text) => put('sms', phone, text) };
+}
+
+module.exports = { dryRunSenders, createService, createAutoService, recordAppLogin, deviceOf, phoneLogin, suggestion };

@@ -23,7 +23,7 @@ function parsePromotion(body) {
         startDate: selection.date, expectedLeadUpdatedAt: selection.expectedLeadUpdatedAt };
 }
 
-function createService({ pool, groups, upsertLeadWithClient, ensure = () => {} }) {
+function createService({ pool, groups, upsertLeadWithClient, ensure = () => {}, appLoginAuto = null }) {
     async function promote(body, user) {
         if (!user) throw fail('Avtorizatsiya talab qilinadi', 401);
         if (!['admin', 'rop', 'boshliq', 'sales_manager'].includes(user.role)) {
@@ -157,7 +157,9 @@ function createService({ pool, groups, upsertLeadWithClient, ensure = () => {} }
                 `${lead.name} ${input.startDate} dan faol o‘quvchiga aylantirildi`, JSON.stringify({ leadId: input.leadId }),
                 String(user.name || user.email || user.id || '').slice(0, 120)]);
             await client.query('COMMIT');
-            return { studentId, groupId: input.groupId, memberId, lifecycle: 'active', unchanged: false,
+            // Rahbar qarori: o'quvchiga aylanganda Student App logini avtomatik + menejerga bot xabari (parol javobda yo'q)
+            const appLogin = appLoginAuto ? await appLoginAuto.afterPromotion({ studentId, language: input.language }).catch(() => ({ status: 'error' })) : undefined;
+            return { studentId, groupId: input.groupId, memberId, lifecycle: 'active', unchanged: false, ...(appLogin ? { appLogin } : {}),
                 balance: { amount: chargeTotal > 0 ? -chargeTotal : 0,
                     state: chargeTotal > 0 ? 'debt' : 'zero', basis: 'posted-ledger' } };
         } catch (error) {
