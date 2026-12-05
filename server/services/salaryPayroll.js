@@ -490,7 +490,7 @@ function createService({ pool, groups = require('./studyGroups'),
         items.push(...await teacherItems(c, emp, rules, start, end, issues, approvedPeriods));
         // Kechikish jarimasi — penalties.js dagi yagona qoida (salaryV2 bilan bir xil)
         const P = require('./penalties');
-        const lateWhere = P.lateSql(await P.lateRule());
+        const lateWhere = await P.lateSql(await P.lateRule(), c);
         const { rows: penalties } = await c.query(`SELECT id::text,date::text,
             COALESCE(salary_effective_date,date)::text AS effective_date,
             amount::text,reason,kind,created_by

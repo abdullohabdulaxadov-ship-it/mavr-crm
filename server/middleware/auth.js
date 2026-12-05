@@ -168,4 +168,4 @@ async function studentAuthOptional(req, res, next) {
     next();
 }
 
-module.exports = { signToken, authRequired, isAccountInactive, invalidateHrStatusCache, INACTIVE_MESSAGE, studentAuthOptional, JWT_SECRET, applyRoleAlias, isRestrictedAdministrator, ADMIN_ALIAS_ROLES };
+module.exports = { signToken, authRequired, isAccountInactive, invalidateHrStatusCache, hrLoginKey, INACTIVE_MESSAGE, studentAuthOptional, JWT_SECRET, applyRoleAlias, isRestrictedAdministrator, ADMIN_ALIAS_ROLES };

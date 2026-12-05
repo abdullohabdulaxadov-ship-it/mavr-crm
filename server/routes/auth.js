@@ -18,6 +18,16 @@ const router = express.Router();
 // Yagona ro'yxat (js/roleMenu.js HR_FORBIDDEN_ROLES) — hrEmployees saqlash va Jamoa UI ham shundan oladi
 const { HR_FORBIDDEN_ROLES, isPrivilegedRole } = require('../../js/roleMenu');
 const PRIVILEGED_ROLES = new Set(HR_FORBIDDEN_ROLES);
+const { isPrivilegedKind } = require('../../js/salaryRules');
+const { hrLoginKey } = require('../middleware/auth');
+// Login (har qanday yozuvda) imtiyozli users akkauntiga yoki asosiy adminga mos keladimi (hrLoginKey qoidasi)
+async function isPrivilegedLogin(login) {
+    const key = hrLoginKey(login);
+    if (!key) return false;
+    if (key === hrLoginKey('admin')) return true;
+    const { rows } = await pool.query('SELECT email FROM users WHERE role = ANY($1::text[])', [HR_FORBIDDEN_ROLES]);
+    return rows.some(r => hrLoginKey(r.email) === key);
+}
 const isHrActor = req => !req.user?.imp && ['hr', 'hr-menejer'].includes(req.user?.realRole || req.user?.role);
 async function findHrEmployeeByLogin(login, exceptId) {
     const digits = String(login || '').replace(/\D/g, '');
@@ -40,16 +50,21 @@ router.post('/create-user', authRequired, async (req, res) => {
         if (!actorHr && (req.user.role !== 'admin' || isRestrictedAdministrator(req)))
             return res.status(403).json({ error: 'Faqat admin yoki HR foydalanuvchi yarata oladi' });
         const { name, login, password, role, salesManagerId, previousLogin, employeeId, employee, operation } = req.body || {};
-        if (actorHr && PRIVILEGED_ROLES.has(role))
+        if (actorHr && (PRIVILEGED_ROLES.has(role) || isPrivilegedRole(role)))
             return res.status(403).json({ error: "HR imtiyozli rol (admin, boshqaruvchi, administrator) bera olmaydi" });
-        // HR yozuvidagi lavozim ham (employee.role) imtiyozli bo'lmasin; imtiyozli HR yozuviga HR tegmaydi
-        if (actorHr && isPrivilegedRole(employee?.role))
+        // HR yozuvi maosh bo'yicha imtiyozli turga (rahbar/boshqaruvchi/qabulxona) tushmasin — rol ham, ism ham
+        // (js/salaryRules.js salaryKindOf — /api/v2/salary bilan yagona qoida); imtiyozli HR yozuviga HR tegmaydi
+        if (actorHr && (isPrivilegedRole(employee?.role) || isPrivilegedKind({ name: employee?.name, role: employee?.role })
+            || isPrivilegedKind({ name, role: employee?.role || '' })))
             return res.status(403).json({ error: "HR imtiyozli lavozim bera olmaydi", code: 'HR_PRIVILEGED_ROLE' });
         if (actorHr && employeeId) {
-            const { rows: [target] } = await pool.query('SELECT role, login FROM hr_employees WHERE id = $1', [String(employeeId)]);
-            if (target && (isPrivilegedRole(target.role) || String(target.login || '').trim() === 'admin'))
+            const { rows: [target] } = await pool.query('SELECT name, role, login FROM hr_employees WHERE id = $1', [String(employeeId)]);
+            if (target && (isPrivilegedRole(target.role) || isPrivilegedKind(target) || await isPrivilegedLogin(target.login)))
                 return res.status(403).json({ error: "HR imtiyozli xodim yozuvini o'zgartira olmaydi", code: 'HR_PRIVILEGED_ROLE' });
         }
+        // HR hech bir yozuvga imtiyozli akkauntning loginini (har qanday yozuvda: '901112233', '+998 90 ...') qo'ya olmaydi
+        if (actorHr && (await isPrivilegedLogin(login) || await isPrivilegedLogin(employee?.login)))
+            return res.status(403).json({ error: "HR imtiyozli akkauntga ulab bo'lmaydi", code: 'HR_PRIVILEGED_ROLE' });
         if (!name?.trim() || !login?.trim() || !password)
             return res.status(400).json({ error: 'Ism, login va parol talab qilinadi' });
         if (String(password).length < 4)

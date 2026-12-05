@@ -1715,14 +1715,22 @@ function hrAvatarFor(e, prev) {
 // Har bir rad etilgan o'zgarish warnings[] ga yoziladi (PATCH javobida qaytadi).
 async function guardHrPrivilegedEmployees(client, employees) {
     const { isPrivilegedRole } = require('../js/roleMenu');
+    const { isPrivilegedKind } = require('../js/salaryRules');
+    const { hrLoginKey } = require('./middleware/auth');
     const warnings = [];
     if (!Array.isArray(employees)) return { employees, warnings };
     const prevRows = (await client.query('SELECT * FROM hr_employees')).rows;
+    // Imtiyozli akkauntlar login kaliti bo'yicha (telefon — oxirgi 9 raqam, boshqasi — kichik harf):
+    // '901112233', '+998 90 111 22 33' va '+998901112233' — bitta akkaunt
     const privUsers = new Set((await client.query(
-        `SELECT LOWER(TRIM(email)) AS login FROM users WHERE role = ANY($1::text[])`,
-        [require('../js/roleMenu').HR_FORBIDDEN_ROLES])).rows.map(r => r.login));
-    const loginPriv = login => { const l = String(login || '').trim().toLowerCase(); return !!l && (l === 'admin' || privUsers.has(l)); };
-    const rowPriv = r => isPrivilegedRole(r.role) || loginPriv(r.login);
+        'SELECT email FROM users WHERE role = ANY($1::text[])',
+        [require('../js/roleMenu').HR_FORBIDDEN_ROLES])).rows.map(r => hrLoginKey(r.email)).filter(Boolean));
+    privUsers.add(hrLoginKey('admin'));
+    const loginPriv = login => { const k = hrLoginKey(login); return !!k && privUsers.has(k); };
+    // Imtiyozli yozuv: maosh qoidasi bo'yicha rahbar/boshqaruvchi/qabulxona (js/salaryRules.js salaryKindOf —
+    // rol VA ism, /api/v2/salary bilan aynan bir xil), roleMenu ro'yxatidagi lavozim yoki imtiyozli akkaunt logini
+    const recPriv = r => isPrivilegedKind(r) || isPrivilegedRole(r.role);
+    const rowPriv = r => recPriv(r) || loginPriv(r.login);
     const toEmp = r => ({
         id: r.id, name: r.name, firstName: r.first_name || '', lastName: r.last_name || '',
         role: r.role, login: r.login || '', phone: r.phone || '', email: r.email || '',
@@ -1748,10 +1756,14 @@ async function guardHrPrivilegedEmployees(client, employees) {
             continue;
         }
         const next = { ...e };
-        if (isPrivilegedRole(next.role)) {
-            warnings.push(`«${next.name || next.id}» — imtiyozli lavozim (${next.role}) HR tomonidan berilmaydi`);
+        if (recPriv(next)) {
+            warnings.push(`«${next.name || next.id}» — imtiyozli lavozim/xodim (${next.role}) HR tomonidan berilmaydi`);
             if (!prev) continue; // yangi imtiyozli yozuv qo'shilmaydi
+            // Rol ham, ism ham (ism orqali maosh turi o'zgaradi) — avvalgi holicha
             next.role = prev.role;
+            next.name = prev.name;
+            next.firstName = prev.first_name || '';
+            next.lastName = prev.last_name || '';
         }
         if (loginPriv(next.login)) {
             warnings.push(`«${next.name || next.id}» — imtiyozli akkauntga (${next.login}) ulab bo'lmaydi`);

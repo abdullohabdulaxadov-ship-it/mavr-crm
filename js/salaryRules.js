@@ -20,7 +20,9 @@
         retention: { month2: 50000, month3to8: 20000, minFaceLessons: 0 },
     };
     // Ism normalizatsiyasi: apostroflar, katta-kichik harf, kirill «ё» — «Neʻmatullayeva» = «Nematullayeva»
-    const normName = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    // Ko'rinmas belgilar (U+200B..U+200F, U+2060, U+FEFF, soft hyphen) olib tashlanadi; NBSP va boshqa tinish
+    // belgilari — bo'shliq (chetlarda kesiladi): «admin\u200B», «boshqaruvchi_», «qabulxona-administratori.» — bir xil
+    const normName = s => String(s || '').replace(/[\u200B-\u200F\u2060\uFEFF\u00AD]/g, '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
         .replace(/[ʻʼ'‘’`´ʹ]/g, '').replace(/[^a-zа-яё0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
     const nameTokens = s => normName(s).split(' ').filter(Boolean);
     // «Zilolaxon» = «Zilola», «Kozimxon» = «Kozim»
@@ -44,6 +46,28 @@
     const EXCLUDED = ['Mahmudxon Xabibullayev'];
     const personKind = name => (PEOPLE.find(p => nameMatches(p.match, name)) || {}).kind || '';
     const isExcluded = name => EXCLUDED.some(x => nameMatches(x, name));
+    // HR'dagi rol matni → maosh turi. «Sotuv menejeri», «sotuv_menejeri», «Ingliz tili oʻqituvchisi», «ROP» — hammasi tushadi.
+    function roleKind(role) {
+        const r = normName(role).replace(/\s+/g, '-');
+        if (['rahbar', 'direktor', 'boshliq', 'admin'].includes(r)) return 'rahbar';
+        if (r === 'boshqaruvchi' || r === 'menejer-boshqaruvchi') return 'boshqaruvchi';
+        if (['administrator', 'qabulxona', 'qabulxona-administratori', 'resepshn', 'reception'].includes(r)) return 'qabulxona';
+        if (r.startsWith('yordamchi') || r === 'assistant') return 'yordamchi';
+        if (r.startsWith('tozalovchi') || r === 'farrosh') return 'tozalovchi';
+        if (r === 'rop' || r.startsWith('rop-') || r === 'sotuv-boshligi') return 'rop';
+        if (/^sotuv(-|$)/.test(r) || r === 'sales-manager' || r === 'sales_manager') return 'sotuv';
+        if (r.includes('oqituvchi') || r.includes('ustoz') || r === 'teacher' || r === 'head-of-teachers') return 'ustoz';
+        return '';
+    }
+    // YAGONA qoida: HR yozuvi ({ name, role }) maosh bo'yicha qaysi turga tushadi. Maosh (salaryV2), HR himoyasi
+    // (db.js guardHrPrivilegedEmployees, auth.js create-user) va kechikish jarimasidan ozod qilish (penalties.js) —
+    // hammasi shu funksiyani ishlatadi, shuning uchun rol/ism yozilishidagi farq bilan aylanib o'tib bo'lmaydi.
+    const salaryKindOf = rec => personKind(rec?.name) || roleKind(rec?.role);
+    // HR (admin/boshqaruvchi bo'lmagan) bera olmaydigan maosh turlari
+    const PRIVILEGED_KINDS = ['rahbar', 'boshqaruvchi', 'qabulxona'];
+    const isPrivilegedKind = rec => PRIVILEGED_KINDS.includes(salaryKindOf(rec));
+    // Kechikish jarimasidan ozod turlar (rahbar = admin, boshqaruvchi)
+    const LATE_EXEMPT_KINDS = ['rahbar', 'boshqaruvchi'];
     // Ustoz stavkasi ism (yoki to'liq ism) bo'yicha
     const TEACHER_NAMES = { kozimxon: ['Kozimxon', 'Axmadbekov'], fotimaxon: ['Fotimaxon', 'Jurabayeva'], ilyosbek: ['Ilyosbek'], zilolaxon: ['Zilolaxon', 'Halimova'] };
     function teacherRateFor(name) {
@@ -182,5 +206,5 @@
         return d.toISOString().slice(0, 10);
     }
 
-    return { normName, nameMatches, personKind, isExcluded, teacherRateFor, PEOPLE, EXCLUDED, FIXED, TEACHER_RATES, SALES, ROP_PRESETS, ropPresetFor, ropRuleFor, LATE, teacherPay, twoSixLessons, TWOSIX_NO_DATE, salesPay, topSeller, ropPay, lateMinutes, latePenalties, payDate };
+    return { normName, nameMatches, personKind, roleKind, salaryKindOf, PRIVILEGED_KINDS, isPrivilegedKind, LATE_EXEMPT_KINDS, isExcluded, teacherRateFor, PEOPLE, EXCLUDED, FIXED, TEACHER_RATES, SALES, ROP_PRESETS, ropPresetFor, ropRuleFor, LATE, teacherPay, twoSixLessons, TWOSIX_NO_DATE, salesPay, topSeller, ropPay, lateMinutes, latePenalties, payDate };
 });

@@ -118,23 +118,31 @@ function rowToPenalty(r) {
 //   • lateSince dan oldingi kunlar uchun kechikish jarimasi yozilmaydi va hisobga kirmaydi (orqaga qarab yo'q);
 //   • admin va boshqaruvchiga (HR lavozimi yoki login roli) kechikish jarimasi hech qachon yozilmaydi/kirmaydi.
 const LATE_EXEMPT_ROLES = ['admin', 'boshqaruvchi'];
-const LATE_EXEMPT_IDS_SQL = `SELECT e.id FROM hr_employees e
-    LEFT JOIN users u ON e.login <> '' AND LOWER(TRIM(u.email)) = LOWER(TRIM(e.login))
-    WHERE e.role IN ('admin','boshqaruvchi') OR u.role IN ('admin','boshqaruvchi')`;
+// Ozod xodimlar — maosh turi (js/salaryRules.js salaryKindOf: rol + ism, /api/v2/salary va HR himoyasi bilan YAGONA
+// qoida) rahbar/boshqaruvchi bo'lsa, yoki login akkaunti admin/boshqaruvchi rolida bo'lsa.
+async function lateExemptIds(db = pool) {
+    const { salaryKindOf, LATE_EXEMPT_KINDS } = require('../../js/salaryRules');
+    const { rows } = await db.query(`SELECT e.id, e.name, e.role, u.role AS user_role FROM hr_employees e
+        LEFT JOIN users u ON e.login <> '' AND LOWER(TRIM(u.email)) = LOWER(TRIM(e.login))`);
+    const ids = new Set();
+    for (const r of rows) if (LATE_EXEMPT_KINDS.includes(salaryKindOf(r)) || LATE_EXEMPT_ROLES.includes(r.user_role)) ids.add(String(r.id));
+    return [...ids];
+}
+const sqlText = v => `'${String(v).replace(/'/g, "''")}'`;
 const isDay = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
 const lateActive = rule => Boolean(rule?.lateEnabled && isDay(rule?.lateSince));
-// staff_penalties ustidagi so'rovga qo'shiladigan shart (ustunlar prefikssiz: kind, date, employee_id)
-function lateSql(rule) {
+// staff_penalties ustidagi so'rovga qo'shiladigan shart (ustunlar prefikssiz: kind, date, employee_id). Async: ozodlar ro'yxati JS qoidasidan.
+async function lateSql(rule, db = pool) {
     if (!lateActive(rule)) return " AND kind <> 'late'";
-    return ` AND (kind <> 'late' OR (date >= DATE '${rule.lateSince}' AND employee_id NOT IN (${LATE_EXEMPT_IDS_SQL})))`;
+    const ids = await lateExemptIds(db);
+    return ` AND (kind <> 'late' OR (date >= DATE '${rule.lateSince}' AND NOT (employee_id::text = ANY(ARRAY[${ids.map(sqlText).join(',')}]::text[]))))`;
 }
 async function lateRule() {
     try { return (await botSettings.getBotSettings()).penalties; } catch { return null; }
 }
 async function lateEnabled() { return lateActive(await lateRule()); }
 async function isLateExempt(employeeId) {
-    const { rows } = await pool.query(`SELECT 1 FROM (${LATE_EXEMPT_IDS_SQL}) x WHERE x.id = $1 LIMIT 1`, [String(employeeId)]);
-    return rows.length > 0;
+    return (await lateExemptIds()).includes(String(employeeId));
 }
 
 // Bot sozlamalaridagi qoida bo'yicha kechikish jarimasi (botScheduler bilan bir xil formula)
@@ -172,7 +180,7 @@ async function listPenalties({ month, employeeId = '', kind = '', status = '' } 
     const { start, end } = monthBounds(month || todayTashkent().slice(0, 7));
     const params = [start, end];
     const where = ['date BETWEEN $1 AND $2'];
-    const lateWhere = lateSql(await lateRule());
+    const lateWhere = await lateSql(await lateRule());
     where.push(`TRUE${lateWhere}`);
     if (employeeId) { params.push(employeeId); where.push(`employee_id = $${params.length}`); }
     if (PENALTY_KINDS.includes(kind)) { params.push(kind); where.push(`kind = $${params.length}`); }
@@ -365,7 +373,7 @@ async function dayTotals(date = todayTashkent()) {
     await ensurePenaltyTable();
     if (!isDate(date)) throw badRequest("Sana noto'g'ri");
     const { rows } = await pool.query(
-        `SELECT COALESCE(SUM(amount), 0)::bigint AS sum, COUNT(*)::int AS n FROM staff_penalties WHERE date = $1 AND status = 'active'${lateSql(await lateRule())}`,
+        `SELECT COALESCE(SUM(amount), 0)::bigint AS sum, COUNT(*)::int AS n FROM staff_penalties WHERE date = $1 AND status = 'active'${await lateSql(await lateRule())}`,
         [date]
     );
     return { date, sum: Number(rows[0]?.sum) || 0, count: rows[0]?.n || 0 };
@@ -376,7 +384,7 @@ async function employeeMonth(employeeId, month = todayTashkent().slice(0, 7)) {
     await ensurePenaltyTable();
     const { start, end } = monthBounds(month);
     const { rows } = await pool.query(
-        `SELECT * FROM staff_penalties WHERE employee_id = $1 AND date BETWEEN $2 AND $3${lateSql(await lateRule())} ORDER BY date DESC, id DESC`,
+        `SELECT * FROM staff_penalties WHERE employee_id = $1 AND date BETWEEN $2 AND $3${await lateSql(await lateRule())} ORDER BY date DESC, id DESC`,
         [employeeId, start, end]
     );
     const list = rows.map(rowToPenalty);
@@ -403,6 +411,6 @@ async function markManualNotificationSent(id) {
 module.exports = {
     PENALTY_KINDS, PENALTY_STATUSES, PENALTY_REASONS, PENALTY_MAX,
     ensurePenaltyTable, lateAmount, lateAmountForEmployee, listPenalties, addManualPenalty, cancelPenalty,
-    recordLatePenalty, recalcLatePenalties, lateEnabled, lateSql, lateActive, lateRule, isLateExempt, LATE_EXEMPT_ROLES, isExcusedDay, startPenaltyScheduler, employeeMonth, dayTotals,
+    recordLatePenalty, recalcLatePenalties, lateEnabled, lateSql, lateExemptIds, lateActive, lateRule, isLateExempt, LATE_EXEMPT_ROLES, isExcusedDay, startPenaltyScheduler, employeeMonth, dayTotals,
     pendingManualNotifications, markManualNotificationSent, todayTashkent, monthBounds,
 };

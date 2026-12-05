@@ -8,19 +8,8 @@ const leadBoard = require('./leadBoard');
 
 const httpError = (status, message) => Object.assign(new Error(message), { status });
 
-// HR'dagi rol matni → maosh turi. «Sotuv menejeri», «sotuv_menejeri», «Ingliz tili oʻqituvchisi», «ROP» — hammasi tushadi.
-function kindOf(role) {
-    const r = R.normName(role).replace(/\s+/g, '-');
-    if (['rahbar', 'direktor', 'boshliq', 'admin'].includes(r)) return 'rahbar';
-    if (r === 'boshqaruvchi' || r === 'menejer-boshqaruvchi') return 'boshqaruvchi';
-    if (['administrator', 'qabulxona', 'qabulxona-administratori', 'resepshn', 'reception'].includes(r)) return 'qabulxona';
-    if (r.startsWith('yordamchi') || r === 'assistant') return 'yordamchi';
-    if (r.startsWith('tozalovchi') || r === 'farrosh') return 'tozalovchi';
-    if (r === 'rop' || r.startsWith('rop-') || r === 'sotuv-boshligi') return 'rop';
-    if (/^sotuv(-|$)/.test(r) || r === 'sales-manager' || r === 'sales_manager') return 'sotuv';
-    if (r.includes('oqituvchi') || r.includes('ustoz') || r === 'teacher' || r === 'head-of-teachers') return 'ustoz';
-    return '';
-}
+// HR'dagi rol matni → maosh turi: yagona qoida js/salaryRules.js roleKind/salaryKindOf da (HR himoyasi bilan umumiy)
+const kindOf = R.roleKind;
 const KIND_L = { rahbar: 'Rahbar', boshqaruvchi: 'Boshqaruvchi', qabulxona: 'Qabulxona', yordamchi: 'Yordamchi ustoz', tozalovchi: 'Tozalovchi', ustoz: 'Oʻqituvchi', sotuv: 'Sotuv menejeri', rop: 'ROP' };
 const fmt = n => String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 
@@ -52,6 +41,7 @@ async function computeRaw(pool, month) {
     const P = require('./penalties');
     const lateRule = await P.lateRule();
     const lateOn = P.lateActive(lateRule);
+    const lateWhere = await P.lateSql(lateRule);
     const [emps, groupsR, membersR, attR, ledR, faceR, stuR, penR, rates, ropRules, teams] = await Promise.all([
         pool.query(`SELECT e.id, e.name, e.role, e.status, e.login, u.id AS user_id, COALESCE(NULLIF(u.avatar, ''), e.avatar, '') AS avatar FROM hr_employees e
             LEFT JOIN LATERAL (SELECT id, avatar FROM users WHERE e.login <> '' AND LOWER(email) = LOWER(e.login) LIMIT 1) u ON TRUE
@@ -62,7 +52,7 @@ async function computeRaw(pool, month) {
         pool.query(`SELECT student_id, member_id, kind, amount, period_index, date::text AS date FROM study_ledger WHERE voided_at IS NULL AND date <= $1::date`, [end]),
         pool.query(`SELECT student_id, date::text AS date FROM twosix_faceid WHERE revoked_at IS NULL AND date BETWEEN $1::date AND $2::date`, [start, end]).catch(() => ({ rows: [] })),
         pool.query(`SELECT s.id, s.name, s.extra_data, l.manager_id FROM students s LEFT JOIN leads l ON l.id = s.extra_data->'leadRef'->>'id' WHERE NOT ${require('./staffDemo').staffDemoSql('s')}`),
-        pool.query(`SELECT employee_id, SUM(amount)::bigint AS sum FROM staff_penalties WHERE status = 'active'${P.lateSql(lateRule)} AND date BETWEEN $1::date AND $2::date GROUP BY employee_id`, [start, end]).catch(() => ({ rows: [] })),
+        pool.query(`SELECT employee_id, SUM(amount)::bigint AS sum FROM staff_penalties WHERE status = 'active'${lateWhere} AND date BETWEEN $1::date AND $2::date GROUP BY employee_id`, [start, end]).catch(() => ({ rows: [] })),
         json(pool, 'teacherRates', {}), json(pool, 'ropSalaryRules', {}), leadBoard.getTeams(pool),
     ]);
     const empRows = emps.rows.filter(e => !R.isExcluded(e.name));
@@ -146,7 +136,7 @@ async function computeRaw(pool, month) {
 
     const rows = [];
     for (const e of empRows) {
-        const kind = R.personKind(e.name) || kindOf(e.role);
+        const kind = R.salaryKindOf(e);
         const row = { id: e.id, name: e.name, role: e.role, kind, kindLabel: KIND_L[kind] || e.role || '—', avatar: e.avatar || '', userId: e.user_id || null,
             gross: null, forecast: null, rule: '', items: [], students: [], missing: [], breakdown: null };
         if (!kind) {
