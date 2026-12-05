@@ -1782,6 +1782,8 @@ async function guardHrPrivilegedEmployees(client, employees) {
 
 async function saveHrEmployeesData(client, employees) {
     if (!isUsableList(employees, 'saveHrEmployeesData')) return;
+    // Oxirgi himoya: satr bo'lmagan matn qiymati (obyekt/massiv/raqam) bazaga yozilmaydi — patchState uni oldinroq tozalaydi
+    employees.forEach(require('./services/hrTypes').assertHrEmployeeTypes);
     await guardBulkDelete(client, 'hr_employees', 'Xodimlar', employees);
     // Avatar holat (state) orqali kelmaydi: o'chirib qayta yozishda mavjudini saqlaymiz
     const prevRows = (await client.query('SELECT id, avatar, card_number, passport_series, pinfl, role, status, login FROM hr_employees')).rows;
@@ -3877,6 +3879,12 @@ async function patchState(partial, opts = {}) {
         if (partial.leads)              await saveLeads(client, partial.leads);
         if (partial.hrEmployees) {
             let list = partial.hrEmployees;
+            // Tur aralashishi himoyasi (HAR QANDAY rol, admin ham): matn maydonlari faqat satr (server/services/hrTypes.js)
+            if (Array.isArray(list)) {
+                const prevRows = (await client.query('SELECT * FROM hr_employees')).rows;
+                const t = require('./services/hrTypes').sanitizeHrEmployeesPatch(list, prevRows);
+                list = t.employees; warnings.push(...t.warnings);
+            }
             if (opts.hrRestricted) { const g = await guardHrPrivilegedEmployees(client, list); list = g.employees; warnings.push(...g.warnings); }
             await saveHrEmployeesData(client, list);
         }
@@ -4256,6 +4264,8 @@ async function createUser({ name, email, passwordHash, role }) {
 // Shunda users yozuvi yaralib, hr_employees yozuvi saqlanmay qolishi (yoki
 // aksincha) mumkin emas.
 async function createHrUserAccount({ employee, login, passwordHash, userRole, salesManagerId }) {
+    require('./services/hrTypes').assertHrEmployeeTypes(employee);
+    if (typeof login !== 'string' || typeof userRole !== 'string') throw require('./services/hrTypes').typeError("Login yoki rol noto'g'ri turda");
     const accountId = randomUUID();
     await tx(async client => {
         await client.query(

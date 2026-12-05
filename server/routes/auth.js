@@ -65,7 +65,21 @@ router.post('/create-user', authRequired, async (req, res) => {
         const actorHr = isHrActor(req);
         if (!actorHr && (req.user.role !== 'admin' || isRestrictedAdministrator(req)))
             return res.status(403).json({ error: 'Faqat admin yoki HR foydalanuvchi yarata oladi' });
-        const { name, login, password, role, salesManagerId, previousLogin, employeeId, employee, operation } = req.body || {};
+        const body = req.body || {};
+        // Tur aralashishi himoyasi (HAR QANDAY rol, admin ham): matn maydonlari faqat satr — obyekt/massiv/raqam → 400
+        // ({"":"boshqaruvchi"} kabi qiymat Postgres'da JSON matn bo'lib, maosh turini o'zgartirardi)
+        const T = require('../services/hrTypes');
+        const badTop = ['name', 'login', 'password', 'role', 'previousLogin', 'operation'].filter(k => !T.isText(body[k]));
+        if (!T.isText(body.salesManagerId) && T.normId(body.salesManagerId) === null) badTop.push('salesManagerId');
+        if (body.employeeId !== undefined && body.employeeId !== null && T.normId(body.employeeId) === null) badTop.push('employeeId');
+        const badEmp = body.employee === undefined || body.employee === null ? []
+            : (typeof body.employee !== 'object' || Array.isArray(body.employee)) ? ['employee']
+                : [...(T.normId(body.employee.id) === null && body.employee.id !== undefined ? ['employee.id'] : []), ...T.badFields(body.employee).map(k => 'employee.' + k)];
+        if (badTop.length || badEmp.length)
+            return res.status(400).json({ error: `Noto'g'ri turdagi maydon(lar): ${[...badTop, ...badEmp].join(', ')}`, code: 'HR_BAD_TYPE' });
+        const employee = body.employee ? { ...body.employee, ...(body.employee.id !== undefined ? { id: T.normId(body.employee.id) } : {}) } : body.employee;
+        const employeeId = body.employeeId === undefined || body.employeeId === null ? body.employeeId : T.normId(body.employeeId);
+        const { name, login, password, role, salesManagerId, previousLogin, operation } = body;
         if (actorHr && (PRIVILEGED_ROLES.has(role) || isPrivilegedRole(role)))
             return res.status(403).json({ error: "HR imtiyozli rol (admin, boshqaruvchi, administrator) bera olmaydi" });
         // HR yozuvi maosh bo'yicha imtiyozli turga (rahbar/boshqaruvchi/qabulxona) tushmasin — rol ham, ism ham
@@ -194,6 +208,11 @@ router.post('/sync-roles', authRequired, async (req, res) => {
         const { entries } = req.body || {};
         if (!Array.isArray(entries))
             return res.status(400).json({ error: 'entries massiv bo\'lishi kerak' });
+        // Tur aralashishi himoyasi (HAR QANDAY rol): login/rol/ism/salesManagerId faqat satr
+        const T = require('../services/hrTypes');
+        if (entries.some(en => !en || typeof en !== 'object' || Array.isArray(en)
+            || ['login', 'role', 'name'].some(k => !T.isText(en[k])) || (!T.isText(en.salesManagerId) && T.normId(en.salesManagerId) === null)))
+            return res.status(400).json({ error: "sync-roles: noto'g'ri turdagi maydon", code: 'HR_BAD_TYPE' });
         const validRoles = ['admin', 'teacher', 'sales_manager', 'rop', 'employee', 'targetolog', 'administrator', 'boshqaruvchi', 'yordamchi', 'hr', 'tozalovchi'];
         // HR imtiyozli rol bera olmaydi va imtiyozli akkauntga tega olmaydi — jim o'tkazib yubormasdan 403
         // (aks holda Jamoa/CRM HR yozuvini baribir saqlab, lavozim maoshga o'tib ketardi)

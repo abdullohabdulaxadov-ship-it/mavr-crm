@@ -51,7 +51,7 @@
         'qabulxona', 'qabulxona-administratori', 'resepshn', 'reception']);
     // Ko'rinmas belgilar (U+200B..U+200F, U+2060, U+FEFF), NBSP va tinish belgilari hisobga olinmaydi
     // (salaryRules.normName bilan bir xil): «boshqaruvchi_», «admin\u200B», «qabulxona-administratori.»
-    const normRole = r => String(r || '').replace(/[\u200B-\u200F\u2060\uFEFF\u00AD]/g, '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    const normRole = r => (typeof r === 'string' ? r : '').replace(/[\u200B-\u200F\u2060\uFEFF\u00AD]/g, '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
         .replace(/[ʻʼ'‘’`´ʹ]/g, '').replace(/[^a-zа-яё0-9]+/g, '-').replace(/^-+|-+$/g, '');
     function isPrivilegedRole(role) { return PRIVILEGED_ROLE_ALIASES.has(normRole(role)); }
     // HR yozuvidagi lavozim kalitining odam o'qiydigan nomi (xom «admin», «sotuv-menejeri» chiqmasin)

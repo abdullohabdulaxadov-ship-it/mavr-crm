@@ -22,7 +22,9 @@
     // Ism normalizatsiyasi: apostroflar, katta-kichik harf, kirill «ё» — «Neʻmatullayeva» = «Nematullayeva»
     // Ko'rinmas belgilar (U+200B..U+200F, U+2060, U+FEFF, soft hyphen) olib tashlanadi; NBSP va boshqa tinish
     // belgilari — bo'shliq (chetlarda kesiladi): «admin\u200B», «boshqaruvchi_», «qabulxona-administratori.» — bir xil
-    const normName = s => String(s || '').replace(/[\u200B-\u200F\u2060\uFEFF\u00AD]/g, '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    // Faqat satr hisobga olinadi: obyekt/massiv ({"":"admin"}) yoki uning JSON matnidagi qavslar bilan maosh turini
+    // o'zgartirib bo'lmaydi (tur aralashishi himoyasi; server ham satr bo'lmagan qiymatni bazaga yozmaydi)
+    const normName = s => (typeof s === 'string' ? s : '').replace(/[\u200B-\u200F\u2060\uFEFF\u00AD]/g, '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
         .replace(/[ʻʼ'‘’`´ʹ]/g, '').replace(/[^a-zа-яё0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
     const nameTokens = s => normName(s).split(' ').filter(Boolean);
     // «Zilolaxon» = «Zilola», «Kozimxon» = «Kozim»
