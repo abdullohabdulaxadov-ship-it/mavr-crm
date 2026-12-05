@@ -1772,7 +1772,7 @@ async function saveHrEmployeesData(client, employees) {
     employees.forEach(require('./services/hrTypes').assertHrEmployeeTypes);
     await guardBulkDelete(client, 'hr_employees', 'Xodimlar', employees);
     // Avatar holat (state) orqali kelmaydi: o'chirib qayta yozishda mavjudini saqlaymiz
-    const prevRows = (await client.query('SELECT id, avatar, card_number, passport_series, pinfl, role, status, login FROM hr_employees')).rows;
+    const prevRows = (await client.query('SELECT id, avatar, card_number, passport_series, pinfl, role, status, login, lang, langs FROM hr_employees')).rows;
     const prevAvatars = new Map(prevRows.map(r => [r.id, r.avatar || '']));
     // Shaxsiy maydonlar (karta, pasport, PINFL) HR bo'lmagan rollarga yuborilmaydi — ular saqlaganda
     // kalit umuman kelmaydi; bunday holatda eski qiymat o'chib ketmasin
@@ -1785,6 +1785,9 @@ async function saveHrEmployeesData(client, employees) {
         // langs — normallashtirilgan ro'yxat; lang — doim uning birinchi
         // elementi (bitta qiymat kutadigan eski kod ishlashda davom etadi).
         const langs = employeeLangsFromRecord(e);
+        // Mazmunan o'zgarmagan yozuv bazada bayt-ma-bayt saqlansin (eski '' langs = ['english'] — qayta yozilmaydi)
+        const pr = prevPii.get(e.id);
+        const keepLangs = pr && JSON.stringify(employeeLangsFromRecord(pr)) === JSON.stringify(langs);
         await client.query(
             `INSERT INTO hr_employees
                 (id, name, first_name, last_name, role, login, phone, email,
@@ -1796,7 +1799,7 @@ async function saveHrEmployeesData(client, employees) {
              e.department || '', e.status || 'active', e.joinDate || '',
              e.gender || '', e.birthDate || '', e.startDate || '',
              pii(e, 'cardNumber', 'card_number'), pii(e, 'passportSeries', 'passport_series'), pii(e, 'pinfl', 'pinfl'), e.address || '',
-             langs[0], e.trialGroupLink || '', langs.join(','), hrAvatarFor(e, prevAvatars.get(e.id))]
+             keepLangs ? pr.lang : langs[0], e.trialGroupLink || '', keepLangs ? pr.langs : langs.join(','), hrAvatarFor(e, prevAvatars.get(e.id))]
         );
     }
     // Nofaol qilingan (yoki nofaol holda logini o'zgargan) yozuvlar: bog'langan akkauntlarning BARCHA sessiyalari
