@@ -61,6 +61,12 @@ function createProxy(target, { timeoutMs = 30000, logger = console } = {}) {
         headers['x-forwarded-host'] = req.headers.host || '';
         headers['x-forwarded-proto'] = req.headers['x-forwarded-proto'] || (req.socket?.encrypted ? 'https' : 'http');
         headers['x-forwarded-prefix'] = '/student';
+        // B1 (2-QA): o'quvchining asl IP'si mavr-app'ga imzolangan sarlavhada (mavr-app uni CRM student-login'ga uzatadi,
+        // CRM cheklovi shu IP bo'yicha). Mijozdan kelgan shu nomli sarlavhalar o'chiriladi (soxtalashtirib bo'lmaydi).
+        const lim = require('./studentLoginLimit');
+        delete headers[lim.IP_HEADER]; delete headers[lim.SIG_HEADER];
+        const signed = lim.signClientIp(req.ip || ip);
+        if (signed) { headers[lim.IP_HEADER] = signed.ip; headers[lim.SIG_HEADER] = signed.sig; }
         const up = mod.request({
             protocol: base.protocol, hostname: base.hostname, port: base.port || undefined, agent,
             method: req.method, path: prefix + req.originalUrl, headers, timeout: timeoutMs,

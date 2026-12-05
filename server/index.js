@@ -247,7 +247,9 @@ app.get('/api/health', (req, res) => {
     res.json({ status: 'ok', service: 'Mavriyat.uz API', version: '1.0.0' });
 });
 
-app.use(['/api/auth/login', '/api/auth/student-login'], loginLimit);
+app.use('/api/auth/login', loginLimit);
+// Student App 2-QA (B1): o'quvchi logini — asl IP (mavr-app imzolagan) + LOGIN kaliti bo'yicha (services/studentLoginLimit.js)
+app.use('/api/auth/student-login', require('./services/studentLoginLimit').createStudentLoginLimiters());
 // Faqat tokensiz so'rovlar (tashqi lid webhooki) uchun 60/daq IP bo'yicha. Avval bu cheklov
 // BARCHA /api/leads/* so'rovlariga qo'llanardi: ofisdagi xodimlar bitta IP'da — kanban, qidiruv va
 // 30 soniyalik tekshiruvlar birgalikda 60/daq'dan oshib, Sotuv bo'limi 429 bilan «qotib» qolardi.

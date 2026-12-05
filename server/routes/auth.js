@@ -298,7 +298,8 @@ router.post('/student-login', async (req, res) => {
             return res.status(401).json({ error: 'Login yoki parol noto\'g\'ri' });
         const { token, jti } = signToken({ id: student.id, email: student.login, role: 'student' });
         const userAgent = req.headers['user-agent'] || '';
-        const ip = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket?.remoteAddress || '';
+        // Asl IP: mavr-app imzolagan sarlavha yoki req.ip (trust proxy) — X-Forwarded-For'ning birinchi qiymatiga ishonilmaydi
+        const ip = require('../services/studentLoginLimit').clientIp(req);
         await createSession({ userId: student.id, jti, userAgent, ip });
         // Ilovaga ulanganlik (birinchi kirish sanasi, oxirgi kirish, qurilma) — CRM kabinetlarida avtomatik ko'rinadi.
         // mavr-app serverdan chaqirgani uchun asl qurilma x-client-user-agent'da keladi (bo'lmasa o'zi)
