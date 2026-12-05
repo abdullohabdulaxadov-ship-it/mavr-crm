@@ -269,16 +269,28 @@ function raceOf(rows, meId) {
     const i = list.findIndex(x => x.id === meId);
     return { min, top: list.slice(0, 3), rank: i < 0 ? null : i + 1, count: list.length };
 }
+// Rahbar qarori (2026-12-05): boshqaruvchi (va HR) rahbar va boshqaruvchi maoshini ko'rmaydi — «Tez orada».
+// Faqat asosiy admin (realRole admin) ko'radi. Summalar, tafsilot va jamiga ham kirmaydi (ayirib topib bo'lmasin).
+const HIDDEN_KINDS = new Set(['rahbar', 'boshqaruvchi']);
+const seesTopPay = user => user?._seesTopPay != null ? !!user._seesTopPay : String(user?.realRole || user?.role || '') === 'admin';
+function maskTopPay(user, rows) {
+    if (seesTopPay(user)) return rows;
+    return rows.map(r => HIDDEN_KINDS.has(r.kind) ? { id: r.id, name: r.name, role: r.role, kind: r.kind, kindLabel: r.kindLabel, avatar: r.avatar, userId: r.userId,
+        hidden: true, rule: 'Tez orada', gross: null, forecast: null, net: null, penalties: null, items: [], students: [], missing: [], breakdown: null } : r);
+}
 async function preview(pool, user, month) {
     const key = ROLE_MENU.roleKeyOf(user);
     const all = await compute(pool, month);
-    if (key === 'admin' || key === 'hr') return { ...all, scope: 'all', totals: totals(all.rows) };
+    if (key === 'admin' || key === 'hr') {
+        const rows = maskTopPay(user, all.rows);
+        return { ...all, rows, scope: 'all', totals: totals(rows.filter(r => !r.hidden)) };
+    }
     // Xodim — faqat o'zi; ROP — o'zi + jamoasi
     const mine = await myEmployeeIds(pool, user);
     const own = all.rows.filter(r => mine.has(r.id));
     const ids = new Set(own.map(r => r.id));
     if (key === 'rop') own.forEach(r => (r.teamIds || []).forEach(id => ids.add(id)));
-    const rows = all.rows.filter(r => ids.has(r.id));
+    const rows = maskTopPay(user, all.rows.filter(r => ids.has(r.id)));
     // D-R1c «Bonus poygasi»: sotuv menejeriga — top-3 (≥30 sotuv avval, keyin aylanma) va oʻz oʻrni. Summalarga taʼsir qilmaydi.
     const race = own.some(r => r.kind === 'sotuv') ? raceOf(all.rows, own[0].id) : undefined;
     return { ...all, notes: [], scope: key === 'rop' ? 'team' : 'self', me: own[0]?.id || null, ...(race ? { race } : {}),
@@ -305,4 +317,4 @@ async function setRopRule(pool, user, employeeId, rule) {
     return { ok: true, rule: clean };
 }
 
-module.exports = { compute, preview, setRate, setRopRule, kindOf, invalidate };
+module.exports = { maskTopPay, seesTopPay, HIDDEN_KINDS, compute, preview, setRate, setRopRule, kindOf, invalidate };

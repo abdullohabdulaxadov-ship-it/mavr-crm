@@ -532,6 +532,10 @@ function createService({ pool, groups = require('./studyGroups'),
         calc.range(start, end);
         return tx(false, async c => {
             const emp = await authorizedEmployee(c, employeeId, user);
+            // Rahbar qarori: rahbar va boshqaruvchi maoshini faqat asosiy admin ko'radi («Tez orada»)
+            const SV2 = require('./salaryV2');
+            if (!SV2.seesTopPay(user) && SV2.HIDDEN_KINDS.has(require('../../js/salaryRules').salaryKindOf(emp)))
+                throw fail('Tez orada', 403);
             const { rows: [approved] } = await c.query(`SELECT id,status,version,approved_at,paid_at,paid_date
                 FROM payrolls WHERE employee_id=$1 AND date_start=$2::date AND date_end=$3::date`, [employeeId, start, end]);
             if (approved) return readApproved(c, approved.id, emp);
@@ -563,6 +567,9 @@ function createService({ pool, groups = require('./studyGroups'),
         return tx(false, async c => {
             const id = await ownEmployeeId(c, user);
             const emp = await employee(c, id);
+            const SV2 = require('./salaryV2');
+            if (!SV2.seesTopPay(user) && SV2.HIDDEN_KINDS.has(require('../../js/salaryRules').salaryKindOf(emp)))
+                throw fail('Tez orada', 403);
             const { rows: [approved] } = await c.query(`SELECT id FROM payrolls
                 WHERE employee_id=$1 AND date_start=$2::date AND date_end=$3::date`, [id, start, end]);
             return approved ? readApproved(c, approved.id, emp) : compute(c, emp, start, end);
