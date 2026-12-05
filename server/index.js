@@ -14,6 +14,7 @@ const { createService: createCallMedia } = require('./services/callRecordingMedi
 const { pool: callMediaPool, DATA_DIR: callMediaDataDir } = require('./db');
 const telephonyRoutes = require('./routes/telephony');
 const smsRoutes = require('./routes/sms');
+const marketingRoutes = require('./routes/marketing');
 const metaRoutes = require('./routes/meta');
 const telegramRoutes = require('./routes/telegram');
 const publicSalesApiRoutes = require('./routes/publicSalesApi');
@@ -285,6 +286,7 @@ app.use('/api/books', booksRouter);
 app.use('/api/upload', uploadsRouter);
 app.use('/api/telephony', telephonyRoutes);
 app.use('/api/sms', smsRoutes);
+app.use('/api/marketing', marketingRoutes);
 app.use('/api/meta', metaRoutes);
 app.use('/api/telegram', telegramRoutes);
 app.use('/api/public/sales', publicSalesApiRoutes);

@@ -464,26 +464,128 @@
     }
 
     // ── D-M1: Marketing · Target ─────────────────────────────────────────────
+    // Yagona hisob: /api/marketing/target (server SQL) — reja, sarf, lid, sifatli lid, narxlar. Kiritish: PUT .../plan, .../daily
+    const MKT = { month: '' };
+    const usd = v => v == null || !Number(v) ? '—' : `$${(Math.round(Number(v) * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+    // Shisha oyna: maydonlar ro'yxati → {name: qiymat} yoki null
+    function mktForm(title, fields, { onInput, submit = 'Saqlash' } = {}) {
+        return new Promise(res => {
+            const w = document.createElement('div');
+            w.style.cssText = 'position: fixed; inset: 0; z-index: 9000; display: flex; align-items: center; justify-content: center; background: rgba(22,35,59,0.28)';
+            const inp = 'display: block; width: 100%; box-sizing: border-box; margin-top: 6px; height: 44px; padding: 0 12px; border-radius: 13px; border: 1px solid rgba(22,35,59,0.14); background: rgba(255,255,255,0.9); font-size: 15px; color: #16233B';
+            w.innerHTML = `<form class="g" role="dialog" aria-label="${esc(title)}" style="width: 440px; max-width: calc(100vw - 32px); border-radius: 24px; padding: 22px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; background: rgba(255,255,255,0.95)">
+              <h2 class="h" style="margin: 0; font-size: 19px; grid-column: 1 / -1">${esc(title)}</h2>
+              ${fields.map(f => `<label style="font-size: 12.5px; font-weight: 600; color: #4A5873; ${f.wide ? 'grid-column: 1 / -1' : ''}">${esc(f.label)}${f.ro ? `<div data-ro="${f.name}" style="${inp}; display: flex; align-items: center; background: rgba(39,81,159,0.06); font-weight: 700">—</div>` : `<input name="${f.name}" type="${f.type || 'text'}" ${f.type === 'number' ? 'inputmode="decimal" min="0" step="any"' : ''} ${f.max ? `max="${f.max}"` : ''} ${f.req ? 'required' : ''} value="${esc(f.value ?? '')}" style="${inp}">`}</label>`).join('')}
+              <div data-err style="grid-column: 1 / -1; font-size: 12.5px; color: #C2410C; min-height: 0"></div>
+              <button type="button" class="g" data-x style="height: 44px; border-radius: 14px; font-weight: 600">Bekor qilish</button><button style="height: 44px; border-radius: 14px; border: 0; background: #27519F; color: #FFFFFF; font-weight: 700; box-shadow: 0 8px 18px rgba(39,81,159,0.28)">${esc(submit)}</button></form>`;
+            const f = w.querySelector('form'); const val = () => Object.fromEntries(fields.filter(x => !x.ro).map(x => [x.name, f[x.name].value.trim()]));
+            const done = v => { w.remove(); res(v); };
+            const upd = () => onInput && onInput(val(), f, (n, t) => { const r = f.querySelector(`[data-ro="${n}"]`); if (r) r.textContent = t; });
+            f.addEventListener('input', upd); upd();
+            w.querySelector('[data-x]').onclick = () => done(null); w.onclick = e => { if (e.target === w) done(null); };
+            f.onsubmit = e => { e.preventDefault(); done({ ...val(), _err: m => { f.querySelector('[data-err]').textContent = m; } }); };
+            document.body.appendChild(w); f.querySelector('input')?.focus();
+        });
+    }
+    async function mktSave(url, body) {
+        try { const r = await api(url, { method: 'PUT', body: JSON.stringify(body) }); toast('Saqlandi'); return r; }
+        catch (e) { toast(e.message || 'Saqlab bo\'lmadi', 3500); return null; }
+    }
     async function target() {
         const el = mount('tab-marketing', 'M1'); if (!el) return;
-        tabs(el, { 'SMS va Telegram xabarlar': () => old('marketing', { marketingSection: 'sms' }) });
-        const mon = curMonth(); const mName = MONTHS[Number(mon.slice(5)) - 1];
-        const per = [...el.querySelectorAll('button')].find(b => /^Oy:/.test(b.textContent.trim())); if (per) per.firstChild.nodeValue = `Oy: ${mName}`;
-        const planAll = (() => { try { return window.getItem(window.STORAGE_KEYS.targetMonitoringPlan, {}) || {}; } catch { return {}; } })();
-        const spendAll = (() => { try { return window.getItem(window.STORAGE_KEYS.targetDailyAdSpend, {}) || {}; } catch { return {}; } })();
-        const pick = o => { const flat = []; const walk = (x, k) => { if (x && typeof x === 'object' && !Array.isArray(x)) Object.entries(x).forEach(([kk, v]) => walk(v, kk)); else if (k && String(k).startsWith(mon)) flat.push(x); }; walk(o, ''); return flat; };
-        const plan = Object.values(planAll).map(v => v?.[mon] || (typeof v === 'object' && v?.month === mon ? v : null)).find(Boolean) || planAll[mon] || null;
-        const spend = pick(spendAll).reduce((a, v) => a + (Number(v?.amount ?? v) || 0), 0);
-        let leads = []; try { leads = Object.values(window.getLeadBuckets?.() || {}).flat().filter(l => !l.deletedAt && l.leadType !== 'organic' && String(l.createdAt || l.date || '').startsWith(mon)); } catch { /* yo'q */ }
-        const good = leads.filter(l => !/notogri|noto'g'ri|spam|sifatsiz|bekor/.test(String(l.status || l.stage || '').toLowerCase())).length;
-        const usd = v => v ? `$${Math.round(v * 100) / 100}` : '—'; const n = v => v ? String(v) : '—';
-        const pl = k => plan ? Number(plan[k]) || 0 : 0;
-        fill(el, [usd(spend), usd(pl('budget')), n(leads.length), n(pl('leads')), spend && leads.length ? usd(spend / leads.length) : '—', usd(pl('cpl')), n(good), n(pl('qualified')), spend && good ? usd(spend / good) : '—', usd(pl('cpql')), leads.length ? `${Math.round(good / leads.length * 100)}%` : '—', pl('conv') ? `${pl('conv')}%` : '—']);
-        // Progress chiziqlari: fakt / reja
-        const facts = [spend, leads.length, 0, good, 0, 0]; const plans = [pl('budget'), pl('leads'), 0, pl('qualified'), 0, 0];
-        el.querySelectorAll('.g > div:last-child > div').forEach((bar, i) => { bar.style.width = plans[i] ? `${Math.min(100, Math.round(facts[i] / plans[i] * 100))}%` : '0%'; });
-        onBtn(el, 'Kunlik sarf kiritish', () => old('marketing', { marketingSection: 'target' }));
-        onBtn(el, 'Reja kiritish', () => old('marketing', { marketingSection: 'target' }));
+        tabs(el, { 'SMS va Telegram xabarlar': () => messages() });
+        el.querySelector(':scope > p')?.remove(); // kanvasdagi dizayn izohi
+        const mon = MKT.month || curMonth(); MKT.month = mon;
+        const months = Array.from({ length: 12 }, (_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; return [k, `Oy: ${MONTHS[d.getMonth()]}${d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : ''}`]; });
+        const per = [...el.querySelectorAll('button')].find(b => /^Oy:/.test(b.textContent.trim()));
+        dropdown(per, 'Oy', months, mon, v => { MKT.month = v || curMonth(); target(); });
+        const sel = per?.querySelector('select'); if (sel) sel.options[0].remove();
+        const d = await api('/api/marketing/target?month=' + mon).catch(e => ({ error: e.message }));
+        if (!el.isConnected) return;
+        if (d.error) { fill(el, []); toast(d.error, 3500); ['Kunlik sarf kiritish', 'Reja kiritish'].forEach(t => { const b = byText(el, 'button', t); if (b) b.style.visibility = 'hidden'; }); return; }
+        const p = d.plan || {}; const f = d.fact; const n = v => v ? fmt(v) : (v === 0 ? '0' : '—'); const pc = v => v == null ? '—' : `${Math.round(v)}%`;
+        fill(el, [usd(f.spend), usd(p.budget), n(f.leads), n(p.leads), usd(f.cpl), usd(p.cpl), n(f.qualified), n(p.qualified), usd(f.cpql), usd(p.cpql), pc(f.qualPct), pc(p.qualPct)]);
+        // Progress: hajm ko'rsatkichlari — fakt/reja; narxlar — reja/fakt (arzonroq = yaxshi)
+        const ratio = [[f.spend, p.budget], [f.leads, p.leads], [p.cpl, f.cpl], [f.qualified, p.qualified], [p.cpql, f.cpql], [f.qualPct, p.qualPct]];
+        [...el.querySelectorAll('.g')].filter(c => c.querySelector('b.h')).forEach((card, i) => { const bar = card.querySelector(':scope > div:last-child > div'); const [a, b] = ratio[i] || []; if (!bar) return;
+            const v = a && b ? Math.min(100, Math.round(a / b * 100)) : 0; bar.style.transition = 'width .6s cubic-bezier(.2,.8,.2,1)'; bar.style.width = '0%'; bar.style.background = v >= 90 ? '#15803D' : v >= 60 ? '#27519F' : '#C2410C'; requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.width = v + '%'; })); });
+        const bD = byText(el, 'button', 'Kunlik sarf kiritish'), bP = byText(el, 'button', 'Reja kiritish');
+        if (!d.canEdit) { [bD, bP].forEach(b => { if (b) b.style.visibility = 'hidden'; }); return; }
+        const today = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+        onBtn(el, 'Kunlik sarf kiritish', async () => {
+            const byDate = Object.fromEntries((d.days || []).map(x => [x.date, x]));
+            const r = await mktForm("Kunlik reklama ma'lumoti", [{ name: 'date', label: 'Sana', type: 'date', max: today, value: today, req: true, wide: true }, { name: 'budget', label: 'Reklamaga sarflangan ($)', type: 'number', value: byDate[today]?.budget ?? '', req: true }, { name: 'leadCount', label: 'Kelgan lidlar soni', type: 'number', value: byDate[today]?.leadCount ?? '', req: true }],
+                { onInput: (v, f) => { if (f.dataset.last !== v.date) { f.dataset.last = v.date; const e = byDate[v.date]; if (v.date.startsWith(mon)) { f.budget.value = e?.budget ?? ''; f.leadCount.value = e?.leadCount ?? ''; } } } });
+            if (r && await mktSave('/api/marketing/target/daily', { date: r.date, budget: r.budget, leadCount: r.leadCount })) { MKT.month = r.date.slice(0, 7); target(); }
+        });
+        onBtn(el, 'Reja kiritish', async () => {
+            const r = await mktForm(`Rejani kiritish — ${MONTHS[Number(mon.slice(5)) - 1]} ${mon.slice(0, 4)}`, [{ name: 'budget', label: 'Budget (USD)', type: 'number', value: p.budget || '', req: true }, { name: 'lidSoni', label: 'Lid soni', type: 'number', value: p.leads || '', req: true }, { name: 'cpl', label: 'Lid narxi ($)', ro: true }, { name: 'kvalLidSoni', label: 'Sifatli lid soni', type: 'number', value: p.qualified || '', req: true }, { name: 'cpql', label: 'Sifatli lid narxi ($)', ro: true }, { name: 'kvalLidPct', label: 'Lid → sifatli %', type: 'number', max: 100, value: p.qualPct ?? '' }],
+                { onInput: (v, f, ro) => { const b = Number(v.budget) || 0, l = Number(v.lidSoni) || 0, q = Number(v.kvalLidSoni) || 0; ro('cpl', b && l ? usd(b / l) : '—'); ro('cpql', b && q ? usd(b / q) : '—'); if (document.activeElement !== f.kvalLidPct && l && q && f.dataset.pctTouched !== '1') f.kvalLidPct.value = Math.round(q / l * 1000) / 10; if (document.activeElement === f.kvalLidPct) f.dataset.pctTouched = '1'; } });
+            if (r && await mktSave('/api/marketing/target/plan', { month: mon, budget: r.budget, lidSoni: r.lidSoni, kvalLidSoni: r.kvalLidSoni, kvalLidPct: r.kvalLidPct })) target();
+        });
+    }
+
+    // ── D-M2: Marketing · SMS va Telegram xabarlar ──────────────────────────
+    // Kimga: lidlar / o'quvchilar / qarzdorlar / ota-onalar. SMS — avval server preview (kimga, nechta, xato raqamlar), keyin tasdiq.
+    // Telegram (bepul) — ommaviy bot rassilkasi hali ulanmagan: tugma o'chiq, izoh ko'rsatiladi (rahbar qarori kutilmoqda).
+    const M2_TPL = "<div class=\"g\" role=\"tablist\" style=\"display: flex; gap: 4px; padding: 5px; border-radius: 16px; align-self: flex-start; flex-wrap: wrap\"><a href=\"#\" role=\"tab\" aria-selected=\"false\" style=\"height: 36px; padding: 0 14px; border-radius: 12px; display: flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 500; color: #33415C\">Target monitoringi</a><a href=\"#\" role=\"tab\" aria-selected=\"true\" style=\"height: 36px; padding: 0 14px; border-radius: 12px; display: flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 700; background: #16233B; color: #FFFFFF\">SMS va Telegram xabarlar</a></div><div style=\"display: grid; grid-template-columns: 1fr 1.2fr; gap: 16px\"><section class=\"g\" style=\"border-radius: 24px; padding: 20px 22px; \"><div style=\"display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px\"><h2 class=\"h\" style=\"margin: 0; font-size: 18px\">Kimga</h2></div><div class=\"g\" role=\"tablist\" style=\"display: flex; gap: 4px; padding: 5px; border-radius: 16px; align-self: flex-start; flex-wrap: wrap\"><a href=\"#\" role=\"tab\" aria-selected=\"false\" style=\"height: 36px; padding: 0 14px; border-radius: 12px; display: flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 500; color: #33415C\">Lidlar</a><a href=\"#\" role=\"tab\" aria-selected=\"false\" style=\"height: 36px; padding: 0 14px; border-radius: 12px; display: flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 500; color: #33415C\">O'quvchilar</a><a href=\"#\" role=\"tab\" aria-selected=\"true\" style=\"height: 36px; padding: 0 14px; border-radius: 12px; display: flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 700; background: #16233B; color: #FFFFFF\">Qarzdorlar</a><a href=\"#\" role=\"tab\" aria-selected=\"false\" style=\"height: 36px; padding: 0 14px; border-radius: 12px; display: flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 500; color: #33415C\">Ota-onalar</a></div><div style=\"margin-top: 10px\" data-list></div></section><section class=\"g\" style=\"border-radius: 24px; padding: 20px 22px; \"><div style=\"display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px\"><h2 class=\"h\" style=\"margin: 0; font-size: 18px\">Xabar</h2></div><div class=\"g\" role=\"tablist\" style=\"display: flex; gap: 4px; padding: 5px; border-radius: 16px; align-self: flex-start; flex-wrap: wrap\"><a href=\"#\" role=\"tab\" aria-selected=\"true\" style=\"height: 36px; padding: 0 14px; border-radius: 12px; display: flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 700; background: #16233B; color: #FFFFFF\">Telegram (bepul)</a><a href=\"#\" role=\"tab\" aria-selected=\"false\" style=\"height: 36px; padding: 0 14px; border-radius: 12px; display: flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 500; color: #33415C\">SMS</a></div><textarea aria-label=\"Xabar matni\" style=\"margin-top: 12px; width: 100%; box-sizing: border-box; height: 180px; border-radius: 14px; border: 1px solid rgba(22,35,59,0.14); padding: 14px; font-size: 14px\">Assalomu alaykum, {ism}! {guruh} guruhi bo'yicha {qarz} so'm to'lov muddati keldi.</textarea><div style=\"display: flex; gap: 6px; margin: 10px 0; flex-wrap: wrap\"><span style=\"font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; background: rgba(22,35,59,0.06); color: #33415C; white-space: nowrap\">{ism}</span><span style=\"font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; background: rgba(22,35,59,0.06); color: #33415C; white-space: nowrap\">{guruh}</span><span style=\"font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; background: rgba(22,35,59,0.06); color: #33415C; white-space: nowrap\">{qarz}</span><span style=\"font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; background: rgba(22,35,59,0.06); color: #33415C; white-space: nowrap\">{ustoz}</span><span style=\"font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; background: rgba(22,35,59,0.06); color: #33415C; white-space: nowrap\">{sinov_vaqti}</span></div><button data-send style=\"height: 48px; width: 100%; border-radius: 14px; border: 0; background: #27519F; color: #FFFFFF; font-weight: 700\">3 kishiga yuborish</button></section></div>";
+    const MSG = { aud: 'Qarzdorlar', ch: 'Telegram (bepul)', sel: new Set(), text: "Assalomu alaykum, {ism}! {guruh} guruhi bo'yicha {qarz} so'm to'lov muddati keldi." };
+    function msgList(aud) {
+        const S = gi('students').filter(s => !s.archived && !s.isStaffDemo && !s.deletedAt);
+        const debt = s => Number(s.debtAmount ?? s.balance?.debt ?? 0) || 0;
+        const st = s => ({ id: s.id, type: 'student', name: s.name || '(ismsiz)', phone: s.phone, group: s.group || '', debt: debt(s), teacherId: s.teacherId || '' });
+        if (aud === "O'quvchilar") return S.filter(s => s.phone).map(st);
+        if (aud === 'Qarzdorlar') return S.filter(s => s.phone && debt(s) > 0).map(st).sort((a, b) => b.debt - a.debt); // zaxira: server ro'yxati bo'lmasa
+        if (aud === 'Ota-onalar') return S.filter(s => s.parentPhone).map(s => ({ ...st(s), type: 'parent', phone: s.parentPhone }));
+        let L = []; try { L = Object.values(window.getLeadBuckets?.() || {}).flat(); } catch { /* yo'q */ }
+        return L.filter(l => l.phone && !l.deletedAt).map(l => ({ id: l.id, type: 'lead', name: l.name || '(ismsiz)', phone: l.phone, group: '', debt: 0, teacherId: '' }));
+    }
+    async function messages() {
+        const el = window.V2Ops?.takeRoot('tab-marketing'); if (!el) return;
+        shell()?.setTitle("Marketing bo'limi", 'Ommaviy xabar: SMS yoki Telegram bot');
+        el.innerHTML = M2_TPL;
+        const [top, audT, chT] = el.querySelectorAll('[role=tablist]');
+        top.querySelectorAll('[role=tab]').forEach(a => { setTab(a, a.textContent.trim() === 'SMS va Telegram xabarlar'); a.onclick = e => { e.preventDefault(); if (a.textContent.trim() === 'Target monitoringi') target(); }; });
+        let list = msgList(MSG.aud);
+        // Qarzdorlar — O'quvchilar ro'yxatidagi bilan bir xil balans (guruh kassasi, /api/students?balanceState=debt)
+        if (MSG.aud === 'Qarzdorlar') { let r = null; for (let pg = 1; pg <= 10; pg++) { const x = await api(`/api/students?balanceState=debt&lifecycle=active&pageSize=50&page=${pg}`).catch(() => null); if (!x?.data) break; r = { data: [...(r?.data || []), ...x.data] }; if (x.data.length < 50) break; } if (!el.isConnected) return;
+            if (r?.data) list = r.data.filter(x => x.phone).map(x => ({ id: x.id, type: 'debtor', name: x.name || '(ismsiz)', phone: x.phone, group: x.groupName || x.groups?.[0]?.name || '', debt: Math.abs(Number(x.balance?.amount) || 0), teacherId: '', teacherName: x.groups?.[0]?.teacherName || '' })).sort((a, b) => b.debt - a.debt); }
+        const ids = new Set(list.map(r => `${r.type}:${r.id}`)); [...MSG.sel].forEach(k => { if (!ids.has(k)) MSG.sel.delete(k); });
+        audT.querySelectorAll('[role=tab]').forEach(a => { const t = a.textContent.trim(); setTab(a, t === MSG.aud); a.onclick = e => { e.preventDefault(); if (t !== MSG.aud) { MSG.aud = t; MSG.sel.clear(); messages(); } }; });
+        chT.querySelectorAll('[role=tab]').forEach(a => { const t = a.textContent.trim(); setTab(a, t === MSG.ch); a.onclick = e => { e.preventDefault(); MSG.ch = t; messages(); }; });
+        const box = el.querySelector('[data-list]'); const SHOW = 200;
+        const rowH = (r, i) => `<label style="display: flex; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid rgba(22,35,59,0.07); font-size: 13.5px; animation: v2rise .3s ${Math.min(i, 12) * 0.02}s both"><input type="checkbox" data-k="${esc(r.type + ':' + r.id)}" ${MSG.sel.has(r.type + ':' + r.id) ? 'checked' : ''} style="width: 18px; height: 18px; accent-color: #27519F"><span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">${esc(r.name)}</span><span style="color: #4A5873">${r.debt ? '−' + fmt(r.debt) : esc(r.group || '')}</span></label>`;
+        box.innerHTML = list.length ? `<label style="display: flex; gap: 10px; align-items: center; padding: 9px 0; font-size: 12.5px; font-weight: 700; color: #4A5873"><input type="checkbox" data-all style="width: 18px; height: 18px; accent-color: #27519F">Hammasini tanlash (${list.length})</label><div style="max-height: 520px; overflow: auto">${list.slice(0, SHOW).map(rowH).join('')}${list.length > SHOW ? `<div style="font-size: 12px; color: #4A5873; padding: 8px 0">Yana ${list.length - SHOW} ta — «Hammasini tanlash» barchasini oladi</div>` : ''}</div>`
+            : `<div style="font-size: 13.5px; color: #4A5873; padding: 10px 0">Bu guruhda telefon raqami bor odam yo'q</div>`;
+        const tx = el.querySelector('textarea'); tx.value = MSG.text; tx.oninput = () => { MSG.text = tx.value; };
+        el.querySelectorAll('section span').forEach(sp => { if (/^\{[a-z_]+\}$/.test(sp.textContent.trim())) { sp.style.cursor = 'pointer'; sp.setAttribute('role', 'button'); sp.onclick = () => { const p = tx.selectionStart ?? tx.value.length; tx.value = tx.value.slice(0, p) + sp.textContent.trim() + tx.value.slice(tx.selectionEnd ?? p); MSG.text = tx.value; tx.focus(); }; } });
+        const send = el.querySelector('[data-send]'); const tg = MSG.ch !== 'SMS';
+        const upd = () => { send.textContent = tg ? 'Telegram rassilka hali ulanmagan' : `${MSG.sel.size} kishiga yuborish`; const on = !tg && MSG.sel.size > 0; send.disabled = !on; send.style.background = on ? '#27519F' : 'rgba(22,35,59,0.10)'; send.style.color = on ? '#FFFFFF' : '#8A96AD'; send.style.cursor = on ? 'pointer' : 'default';
+            const all = box.querySelector('[data-all]'); if (all) all.checked = list.length > 0 && list.every(r => MSG.sel.has(r.type + ':' + r.id)); };
+        box.querySelectorAll('[data-k]').forEach(c => c.onchange = () => { c.checked ? MSG.sel.add(c.dataset.k) : MSG.sel.delete(c.dataset.k); upd(); });
+        const all = box.querySelector('[data-all]'); if (all) all.onchange = () => { list.forEach(r => all.checked ? MSG.sel.add(r.type + ':' + r.id) : MSG.sel.delete(r.type + ':' + r.id)); box.querySelectorAll('[data-k]').forEach(c => { c.checked = all.checked; }); upd(); };
+        upd();
+        send.onclick = async e => {
+            e.preventDefault(); if (tg || !MSG.sel.size) return;
+            const message = tx.value.trim(); if (!message) return toast('Xabar matnini kiriting', 3000);
+            const look = new Map(list.map(r => [r.type + ':' + r.id, r])); const teachers = gi('teachers');
+            const recipients = [...MSG.sel].map(k => look.get(k)).filter(Boolean).map(r => { const t = teachers.find(x => x.id === r.teacherId);
+                const ctx = { '{ism}': r.name, '{guruh}': r.group, '{qarz}': r.debt ? fmt(r.debt) : '0', '{ustoz}': t?.name || r.teacherName || '', '{sinov_vaqti}': '' };
+                return { id: r.id, type: r.type, name: r.name, phone: r.phone, message: Object.entries(ctx).reduce((m, [k, v]) => m.split(k).join(v || ''), message) }; });
+            // Server bir so'rovda 500 tagacha: takrorlar bo'laklar orasida ham olinadi, so'ng 500 talik bo'laklar ketma-ket yuboriladi
+            const seenPh = new Set(); let dupAll = 0;
+            const uniq = recipients.filter(r => { let d = String(r.phone || '').replace(/\D/g, ''); if (d.length === 9) d = '998' + d; if (d && seenPh.has(d)) { dupAll++; return false; } if (d) seenPh.add(d); return true; });
+            const parts = []; for (let i = 0; i < uniq.length; i += 500) parts.push(uniq.slice(i, i + 500));
+            const pv = { valid: 0, invalid: [], dup: dupAll, segments: 0, sample: '', dryRun: false };
+            for (const part of parts) { let x; try { x = await api('/api/sms/preview', { method: 'POST', body: JSON.stringify({ recipients: part, message, audience: MSG.aud }) }); } catch (err) { return toast(err.message || 'Ruxsat yo\'q', 3500); }
+                pv.valid += x.valid; pv.invalid.push(...x.invalid); pv.dup += x.duplicates.length; pv.segments += x.segments; pv.sample = pv.sample || x.sample[0]?.message; pv.dryRun = x.dryRun; }
+            const ok = window.confirm(`SMS: ${pv.valid} ta raqamga yuboriladi (${pv.segments} segment)` + (parts.length > 1 ? `, ${parts.length} ta bo'lakda` : '') + '.' + (pv.invalid.length ? `\nNoto'g'ri raqam: ${pv.invalid.length} ta (${pv.invalid.slice(0, 3).map(x => x.name).join(', ')})` : '') + (pv.dup ? `\nTakror raqam: ${pv.dup} ta (bir marta yuboriladi)` : '') + `\n\nNamuna: «${pv.sample || message}»` + (pv.dryRun ? '\n\n(Sinov rejimi — SMS ketmaydi)' : '\n\nSMS pullik. Yuborilsinmi?'));
+            if (!ok) return;
+            send.disabled = true; let sent = 0, failed = 0, done = 0, dry = false;
+            try { for (const part of parts) { if (parts.length > 1) send.textContent = `Yuborilmoqda ${done + 1}/${parts.length}`; const r = await api('/api/sms/send', { method: 'POST', timeout: 900000, body: JSON.stringify({ recipients: part, message, audience: MSG.aud }) }); sent += r.sent ?? 0; failed += r.failed ?? 0; dry = !!r.dryRun; done++; }
+                toast(`${sent} ta yuborildi${failed ? `, ${failed} ta xato` : ''}${dry ? ' (sinov)' : ''}`); MSG.sel.clear(); messages(); }
+            catch (err) { toast(done ? `${err.message || 'Xato'} — ${done}/${parts.length} bo'lak yuborildi (${sent} ta), qolganlari yuborilmadi` : (err.message || 'Xato'), 5000); upd(); }
+        };
     }
 
     // ── D-L1: Mobil ilova (Student App) ──────────────────────────────────────
@@ -555,11 +657,11 @@
     const ROUTES = {
         'finance:tolovlar': cash, 'finance:cashflow': income, 'finance:moliyaviy-reja': report,
         'hr:davomat': attendance, 'hr:ruxsatlar': leaves, 'hr:vakansiya': vacancies,
-        'teachers:trial': trials, students, 'marketing:target': target, 'student-app': studentApp, analitika: analytics, settings,
+        'teachers:trial': trials, students, 'marketing:target': target, 'marketing:sms': messages, 'student-app': studentApp, analitika: analytics, settings,
     };
     // Admin ekranining o'zi boshqa rollarga ham (eski ekran o'rniga): Marketing — ROP va targetolog, Akademik — ROP
-    const ALSO_FOR = { 'marketing:target': ['rop', 'target'], 'teachers:trial': ['rop'], students: ['rop', 'qabulxona', 'sotuv'] };
-    const ADMIN_ONLY = new Set(['students', 'marketing:target', 'student-app', 'analitika', 'settings', 'teachers:trial']);
+    const ALSO_FOR = { 'marketing:target': ['rop', 'target'], 'marketing:sms': ['rop', 'target'], 'teachers:trial': ['rop'], students: ['rop', 'qabulxona', 'sotuv'] };
+    const ADMIN_ONLY = new Set(['students', 'marketing:target', 'marketing:sms', 'student-app', 'analitika', 'settings', 'teachers:trial']);
     function route(key) {
         if (!isV2() || window.__v2old) return false;
         const f = ROUTES[key]; if (!f) return false;
@@ -568,5 +670,5 @@
         return true;
     }
 
-    window.V2Screens = { route, old, cash, income, report, attendance, leaves, vacancies, trials, students, searchStudents, target, studentApp, analytics, settings, _fill: fill };
+    window.V2Screens = { route, old, cash, income, report, attendance, leaves, vacancies, trials, students, searchStudents, target, messages, studentApp, analytics, settings, _fill: fill };
 })();

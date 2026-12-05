@@ -8,38 +8,32 @@ import { emps, roleL } from './staff.js';
 
 // ── Marketing (Target monitoringi) ─────────────────────────────────────────
 route('/marketing', async ({ q }) => {
-  const mk = q.m || monthKey(); const lang = q.l || 'english'; const sp = store.state.targetDailyAdSpend || {}; const month = sp[mk] || {};
-  const L = allLeads().filter(l => (l.leadType === 'target' || /target/i.test(l.source || '')) && (l.language || 'english') === lang);
-  const mLeads = L.filter(l => String(l.createdAt || '').slice(0, 7) === mk);
-  const good = mLeads.filter(l => !['sifatsiz-lidlar', 'notogri-raqam', 'spam'].includes(l.status));
-  const spent = Object.values(month).reduce((a, v) => a + (Number(v?.budget) || 0), 0);
-  const dayLeads = Object.values(month).reduce((a, v) => a + (Number(v?.leadCount) || 0), 0);
-  const lc = dayLeads || mLeads.length;
-  const plan = (store.state.targetMonitoringPlan || {})[mk] || {};
-  const usd = v => v ? '$' + Number(v).toFixed(Number(v) % 1 ? 2 : 0) : '—', n = v => v ? fmt(v) : '—';
-  const M = [['coin', 'Budget (USD)', usd(plan.budget), usd(spent)], ['chat', 'Lid soni', n(plan.lidSoni), n(lc)], ['mega', 'Lid narxi', plan.lidSoni ? usd(plan.budget / plan.lidSoni) : '—', lc ? usd(spent / lc) : '—'],
-    ['check', 'Sifatli lid soni', n(plan.kvalLidSoni), n(good.length)], ['target', 'Sifatli lid narxi', plan.kvalLidSoni ? usd(plan.budget / plan.kvalLidSoni) : '—', good.length && spent ? usd(spent / good.length) : '—'],
-    ['chart', 'Lid → Sifatli lid %', plan.lidSoni ? Math.round(plan.kvalLidSoni / plan.lidSoni * 100) + '%' : '—', lc ? Math.round(good.length / lc * 100) + '%' : '—']];
-  const mOpts = Array.from({ length: 6 }, (_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); const k = iso(d).slice(0, 7); const mn = monthName(d.getMonth()); return [k, `${mn[0].toUpperCase() + mn.slice(1)} ${d.getFullYear()}${i ? '' : ' (joriy)'}`]; });
+  // Yagona hisob: /api/marketing/target (server SQL) — standart BARCHA kurslar (Desktop D-M1 / J-TargetHome bilan bir xil raqamlar);
+  // kurs tanlansa lidlar shu yo'nalish bo'yicha, sarf esa kursga bo'linmagani uchun narxlar (CPL/CPQL) server tomonidan berilmaydi
+  const mk = q.m || monthKey(); const lang = ['english', 'russian', 'pmt'].includes(q.l) ? q.l : '';
+  const d = await api('/api/marketing/target?' + new URLSearchParams({ month: mk, ...(lang ? { course: lang } : {}) })).catch(e => ({ error: e.message }));
+  if (d.error) return { html: `${tophead('Marketing', 'Target monitoringi')}${soon(d.error, '')}` };
+  const plan = d.plan || {}, F = d.fact, month = Object.fromEntries((d.days || []).map(x => [x.date, x]));
+  const usd = v => v ? '$' + Number(v).toFixed(Number(v) % 1 ? 2 : 0) : '—', n = v => v ? fmt(v) : '—', pc = v => v == null ? '—' : Math.round(v) + '%';
+  const M = [['coin', 'Budget (USD)', usd(plan.budget), usd(F.spend)], ['file', 'Lid soni', n(plan.leads), n(F.leads)], ['cardw', 'Lid narxi', usd(plan.cpl), d.spendByCourse === false ? '—*' : usd(F.cpl)],
+    ['check', 'Sifatli lid soni', n(plan.qualified), n(F.qualified)], ['flag', 'Sifatli lid narxi', usd(plan.cpql), d.spendByCourse === false ? '—*' : usd(F.cpql)], ['chart', 'Lid → Sifatli lid %', pc(plan.qualPct), pc(F.qualPct)]];
+  const mOpts = Array.from({ length: 6 }, (_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); const k = iso(d).slice(0, 7); const mn = monthName(d.getMonth()); return [k, `${mn[0].toUpperCase() + mn.slice(1)} ${d.getFullYear()}`]; });
   const days = Object.keys(month).sort().reverse();
-  const canEdit = ['admin', 'rop', 'target'].includes(store.cab);
+  const canEdit = !!d.canEdit;
   const ddmm = d => d.slice(8, 10) + '.' + d.slice(5, 7);
   const html = `${tophead('Marketing', 'Target monitoringi', canEdit ? iconbtn('plus', "Qo'shish", '', false, 'data-plus') : '')}
-    ${chips([['t', 'Target monitoringi'], ['sms', 'SMS rassilka']], 't', 'mk')}
-    <div style="display:flex;gap:10px;align-items:flex-end"><div style="flex:1;min-width:0">${select('Oy', mOpts, mk, 'id="mo"')}</div><div style="flex:1;min-width:0">${seg([['english', 'Ingliz'], ['russian', 'Rus'], ['pmt', 'PMT']], lang, 'l')}</div></div>
-    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${M.map(([ic, t, p, f]) => `<div style="background:rgba(255,255,255,.75);border-radius:16px;padding:11px 12px;display:flex;flex-direction:column;gap:6px">${tile(ic, C.brand, T.brand, 28)}<div style="font-size:12.5px;font-weight:700">${t}</div><div style="display:flex;gap:14px;font-size:11.5px;color:${C.muted}"><span>Plan <b style="color:${C.navy}">${p}</b></span><span>Fakt <b style="color:${C.navy}">${f}</b></span></div></div>`).join('')}</div>
+    ${chips(MK_CH.filter(([k]) => k !== 'sms').map(([k, l]) => [{ kontent: 'k', raqobat: 'r', mstat: 's' }[k] || k, l]), 't', 'mk')}
+    <div style="display:flex;gap:10px;align-items:flex-end"><div style="flex:1;min-width:0">${select('Oy', mOpts, mk, 'id="mo" style="padding:0 30px 0 12px;font-size:14px;background-position:right 10px center;text-overflow:ellipsis;white-space:nowrap"')}</div><div style="flex:1.15;min-width:0">${seg([['', 'Barcha'], ['english', 'Ingliz'], ['russian', 'Rus'], ['pmt', 'PMT']], lang, 'l').replace(/<button /g, '<button style="font-size:12px;padding:0 2px;min-width:0" ')}</div></div>
+    ${d.spendByCourse === false ? `<div style="font-size:12px;color:${C.muted};margin-top:-4px">* ${esc(d.spendNote || "Sarf kursga bo'linmagan")}</div>` : ''}${d.salesError ? `<div style="font-size:12px;color:${C.bad}">Sotuv voronkasi: ${esc(d.salesError)}</div>` : ''}
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${M.map(([ic, t, p, f]) => `<div style="background:rgba(255,255,255,.75);border-radius:16px;padding:11px 12px;display:flex;flex-direction:column;gap:6px">${tile(ic, C.brand, T.brand, 28)}<div style="font-size:12.5px;font-weight:700">${t}</div><div style="display:flex;gap:14px;font-size:11.5px;color:${C.muted}"><span>Plan <b style="color:${C.navy}">${p}</b></span><span>Fakt <b style="color:${C.navy}">${f}</b></span></div><div style="height:4px;border-radius:2px;background:rgba(39,81,159,.10);overflow:hidden"><i class="mkbar" style="display:block;height:100%;width:0;border-radius:2px;background:${C.brand};transition:width .6s cubic-bezier(.2,.8,.2,1)"></i></div></div>`).join('')}</div>
     ${card(`<div class="sect"><h2>Kunlik reklama ma'lumotlari</h2>${canEdit ? `<button type="button" data-add style="border:0;background:none;color:${C.brand};font-size:13px;font-weight:600">+ Kiritish</button>` : ''}</div>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;font-size:11.5px;font-weight:700;color:${C.muted};text-transform:uppercase;padding:0 4px"><span>Sana</span><span>Sarf ($)</span><span>Lidlar</span></div>
       ${(days.length ? days : [iso(), iso(new Date(Date.now() - 864e5))].filter(d => d.startsWith(mk))).map(d => `<div ${canEdit ? `data-day="${d}"` : ''} style="display:grid;grid-template-columns:1fr 1fr 1fr;font-size:14px;padding:10px 4px;border-top:1px solid rgba(22,35,59,.07)"><b>${ddmm(d)}</b><span>${month[d] ? '$' + Number(month[d].budget || 0).toFixed(2) : '—'}</span><span>${month[d] ? month[d].leadCount || 0 : '—'}</span></div>`).join('')}`, '', 'gap:6px')}`;
-  return { html, mount(el) { el.querySelector('[data-tplan]') && (el.querySelector('[data-tplan]').onclick = async () => (await import('./extraflow.js')).targetPlan());
-    el.querySelector('#mo').onchange = e => go('/marketing?' + new URLSearchParams({ m: e.target.value, l: lang }), true); el.querySelectorAll('[data-l]').forEach(b => b.onclick = () => go('/marketing?' + new URLSearchParams({ m: mk, l: b.dataset.l }), true));
+  const RT = [[F.spend, plan.budget], [F.leads, plan.leads], [plan.cpl, F.cpl], [F.qualified, plan.qualified], [plan.cpql, F.cpql], [F.qualPct, plan.qualPct]];
+  return { html, mount(el) { el.querySelectorAll('.mkbar').forEach((b, i) => { const [x, y] = RT[i]; const v = x && y ? Math.min(100, Math.round(x / y * 100)) : 0; b.style.background = v >= 90 ? C.ok : v >= 60 ? C.brand : C.warn; requestAnimationFrame(() => requestAnimationFrame(() => { b.style.width = v + '%'; })); });
+    el.querySelector('[data-tplan]') && (el.querySelector('[data-tplan]').onclick = async () => (await import('./extraflow.js')).targetPlan());
+    el.querySelector('#mo').onchange = e => go('/marketing?' + new URLSearchParams({ m: e.target.value, ...(lang ? { l: lang } : {}) }), true); el.querySelectorAll('[data-l]').forEach(b => b.onclick = () => go('/marketing?' + new URLSearchParams({ m: mk, ...(b.dataset.l ? { l: b.dataset.l } : {}) }), true));
     el.querySelectorAll('[data-mk]').forEach(b => b.onclick = () => go({ t: '/marketing', k: '/soon/kontent', r: '/soon/raqobat', s: '/soon/mstat', sms: '/sms' }[b.dataset.mk]));
-    const open = d => { const e = month[d] || {}; sheet(`<h3>Kunlik reklama ma'lumoti</h3>${field('Sana', `id="dt" type="date" value="${d}" max="${iso()}"`)}${field('Reklamaga sarflangan ($)', 'id="bd" inputmode="decimal"', e.budget ?? '')}${field('Kelgan lidlar soni', 'id="lc" inputmode="numeric"', e.leadCount ?? '')}<div style="display:flex;gap:8px">${btn('Bekor qilish', '', 's', 'data-x style="flex:1"')}${btn('Saqlash', 'check', 'p', 'data-ok style="flex:1"')}</div>`, {
-      onMount: (s, close) => { s.querySelector('[data-x]').onclick = close; s.querySelector('[data-ok]').onclick = async () => {
-        const dk = s.querySelector('#dt').value; const m2 = dk.slice(0, 7);
-        const cur = store.state.targetDailyAdSpend || {}; const next = { ...cur, [m2]: { ...(cur[m2] || {}), [dk]: { budget: Number(s.querySelector('#bd').value) || 0, leadCount: Number(s.querySelector('#lc').value) || 0 } } };
-        try { await api('/api/state', { method: 'PATCH', body: { targetDailyAdSpend: next } }); store.state.targetDailyAdSpend = next; close(); toast('Saqlandi'); dispatchEvent(new HashChangeEvent('hashchange')); } catch (err) { toast(err.message, true); }
-      }; } }); };
     el.querySelector('[data-add]') && (el.querySelector('[data-add]').onclick = async () => (await import('./finalflow.js')).targetDaily());
     el.querySelector('[data-plus]') && (el.querySelector('[data-plus]').onclick = () => sheet(`<h3>Qo'shish</h3><button type="button" class="opt" data-pa="d">Kunlik reklama ma'lumoti</button><button type="button" class="opt" data-pa="p">Oylik reja (Plan)</button><button type="button" class="opt" data-pa="m">Ko'rsatkichni qo'lda kiritish</button>`, { onMount: (s2, c) => s2.querySelectorAll('[data-pa]').forEach(x => x.onclick = async () => { c(); x.dataset.pa === 'd' ? (await import('./finalflow.js')).targetDaily() : x.dataset.pa === 'p' ? (await import('./extraflow.js')).targetPlan() : (await import('./extraflow.js')).manualMetric(); }) }));
     el.querySelector('[data-man]') && (el.querySelector('[data-man]').onclick = async () => (await import('./extraflow.js')).manualMetric());
@@ -100,19 +94,33 @@ route('/sms', async ({ q }) => {
         ${h.length ? h.map(m => row(tile('sms', C.muted, T.grey, 34), m.name || m.phone || 'SMS', `${String(m.message || '').slice(0, 60)} · ${dateLabel(m.sentAt || m.createdAt)}`, m.status === 'sent' ? pill('Yuborildi', C.ok, T.ok) : pill('Xato', C.bad, T.bad))).join('') : `<div style="font-size:13px;color:${C.muted}">Hali SMS yuborilmagan</div>`}`);
     };
     el.querySelector('[data-send]').onclick = async ev => {
+      const b = ev.currentTarget; // await'dan keyin currentTarget null bo'ladi — oldindan olinadi
       const message = tx.value.trim(); if (!message) return toast('Xabar matnini kiriting', true); if (!smsSel.size) return toast('Kamida bitta qabul qiluvchi tanlang', true);
       const look = new Map(); ['lidlar', 'oquvchilar', 'qarzdorlar'].forEach(x => smsList(x).forEach(r => look.set(key(r), r)));
       const recipients = [...smsSel].map(k => look.get(k)).filter(Boolean).map(r => { const t = teacherRec(r.teacherId); const ctx = { '{ism}': r.name || '', '{ustoz}': t?.name || '', '{sinov_guruh}': String(t?.trialGroupLink || '').trim() };
         return { id: r.id, type: r.type, name: r.name, phone: r.phone, message: SMS_PH.reduce((o, [p]) => o.split(p).join(ctx[p] || ''), message), _mg: message.includes('{sinov_guruh}') && !ctx['{sinov_guruh}'] }; });
-      if (recipients.length > 500) return toast("Bir martada eng ko'pi bilan 500 ta qabul qiluvchi tanlanishi mumkin", true);
       const miss = recipients.filter(r => r._mg);
       if (miss.length && !await confirmSheet('Sinov guruhi topilmadi', `${miss.length} ta qabul qiluvchining sinov darsi guruhi aniqlanmadi (${miss.slice(0, 5).map(r => r.name).join(', ')}${miss.length > 5 ? ' va boshqalar' : ''}). Ularga havolasiz SMS ketadi. Davom etilsinmi?`, 'Davom etish')) return;
       recipients.forEach(r => delete r._mg);
-      if (!await confirmSheet('SMS yuborish', `${recipients.length} ta qabul qiluvchiga SMS yuborilsinmi? SMS pullik.`, 'Yuborish')) return;
-      const b = ev.currentTarget; b.disabled = true;
-      try { const r = await api('/api/sms/send', { method: 'POST', body: { recipients, message, audience: a }, timeout: Math.min(120000, 15000 + recipients.length * 1500) });
-        toast(`${r.sent ?? 0} ta yuborildi${r.failed ? `, ${r.failed} ta xato` : ''}`, !!r.failed); smsSel.clear(); tx.value = ''; cc(); upd(); el.querySelectorAll('[data-rc],[data-all]').forEach(c => c.checked = false);
-      } catch (e) { toast(e.message, true); } finally { b.disabled = false; }
+      // Server bir so'rovda 500 tagacha qabul qiladi: «Hammasini tanlash (3878)» — avval takror raqamlar bo'laklar orasida ham
+      // olib tashlanadi, keyin 500 talik bo'laklarga bo'linib, ketma-ket yuboriladi (har bo'lak serverda yana tekshiriladi)
+      const LIM = 500; const seenPh = new Set(); let dupAll = 0;
+      const uniq = recipients.filter(r => { let d = String(r.phone || '').replace(/\D/g, ''); if (d.length === 9) d = '998' + d; if (d && seenPh.has(d)) { dupAll++; return false; } if (d) seenPh.add(d); return true; });
+      const parts = []; for (let i = 0; i < uniq.length; i += LIM) parts.push(uniq.slice(i, i + LIM));
+      // Server preview: kimga ketadi, noto'g'ri/takror raqamlar, segmentlar (ommaviy rassilka huquqi serverda tekshiriladi — 403)
+      const pv = { valid: 0, invalid: 0, dup: dupAll, segments: 0, sample: null, dryRun: false };
+      for (const part of parts) { let x; try { x = await api('/api/sms/preview', { method: 'POST', body: { recipients: part, message, audience: a } }); } catch (e) { return toast(e.message, true); }
+        pv.valid += x.valid; pv.invalid += x.invalid.length; pv.dup += x.duplicates.length; pv.segments += x.segments; pv.sample = pv.sample || x.sample[0]?.message; pv.dryRun = x.dryRun; }
+      if (!await confirmSheet('SMS yuborish', `${pv.valid} ta raqamga yuboriladi (${pv.segments} segment)${parts.length > 1 ? `, ${parts.length} ta bo'lakda (har biri ${LIM} tagacha)` : ''}.${pv.invalid ? ` Noto'g'ri raqam: ${pv.invalid} ta.` : ''}${pv.dup ? ` Takror: ${pv.dup} ta (bir marta yuboriladi).` : ''} Namuna: «${esc(pv.sample || message)}». ${pv.dryRun ? '(Sinov rejimi — SMS ketmaydi)' : 'SMS pullik.'}`, 'Yuborish')) return;
+      b.disabled = true; let sent = 0, failed = 0, done = 0;
+      try {
+        for (const part of parts) {
+          if (parts.length > 1) b.lastChild.textContent = `Yuborilmoqda ${done + 1}/${parts.length}`;
+          const r = await api('/api/sms/send', { method: 'POST', body: { recipients: part, message, audience: a }, timeout: Math.min(900000, 15000 + part.length * 1500) });
+          sent += r.sent ?? 0; failed += r.failed ?? 0; done++;
+        }
+        toast(`${sent} ta yuborildi${failed ? `, ${failed} ta xato` : ''}`, !!failed); smsSel.clear(); tx.value = ''; cc(); upd(); el.querySelectorAll('[data-rc],[data-all]').forEach(c => c.checked = false);
+      } catch (e) { toast(done ? `${e.message} — ${done}/${parts.length} bo'lak yuborildi (${sent} ta SMS), qolganlari yuborilmadi` : e.message, true); } finally { b.disabled = false; if (parts.length > 1) b.lastChild.textContent = 'Yuborish'; }
     };
   } };
 });
@@ -220,7 +228,7 @@ route('/analytics', async ({ q }) => {
     const th = `display:grid;grid-template-columns:1.6fr .6fr .6fr .8fr;gap:6px;font-size:12.5px;padding:8px 2px`;
     body = `${seg(PER, p, 'p')}${boxes([box('Jami lidlar', L.length), box('Konversiya', pct(L.length ? cl.length / L.length * 100 : 0)), box('Yopilgan savdo', som(rev)), box('Aloqaga chiqish', sp.length ? (sp.reduce((a, b) => a + b, 0) / sp.length).toFixed(1) + ' soat' : "To'planmoqda")])}
       ${card(sect("Kanal bo'yicha konversiya") + (src.some(s => s.t) ? bars(src.map(s => [s.s, s.r, `${s.r.toFixed(1)}% (${s.c}/${s.t})`]), '') : `<div style="font-size:13px;color:${C.muted}">Bu davrda lid yo'q</div>`), '', 'gap:8px')}
-      ${card(sect('Rad etish sabablari') + bars(rr.map(([k, v]) => [k, v / rr[0][1] * 100, v + ' ta', C.bad]), "Bu davrda rad etilgan savdo yo'q"), '', 'gap:8px')}
+      ${card(sect('Bekor sabablari') + bars(rr.map(([k, v]) => [k, v / rr[0][1] * 100, v + ' ta', C.bad]), "Bu davrda bekor qilingan lid yo'q"), '', 'gap:8px')}
       ${card(sect('Menejerlar samaradorligi') + `<div style="${th};font-weight:700;color:${C.muted};text-transform:uppercase;font-size:11px"><span>Menejer</span><span>Lid</span><span>Yop.</span><span>Close</span></div>` + (mp.length ? mp.map(m => `<div style="${th};border-top:1px solid rgba(22,35,59,.07)"><b style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(m.n)}</b><span>${m.t}</span><span>${m.c}</span><span>${m.r.toFixed(1)}%</span></div>`).join('') : `<div style="${th};border-top:1px solid rgba(22,35,59,.07);color:${C.muted}"><span>—</span><span>—</span><span>—</span><span>—</span></div>`), '', 'gap:2px')}`;
   } else if (tab === 'acad') {
     title = 'Akademik analitika'; sub = 'Student Success'; const R = 'akademik-analitika';

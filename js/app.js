@@ -12678,9 +12678,12 @@ function openTargetDailyAdSpendModal(dateKey) {
     openModal(`Kunlik reklama ma'lumoti — ${dateLabel}`, body, footer);
 
     document.getElementById('tmAdSpendCancel').onclick = closeModal;
-    document.getElementById('tmAdSpendSave').onclick = () => {
+    document.getElementById('tmAdSpendSave').onclick = async () => {
         const budget = Number(document.getElementById('tmAdSpendBudget').value) || 0;
         const leadCount = Number(document.getElementById('tmAdSpendLeadCount').value) || 0;
+        // PATCH /api/state bu kalitni endi yozmaydi — yagona server yozuvi (birlashtiriladi)
+        try { await apiFetch('/api/marketing/target/daily', { method: 'PUT', body: JSON.stringify({ date: dateKey, budget, leadCount }) }); }
+        catch (err) { return showMiniToast(err.message || "Saqlab bo'lmadi"); }
 
         const current = getItem(STORAGE_KEYS.targetDailyAdSpend, {});
         const monthEntries = { ...(current[monthKey] || {}) };
@@ -12748,12 +12751,14 @@ function openTargetPlanModal(monthKey) {
     updatePreviews();
 
     document.getElementById('tmPlanCancel').onclick = closeModal;
-    document.getElementById('tmPlanSave').onclick = () => {
+    document.getElementById('tmPlanSave').onclick = async () => {
         const budget = Number(document.getElementById('tmPlanBudget').value) || 0;
         const lidSoni = Number(document.getElementById('tmPlanLidSoni').value) || 0;
         const kvalLidSoni = Number(document.getElementById('tmPlanKvalSoni').value) || 0;
         const kvalLidPctRaw = document.getElementById('tmPlanKvalPct').value;
         const kvalLidPct = kvalLidPctRaw === '' ? null : Number(kvalLidPctRaw);
+        try { await apiFetch('/api/marketing/target/plan', { method: 'PUT', body: JSON.stringify({ month: monthKey, budget, lidSoni, kvalLidSoni, kvalLidPct: kvalLidPctRaw }) }); }
+        catch (err) { return showMiniToast(err.message || "Saqlab bo'lmadi"); }
 
         const all = getItem(STORAGE_KEYS.targetMonitoringPlan, {});
         setItem(STORAGE_KEYS.targetMonitoringPlan, {
@@ -15635,6 +15640,8 @@ function renderMarketing() {
     // V2 (D-M1): Target monitoringi — kanvas ekrani; SMS va eski tahrir — eski sahifada
     window.V2Ops?.leaveRoot?.('tab-marketing');
     if (sec === 'target' && window.V2Screens?.route('marketing:target')) return;
+    // V2 (D-M2): SMS va Telegram xabarlar — kanvas ekrani (server preview + rollar)
+    if (sec === 'sms' && !restrictedToSms && window.V2Screens?.route('marketing:sms')) return;
     switchMarketingSection(sec);
     if (sec !== 'sms') renderMarketingTargetPanel();
 }
