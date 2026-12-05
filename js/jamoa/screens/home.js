@@ -41,14 +41,15 @@ async function cleanerHome() { return (await import('./opsV2.js')).cleanerHome()
 async function adminHome() {
   const L = allLeads();
   const today = L.filter(l => isToday(l.createdAt));
-  const closedToday = L.filter(l => l.status === 'tolov-yopildi' && isToday(l.paymentClosedSurvey?.closedDate || l.closedDate));
-  const cashToday = closedToday.reduce((a, l) => a + closedAmount(l), 0);
-  const [stu, gr, att, debt] = await Promise.all([
+  // «Moliya · kassa bugun» — tushum YAGONA manbadan (services/revenue.js → /api/v2/home-summary), lid yopilish summasidan emas
+  const [stu, gr, att, debt, hs] = await Promise.all([
     cached('home:stu', () => api('/api/students?pageSize=1&lifecycle=active').catch(() => null)),
     groupsList().catch(() => ({ groups: [] })),
     cached('home:att', () => api('/api/attendance/day').catch(() => null)),
     cached('home:debt', () => api('/api/students?pageSize=1&balanceState=debt').catch(() => null)),
+    api('/api/v2/home-summary').catch(() => null),
   ]);
+  const cashToday = hs?.income ? hs.income.total : null;
   const st = mgrStats().slice(0, 3); const mSold = L.filter(l => l.status === 'tolov-yopildi' && inMonth(l.paymentClosedSurvey?.closedDate || l.closedDate || l.updatedAt));
   // J-AdminHome kanvasi: sarlavha, 2 KPI, «Sotuv · yopilgan», boshqaruv qatorlari
   const r2 = (a, sub, b, h) => `<a href="${h || '#'}" style="display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:28px;box-sizing:content-box;padding:8px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px;color:#16233B"><span style="min-width:0">${a}<div style="font-size:11.5px;color:#4A5873">${sub}</div></span><b style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">${b}${h ? ` <span style="color:#9AA6BD">›</span>` : ''}</b></a>`;
@@ -58,7 +59,7 @@ async function adminHome() {
   const html = `<div style="display:flex;align-items:center;gap:12px"><div style="flex:1;min-width:0"><div style="font-size:13px;color:#4B5870;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(todayStr())} · rahbariyat</div><div style="font-size:19px;font-weight:700">${esc(titleLine())}</div></div>${iconbtn('bell', 'Bildirishnomalar', '#/notif', notifCount() > 0)}</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${k2("O'quvchilar", stu?.pagination?.totalItems ?? '—', '')}${k2('Sotuvlar', mSold.length, `${fmt(mSold.reduce((a, l) => a + closedAmount(l), 0))} soʻm`)}</div>
     <section class="g" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">Sotuv · yopilgan</b>${st.map(m => r2(esc(m.name), `${fmt(m.sum)} soʻm`, `${m.deals} ta`)).join('') || r2('—', '', '0 ta')}</section>
-    <section class="g" style="border-radius:20px;padding:14px">${r2('Boshqaruvchi kabineti', 'oyni yopish · kommunal · inkassatsiya', 'kommunal', '#/kommunal')}${r2('Moliya · kassa bugun', 'maoshlar · 2+6 subsidiya', `${fmt(cashToday)} soʻm`, '#/finance')}${r2('2+6 dasturi', 'tasdiqlandi · toʻlov qildi · 70% xavfi', `${ts?.total ?? '—'} oʻquvchi`, '#/twosix')}${ts26?.count ? r2('<span style="color:#9A3412">2+6 faollashish sanasi yoʻq</span>', 'toʻlov qilgan · oʻqituvchiga hisoblanmayapti', `${ts26.count} ta`, '#/twosix-dates') : ''}</section>`;
+    <section class="g" style="border-radius:20px;padding:14px">${r2('Boshqaruvchi kabineti', 'oyni yopish · kommunal · inkassatsiya', 'kommunal', '#/kommunal')}${r2('Moliya · kassa bugun', 'maoshlar · 2+6 subsidiya', cashToday == null ? '—' : `${fmt(cashToday)} soʻm`, '#/finance')}${r2('2+6 dasturi', 'tasdiqlandi · toʻlov qildi · 70% xavfi', `${ts?.total ?? '—'} oʻquvchi`, '#/twosix')}${ts26?.count ? r2('<span style="color:#9A3412">2+6 faollashish sanasi yoʻq</span>', 'toʻlov qilgan · oʻqituvchiga hisoblanmayapti', `${ts26.count} ta`, '#/twosix-dates') : ''}</section>`;
   void today; void gr; void att; void debt;
   return { html };
 }

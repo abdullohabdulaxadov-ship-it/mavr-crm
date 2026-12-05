@@ -123,7 +123,9 @@ async function shiftStatus(pool, user, month) {
     const open = Object.entries(byDay).filter(([d, v]) => v > 0 && !shifts[d] && d <= today).sort();
     const todayOpen = open.find(([d]) => d === today);
     const prev = open.filter(([d]) => d < today);
-    return { month: mm, today, drawer: todayOpen ? todayOpen[1] : 0, todayClosed: !!shifts[today], todayShift: shifts[today] || null,
+    // «Kassadagi pul» — D-F1 «Kassada hozir» bilan bir xil formula: boshlangʻich + naqd + kitob puli − chiqim − inkassatsiya (smena yopilsa 0)
+    const cur = mm === today.slice(0, 7) ? await day(pool, user, today) : null;
+    return { month: mm, today, drawer: cur ? cur.drawer : (todayOpen ? todayOpen[1] : 0), todayClosed: !!shifts[today], todayShift: shifts[today] || null,
         pendingDays: prev.length, pending: prev.reduce((a, [, v]) => a + v, 0), closedTotal: Object.entries(shifts).filter(([d]) => d >= start && d <= end).reduce((a, [, x]) => a + (Number(x.total) || 0) + (Number(x.book) || 0), 0) };
 }
 

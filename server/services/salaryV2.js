@@ -269,6 +269,13 @@ async function myEmployeeIds(pool, user) {
     return mine;
 }
 
+function raceOf(rows, meId) {
+    const min = R.SALES.topMinSales;
+    const list = rows.filter(r => r.kind === 'sotuv').map(r => ({ id: r.id, name: r.name, avatar: r.avatar || '', sales: r.breakdown?.sales || 0, turnover: r.breakdown?.turnover || 0 }))
+        .sort((a, b) => (Number(b.sales >= min) - Number(a.sales >= min)) || b.turnover - a.turnover || String(a.name).localeCompare(String(b.name)));
+    const i = list.findIndex(x => x.id === meId);
+    return { min, top: list.slice(0, 3), rank: i < 0 ? null : i + 1, count: list.length };
+}
 async function preview(pool, user, month) {
     const key = ROLE_MENU.roleKeyOf(user);
     const all = await compute(pool, month);
@@ -279,7 +286,9 @@ async function preview(pool, user, month) {
     const ids = new Set(own.map(r => r.id));
     if (key === 'rop') own.forEach(r => (r.teamIds || []).forEach(id => ids.add(id)));
     const rows = all.rows.filter(r => ids.has(r.id));
-    return { ...all, notes: [], scope: key === 'rop' ? 'team' : 'self', me: own[0]?.id || null,
+    // D-R1c «Bonus poygasi»: sotuv menejeriga — top-3 (≥30 sotuv avval, keyin aylanma) va oʻz oʻrni. Summalarga taʼsir qilmaydi.
+    const race = own.some(r => r.kind === 'sotuv') ? raceOf(all.rows, own[0].id) : undefined;
+    return { ...all, notes: [], scope: key === 'rop' ? 'team' : 'self', me: own[0]?.id || null, ...(race ? { race } : {}),
         unlinked: own.length ? null : 'Akkauntingiz HR yozuviga bogʻlanmagan — HR menejerga ayting (HR → xodim → login)', rows, totals: totals(rows) };
 }
 

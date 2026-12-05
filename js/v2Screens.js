@@ -84,7 +84,13 @@
 
     const FIN = { 'Umumiy': ['finance', { financeSection: 'kpi' }], 'Kassa': ['finance', { financeSection: 'tolovlar' }], 'Tushumlar': ['finance', { financeSection: 'cashflow' }], 'Xarajatlar': ['finance', { financeSection: 'xarajatlar' }], 'Maoshlar': ['v2page', { v2page: 'salary' }], '2+6 subsidiya': ['twosix', { twosixView: 'subsidy' }], 'Kommunal': ['v2page', { v2page: 'kommunal' }], 'Hisobot': ['finance', { financeSection: 'moliyaviy-reja' }] };
     const HR = { 'Xodimlar': 'xodimlar', 'Davomat (Face ID)': 'davomat', 'Jarimalar': 'jarimalar', 'Ruxsatlar': 'ruxsatlar', 'Vakansiyalar': 'vakansiya', 'Tuzilma': 'org-struktura', "Yo'riqnomalar": 'yoriqnomalar' };
-    const finTabs = el => tabs(el, Object.fromEntries(Object.entries(FIN).map(([l, [t, c]]) => [l, () => window.switchTab(t, { ...c })])));
+    // Qabulxona Moliyada faqat kassa va tushumlarni koʻradi (Umumiy/Xarajatlar/Hisobot serverda 403) — qolgan tablar yashiriladi
+    const FIN_QABUL = ['Kassa', 'Tushumlar'];
+    const finTabs = el => {
+        tabs(el, Object.fromEntries(Object.entries(FIN).map(([l, [t, c]]) => [l, () => window.switchTab(t, { ...c })])));
+        if (window.MAVR_ROLE_MENU?.roleKeyOf?.(window.getCurrentUser?.()) === 'qabulxona')
+            el.querySelectorAll('[role=tab]').forEach(a => { const t = a.firstChild?.nodeValue?.trim() || a.textContent.trim(); if (FIN[t] && !FIN_QABUL.includes(t)) a.style.display = 'none'; });
+    };
     const hrTabs = el => tabs(el, Object.fromEntries(Object.entries(HR).map(([l, s]) => [l, () => window.switchTab('hr', { hrSection: s })])));
     // Eski ko'rinishga havola (kanvas ohangida, kichik)
     const oldLink = (label, attr) => `<a href="#" ${attr} style="font-size: 13px; font-weight: 600; align-self: center">${esc(label)}</a>`;
