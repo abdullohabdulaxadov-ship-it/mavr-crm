@@ -31,7 +31,7 @@ const stLabel = st => ST.STATUS_LABELS[st] || (st ? `Boshqa: ${st}` : '—');
 function leadCardV2(it) {
   const tel = String(it.phone || '').replace(/[^\d+]/g, '');
   const meta = [it.phone ? phoneMask(it.phone) : '—', it.source || '—', 'izoh: ' + (it.lastComment || '—')].join(' · ');
-  const bS = 'flex:1;text-align:center;padding:9px;box-sizing:border-box;border-radius:12px;font-weight:700;font-size:12.5px;display:flex;align-items:center;justify-content:center;gap:6px';
+  const bS = 'flex:1;text-align:center;padding:9px;min-height:44px;box-sizing:border-box;border-radius:12px;font-weight:700;font-size:12.5px;display:flex;align-items:center;justify-content:center;gap:6px';
   const converted = it.stage === 'aylandi' && !ST.PAYMENT_STATUSES.includes(it.status) || false;
   return `<section class="g" style="border-radius:20px;padding:14px" data-id="${esc(it.id)}">
     <a href="#/lead/${encodeURIComponent(it.id)}" style="display:block;color:${C.navy}">
@@ -72,7 +72,7 @@ export async function stageSheetV2(lead, onDone) {
         if (st === cur) return close();
         // Bosqich oynasi bor bo'lsa — o'sha oyna (sabab/savollar/sana) ochiladi va u statusni saqlaydi
         const F = await import('./leadflow.js');
-        const full = await fullLead(lead);
+        let full; try { full = await fullLead(lead); } catch (e) { return toast(e.message, true); }
         close();
         if (full && F.stageFlow(full, st)) return;
         try {
@@ -92,10 +92,11 @@ async function fullLead(it) {
   const local = Object.values(store.state?.leads || {}).flat().find(x => x.id === it.id);
   if (local) return local;
   try { const r = await api(`/api/leads/item/${encodeURIComponent(it.id)}`); if (r?.lead) return r.lead; } catch { /* qisqa ma'lumot bilan */ }
-  return { ...it, comments: [] };
+  // To'liq lid yuklanmadi — qisqa ma'lumot bilan saqlash izohlarni o'chirib yuborishi mumkin, shuning uchun to'xtatamiz
+  throw new Error("Lid ma'lumotini yuklab bo'lmadi — sahifani yangilang");
 }
 export async function leadDetailSheet(it) {
-  const l = await fullLead(it);
+  let l; try { l = await fullLead(it); } catch (e) { return toast(e.message, true); }
   const lang = l.language || it.language || 'english';
   const status = l.status || it.status;
   const converted = (it.stage === 'aylandi' && !ST.PAYMENT_STATUSES.includes(status)) || (typeof l.activeStudentId === 'string' && Boolean(l.activeStudentId));
@@ -159,7 +160,7 @@ route('/leads/filter', async ({ q }) => {
   for (const k of ['manager', 'source', 'type', 'reason']) draft[k] ||= [];
   const [head, rs] = await Promise.all([api('/api/leads/board?' + boardQuery(course, '', 0, {}).replace(/limit=\d+/, 'limit=1')).catch(() => ({})), reasons().catch(() => [])]);
   const sources = (head.sources || []).filter(x => !['Organik', 'Target (reklama)', 'Promo'].includes(x)).slice(0, 12);
-  const mgrs = (store.state?.hrEmployees || []).filter(e => /^sotuv[-_]menejeri$/.test(String(e.role || '')) && !e.archived).concat((store.state?.salesManagers || []).filter(m => !(store.state?.hrEmployees || []).some(e => e.id === m.id)));
+  const mgrs = (store.state?.hrEmployees || []).filter(e => /^sotuv[-_]menejeri$/.test(String(e.role || '')) && !e.archived && e.status !== 'inactive').concat((store.state?.salesManagers || []).filter(m => !(store.state?.hrEmployees || []).some(e => e.id === m.id)));
   const ROW = 'display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:28px;box-sizing:content-box;padding:8px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px;width:100%;background:none;border-left:0;border-right:0;border-top:0;font-family:inherit;color:inherit;text-align:left;cursor:pointer';
   const chipS = on => `white-space:nowrap;padding:7px 11px;border-radius:12px;font-size:12px;font-weight:700;border:0;font-family:inherit;cursor:pointer;background:${on ? '#16233B' : 'rgba(255,255,255,.7)'};color:${on ? '#FFFFFF' : '#33415C'}`;
   const box = (t, inner) => `<section class="g" style="border-radius:20px;padding:14px"><div style="font-size:12px;font-weight:700;color:#4A5873;margin-bottom:6px">${t}</div><div style="display:flex;gap:6px;flex-wrap:wrap">${inner}</div></section>`;
@@ -229,7 +230,7 @@ route('/leads', async ({ q }) => {
   const ccTotal = Object.values(cc).reduce((a, b) => a + b, 0);
   const fOn = ['manager', 'type', 'reason', 'source'].some(k => f[k]?.length) || Boolean(f.q || f.from || f.to);
   const todayNew = (col.items || []).filter(i => dateLabel(i.createdAt).includes(':')).length;
-  const pillS = on => `white-space:nowrap;padding:7px 11px;border-radius:12px;font-size:12px;font-weight:700;background:${on ? C.navy : 'rgba(255,255,255,.7)'};color:${on ? '#fff' : '#33415C'};flex-shrink:0`;
+  const pillS = on => `white-space:nowrap;padding:7px 11px;min-height:40px;display:inline-flex;align-items:center;box-sizing:border-box;border-radius:12px;font-size:12px;font-weight:700;background:${on ? C.navy : 'rgba(255,255,255,.7)'};color:${on ? '#fff' : '#33415C'};flex-shrink:0`;
   const html = `<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start">
     ${wirehead('Lidlar', stage === 'yangi-lidlar' ? `Bugun · ${todayNew} ta yangi` : "Sotuv bo'limi", iconbtn('bell', 'Bildirishnomalar', '#/notif'))}
     <div data-pills style="display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)">${cols.map(x => `<button type="button" data-st="${esc(x.id)}" data-n="${x.count}" style="${pillS(x.id === stage)}">${esc(x.label)} ${x.count}</button>`).join('')}</div>

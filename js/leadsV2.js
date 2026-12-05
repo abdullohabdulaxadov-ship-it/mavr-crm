@@ -73,7 +73,7 @@
 
     function managers() {
         const list = typeof window.getHrEmployees === 'function' ? window.getHrEmployees() : [];
-        return (list || []).filter(e => /^sotuv[-_]menejeri$/.test(String(e.role || '')));
+        return (list || []).filter(e => /^sotuv[-_]menejeri$/.test(String(e.role || '')) && !e.archived && e.status !== 'inactive');
     }
     function managerName(id) {
         if (!id) return '—';

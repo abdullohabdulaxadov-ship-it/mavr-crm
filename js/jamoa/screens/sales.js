@@ -15,7 +15,7 @@ export const allLeads = () => Object.entries(store.state?.leads || {}).flatMap((
 // Sotuv menejerlari — desktop (leadsV2 managers()) bilan bir manba: HR xodimlari (sotuv-menejeri), salesManagers jadvali qo'shimcha
 export const managers = () => {
   const st = store.state || {}; const out = []; const seen = new Set();
-  (st.hrEmployees || []).filter(e => /^sotuv[-_]menejeri$/.test(String(e.role || '')) && !e.archived).forEach(e => { seen.add(e.id); out.push({ id: e.id, name: e.name, avatar: e.avatar || e.photo || '' }); });
+  (st.hrEmployees || []).filter(e => /^sotuv[-_]menejeri$/.test(String(e.role || '')) && !e.archived && e.status !== 'inactive').forEach(e => { seen.add(e.id); out.push({ id: e.id, name: e.name, avatar: e.avatar || e.photo || '' }); });
   (st.salesManagers || []).forEach(m => { if (m?.id && !seen.has(m.id)) { seen.add(m.id); out.push(m); } });
   return out;
 };
