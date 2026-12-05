@@ -16,7 +16,10 @@ const hrBlockedRole = k => !!(RM().isPrivilegedRole?.(k) || RM().isHrProtectedRo
 // HR faqat oddiy xodimlarni boshqaradi — ro'yxat serverdan (state.hrLockedIds, server/services/hrAccess.js hrCanManage)
 const isLocked = e => (store.state.hrLockedIds || []).includes(e?.id) || hrBlockedRole(e?.role) || String(e?.login || '').trim() === 'admin';
 const canTouch = e => canEditRoster() && !(hrLimited() && isLocked(e));
-const phoneLogin = p => { const d = String(p || '').replace(/\D/g, ''); return d.length >= 9 ? d.slice(-9) : ''; };
+// Login = telefon raqami (+998XXXXXXXXX) — desktop normalizeEmployeePhoneLogin bilan bir xil
+const phoneLogin = p => { const d = String(p || '').replace(/\D/g, ''); return d.length === 9 ? `+998${d}` : d.length === 10 && d[0] === '0' ? `+998${d.slice(1)}` : d.length === 12 && d.startsWith('998') ? `+${d}` : ''; };
+const last4 = p => { const d = String(p || '').replace(/\D/g, ''); return d.length >= 9 ? d.slice(-4) : ''; };
+const key9 = l => { const d = String(l || '').replace(/\D/g, ''); return /^[+\d\s().-]+$/.test(String(l || '')) && d.length >= 9 ? d.slice(-9) : ''; };
 export const canEditRoster = () => ['admin', 'hr'].includes(store.cab) && !store.impersonatedBy;
 const refresh = () => dispatchEvent(new HashChangeEvent('hashchange'));
 const foot = (ok = 'Saqlash', kind = 'p') => `<div class="grid2">${btn('Bekor qilish', '', 's', 'data-x')}${btn(ok, kind === 'd' ? 'x' : 'check', kind, 'data-ok')}</div>`;
@@ -93,22 +96,50 @@ function empForm(e = {}) {
       <div style="font-size:13px;font-weight:700;color:#33415C">Lavozim</div><input type="hidden" id="rl" value="${esc(role)}">
       <div class="chips" style="flex-wrap:wrap;flex:none">${chipsL.map(([k, l]) => `<button type="button" class="chip ${k === role ? 'on' : ''}" data-rl="${esc(k)}" style="${CHIP_S}">${esc(l)}</button>`).join('')}</div>`, '', 'gap:10px')}
     ${card(`${kvRow("Bo'lim", `<select id="dp" style="${KVI};appearance:none;-webkit-appearance:none;cursor:pointer;direction:rtl">${[['', '—'], ...DEPTS.map(d => [d, d])].map(([v, l]) => `<option value="${esc(v)}" ${v === (e.department || '') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><span aria-hidden="true" style="font-size:11px;color:#16233B">▼</span>`)}
+      <div id="ropRow" style="display:${loginRole(role) === 'sales_manager' ? 'block' : 'none'};padding:12px 0;border-bottom:1px solid rgba(22,35,59,.08)"><label for="rt" style="display:block;font-size:14px;color:#33415C;margin-bottom:8px">ROP jamoasi</label><select id="rt" class="inp" style="width:100%;font-size:14px;padding-right:30px"><option value="">— jamoasiz —</option></select><div style="font-size:12px;color:#4A5873;margin-top:6px">Faqat sotuv menejeri uchun · maosh va lidlar shu jamoaga bogʻlanadi</div></div>
       ${kvRow('Telefon', `<input id="ph" inputmode="tel" placeholder="+998" value="${esc(e.phone || '')}" style="${KVI}">`)}
       ${kvRow('Email', `<input id="em" type="email" placeholder="—" value="${esc(e.email || '')}" style="${KVI}">`)}
       <div style="padding:12px 0;border-bottom:1px solid rgba(22,35,59,.08)"><div style="font-size:14px;color:#33415C;margin-bottom:8px">Yo'nalishlar</div><div class="chips" style="flex-wrap:wrap;flex:none">${LANGS.map(([k, l]) => `<button type="button" class="chip ${ls.includes(k) ? 'on' : ''}" data-lg="${k}" style="${CHIP_S}">${l}</button>`).join('')}</div></div>
-      ${kvRow(e.id ? 'Jinsi' : 'Jinsi *', `<select id="gd" aria-label="Jinsi" style="${KVI};appearance:none;-webkit-appearance:none;cursor:pointer;direction:rtl">${[['', 'Tanlang'], ['erkak', 'Erkak'], ['ayol', 'Ayol']].map(([v, l]) => `<option value="${v}" ${v === (e.gender || '') ? 'selected' : ''}>${l}</option>`).join('')}</select><span aria-hidden="true" style="font-size:11px;color:#16233B">▼</span>`)}
+      ${kvRow(e.id ? 'Jinsi' : 'Jinsi *', `<select id="gd" aria-label="Jinsi" style="${KVI};appearance:none;-webkit-appearance:none;cursor:pointer;direction:rtl">${[['', 'Tanlang'], ['erkak', 'Erkak'], ['ayol', 'Ayol']].map(([v, l]) => `<option value="${v}" ${v === genderKey(e.gender) ? 'selected' : ''}>${l}</option>`).join('')}</select><span aria-hidden="true" style="font-size:11px;color:#16233B">▼</span>`)}
       ${kvRow(e.id ? "Tug'ilgan sana" : "Tug'ilgan sana *", `<span style="margin-left:auto;display:flex;justify-content:flex-end;min-width:0"><input id="bd" type="date" aria-label="Tug'ilgan sana" max="${iso()}" value="${esc(e.birthDate || '')}" style="${KVI};flex:none;width:auto"></span>`)}
-      ${kvRow('Login', `<input id="lg" autocapitalize="none" placeholder="telefon" value="${esc(e.login || '')}" style="${KVI}">`)}
-      ${kvRow(e.id ? 'Yangi parol' : 'Parol *', `<input id="pw" type="password" autocomplete="new-password" placeholder="${e.id ? 'ixtiyoriy' : 'kamida 6 belgi'}" style="${KVI}">`, !e.id)}
-      ${e.id ? kvRow('Nofaol (ishdan ketgan)', `<input type="checkbox" id="in" ${e.status === 'inactive' ? 'checked' : ''} style="width:20px;height:20px;margin-left:auto">`, true) : ''}`, '', 'padding:4px 18px')}`;
+      ${kvRow('Login', `<input id="lg" readonly tabindex="-1" placeholder="telefon raqami" value="${esc(phoneLogin(e.phone) || e.login || '')}" style="${KVI}">`)}
+      ${kvRow(e.id ? 'Yangi parol' : 'Parol', `<input id="pw" ${e.id ? 'type="password" placeholder="boʻsh — eski parol"' : 'type="text" placeholder="oxirgi 4 raqam"'} autocomplete="new-password" spellcheck="false" style="${KVI}">`, !e.id)}
+      ${e.id ? kvRow('Nofaol (ishdan ketgan)', `<input type="checkbox" id="in" ${e.status === 'inactive' ? 'checked' : ''} style="width:20px;height:20px;margin-left:auto">`, true) : ''}`, '', 'padding:4px 18px')}
+    ${card(`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span style="font-size:13px;font-weight:700;color:#33415C">Avatar</span><div class="chips" style="flex:none">${[['m', 'Yigitlar'], ['f', 'Qizlar']].map(([k, l]) => `<button type="button" class="chip" data-avs="${k}" style="${CHIP_S}">${l}</button>`).join('')}</div></div><div id="avs" style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;justify-items:center"></div>`, '', 'gap:10px')}`;
 }
+const AVS = { m: ['m01', 'm02', 'm03', 'm04', 'm05', 'm06', 'm07', 'm08', 'm09'], f: ['f01', 'f02', 'f03', 'f04', 'f05', 'f06', 'f07', 'f08', 'f09'] };
+const genderKey = g => /^(ayol|female|f$|woman)/i.test(String(g || '')) ? 'ayol' : /^(erkak|male|m$|man)/i.test(String(g || '')) ? 'erkak' : '';
 function empMount(el, e) {
   el.querySelectorAll('[data-lg]').forEach(b => b.onclick = () => b.classList.toggle('on'));
-  el.querySelectorAll('[data-rl]').forEach(b => b.onclick = () => { el.querySelectorAll('[data-rl]').forEach(x => x.classList.toggle('on', x === b)); el.querySelector('#rl').value = b.dataset.rl; });
-  el.querySelector('#ph').addEventListener('change', ev => { if (!el.querySelector('#lg').value) el.querySelector('#lg').value = phoneLogin(ev.target.value); });
+  el.querySelectorAll('[data-rl]').forEach(b => b.onclick = () => { el.querySelectorAll('[data-rl]').forEach(x => x.classList.toggle('on', x === b)); el.querySelector('#rl').value = b.dataset.rl; el.querySelector('#ropRow').style.display = loginRole(b.dataset.rl) === 'sales_manager' ? 'block' : 'none'; });
+  // Rahbar qarori: login = telefon; yangi xodim paroli avtomatik — telefonning oxirgi 4 raqami (o'zgartirsa bo'ladi)
+  let pwTouched = false; el.querySelector('#pw').addEventListener('input', () => { pwTouched = true; });
+  const onPhone = () => { el.querySelector('#lg').value = phoneLogin(el.querySelector('#ph').value) || (e.id ? e.login || '' : ''); if (!e.id && !pwTouched) el.querySelector('#pw').value = last4(el.querySelector('#ph').value); };
+  el.querySelector('#ph').addEventListener('input', onPhone); if (!e.id) onPhone();
+  // ROP jamoasi: faol ROP'lar serverdan; tahrirda joriy jamoa tanlangan
+  let teamCur = '';
+  api(`/api/v2/hr/rop-teams${e.id ? `?employeeId=${encodeURIComponent(e.id)}` : ''}`).then(d => {
+    teamCur = d.current || ''; const sel = el.querySelector('#rt'); if (!sel) return;
+    sel.innerHTML = `<option value="">— jamoasiz —</option>${(d.options || []).map(o => `<option value="${esc(o.id)}" ${o.id === teamCur ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}`;
+  }).catch(() => {});
+  // Avatar: faqat yangi jamoa to'plami, jinsga mos tab oldindan, tanlangani ramkada
+  const avCur = /^\/images\/team\/v2\/([mf]\d\d)\.webp$/.exec(String(e.avatar || ''))?.[1] || '';
+  let avSex = avCur ? avCur[0] : genderKey(e.gender) === 'ayol' ? 'f' : 'm', avSel = avCur || (e.id ? '' : `${avSex}01`), avPicked = !!avCur;
+  const paintAv = () => {
+    el.querySelectorAll('[data-avs]').forEach(b => b.classList.toggle('on', b.dataset.avs === avSex));
+    el.querySelector('#avs').innerHTML = (AVS[avSex] || []).map((n, i) => `<button type="button" data-av="${n}" aria-label="Avatar: ${avSex === 'm' ? 'Yigit' : 'Qiz'} ${i + 1}" aria-pressed="${n === avSel}" style="width:54px;height:54px;border-radius:27px;padding:0;${n === avSel ? 'box-shadow:0 0 0 3px #fff,0 0 0 5px #27519F' : 'box-shadow:0 2px 8px rgba(22,35,59,.12)'}"><img src="/images/team/v2/${n}.webp" alt="" loading="lazy" style="width:54px;height:54px;border-radius:27px;object-fit:cover;display:block"></button>`).join('');
+    el.querySelectorAll('[data-av]').forEach(b => b.onclick = () => { avSel = b.dataset.av; avPicked = true; paintAv(); });
+  };
+  el.querySelectorAll('[data-avs]').forEach(b => b.onclick = () => { avSex = b.dataset.avs; if (!avPicked && !e.id) avSel = `${avSex}01`; paintAv(); });
+  el.querySelector('#gd').addEventListener('change', ev => { if (avPicked) return; avSex = ev.target.value === 'ayol' ? 'f' : 'm'; if (!e.id) avSel = `${avSex}01`; paintAv(); });
+  paintAv();
   el.querySelector('[data-ok]').onclick = async ev => {
     const v = s => el.querySelector(s)?.value.trim() || '';
-    const name = v('#nm'), role = v('#rl'), login = v('#lg') || phoneLogin(v('#ph')), pw = el.querySelector('#pw').value.trim();
+    const name = v('#nm'), role = v('#rl'), pw = el.querySelector('#pw').value.trim();
+    const newLogin = phoneLogin(v('#ph'));
+    // Tahrirda parolsiz login o'zgarmaydi (eski login qoladi); yangi parol bilan — telefon raqamiga moslanadi
+    const login = !e.id || pw ? newLogin : (e.login || newLogin);
+    if (e.id && !pw && key9(e.login) && newLogin && key9(e.login) !== key9(newLogin)) return toast("Telefon o'zgardi — yangi parolni ham kiriting", true);
     const langs = [...el.querySelectorAll('[data-lg].on')].map(b => b.dataset.lg);
     if (hrLimited() && hrBlockedRole(role) && role !== e.role) return toast('HR bu lavozimni bera olmaydi', true);
     if (hrLimited() && RM().isPrivilegedRole?.(role)) return toast('HR bu lavozimni bera olmaydi', true);
@@ -117,11 +148,13 @@ function empMount(el, e) {
     // Rahbar qarori: yangi xodimda parol, jins va tug'ilgan sana majburiy (server ham tekshiradi)
     if (!e.id && !gender) return toast('Jinsi tanlanishi shart', true);
     if (!e.id && !birthDate) return toast("Tug'ilgan sana kiritilishi shart", true);
-    if (!login) return toast('Login kiritilishi shart', true); if (!e.id && pw.length < 6) return toast("Parol kamida 6 ta belgi bo'lishi kerak", true);
+    if (!login) return toast("Telefon raqamini to'liq kiriting", true);
+    if (!e.id && !pw) return toast('Parol kiritilishi shart', true); if (pw && pw.length < 4) return toast("Parol kamida 4 ta belgi bo'lishi kerak", true);
     const list = store.state.hrEmployees || [];
     if (list.some(x => x.id !== e.id && (x.login === login || phoneLogin(x.phone) === login))) return toast('Bu login allaqachon mavjud', true);
     const [first, ...rest] = name.split(' ');
-    const next = { ...e, id: e.id || 'hr' + Date.now(), name, firstName: e.firstName || first, lastName: e.lastName || rest.join(' '), role, department: v('#dp'), phone: v('#ph'), email: v('#em'), login, langs, lang: langs[0], gender: gender || e.gender || '', birthDate: birthDate || e.birthDate || '', status: el.querySelector('#in')?.checked ? 'inactive' : 'active', joinDate: e.joinDate || iso(), startDate: e.startDate || iso() };
+    const next = { ...e, id: e.id || 'hr' + Date.now(), name, firstName: e.firstName || first, lastName: e.lastName || rest.join(' '), role, department: v('#dp'), phone: v('#ph'), email: v('#em'), login, langs, lang: langs[0], gender: gender || e.gender || '', birthDate: birthDate || e.birthDate || '', status: el.querySelector('#in')?.checked ? 'inactive' : 'active', joinDate: e.joinDate || iso(), startDate: e.startDate || iso(), ...(avSel ? { avatar: `/images/team/v2/${avSel}.webp` } : {}) };
+    const ropId = loginRole(role) === 'sales_manager' ? (el.querySelector('#rt')?.value || '') : '';
     const b = ev.currentTarget; b.disabled = true;
     try {
       // Desktop bilan bir xil: yangi → create (HR yozuvi + login birga), parol bilan → reset,
@@ -132,7 +165,10 @@ function empMount(el, e) {
       else if (e.login && login !== e.login) throw new Error("Login o'zgarsa yangi parol ham kiriting");
       else if (e.login && (role !== e.role || name !== e.name)) await api('/api/auth/sync-roles', { method: 'POST', body: { entries: [{ login: e.login, name, role: lr, salesManagerId: smId }] } });
       await saveEmployees(e.id ? list.map(x => x.id === e.id ? next : x) : [...list, next]);
-      toast('Saqlandi'); go(`/hr/emp/${encodeURIComponent(next.id)}`, true);
+      const warn = [];
+      if (e.id && next.avatar && next.avatar !== e.avatar) await api(`/api/v2/hr/staff/${encodeURIComponent(next.id)}/avatar`, { method: 'PUT', body: { avatar: next.avatar } }).catch(err => warn.push(err.message));
+      if (ropId !== teamCur && (ropId || teamCur)) await api(`/api/v2/hr/staff/${encodeURIComponent(next.id)}/team`, { method: 'PUT', body: { ropId } }).catch(err => warn.push(err.message));
+      if (warn.length) toast(warn.join('; '), true); else toast('Saqlandi'); go(`/hr/emp/${encodeURIComponent(next.id)}`, true);
     } catch (err) { toast(err.message, true); b.disabled = false; }
   };
 }
