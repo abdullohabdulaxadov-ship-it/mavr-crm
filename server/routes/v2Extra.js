@@ -215,6 +215,10 @@ r.get('/penalties/:id/history', authRequired, h('GET pen hist', req => hr.histor
 r.get('/penalty-disputes', authRequired, h('GET disputes', req => hr.listDisputes(pool, req.user, String(req.query.status || 'pending'))));
 r.post('/penalty-disputes/:id/decide', ...w, h('POST decide', async req => hr.decide(pool, req.user, req.params.id, req.body, await actor(req))));
 r.get('/hr/staff/:id', authRequired, h('GET staff', req => hr.staffProfile(pool, req.user, req.params.id)));
+// D-H7/D-H7b: ROP jamoasi (faqat sotuv menejeri) va yangi jamoa avatari — admin/boshqaruvchi; HR faqat oddiy xodimga
+r.get('/hr/rop-teams', authRequired, h('GET rop teams', req => require('../services/staffTeam').view(pool, req.user, String(req.query.employeeId || ''))));
+r.put('/hr/staff/:id/team', ...w, h('PUT staff team', req => require('../services/staffTeam').setMember(pool, req.user, req.params.id, req.body?.ropId)));
+r.put('/hr/staff/:id/avatar', ...w, h('PUT staff avatar', req => require('../services/staffTeam').setAvatar(pool, req.user, req.params.id, req.body?.avatar)));
 r.put('/hr/staff/:id/gender', ...w, h('PUT staff gender', req => hr.setGender(pool, req.user, req.params.id, req.body?.gender)));
 r.post('/hr/staff/:id/reveal', ...w, h('POST reveal', async req => hr.reveal(pool, req.user, req.params.id, String(req.body?.field || ''), await actor(req))));
 r.delete('/hr/staff/:id/sessions/:sid', ...w, h('DEL staff session', req => hr.endSession(pool, req.user, req.params.id, req.params.sid)));

@@ -43,6 +43,9 @@ function teamRoomOf(empId, teams, empName) {
     return (TEAM_ROOMS.find(([re]) => re.test(name)) || [null, '13'])[1];
 }
 
+// ROP ismi bo'yicha jamoa xonasi (TEAM_ROOMS); mos kelmasa null (D-H7 «ROP jamoasi» varianti xonasiz)
+function teamRoomByName(name) { return (TEAM_ROOMS.find(([re]) => re.test(String(name || ''))) || [null, null])[1]; }
+
 function genderOf(e) {
     const g = String(e?.gender || '').toLowerCase();
     if (/^(f|ayol|female|woman|a)/.test(g)) return 'f';
@@ -149,4 +152,4 @@ async function office(pool, user, deps) {
     };
 }
 
-module.exports = { teamRoomOf, ROOMS, ROLE_ROOM, genderOf, spriteOf, canSeeEvent, statusOf, office, _reset: () => { cache = { at: 0, data: null }; } };
+module.exports = { teamRoomOf, teamRoomByName, ROOMS, ROLE_ROOM, genderOf, spriteOf, canSeeEvent, statusOf, office, _reset: () => { cache = { at: 0, data: null }; } };

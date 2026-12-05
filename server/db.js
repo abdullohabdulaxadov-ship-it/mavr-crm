@@ -4257,10 +4257,12 @@ async function createHrUserAccount({ employee, login, passwordHash, userRole, sa
     require('./services/hrTypes').assertHrEmployeeTypes(employee);
     if (typeof login !== 'string' || typeof userRole !== 'string') throw require('./services/hrTypes').typeError("Login yoki rol noto'g'ri turda");
     const accountId = randomUUID();
+    // D-H7: formada tanlangan yangi jamoa avatari (images/team/v2) — bo'lmasa jinsga mos avtomatik
+    const avatar = TEAM_AV.isV2Avatar(employee.avatar) ? employee.avatar : TEAM_AV.pickTeamAvatar(employee.id || accountId, TEAM_AV.guessGender(employee.name, employee.gender));
     await tx(async client => {
         await client.query(
             'INSERT INTO users (id, name, email, password_hash, role, avatar) VALUES ($1,$2,$3,$4,$5,$6)',
-            [accountId, employee.name, login, passwordHash, userRole, TEAM_AV.pickTeamAvatar(employee.id || accountId, TEAM_AV.guessGender(employee.name, employee.gender))]
+            [accountId, employee.name, login, passwordHash, userRole, avatar]
         );
 
         if (userRole === 'sales_manager' && String(salesManagerId || '').trim()) {
@@ -4285,7 +4287,7 @@ async function createHrUserAccount({ employee, login, passwordHash, userRole, sa
              employee.gender || '', employee.birthDate || '', employee.startDate || '',
              employee.cardNumber || '', employee.passportSeries || '', employee.pinfl || '',
              employee.address || '', langs[0], employee.trialGroupLink || '', langs.join(','),
-             TEAM_AV.pickTeamAvatar(employee.id, TEAM_AV.guessGender(employee.name, employee.gender))]
+             TEAM_AV.isV2Avatar(employee.avatar) ? employee.avatar : TEAM_AV.pickTeamAvatar(employee.id, TEAM_AV.guessGender(employee.name, employee.gender))]
         );
     });
     return findUserById(accountId);

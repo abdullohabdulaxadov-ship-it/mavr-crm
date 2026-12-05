@@ -132,11 +132,8 @@ router.post('/create-user', authRequired, async (req, res) => {
                 return res.status(400).json({ error: 'Jinsi tanlanishi shart', code: 'GENDER_REQUIRED' });
             const birthErr = birthDateError(birth);
             if (birthErr) return res.status(400).json({ error: birthErr, code: 'BIRTHDATE_REQUIRED' });
-            // Parolni admin/HR o'zi qo'yadi: kamida 6 belgi va telefonning oxirgi 4 raqami emas
-            const pw = String(password || '');
-            const last4 = String(employee?.phone || login || '').replace(/\D/g, '').slice(-4);
-            if (pw.length < 6) return res.status(400).json({ error: "Parol kamida 6 ta belgidan iborat bo'lishi kerak", code: 'PASSWORD_WEAK' });
-            if (last4 && pw === last4) return res.status(400).json({ error: "Parol telefonning oxirgi 4 raqami bo'lishi mumkin emas", code: 'PASSWORD_WEAK' });
+            // Rahbar qarori (2026-12-05): parol avtomatik — telefonning oxirgi 4 raqami (o'zgartirsa bo'ladi), kamida 4 belgi
+            // (umumiy tekshiruv yuqorida). Avatar — faqat yangi jamoa to'plami (images/team/v2), boshqasi e'tiborsiz.
         }
         if (operation === 'create' && existing) {
             return res.status(409).json({ error: 'Bu telefon raqamiga kirish hisobi allaqachon yaratilgan' });
