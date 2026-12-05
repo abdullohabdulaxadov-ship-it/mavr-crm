@@ -1,13 +1,13 @@
 // HR amallari: J-HREmployeeMenu, HREmployeeEdit, HRImpersonate, HRFaceSettings, HRFacePhoto, HRFaceLink,
 // HRManualMark, HRLeaveDecision, HRCandidate — CRM API (state.hrEmployees, /api/auth, /api/face-attendance, /api/leaves, /api/hr)
 import { route, store, api, esc, toast, sheet, go, dateLabel, phoneMask, iso, setSession, tk } from '../core.js';
-import { backhead, card, row, pill, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, ifield } from '../ui.js';
+import { backhead, subhead, iconbtn, card, row, pill, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, ifield } from '../ui.js';
 
-const ROLES = [['sotuv-menejeri', 'Sotuv menejeri'], ['rop', 'ROP'], ['oqituvchi', "O'qituvchi"], ['ingliz-oqituvchi', "Ingliz tili o'qituvchisi"], ['rus-oqituvchi', "Rus tili o'qituvchisi"], ['head-of-teachers', 'Head of teachers'], ['yordamchi', 'Yordamchi ustoz'], ['administrator', 'Qabulxona administratori'], ['marketolog', 'Marketolog'], ['targetolog', 'Targetolog'], ['hr', 'HR menejer'], ['boshqaruvchi', 'Boshqaruvchi']];
+const ROLES = [['sotuv-menejeri', 'Sotuv menejeri'], ['rop', 'ROP'], ['oqituvchi', "O'qituvchi"], ['ingliz-oqituvchi', "Ingliz tili o'qituvchisi"], ['rus-oqituvchi', "Rus tili o'qituvchisi"], ['head-of-teachers', 'Head of teachers'], ['yordamchi', 'Yordamchi ustoz'], ['administrator', 'Qabulxona administratori'], ['marketolog', 'Marketolog'], ['targetolog', 'Targetolog'], ['hr', 'HR menejer'], ['boshqaruvchi', 'Boshqaruvchi'], ['tozalovchi', 'Tozalovchi']];
 const DEPTS = ['Sotuv', 'Akademik', 'Marketing', 'Qabulxona', 'HR', 'Boshqaruv', 'Moliya'];
 const LANGS = [['english', 'Ingliz tili'], ['russian', 'Rus tili'], ['pmt', 'PMT'], ['german', 'Nemis tili'], ['korean', 'Koreys tili'], ['math', 'Matematika']];
 const MAIN_T = ['oqituvchi', 'ingliz-oqituvchi', 'rus-oqituvchi', 'head-of-teachers'];
-const loginRole = r => r === 'rop' ? 'rop' : r === 'sotuv-menejeri' ? 'sales_manager' : r === 'yordamchi' ? 'yordamchi' : MAIN_T.includes(r) ? 'teacher' : r === 'targetolog' ? 'targetolog' : r === 'administrator' ? 'administrator' : r === 'boshqaruvchi' ? 'boshqaruvchi' : r === 'hr' ? 'hr' : 'employee';
+const loginRole = r => r === 'rop' ? 'rop' : r === 'sotuv-menejeri' ? 'sales_manager' : r === 'yordamchi' ? 'yordamchi' : MAIN_T.includes(r) ? 'teacher' : r === 'targetolog' ? 'targetolog' : r === 'administrator' ? 'administrator' : r === 'boshqaruvchi' ? 'boshqaruvchi' : r === 'hr' ? 'hr' : r === 'tozalovchi' ? 'tozalovchi' : 'employee';
 const roleL = r => ROLES.find(x => x[0] === r)?.[1] || r || 'Xodim';
 const phoneLogin = p => { const d = String(p || '').replace(/\D/g, ''); return d.length >= 9 ? d.slice(-9) : ''; };
 const refresh = () => dispatchEvent(new HashChangeEvent('hashchange'));
@@ -66,16 +66,29 @@ export function impersonationBar() {
 }
 
 // ── J-HREmployeeEdit: xodim qo'shish / tahrir ──────────────────────────────
+// Kanvas J-HREmployeeEdit: 1-karta — ism + lavozim chiplari; 2-karta — qatorlar (o'ngda qiymat), pastda «Saqlash»
+const ROLE_CHIPS = [['sotuv-menejeri', 'Sotuv menejeri'], ['rop', 'ROP'], ['oqituvchi', 'Ustoz'], ['yordamchi', 'Yordamchi ustoz'], ['administrator', 'Qabulxona'], ['boshqaruvchi', 'Boshqaruvchi'], ['tozalovchi', 'Tozalovchi'], ['hr', 'HR'], ['marketolog', 'Marketolog']];
+const CHIP_S = 'height:34px;padding:0 13px;font-size:13px';
+const KVI = 'border:0;background:transparent;text-align:right;font:inherit;font-weight:700;color:#16233B;min-width:0;flex:1;outline:none;padding:0';
+const kvRow = (label, inner, last = false) => `<div style="display:flex;align-items:center;gap:12px;min-height:52px;${last ? '' : 'border-bottom:1px solid rgba(22,35,59,.08)'}"><span style="font-size:14px;color:#33415C;flex:none">${esc(label)}</span>${inner}</div>`;
 function empForm(e = {}) {
   const ls = [].concat(e.langs || e.lang || []);
-  return `${field('Ism familiya', 'id="nm"', e.name || '')}${select('Lavozim', ROLES, e.role || 'sotuv-menejeri', 'id="rl"')}${select("Bo'lim", [['', '—'], ...DEPTS.map(d => [d, d])], e.department || '', 'id="dp"')}
-    ${field('Telefon', 'id="ph" inputmode="tel" placeholder="+998"', e.phone || '')}${field('Email', 'id="em" type="email"', e.email || '')}
-    <div style="font-size:13px;font-weight:700">Yo'nalishlar</div><div class="chips" style="flex-wrap:wrap;flex:none">${LANGS.map(([k, l]) => `<button type="button" class="chip ${ls.includes(k) ? 'on' : ''}" data-lg="${k}">${l}</button>`).join('')}</div>
-    ${field('Login', 'id="lg" autocapitalize="none"', e.login || '')}${field(e.id ? 'Yangi parol (ixtiyoriy)' : 'Parol', 'id="pw" type="password" autocomplete="new-password"')}
-    ${e.id ? `<label class="opt"><input type="checkbox" id="in" ${e.status === 'inactive' ? 'checked' : ''} style="width:18px;height:18px"><span>Nofaol (ishdan ketgan)</span></label>` : ''}`;
+  const role = e.role || 'sotuv-menejeri';
+  const chipsL = ROLE_CHIPS.some(x => x[0] === role) ? ROLE_CHIPS : [...ROLE_CHIPS, [role, roleL(role)]];
+  return `${card(`<div class="fld"><label for="nm">Ism familiya</label><input class="inp" id="nm" value="${esc(e.name || '')}" placeholder="Ism familiya" autocomplete="name"></div>
+      <div style="font-size:13px;font-weight:700;color:#33415C">Lavozim</div><input type="hidden" id="rl" value="${esc(role)}">
+      <div class="chips" style="flex-wrap:wrap;flex:none">${chipsL.map(([k, l]) => `<button type="button" class="chip ${k === role ? 'on' : ''}" data-rl="${esc(k)}" style="${CHIP_S}">${esc(l)}</button>`).join('')}</div>`, '', 'gap:10px')}
+    ${card(`${kvRow("Bo'lim", `<select id="dp" style="${KVI};appearance:none;-webkit-appearance:none;cursor:pointer;direction:rtl">${[['', '—'], ...DEPTS.map(d => [d, d])].map(([v, l]) => `<option value="${esc(v)}" ${v === (e.department || '') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><span aria-hidden="true" style="font-size:11px;color:#16233B">▼</span>`)}
+      ${kvRow('Telefon', `<input id="ph" inputmode="tel" placeholder="+998" value="${esc(e.phone || '')}" style="${KVI}">`)}
+      ${kvRow('Email', `<input id="em" type="email" placeholder="—" value="${esc(e.email || '')}" style="${KVI}">`)}
+      <div style="padding:12px 0;border-bottom:1px solid rgba(22,35,59,.08)"><div style="font-size:14px;color:#33415C;margin-bottom:8px">Yo'nalishlar</div><div class="chips" style="flex-wrap:wrap;flex:none">${LANGS.map(([k, l]) => `<button type="button" class="chip ${ls.includes(k) ? 'on' : ''}" data-lg="${k}" style="${CHIP_S}">${l}</button>`).join('')}</div></div>
+      ${kvRow('Login', `<input id="lg" autocapitalize="none" placeholder="telefon" value="${esc(e.login || '')}" style="${KVI}">`)}
+      ${kvRow(e.id ? 'Yangi parol' : 'Parol', `<input id="pw" type="password" autocomplete="new-password" placeholder="${e.id ? 'ixtiyoriy' : '••••'}" style="${KVI}">`, !e.id)}
+      ${e.id ? kvRow('Nofaol (ishdan ketgan)', `<input type="checkbox" id="in" ${e.status === 'inactive' ? 'checked' : ''} style="width:20px;height:20px;margin-left:auto">`, true) : ''}`, '', 'padding:4px 18px')}`;
 }
 function empMount(el, e) {
   el.querySelectorAll('[data-lg]').forEach(b => b.onclick = () => b.classList.toggle('on'));
+  el.querySelectorAll('[data-rl]').forEach(b => b.onclick = () => { el.querySelectorAll('[data-rl]').forEach(x => x.classList.toggle('on', x === b)); el.querySelector('#rl').value = b.dataset.rl; });
   el.querySelector('#ph').addEventListener('change', ev => { if (!el.querySelector('#lg').value) el.querySelector('#lg').value = phoneLogin(ev.target.value); });
   el.querySelector('[data-ok]').onclick = async ev => {
     const v = s => el.querySelector(s)?.value.trim() || '';
@@ -101,10 +114,10 @@ function empMount(el, e) {
     } catch (err) { toast(err.message, true); b.disabled = false; }
   };
 }
-route('/hr/emp/new', async () => ({ nobar: true, html: `${backhead('Yangi xodim')}${card(empForm(), '', 'gap:12px')}${btn('Saqlash', 'check', 'p', 'data-ok')}`, mount: el => empMount(el, {}) }));
+route('/hr/emp/new', async () => ({ nobar: true, html: `${subhead("Qo'shish / tahrir", 'Xodim', iconbtn('bell', 'Bildirishnomalar', '#/notif'))}${empForm()}${btn('Saqlash', '', 'p', 'data-ok')}`, mount: el => empMount(el, {}) }));
 route('/hr/emp/:id/edit', async ({ id }) => {
   const e = (store.state.hrEmployees || []).find(x => x.id === id); if (!e) return '/hr';
-  return { nobar: true, html: `${backhead('Xodimni tahrirlash')}${card(empForm(e), '', 'gap:12px')}${btn('Saqlash', 'check', 'p', 'data-ok')}`, mount: el => empMount(el, e) };
+  return { nobar: true, html: `${subhead("Qo'shish / tahrir", 'Xodim', iconbtn('bell', 'Bildirishnomalar', '#/notif'))}${empForm(e)}${btn('Saqlash', '', 'p', 'data-ok')}`, mount: el => empMount(el, e) };
 });
 
 // ── J-HRFaceSettings: bino, radius, IP, bosh burish ────────────────────────
