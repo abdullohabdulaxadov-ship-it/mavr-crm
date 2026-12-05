@@ -137,7 +137,7 @@ function appStrip(id) {
   const tk = v => (v ? new Date(new Date(v).getTime() + 5 * 3600e3).toISOString() : '');
   const dm = v => { const x = tk(v).slice(0, 10); return x ? `${x.slice(8, 10)}.${x.slice(5, 7)}` : ''; };
   const label = on ? ['Ulangan', dm(ls.appConnectedAt || ls.appLastSeen), ls.appDevice].filter(Boolean).join(' · ') : 'Ulanmagan';
-  const last = ls.appLastLoginAt || ls.appLastSeen;
+  const last = [ls.appLastLoginAt, ls.appLastSeen].filter(Boolean).sort().pop();
   return `<div data-appstrip class="g" style="border-radius:18px;padding:10px 14px;display:flex;flex-direction:column;gap:4px;font-size:13px"><div style="display:flex;justify-content:space-between;gap:8px"><b>Student App</b><span style="font-weight:700;color:${on ? '#15803D' : '#4B5870'}">${esc(label)}</span></div><div style="color:#4B5870">Login: ${esc(ls.login || '—')}${last ? ` · oxirgi kirish ${esc(dm(last))} ${esc(tk(last).slice(11, 16))}` : ''}</div>${ls.appLoginNotice?.text ? `<div style="color:#9A3412">⚠ ${esc(ls.appLoginNotice.text)}</div>` : ''}</div>`;
 }
 

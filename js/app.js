@@ -1451,25 +1451,34 @@ const SHOP_CATEGORY_OPTIONS = [
 // avtomatik biriktiriladi.
 let _activeShopProductCategory = 'merch';
 
-// 7-vazifa: xodimning demo o'quvchi tokenini bir marta (sessiyada) olib,
-// /student/ ilovasi bilan bir xil origin'dagi localStorage'ga yozadi —
-// shu orqali iframe hech qanday login talab qilmasdan xodimning O'Z demo
-// hisobini ko'rsatadi (student-app/services/studentAuthStore.ts shu
-// kalitlarni o'qiydi: mv_student_token / mv_student_info).
+// 7-vazifa / mustaqil QA (2026-12-05): «Mobil ilova» iframe'i (/student/ — mavr-app, CRM proksisi orqali) xodimning
+// O'Z demo o'quvchisi sifatida avtomatik kiradi. Token localStorage'ga YOZILMAYDI va URL'da yurmaydi: iframe
+// tayyor bo'lgach ({type:'mavr-app:ready'}) shu origin'ga postMessage bilan beriladi, mavr-app uni o'z sessiyasiga
+// almashtiradi (POST /student/api/auth/crm-exchange) va sessionStorage'da saqlaydi. Demo — faqat shu xodimniki
+// (GET /api/auth/my-demo-token token egasining HR yozuvidan topadi); admin/boshliq uchun demo yo'q — login oynasi.
 let _staffDemoTokenPromise = null;
 function _ensureStaffDemoToken() {
     if (!_staffDemoTokenPromise) {
-        _staffDemoTokenPromise = apiGetMyDemoToken().then(res => {
-            if (res?.token && res?.student) {
-                localStorage.setItem('mv_student_token', res.token);
-                localStorage.setItem('mv_student_info', JSON.stringify(res.student));
-            }
-        }).catch(err => {
+        _staffDemoTokenPromise = apiGetMyDemoToken().then(res => (res?.token ? res.token : null)).catch(err => {
             console.warn('Demo hisob tokenini olishda xatolik:', err.message);
+            _staffDemoTokenPromise = null;
+            return null;
         });
     }
     return _staffDemoTokenPromise;
 }
+// Eski versiya yozib qoldirgan demo tokenlar — tozalanadi
+try { localStorage.removeItem('mv_student_token'); localStorage.removeItem('mv_student_info'); } catch { /* */ }
+window.addEventListener('message', ev => {
+    const frame = document.getElementById('studentAppFrame');
+    if (!frame || ev.source !== frame.contentWindow || ev.origin !== location.origin) return;
+    if (ev.data?.type !== 'mavr-app:ready') return;
+    const cu = getCurrentUser();
+    if (!cu || cu.role === 'admin' || cu.role === 'boshliq') return;
+    _ensureStaffDemoToken().then(token => {
+        if (token && frame.contentWindow === ev.source) ev.source.postMessage({ type: 'mavr-app:crm-token', token }, location.origin);
+    });
+});
 
 function renderStudentApp() {
     // V2 (D-L1): statistika — kanvas ekrani; kontent tahriri eski sahifada
@@ -1520,9 +1529,6 @@ function renderStudentApp() {
         if (separateBtn && !separateBtn.dataset.bound) {
             separateBtn.dataset.bound = '1';
             separateBtn.addEventListener('click', () => {
-                localStorage.removeItem('mv_student_token');
-                localStorage.removeItem('mv_student_info');
-                _staffDemoTokenPromise = null;
                 window.open('/student/', '_blank', 'noopener');
             });
         }
@@ -6769,6 +6775,7 @@ function initProfileNav() {
                 // yozilgan) meros qilib olmasligi uchun tozalanadi.
                 localStorage.removeItem('mv_student_token');
                 localStorage.removeItem('mv_student_info');
+                try { sessionStorage.removeItem('mavr_token'); } catch { /* */ }
                 window.location.href = 'login.html';
             }
         });

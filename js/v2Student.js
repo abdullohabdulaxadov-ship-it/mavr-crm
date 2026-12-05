@@ -27,7 +27,7 @@
     const dm = iso => { const d = iso ? String(tz(iso)).slice(0, 10) : ''; return d ? `${d.slice(8, 10)}.${d.slice(5, 7)}` : ''; };
     const appOn = ls => !!(ls.appConnectedAt || ls.appLinked || ls.appLastSeen);
     const appLabel = ls => appOn(ls) ? ['Ulangan', dm(ls.appConnectedAt || ls.appLastSeen), ls.appDevice].filter(Boolean).join(' · ') : 'Ulanmagan';
-    const appLast = ls => ls.appLastLoginAt || ls.appLastSeen || '';
+    const appLast = ls => [ls.appLastLoginAt, ls.appLastSeen].filter(Boolean).sort().pop() || '';
     const canAppLogin = () => ['admin', 'boshqaruvchi', 'rop', 'sotuv', 'qabulxona'].includes(roleKey());
     const TAG = { green: 'background: rgba(21,128,61,0.10); color: #15803D', grey: 'background: rgba(22,35,59,0.06); color: #33415C', blue: 'background: rgba(39,81,159,0.10); color: #1D3E7D', red: 'background: rgba(180,35,24,0.10); color: #B42318', amber: 'background: rgba(180,83,9,0.10); color: #9A3412' };
     const tag = (t, c = 'grey') => `<span style="font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; ${TAG[c]}; white-space: nowrap">${esc(t)}</span>`;

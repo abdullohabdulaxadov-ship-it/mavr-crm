@@ -310,7 +310,9 @@ router.post('/student-login', async (req, res) => {
             studentId: await getStudentPublicId(student),
             name: student.name,
             login: student.login,
-            lang: LEAD_LANGUAGES.includes(student.subject) ? student.subject : 'english'
+            lang: LEAD_LANGUAGES.includes(student.subject) ? student.subject : 'english',
+            // Avtomatik/standart parol (oxirgi 4 raqam) bilan kirdi — ilova almashtirishni taklif qiladi (majburiy emas)
+            passwordChangeSuggested: require('../services/studentAppSelf').passwordChangeSuggested(password, student)
         } });
     } catch (err) {
         if (err.code === 'AMBIGUOUS_LOGIN') return res.status(409).json({ error: err.message, code: 'AMBIGUOUS_LOGIN' });

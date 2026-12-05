@@ -47,6 +47,32 @@ router.post('/bot-link', studentAuthOptional, async (req, res) => {
     }
 });
 
+// O'quvchining o'zi (mustaqil QA 2026-12-05): token egasi, parolni almashtirish, «oxirgi ko'rilgan»
+const self = require('../services/studentAppSelf').createService({ pool, LEAD_LANGUAGES: require('../db').LEAD_LANGUAGES || [],
+    getStudentPublicId: (...a) => require('../db').getStudentPublicId(...a) });
+const selfErr = (res, err, label) => {
+    if (err.status) return res.status(err.status).json({ error: err.message, ...(err.code ? { code: err.code } : {}) });
+    console.error(label, err.message);
+    return res.status(500).json({ error: 'Server xatoligi' });
+};
+router.get('/whoami', studentAuthOptional, async (req, res) => {
+    if (!req.studentId) return res.status(401).json({ error: 'Kirish talab qilinadi' });
+    try { res.json({ student: await self.whoami(req.studentId) }); } catch (err) { selfErr(res, err, 'GET /api/student-app/whoami'); }
+});
+router.post('/password', studentAuthOptional, async (req, res) => {
+    if (!req.studentId) return res.status(401).json({ error: 'Kirish talab qilinadi' });
+    try {
+        let jti = null;
+        try { jti = jwt.verify((req.headers.authorization || '').slice(7), JWT_SECRET).jti || null; } catch { /* studentAuthOptional tekshirgan */ }
+        res.json(await self.changePassword(req.studentId, req.body, jti));
+    } catch (err) { selfErr(res, err, 'POST /api/student-app/password'); }
+});
+router.post('/seen', studentAuthOptional, async (req, res) => {
+    if (!req.studentId) return res.status(401).json({ error: 'Kirish talab qilinadi' });
+    try { res.json(await self.seen(req.studentId, req.headers['x-client-user-agent'] || req.headers['user-agent'] || '')); }
+    catch (err) { selfErr(res, err, 'POST /api/student-app/seen'); }
+});
+
 router.get('/me', studentAuthOptional, async (req, res) => {
     if (!req.studentId) return res.status(401).json({ error: 'Kirish talab qilinadi' });
     try {

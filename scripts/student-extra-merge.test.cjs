@@ -61,3 +61,20 @@ test('loginKey: telefon har qanday formatda bir xil kalit', () => {
     for (const v of ['998901112233', '901112233', '0901112233', '+998 90 111-22-33', '90 111 22 33', '(90) 111-22-33']) assert.equal(loginKey(v), k, v);
     assert.equal(loginKey('Ali.Valiyev'), loginKey('ali.valiyev'));
 });
+
+test('proksi: /student/api/admin va /student/admin bloklanadi (normallashtirilgan), xavfsizlik sarlavhalari', () => {
+    const { blockedPath, SECURITY_HEADERS } = require('../server/services/studentAppProxy');
+    for (const u of ['/student/api/admin/me', '/student/API/Admin', '/student/api//admin', '/student/api/%61dmin', '/student/api/%2561dmin', '/student/api/x/../admin', '/student/admin', '/student/admin.html', '/student/../api/admin'])
+        assert.equal(blockedPath(u), true, u);
+    for (const u of ['/student', '/student/', '/student/api/me', '/student/api/auth/login', '/student/assets/a.js', '/student/administration'])
+        assert.equal(blockedPath(u), false, u);
+    assert.equal(SECURITY_HEADERS['x-frame-options'], 'SAMEORIGIN');
+    assert.match(SECURITY_HEADERS['content-security-policy'], /frame-ancestors 'self'/);
+});
+
+test("parol almashtirish taklifi: oxirgi 4 raqam yoki 6 belgidan qisqa", () => {
+    const { passwordChangeSuggested: s } = require('../server/services/studentAppSelf');
+    assert.equal(s('2233', { phone: '+998901112233' }), true);
+    assert.equal(s('abc12', { phone: '' }), true);
+    assert.equal(s('Kuchli7parol', { phone: '+998901112233' }), false);
+});
