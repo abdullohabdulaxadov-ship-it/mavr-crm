@@ -940,6 +940,8 @@ async function getStateForUser(user, opts = {}) {
         state.leads = Object.fromEntries(LEAD_LANGUAGES.map(lang => [lang, []]));
         state.archive = [];
     }
+    // Marketing moliyasi (target reja va reklama sarfi) — faqat admin/ROP/targetolog; sotuv, ustoz va boshqalarga yuborilmaydi
+    if (!require('../services/marketing').canView(user)) { delete state.targetMonitoringPlan; delete state.targetDailyAdSpend; }
     // Shaxsiy ma'lumot (pasport, PINFL, karta) faqat HR / admin / boshqaruvchi'ga — boshqa rollarga sizmaydi
     if (!canSeeHrPii(user) && Array.isArray(state.hrEmployees)) {
         state.hrEmployees = state.hrEmployees.map(({ cardNumber, passportSeries, pinfl, ...rest }) => rest);
