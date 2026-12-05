@@ -84,7 +84,17 @@ r.get('/home-summary', authRequired, h('GET home summary', async req => {
                       FROM study_ledger WHERE voided_at IS NULL GROUP BY student_id) x WHERE b > 0`),
     ]) : [null, null];
     const todayItems = income ? income.items.filter(x => x.date === today) : [];
-    return { today, leads: leads.rows[0],
+    // Bugungi davomat to'ldirish — D-B1 «Bugun belgilanmagan davomat [N] guruh» va J-AdminHome2 «Davomat to'ldirish [%]»
+    // (bir manba: bugun dars kuni bo'lgan faol guruhlar × faol a'zolar × study_attendance belgilari; ustoz — o'z guruhlari)
+    const tg = [...(await sg.groupsForUser(pool, req.user)).values()].filter(g => g.status === 'active' && !g.archived && (g.weekdays || []).includes(sg.dateWeekday(today)) && (!g.startDate || g.startDate <= today));
+    const tIds = tg.map(g => g.id);
+    const attR = tIds.length ? (await pool.query(`SELECT m.group_id, COUNT(*)::int AS members, COUNT(a.student_id)::int AS marked
+            FROM study_group_members m LEFT JOIN study_attendance a ON a.group_id = m.group_id AND a.student_id = m.student_id AND a.date = $2::date
+           WHERE m.group_id = ANY($1) AND m.status = 'active' GROUP BY 1`, [tIds, today])).rows : [];
+    const attendance = { groups: tIds.length, members: attR.reduce((x, r) => x + r.members, 0), marked: attR.reduce((x, r) => x + r.marked, 0),
+        unmarkedGroups: tg.filter(g => { const r = attR.find(x => x.group_id === g.id); return r && r.marked < r.members; }).length };
+    attendance.pct = attendance.members ? Math.round(attendance.marked / attendance.members * 100) : null;
+    return { today, leads: leads.rows[0], attendance,
         income: income ? { total: todayItems.reduce((acc, x) => acc + x.amount, 0), count: todayItems.length, month: income.total } : null,
         debtors: debt ? debt.rows[0].n : null,
         // D-B1 «Sotuv · oy» / J-AdminHome «Sotuv · yopilgan» — bir xil ro'yxat (to'lovlar soni va summasi)

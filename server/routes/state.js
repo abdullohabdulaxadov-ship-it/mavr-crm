@@ -900,6 +900,8 @@ async function getStateForUser(user, opts = {}) {
             date: lead.date || '',
             createdAt: lead.createdAt || null,
             closedDate: lead.closedDate || null,
+            // salesMonth.closedDate zanjiri (closedDate → updatedAt) admin ko'rinishi bilan bir xil bo'lsin — avval yo'q edi, menejerda «0 sotuv»
+            updatedAt: lead.updatedAt || null,
             paymentClosedSurvey: lead.paymentClosedSurvey ? {
                 actualAmount: lead.paymentClosedSurvey.actualAmount,
                 totalAmount: lead.paymentClosedSurvey.totalAmount,
