@@ -127,8 +127,12 @@ async function intake(row) {
     const campaign = pick(row, 'campaign_name');
     const platform = pick(row, 'platform');
     const lang = detectLanguage(adset, campaign, adName);
+    const viaSite = String(metaId).startsWith('ig:');
+    const srcText = !viaSite ? 'Target orqali — Instagram forma to\'ldirgan'
+        : String(metaId).startsWith('ig:web') ? 'Target (Direct) orqali — sayt orqali ro\'yxatdan o\'tgan'
+        : 'Instagram izoh/Direct orqali — sayt orqali ro\'yxatdan o\'tgan';
 
-    const noteParts = ['Meta forma (2+6)', altName && `Profildagi ism: ${altName}`, altPhone && `Profildagi raqam: ${altPhone}`, lang.label.replace(/^\S+\s/, ''), age && `Yosh: ${age}`, adset && `To'plam: ${adset}`, adName && `Reklama: ${adName}`, platform && `Platforma: ${platform}`].filter(Boolean);
+    const noteParts = [`Manba: ${srcText}`, altName && `Profildagi ism: ${altName}`, altPhone && `Profildagi raqam: ${altPhone}`, lang.label.replace(/^\S+\s/, ''), age && `Yosh: ${age}`, adset && `To'plam: ${adset}`, adName && `Reklama: ${adName}`, platform && `Platforma: ${platform}`].filter(Boolean);
 
     let leadId = '';
     if (!isTest) {
@@ -141,6 +145,7 @@ async function intake(row) {
     }
 
     const summary = [
+        `📍 ${esc(srcText)}`,
         `👤 ${esc(name)}`,
         altName && `👤 Profilda: ${esc(altName)}`,
         `📞 ${esc(phone || '—')}`,
