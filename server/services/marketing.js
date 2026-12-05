@@ -3,12 +3,15 @@
 // Sotuv statistikasi (leadBoard.funnel) bilan bir xil filtr qoidalari (buildFilters, kind=target).
 const leadBoard = require('./leadBoard');
 const ROLE_MENU = require('../../js/roleMenu');
+const COURSE_IDS = new Set(require('../../js/leadStagesV2').COURSES.map(c => c.id).filter(Boolean));
 
 // Kim ko'radi / kim kiritadi (rol kaliti roleMenu.roleKeyOf bo'yicha; boshqaruvchi → admin)
 const VIEW = new Set(['admin', 'rop', 'target']);
 const EDIT = new Set(['admin', 'rop', 'target']);
-// SMS rassilka: faqat admin (boshqaruvchi ham shu kalitda) va targetolog
-const SMS = new Set(['admin', 'target']);
+// OMMAVIY SMS rassilka (D-M2 / J-MktSms auditoriya bo'yicha, server/routes/sms.js massOf): admin (boshqaruvchi ham shu
+// kalitda) va targetolog. ROP — rahbar hali hal qilmagan: eski holat (9e55262 gacha ommaviy yubora olardi) saqlanadi;
+// qaror «yo'q» bo'lsa — shu yerdan 'rop' ni olib tashlash kifoya. Yakka/avto/guruh SMS bu ro'yxatga bog'liq emas.
+const SMS = new Set(['admin', 'target', 'rop']);
 const keyOf = user => ROLE_MENU.roleKeyOf(user);
 const canView = user => VIEW.has(keyOf(user));
 // Qabulxona administratori (realRole administrator) marketing ma'lumotini yozmaydi — eski PATCH /api/state qoidasi
@@ -20,10 +23,17 @@ const UNQUALIFIED = ['yangi-lidlar', 'boglanishga-urinilmoqda', 'sifatsiz-lidlar
 
 const err = (status, message, code) => Object.assign(new Error(message), { status, code });
 const isMonth = s => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(s || ''));
-const isDate = s => /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(String(s || ''));
+// Haqiqiy kalendar sanasi (2026-02-31 rad)
+const isDate = s => { const v = String(s || ''); if (!/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(v)) return false; const d = new Date(v + 'T00:00:00Z'); return !isNaN(d) && d.toISOString().slice(0, 10) === v; };
 const monthNow = () => new Date(Date.now() + 5 * 36e5).toISOString().slice(0, 7); // Toshkent
 const lastDay = m => { const [y, mm] = m.split('-').map(Number); return `${m}-${String(new Date(Date.UTC(y, mm, 0)).getUTCDate()).padStart(2, '0')}`; };
-const num = (v, max = 1e9) => { const n = Number(String(v ?? '').replace(',', '.')); return Number.isFinite(n) && n >= 0 && n <= max ? n : null; };
+// Qat'iy son: number yoki «123» / «12.5» satri. Bo'sh/yo'q maydon 0 GA AYLANMAYDI (null → 400); massiv, hex, «1e3», vergulli kasr — rad
+const num = (v, max = 1e9) => {
+    let n = null;
+    if (typeof v === 'number') n = v;
+    else if (typeof v === 'string' && /^\d+(\.\d+)?$/.test(v.trim())) n = Number(v.trim());
+    return n !== null && Number.isFinite(n) && n >= 0 && n <= max ? n : null;
+};
 const r2 = v => Math.round(v * 100) / 100;
 
 async function getJson(pool, key) {
@@ -34,7 +44,8 @@ async function getJson(pool, key) {
 async function summary(pool, user, query = {}) {
     if (!canView(user)) throw err(403, "Marketing bo'limiga ruxsat yo'q", 'MARKETING_FORBIDDEN');
     const month = isMonth(query.month) ? query.month : monthNow();
-    const course = String(query.course || '');
+    // Kurs: faqat ma'lum kurs id; bo'sh yoki noma'lum — barcha kurslar (standart, Desktop D-M1 / J-TargetHome kabi)
+    const course = COURSE_IDS.has(String(query.course || '')) ? String(query.course) : '';
     const [planAll, spendAll] = await Promise.all([getJson(pool, 'targetMonitoringPlan'), getJson(pool, 'targetDailyAdSpend')]);
     const p = planAll[month] || {};
     const days = Object.entries(spendAll[month] || {}).filter(([d]) => isDate(d) && d.startsWith(month))
@@ -50,7 +61,12 @@ async function summary(pool, user, query = {}) {
           FROM leads WHERE ${where.join(' AND ')}`, params);
     const { leads, qualified, won } = rows[0];
     // Sotuv statistikasi (D-S5 / J-AnSales) bilan aynan bir funksiya: target lidlar voronkasi, o'quvchiga aylanganlar va yopilgan summa
-    const fn = await leadBoard.funnel(pool, user, { course, from: `${month}-01`, to: lastDay(month), kind: 'target' }).catch(() => null);
+    // Xato yashirilmaydi: javobda salesError bilan bildiriladi (bo'lim ishlashda davom etadi)
+    let fn = null, salesError = null;
+    try { fn = await leadBoard.funnel(pool, user, { course, from: `${month}-01`, to: lastDay(month), kind: 'target' }); }
+    catch (e) { console.error('marketing.summary funnel', e); salesError = e.message || 'Sotuv voronkasini hisoblab bo\'lmadi'; }
+    // Reklama sarfi kurslarga bo'linmaydi (kunlik kiritish butun markaz uchun) — kurs tanlansa narx ko'rsatkichlari hisoblanmaydi
+    const split = !course;
     const plan = {
         budget: Number(p.budget) || 0, leads: Number(p.lidSoni) || 0, qualified: Number(p.kvalLidSoni) || 0,
         qualPct: Number.isFinite(Number(p.kvalLidPct)) && p.kvalLidPct !== null && p.kvalLidPct !== '' ? Number(p.kvalLidPct) : null,
@@ -63,14 +79,16 @@ async function summary(pool, user, query = {}) {
         plan: Object.values(p).length ? plan : null,
         fact: {
             spend, leads, qualified, won, reportedLeads,
-            cpl: spend && leads ? r2(spend / leads) : null,
-            cpql: spend && qualified ? r2(spend / qualified) : null,
+            cpl: split && spend && leads ? r2(spend / leads) : null,
+            cpql: split && spend && qualified ? r2(spend / qualified) : null,
             qualPct: leads ? Math.round(qualified / leads * 1000) / 10 : null,
             // CAC (lid → o'quvchi): sarf / o'quvchiga aylangan target lidlar
-            cac: spend && won ? r2(spend / won) : null,
+            cac: split && spend && won ? r2(spend / won) : null,
         },
+        spendByCourse: split, spendNote: split ? null : "Sarf kursga bo'linmagan — lid narxi, sifatli lid narxi va CAC faqat «Barcha kurslar»da",
         days,
         sales: fn ? { leads: fn.total, won: fn.won, conversion: fn.conversion, closedSum: fn.closedSum } : null,
+        salesError,
     };
 }
 
