@@ -75,7 +75,7 @@ r.get('/home-summary', authRequired, h('GET home summary', async req => {
     // Menejerlar kesimi — faqat rahbariyat va ROP (o'z jamoasi); menejer — faqat o'zi, targetolog — faqat target jami
     const showMgrs = finance || key === 'rop';
     const named = showMgrs ? sales.rows.filter(x => x.name) : [];
-    const sum = k => sales.rows.reduce((acc, x) => acc + Number(x[k] || 0), 0);
+    const sum = k => sales.rows.filter(x => x.id).reduce((acc, x) => acc + Number(x[k] || 0), 0); // menejersiz to'lovlar sotuvga kirmaydi (maosh oboroti kabi)
     const mid = key === 'sotuv' || req.user.role === 'sales_manager' ? (scope.managerIds || [])[0] : null;
     const mine = mid ? sales.rows.find(x => x.id === mid) : null;
     const [income, debt] = finance ? await Promise.all([
@@ -93,6 +93,10 @@ r.get('/home-summary', authRequired, h('GET home summary', async req => {
            WHERE m.group_id = ANY($1) AND m.status = 'active' GROUP BY 1`, [tIds, today])).rows : [];
     const attendance = { groups: tIds.length, members: attR.reduce((x, r) => x + r.members, 0), marked: attR.reduce((x, r) => x + r.marked, 0),
         unmarkedGroups: tg.filter(g => { const r = attR.find(x => x.group_id === g.id); return r && r.marked < r.members; }).length };
+    // D-B1 «Bugun darslar» — o'sha guruhlar (vaqt · nom · a'zolar · ustoz); avval brauzerdagi eski jadvaldan olinib «Bugun dars yoʻq» chiqardi
+    const tNames = tg.length ? new Map((await pool.query(`SELECT id, name FROM hr_employees WHERE id = ANY($1)`, [tg.map(g => g.teacherId).filter(Boolean)])).rows.map(x => [x.id, x.name])) : new Map();
+    attendance.lessons = tg.map(g => ({ id: g.id, time: String(g.timeStart || '').slice(0, 5), name: g.name || '', members: attR.find(x => x.group_id === g.id)?.members || 0,
+        teacher: String(tNames.get(g.teacherId) || '').split(/\s+/)[0] })).sort((x, y) => x.time.localeCompare(y.time));
     attendance.pct = attendance.members ? Math.round(attendance.marked / attendance.members * 100) : null;
     return { today, leads: leads.rows[0], attendance,
         income: income ? { total: todayItems.reduce((acc, x) => acc + x.amount, 0), count: todayItems.length, month: income.total } : null,
