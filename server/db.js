@@ -1707,36 +1707,20 @@ function hrAvatarFor(e, prev) {
     return TEAM_AV.pickTeamAvatar(e.id, TEAM_AV.guessGender(e.name, e.gender));
 }
 
-// HR (admin/boshqaruvchi bo'lmagan) xodimlar ro'yxatini saqlaganda imtiyozli yozuvlar himoyasi.
-// Imtiyozli = lavozimi admin/boshqaruvchi/qabulxona (js/roleMenu.js isPrivilegedRole — create-user/sync-roles bilan
-// yagona ro'yxat), yoki login hisobi shunday rolda, yoki asosiy admin. Eski klient bulk-save'ni buzmaslik uchun
-// so'rov rad etilmaydi: (a) imtiyozli yozuv o'zgarishsiz (bazadagi holicha) saqlanadi, (b) hech bir yozuvga
-// imtiyozli lavozim/akkaunt qo'yilmaydi, (c) imtiyozli yozuv ro'yxatdan chiqarilsa — qaytadan qo'shiladi.
+// HR (admin/boshqaruvchi bo'lmagan) xodimlar ro'yxatini saqlaganda — RUXSAT RO'YXATI (server/services/hrAccess.js
+// hrCanManage — create-user, sync-roles, sessiya tugatish bilan YAGONA qoida). Eski klient bulk-save'ni buzmaslik
+// uchun so'rov rad etilmaydi, lekin:
+//   (a) OLDINGI holati oddiy bo'lmagan yozuv — TO'LIQ muzlatilgan (barcha maydonlar, holat; bazadagi holicha qoladi);
+//   (b) ro'yxatdan chiqarilgan bunday yozuv qaytadan qo'shiladi;
+//   (c) o'zgarishdan KEYINGI holati oddiy bo'lmagan yozuv (ism/rol/login har qanday birikmada) — eski holicha
+//       qoladi, yangi bo'lsa qo'shilmaydi.
 // Har bir rad etilgan o'zgarish warnings[] ga yoziladi (PATCH javobida qaytadi).
 async function guardHrPrivilegedEmployees(client, employees) {
-    const { isPrivilegedRole } = require('../js/roleMenu');
-    const { isPrivilegedKind } = require('../js/salaryRules');
-    const { hrLoginKey } = require('./middleware/auth');
+    const A = require('./services/hrAccess');
     const warnings = [];
     if (!Array.isArray(employees)) return { employees, warnings };
     const prevRows = (await client.query('SELECT * FROM hr_employees')).rows;
-    // Imtiyozli akkauntlar login kaliti bo'yicha (telefon — oxirgi 9 raqam, boshqasi — kichik harf):
-    // '901112233', '+998 90 111 22 33' va '+998901112233' — bitta akkaunt
-    const privUsers = new Set((await client.query(
-        'SELECT email FROM users WHERE role = ANY($1::text[])',
-        [require('../js/roleMenu').HR_FORBIDDEN_ROLES])).rows.map(r => hrLoginKey(r.email)).filter(Boolean));
-    privUsers.add(hrLoginKey('admin'));
-    const loginPriv = login => { const k = hrLoginKey(login); return !!k && privUsers.has(k); };
-    // HR_PROTECTED_TARGET (js/roleMenu.js isHrProtectedRole): ROP/HR — HR ularning rolini/loginini o'zgartirmaydi,
-    // hech kimga rop/hr lavozimini yoki ROP/HR akkaunti loginini bermaydi. Maosh turiga ta'sir qilmaydi.
-    const { isHrProtectedRole } = require('../js/roleMenu');
-    const protUsers = new Set((await client.query("SELECT email, role FROM users WHERE role <> 'student'")).rows
-        .filter(r => isHrProtectedRole(r.role)).map(r => hrLoginKey(r.email)).filter(Boolean));
-    const loginProt = login => { const k = hrLoginKey(login); return !!k && protUsers.has(k); };
-    // Imtiyozli yozuv: maosh qoidasi bo'yicha rahbar/boshqaruvchi/qabulxona (js/salaryRules.js salaryKindOf —
-    // rol VA ism, /api/v2/salary bilan aynan bir xil), roleMenu ro'yxatidagi lavozim yoki imtiyozli akkaunt logini
-    const recPriv = r => isPrivilegedKind(r) || isPrivilegedRole(r.role);
-    const rowPriv = r => recPriv(r) || loginPriv(r.login);
+    const idx = await A.loadAccountIndex(client);
     const toEmp = r => ({
         id: r.id, name: r.name, firstName: r.first_name || '', lastName: r.last_name || '',
         role: r.role, login: r.login || '', phone: r.phone || '', email: r.email || '',
@@ -1746,57 +1730,34 @@ async function guardHrPrivilegedEmployees(client, employees) {
         address: r.address || '', lang: r.lang || 'english', langs: String(r.langs || '').split(',').filter(Boolean),
         trialGroupLink: r.trial_group_link || '', avatar: r.avatar || ''
     });
+    const canPrev = r => A.hrCanManage(A.fromRow(r), idx);
+    const same = (a, b) => JSON.stringify(a ?? '') === JSON.stringify(b ?? '');
     const prevById = new Map(prevRows.map(r => [r.id, r]));
     const seen = new Set();
     const out = [];
     for (const e of employees) {
         if (!e || typeof e !== 'object') { out.push(e); continue; }
         const prev = prevById.get(e.id);
-        if (seen.has(e.id) && prev && rowPriv(prev)) continue;
+        const locked = prev && !canPrev(prev);
+        if (seen.has(e.id) && locked) continue;
         seen.add(e.id);
-        if (prev && rowPriv(prev)) {
+        if (locked) {
             const keep = toEmp(prev);
-            const changed = ['name', 'role', 'login', 'status', 'phone', 'department'].some(k => e[k] !== undefined && String(e[k] ?? '') !== String(keep[k] ?? ''));
-            if (changed) warnings.push(`«${prev.name}» — imtiyozli xodim, HR o'zgartira olmaydi`);
+            if (Object.keys(keep).some(k => k !== 'avatar' && e[k] !== undefined && !same(e[k], keep[k])))
+                warnings.push(`«${prev.name}» — oddiy xodim emas (rahbar/boshqaruvchi/qabulxona/ROP/HR), HR o'zgartira olmaydi`);
             out.push(keep);
             continue;
         }
-        const next = { ...e };
-        if (recPriv(next)) {
-            warnings.push(`«${next.name || next.id}» — imtiyozli lavozim/xodim (${next.role}) HR tomonidan berilmaydi`);
-            if (!prev) continue; // yangi imtiyozli yozuv qo'shilmaydi
-            // Rol ham, ism ham (ism orqali maosh turi o'zgaradi) — avvalgi holicha
-            next.role = prev.role;
-            next.name = prev.name;
-            next.firstName = prev.first_name || '';
-            next.lastName = prev.last_name || '';
+        if (!A.hrCanManage(e, idx)) {
+            warnings.push(`«${typeof e.name === 'string' && e.name ? e.name : e.id}» — o'zgarishdan keyin oddiy xodim bo'lmaydi (lavozim/ism/login), HR saqlay olmaydi`);
+            if (prev) out.push(toEmp(prev)); // eski holicha; yangi yozuv qo'shilmaydi
+            continue;
         }
-        if (loginPriv(next.login)) {
-            warnings.push(`«${next.name || next.id}» — imtiyozli akkauntga (${next.login}) ulab bo'lmaydi`);
-            next.login = prev ? (prev.login || '') : '';
-        }
-        if (prev && (isHrProtectedRole(prev.role) || loginProt(prev.login))) {
-            // ROP/HR yozuvi: lavozim va login avvalgi holicha (boshqa maydonlar tahrirlanadi)
-            if ((next.role !== undefined && String(next.role ?? '') !== String(prev.role ?? ''))
-                || (next.login !== undefined && String(next.login ?? '') !== String(prev.login ?? '')))
-                warnings.push(`«${prev.name}» — ROP/HR xodimining lavozimi va loginini HR o'zgartira olmaydi`);
-            next.role = prev.role; next.login = prev.login || '';
-        } else {
-            if (isHrProtectedRole(next.role)) {
-                warnings.push(`«${next.name || next.id}» — ROP/HR lavozimini HR bera olmaydi`);
-                if (!prev) continue;
-                next.role = prev.role;
-            }
-            if (loginProt(next.login)) {
-                warnings.push(`«${next.name || next.id}» — ROP/HR akkauntiga (${next.login}) ulab bo'lmaydi`);
-                next.login = prev ? (prev.login || '') : '';
-            }
-        }
-        out.push(next);
+        out.push({ ...e });
     }
     for (const r of prevRows) {
-        if (!seen.has(r.id) && rowPriv(r)) {
-            warnings.push(`«${r.name}» — imtiyozli xodim, HR ro'yxatdan o'chira olmaydi`);
+        if (!seen.has(r.id) && !canPrev(r)) {
+            warnings.push(`«${r.name}» — oddiy xodim emas, HR ro'yxatdan o'chira olmaydi`);
             out.push(toEmp(r));
         }
     }
@@ -1810,10 +1771,6 @@ async function saveHrEmployeesData(client, employees) {
     await guardBulkDelete(client, 'hr_employees', 'Xodimlar', employees);
     // Avatar holat (state) orqali kelmaydi: o'chirib qayta yozishda mavjudini saqlaymiz
     const prevRows = (await client.query('SELECT id, avatar, card_number, passport_series, pinfl, role, status, login FROM hr_employees')).rows;
-    // Lavozim yoki holat o'zgarsa maosh hisobi (salaryV2, 60 s kesh) darhol yangilansin
-    const prevKind = new Map(prevRows.map(r => [r.id, `${r.role}|${r.status || 'active'}`]));
-    const salaryDirty = employees.length !== prevRows.length
-        || employees.some(e => prevKind.get(e.id) !== `${e.role || 'employee'}|${e.status || 'active'}`);
     const prevAvatars = new Map(prevRows.map(r => [r.id, r.avatar || '']));
     // Shaxsiy maydonlar (karta, pasport, PINFL) HR bo'lmagan rollarga yuborilmaydi — ular saqlaganda
     // kalit umuman kelmaydi; bunday holatda eski qiymat o'chib ketmasin
@@ -1846,7 +1803,8 @@ async function saveHrEmployeesData(client, employees) {
     const deactivated = (employees || []).filter(e => (e.status || 'active') !== 'active' && e.login
         && (!prevById.has(e.id) || (prevById.get(e.id).status || 'active') === 'active' || prevById.get(e.id).login !== e.login)).map(e => e.login);
     if (deactivated.length) await require('./middleware/auth').revokeSessionsForBlockedLogins(client, deactivated);
-    if (salaryDirty) { try { require('./services/salaryV2').invalidate(); } catch { /* ixtiyoriy */ } }
+    // Maosh turi ism orqali ham o'zgaradi (salaryKindOf) — har saqlashda kesh tozalanadi (commitdan keyin ham: patchState)
+    try { require('./services/salaryV2').invalidate(); } catch { /* ixtiyoriy */ }
 }
 
 async function getJsonData(key) {
@@ -3940,7 +3898,11 @@ async function patchState(partial, opts = {}) {
         if (partial.archive !== undefined) await saveJsonData(client, 'archive', partial.archive);
     });
     // HR holati (faol/nofaol) kirish huquqiga ta'sir qiladi — commitdan keyin ham keshni tozalash
-    if (partial.hrEmployees) { try { require('./middleware/auth').invalidateHrStatusCache(); } catch { /* ixtiyoriy */ } }
+    if (partial.hrEmployees) {
+        try { require('./middleware/auth').invalidateHrStatusCache(); } catch { /* ixtiyoriy */ }
+        // hrEmployees saqlandi — /api/v2/salary darhol yangilansin (commitdan keyin: eski snapshot keshda qolmasin)
+        try { require('./services/salaryV2').invalidate(); } catch { /* ixtiyoriy */ }
+    }
     return { warnings };
 }
 

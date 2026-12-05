@@ -944,6 +944,13 @@ async function getStateForUser(user, opts = {}) {
     if (!canSeeHrPii(user) && Array.isArray(state.hrEmployees)) {
         state.hrEmployees = state.hrEmployees.map(({ cardNumber, passportSeries, pinfl, ...rest }) => rest);
     }
+    // HR (admin/boshqaruvchi emas): oddiy bo'lmagan xodimlar ID'lari — UI ularda Tahrirlash/O'chirish/Nofaol ko'rsatmaydi
+    // (qoida server/services/hrAccess.js hrCanManage; server baribir rad etadi). Faqat o'qish uchun, PATCH'da e'tiborsiz.
+    if (!(user?.role === 'admin' && user?.realRole !== 'administrator') && Array.isArray(state.hrEmployees)) {
+        const A = require('../services/hrAccess');
+        const idx = await A.loadAccountIndex(pool);
+        state.hrLockedIds = state.hrEmployees.filter(e => !A.hrCanManage(e, idx)).map(e => e.id);
+    }
     if (lite) {
         delete state.leads; state.leadsDeferred = true;
         // /api/state/core bilan bir xil versiya — birinchi 30 soniyalik tekshiruv ham 204 bo'lsin

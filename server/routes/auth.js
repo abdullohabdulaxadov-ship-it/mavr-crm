@@ -15,28 +15,30 @@ const router = express.Router();
 
 // Ochiq ro'yxatdan o'tish o'chirilgan — faqat /create-user orqali (admin tomonidan)
 // HR amallari: HR menejer (role 'hr') — admin bilan birga xodim hisoblarini boshqaradi
-// Yagona ro'yxat (js/roleMenu.js HR_FORBIDDEN_ROLES) — hrEmployees saqlash va Jamoa UI ham shundan oladi
-const { HR_FORBIDDEN_ROLES, isPrivilegedRole } = require('../../js/roleMenu');
-const PRIVILEGED_ROLES = new Set(HR_FORBIDDEN_ROLES);
-const { isPrivilegedKind } = require('../../js/salaryRules');
+// HR ruxsati — YAGONA qoida (ruxsat ro'yxati): server/services/hrAccess.js hrCanManage. HR faqat oddiy xodimlarni
+// (yozuv + akkaunt) boshqaradi; o'zgarishdan OLDINGI va KEYINGI holat ham oddiy bo'lishi shart — aks holda 403.
+const HRA = require('../services/hrAccess');
 const { hrLoginKey } = require('../middleware/auth');
-// Login (har qanday yozuvda) imtiyozli users akkauntiga yoki asosiy adminga mos keladimi (hrLoginKey qoidasi)
-async function isPrivilegedLogin(login) {
-    const key = hrLoginKey(login);
-    if (!key) return false;
-    if (key === hrLoginKey('admin')) return true;
-    const { rows } = await pool.query('SELECT email FROM users WHERE role = ANY($1::text[])', [HR_FORBIDDEN_ROLES]);
-    return rows.some(r => hrLoginKey(r.email) === key);
+// HR uchun tekshiruv: before — mavjud yozuv(lar) va akkaunt(lar); after — yangi yozuv (ism/rol/login birikmalari) va
+// akkaunt roli. true — ruxsat.
+async function hrMayWrite({ employeeId, logins = [], names = [], roles = [], accountRole }) {
+    const idx = await HRA.loadAccountIndex(pool);
+    if (accountRole !== undefined && !HRA.isOrdinaryAccountRole(accountRole)) return false;
+    const rows = (await pool.query('SELECT id, name, role, login, first_name, last_name FROM hr_employees')).rows;
+    const target = employeeId ? rows.find(r => r.id === String(employeeId)) : null;
+    const keys = new Set([...logins, target?.login].map(hrLoginKey).filter(Boolean));
+    // before: maqsad yozuv, shu loginlarga bog'langan barcha yozuvlar va akkauntlar
+    const linked = rows.filter(r => r === target || keys.has(hrLoginKey(r.login)));
+    if (linked.some(r => !HRA.hrCanManage(HRA.fromRow(r), idx))) return false;
+    if ([...logins, target?.login].some(l => !HRA.accountOrdinary(l, idx))) return false;
+    // after: ism × rol × login — har qanday birikma oddiy bo'lsin
+    const ns = [...names, target?.name].filter(v => v !== undefined && v !== null);
+    const rs = [...roles, target?.role].filter(v => v !== undefined && v !== null);
+    const ls = logins.filter(v => v !== undefined && v !== null);
+    for (const name of ns.length ? ns : ['']) for (const role of rs.length ? rs : ['']) for (const login of ls.length ? ls : [''])
+        if (!HRA.hrCanManage({ name, role, login }, idx)) return false;
+    return true;
 }
-// HR_PROTECTED_TARGET: ROP va HR akkauntlari (js/roleMenu.js isHrProtectedRole) — login kaliti bo'yicha (hrLoginKey)
-const { isHrProtectedRole } = require('../../js/roleMenu');
-async function isHrProtectedLogin(login) {
-    const key = hrLoginKey(login);
-    if (!key) return false;
-    const { rows } = await pool.query("SELECT email, role FROM users WHERE role <> 'student'");
-    return rows.some(r => isHrProtectedRole(r.role) && hrLoginKey(r.email) === key);
-}
-const HR_PROTECTED_MSG = { error: "HR ROP yoki HR rolini bera olmaydi va ROP/HR akkaunti (yoki uning HR yozuvi) parolini, rolini, loginini o'zgartira olmaydi", code: 'HR_PROTECTED_TARGET' };
 // create-user muvaffaqiyatli — maosh hisobi (salaryV2, 60 s kesh) darhol yangilansin (yangi xodim/rol)
 const invalidateSalary = () => { try { require('../services/salaryV2').invalidate(); } catch { /* ixtiyoriy */ } };
 const isHrActor = req => !req.user?.imp && ['hr', 'hr-menejer'].includes(req.user?.realRole || req.user?.role);
@@ -91,30 +93,14 @@ router.post('/create-user', authRequired, async (req, res) => {
         const employee = body.employee ? { ...body.employee, ...(body.employee.id !== undefined ? { id: T.normId(body.employee.id) } : {}) } : body.employee;
         const employeeId = body.employeeId === undefined || body.employeeId === null ? body.employeeId : T.normId(body.employeeId);
         const { name, login, password, role, salesManagerId, previousLogin, operation } = body;
-        if (actorHr && (PRIVILEGED_ROLES.has(role) || isPrivilegedRole(role)))
-            return res.status(403).json({ error: "HR imtiyozli rol (admin, boshqaruvchi, administrator) bera olmaydi" });
-        // HR yozuvi maosh bo'yicha imtiyozli turga (rahbar/boshqaruvchi/qabulxona) tushmasin — rol ham, ism ham
-        // (js/salaryRules.js salaryKindOf — /api/v2/salary bilan yagona qoida); imtiyozli HR yozuviga HR tegmaydi
-        if (actorHr && (isPrivilegedRole(employee?.role) || isPrivilegedKind({ name: employee?.name, role: employee?.role })
-            || isPrivilegedKind({ name, role: employee?.role || '' })))
-            return res.status(403).json({ error: "HR imtiyozli lavozim bera olmaydi", code: 'HR_PRIVILEGED_ROLE' });
-        if (actorHr && employeeId) {
-            const { rows: [target] } = await pool.query('SELECT name, role, login FROM hr_employees WHERE id = $1', [String(employeeId)]);
-            if (target && (isPrivilegedRole(target.role) || isPrivilegedKind(target) || await isPrivilegedLogin(target.login)))
-                return res.status(403).json({ error: "HR imtiyozli xodim yozuvini o'zgartira olmaydi", code: 'HR_PRIVILEGED_ROLE' });
-        }
-        // HR hech bir yozuvga imtiyozli akkauntning loginini (har qanday yozuvda: '901112233', '+998 90 ...') qo'ya olmaydi
-        if (actorHr && (await isPrivilegedLogin(login) || await isPrivilegedLogin(employee?.login)))
-            return res.status(403).json({ error: "HR imtiyozli akkauntga ulab bo'lmaydi", code: 'HR_PRIVILEGED_ROLE' });
-        // HR_PROTECTED_TARGET: HR rop/hr rolini bera olmaydi, ROP/HR akkaunti va uning HR yozuviga tegmaydi
         if (actorHr) {
-            if (isHrProtectedRole(role) || isHrProtectedRole(employee?.role)) return res.status(403).json(HR_PROTECTED_MSG);
-            if (employeeId) {
-                const { rows: [t] } = await pool.query('SELECT role, login FROM hr_employees WHERE id = $1', [String(employeeId)]);
-                if (t && (isHrProtectedRole(t.role) || await isHrProtectedLogin(t.login))) return res.status(403).json(HR_PROTECTED_MSG);
-            }
-            if (await isHrProtectedLogin(login) || await isHrProtectedLogin(employee?.login) || await isHrProtectedLogin(previousLogin))
-                return res.status(403).json(HR_PROTECTED_MSG);
+            const accountRole = ['admin', 'teacher', 'sales_manager', 'rop', 'employee', 'targetolog', 'administrator', 'boshqaruvchi', 'yordamchi', 'hr', 'tozalovchi'].includes(role) ? role : 'employee';
+            if (!HRA.roleTextOrdinary(role) || !await hrMayWrite({
+                employeeId, accountRole,
+                logins: [login, previousLogin, employee?.login],
+                names: [name, employee?.name, employee && `${employee.firstName || ''} ${employee.lastName || ''}`.trim()].filter(Boolean),
+                roles: employee?.role !== undefined ? [employee.role] : [],
+            })) return res.status(403).json(HRA.DENY);
         }
         if (!name?.trim() || !login?.trim() || !password)
             return res.status(400).json({ error: 'Ism, login va parol talab qilinadi' });
@@ -138,9 +124,7 @@ router.post('/create-user', authRequired, async (req, res) => {
             const taken = await findHrEmployeeByLogin(targetLogin, employeeId);
             if (taken) return res.status(409).json({ error: 'Bu telefon-login boshqa xodimga biriktirilgan' });
         }
-        if (actorHr && existing && PRIVILEGED_ROLES.has(existing.role))
-            return res.status(403).json({ error: "HR imtiyozli akkauntni o'zgartira olmaydi" });
-        if (actorHr && existing && isHrProtectedRole(existing.role)) return res.status(403).json(HR_PROTECTED_MSG);
+        if (actorHr && existing && !HRA.isOrdinaryAccountRole(existing.role)) return res.status(403).json(HRA.DENY);
         // Rahbar qarori: yangi xodim — parol, jins va tug'ilgan sana majburiy (desktop D-H7 va Jamoa J-HREmployeeEdit)
         if (operation === 'create') {
             const birth = String(employee?.birthDate || '').trim();
@@ -240,17 +224,15 @@ router.post('/sync-roles', authRequired, async (req, res) => {
             || ['login', 'role', 'name'].some(k => !T.isText(en[k])) || (!T.isText(en.salesManagerId) && T.normId(en.salesManagerId) === null)))
             return res.status(400).json({ error: "sync-roles: noto'g'ri turdagi maydon", code: 'HR_BAD_TYPE' });
         const validRoles = ['admin', 'teacher', 'sales_manager', 'rop', 'employee', 'targetolog', 'administrator', 'boshqaruvchi', 'yordamchi', 'hr', 'tozalovchi'];
-        // HR imtiyozli rol bera olmaydi va imtiyozli akkauntga tega olmaydi — jim o'tkazib yubormasdan 403
-        // (aks holda Jamoa/CRM HR yozuvini baribir saqlab, lavozim maoshga o'tib ketardi)
+        // HR: har bir yozuv (akkaunt + unga bog'langan HR yozuvlari) oldin ham, keyin ham oddiy bo'lishi shart
+        // (server/services/hrAccess.js) — jim o'tkazib yubormasdan 403
         if (actorHr) {
             for (const entry of entries) {
                 const login = entry?.login?.trim();
                 if (!login) continue;
-                const user = PRIVILEGED_ROLES.has(entry?.role) ? null : await findUserByEmail(login);
-                if (PRIVILEGED_ROLES.has(entry?.role) || (user && PRIVILEGED_ROLES.has(user.role)) || login === 'admin')
-                    return res.status(403).json({ error: "HR imtiyozli lavozim (admin, boshqaruvchi, qabulxona) bera olmaydi va bunday akkauntni o'zgartira olmaydi", code: 'HR_PRIVILEGED_ROLE' });
-                if (isHrProtectedRole(entry?.role) || (user && isHrProtectedRole(user.role)) || await isHrProtectedLogin(login))
-                    return res.status(403).json(HR_PROTECTED_MSG);
+                if (!HRA.roleTextOrdinary(entry.role) || (validRoles.includes(entry.role) && !HRA.isOrdinaryAccountRole(entry.role))
+                    || !await hrMayWrite({ logins: [login], names: entry.name ? [entry.name] : [] }))
+                    return res.status(403).json(HRA.DENY);
             }
         }
         let updated = 0;

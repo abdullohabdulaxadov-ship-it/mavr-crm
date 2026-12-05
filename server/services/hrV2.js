@@ -311,7 +311,7 @@ async function staffProfile(pool, user, id) {
         penalties: { total: pen.total, count: pen.count, items: pen.penalties },
         sensitive: Object.fromEntries(Object.entries(SENSITIVE).map(([k, col]) => [k, mask(k, e[col])])),
         reveals: reveals.map(r => ({ field: r.field, actor: r.actor_name, at: r.at })),
-        can: { reveal: admin, impersonate: admin && Boolean(u), manualFace: admin, endSession: true, gender: admin },
+        can: { reveal: admin, impersonate: admin && Boolean(u), manualFace: admin, endSession: await hrManages(pool, user, e), gender: admin },
     };
 }
 
@@ -337,10 +337,18 @@ async function reveal(pool, user, id, field, actor) {
     return { field, value: e.v || '' };
 }
 
+// HR (admin/boshqaruvchi emas) faqat oddiy xodimlarga — YAGONA qoida server/services/hrAccess.js hrCanManage
+async function hrManages(pool, user, row) {
+    if (isAdmin(user)) return true;
+    const A = require('./hrAccess');
+    return A.hrCanManage(A.fromRow(row), await A.loadAccountIndex(pool));
+}
+
 async function endSession(pool, user, id, sessionId) {
     requireHr(user);
-    const { rows: [e] } = await pool.query('SELECT login FROM hr_employees WHERE id = $1', [String(id)]);
+    const { rows: [e] } = await pool.query('SELECT name, role, login, first_name, last_name FROM hr_employees WHERE id = $1', [String(id)]);
     if (!e?.login) throw httpError(404, 'Xodim topilmadi');
+    if (!await hrManages(pool, user, e)) throw httpError(403, require('./hrAccess').DENY.error);
     const r = await pool.query(`DELETE FROM sessions WHERE id = $1 AND user_id = (SELECT id FROM users WHERE LOWER(email) = LOWER($2) LIMIT 1)`, [String(sessionId), e.login]);
     if (!r.rowCount) throw httpError(404, 'Sessiya topilmadi');
     return { ok: true };

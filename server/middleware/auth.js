@@ -43,12 +43,8 @@ function signToken(user, { impersonatedBy = null } = {}) {
 const INACTIVE_MESSAGE = "Hisobingiz faol emas — HR'ga murojaat qiling";
 const HR_STATUS_TTL = 15 * 1000;
 let hrStatusCache = null;
-function hrLoginKey(login) {
-    const raw = String(login || '').trim();
-    const digits = raw.replace(/\D/g, '');
-    if (/^[+\d\s().-]+$/.test(raw) && digits.length >= 9) return 'p:' + digits.slice(-9);
-    return raw ? 'l:' + raw.toLowerCase() : '';
-}
+// Login kaliti — yagona qoida server/services/hrAccess.js loginKey (HR ruxsat qoidasi bilan umumiy)
+const hrLoginKey = login => require('../services/hrAccess').loginKey(login);
 function invalidateHrStatusCache() { hrStatusCache = null; }
 const PRIV_ACCOUNT_ROLES = new Set(['admin', 'boshqaruvchi', 'administrator']);
 const lowLogin = v => String(v || '').trim().toLowerCase();
