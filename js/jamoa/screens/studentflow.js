@@ -88,7 +88,8 @@ export function studentActions(id, d) {
     perm.canManualDebit ? ['Qarzdorlikka kiritish', 'debt'] : null,
     perm.canRequestRefund ? ["Qaytarish so'rovlari", `#/student/${encodeURIComponent(id)}/refunds`] : null,
     d.twoSix?.canEdit ? ['2+6 faollashgan sana', 'ts'] : null,
-    mgr ? ['Ilovaga kirish (platforma)', 'app'] : null,
+    // Ilova logini: sotuv menejeri (o'z o'quvchisi), ROP, admin, qabulxona — server PUT /api/students/:id/app-login tekshiradi
+    mgr || ['sales', 'rec', 'manager'].includes(store.cab) ? ['Ilovaga kirish (platforma)', 'app'] : null,
   ].filter(Boolean);
   const it = ([t, a]) => `<${a.startsWith('#') ? `a href="${a}"` : `button type="button" data-a="${a}"`} style="display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;box-sizing:content-box;padding:10px 0;border:0;border-bottom:1px solid rgba(22,35,59,.07);background:transparent;font-size:14px;color:#16233B;width:100%;text-align:left;text-decoration:none"><span style="font-weight:600">${esc(t)}</span><b style="white-space:nowrap"> <span style="color:#9AA6BD">›</span></b></${a.startsWith('#') ? 'a' : 'button'}>`;
   const sub = [s.name, (d.groups || []).map(g => g.name).join(', ')].filter(Boolean).join(' · ');

@@ -301,6 +301,8 @@ app.use('/api/schools/finance', createSchoolFinanceRouter({
 app.use('/api/schools', schoolsRoutes);
 app.use('/api/groups', groupsRoutes);
 app.use('/api/import', require('./routes/importTwoSix'));
+// Student App login/parol — sotuv menejeri (o'z o'quvchisi), ROP (jamoasi), admin/boshqaruvchi/qabulxona (hammasi)
+app.use('/api/students', require('./routes/studentAppLogin'));
 app.use('/api/students', createStudentRouter({
     authRequired: require('./middleware/auth').authRequired,
     roster: require('./services/studentRoster').createService({

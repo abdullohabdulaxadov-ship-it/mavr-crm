@@ -22,3 +22,21 @@ test("unhide qilingan: eskirgan tab isStaffDemo/demoForEmployeeId'ni qaytara olm
 test("yangi yozuv (bazada yo'q) — klientniki o'zgarmaydi", () => {
     assert.deepStrictEqual(mergeServerOwnedStudentKeys({ id: 'n', isStaffDemo: true }, undefined), { id: 'n', isStaffDemo: true });
 });
+
+// Student App paroli (2026-12-05): klient hash yubora olmaydi, eskirgan tab hash/loginni o'chira olmaydi, GET'da hash yo'q
+test('passwordHash: bazadagisi saqlanadi, klientniki e\'tiborsiz; login eskirgan tabda o\'chmaydi; publicStudent hash bermaydi', () => {
+    const { mergeServerOwnedStudentKeys: merge, publicStudent } = require('../server/services/studentExtraMerge');
+    const stored = { passwordHash: '$2a$10$abc', login: '+998901112233' };
+    const a = merge({ id: 's1', name: 'A', passwordHash: '$2a$10$evil', hasAppPassword: true }, stored);
+    assert.equal(a.passwordHash, '$2a$10$abc');
+    assert.equal(a.hasAppPassword, undefined);
+    assert.equal(a.login, '+998901112233');
+    const b = merge({ id: 's2', passwordHash: '$2a$10$evil' }, {});
+    assert.equal(b.passwordHash, undefined);
+    const c = merge({ id: 's3', passwordHash: '$2a$10$evil' }, undefined);
+    assert.equal(c.passwordHash, undefined);
+    const p = publicStudent({ id: 's1', login: 'x', passwordHash: '$2a$10$abc' });
+    assert.equal(p.passwordHash, undefined);
+    assert.equal(p.hasAppPassword, true);
+    assert.deepEqual(publicStudent({ id: 's4' }), { id: 's4' });
+});

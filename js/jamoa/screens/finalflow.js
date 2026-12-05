@@ -64,15 +64,26 @@ route('/appadmin', async ({ q }) => {
 });
 
 // ── J-AppLogin: o'quvchini platformaga qo'shish (login/parol + kurs) ───────
+// Rahbar qarori: sotuv menejeri (o'z o'quvchisi), ROP (jamoasi), admin/qabulxona — PUT /api/students/:id/app-login.
+// Parol faqat shu oynada, saqlangandan keyin BIR MARTA ko'rsatiladi (o'quvchiga aytish uchun) — keyin hech qayerda yo'q.
 export function appLogin(id, name = '') {
   const list = store.state.students || []; const s = list.find(x => x.id === id) || { id, name };
   const mc = store.state.mobileContent || {}; const courses = (mc.courses || []).filter(c => !s.subject || (c.lang || 'english') === s.subject);
   const cur = (mc.courses || []).find(c => c.id === s.platformCourseId);
+  const digits = String(s.phone || '').replace(/\D/g, '');
+  const sugLogin = digits.length >= 9 ? '+998' + digits.slice(-9) : '';
   open(`<h3>Ilovaga kirish</h3><div style="font-size:12px;font-weight:700;letter-spacing:.04em;color:${C.muted}">TALABA</div>
     ${card(`<div style="display:flex;align-items:center;gap:12px">${avatar(s.name || name || "O'quvchi", 48)}<div style="flex:1;min-width:0"><b style="font-size:16px">${esc(s.name || name || "O'quvchi")}</b><div data-sub style="font-size:12.5px;color:${C.muted}">${esc([s.serialCode || s.code ? 'ID ' + (s.serialCode || s.code) : ''].filter(Boolean).join(' · ') || '…')}</div></div></div>`)}
+    <div data-st style="font-size:13px;color:${C.muted}">${s.login ? `Login berildi ✓ · ${esc(s.login)}` : 'Login hali berilmagan'}</div>
     <div class="sect"><h2>Guruhlar</h2></div><div data-grs>${card(`<div style="font-size:13px;color:${C.muted}">Yuklanmoqda…</div>`)}</div>
     <div class="sect"><h2>Platformaga qo'shish</h2></div><div style="font-size:13px;color:${C.muted}">Hozirgi kurs: ${esc(cur?.name || cur?.title || '—')}</div>
-    ${select('Kursni tanlang', [['', '—'], ...courses.map(c => [c.id, c.name || c.title])], s.platformCourseId || courses[0]?.id || '', 'id="cr"')}${field('Login (ilovaga kirish uchun)', 'id="lg" autocapitalize="none"', s.login || String(s.phone || '').replace(/\D/g, '').slice(-9))}${field('Parol', 'id="pw" type="text" placeholder="kamida 4 belgi"')}${foot()}`, (sh, close) => {
+    ${courses.length ? select('Kursni tanlang', [['', '—'], ...courses.map(c => [c.id, c.name || c.title])], s.platformCourseId || courses[0]?.id || '', 'id="cr"') : ''}${field('Login (ilovaga kirish uchun)', 'id="lg" autocapitalize="none" autocomplete="off"', s.login || sugLogin)}${field('Parol', `id="pw" type="text" autocomplete="off" placeholder="${s.login ? "bo'sh qoldirsangiz o'zgarmaydi" : 'kamida 4 belgi'}"`, s.login ? '' : digits.slice(-4))}${foot()}`, (sh, close) => {
+    api(`/api/students/${encodeURIComponent(id)}/app-login`).then(st => {
+      const lg = sh.querySelector('#lg'), pw = sh.querySelector('#pw'), stEl = sh.querySelector('[data-st]');
+      if (st.login) { if (stEl) stEl.textContent = `Login berildi ✓ · ${st.login}`; if (lg && !lg.value) lg.value = st.login; if (pw && st.hasAppPassword && pw.value === digits.slice(-4) && !s.login) { pw.value = ''; pw.placeholder = "bo'sh qoldirsangiz o'zgarmaydi"; } }
+      else if (lg && !lg.value && st.suggestion?.login) lg.value = st.suggestion.login;
+      sh.dataset.hasPw = st.hasAppPassword ? '1' : '';
+    }).catch(() => {});
     api(`/api/students/${encodeURIComponent(id)}`).then(d => { const st = d.student || {}; const gs = (d.groups || []).filter(g => (g.memberships || []).some(m => m.status !== 'archived') || !(g.memberships || []).length);
       const lvl = gs[0]?.level || st.level || '';
       const subEl = sh.querySelector('[data-sub]'); if (subEl) subEl.textContent = [st.serialCode || st.code || s.serialCode || s.code ? 'ID ' + (st.serialCode || st.code || s.serialCode || s.code) : '', gs[0]?.name, lvl].filter(Boolean).join(' · ') || '—';
@@ -80,13 +91,20 @@ export function appLogin(id, name = '') {
     }).catch(() => { const g = sh.querySelector('[data-grs]'); if (g) g.innerHTML = card(`<div style="font-size:13px;color:${C.muted}">Ma'lumot yo'q</div>`); });
     sh.querySelector('[data-ok]').onclick = async ev => {
       const login = sh.querySelector('#lg').value.trim(), password = sh.querySelector('#pw').value.trim();
-      if (!login) return toast('Login kiriting', true); if (!s.passwordHash && password.length < 4) return toast("Parol kamida 4 ta belgi bo'lsin", true);
-      if (!list.some(x => x.id === id)) return toast("O'quvchi ro'yxatda topilmadi — sahifani yangilang", true);
-      if (list.some(x => x.id !== id && String(x.login || '').toLowerCase() === login.toLowerCase())) return toast('Bu login band', true);
+      if (!login) return toast('Login kiriting', true);
+      const hasPw = sh.dataset.hasPw === '1' || !!s.hasAppPassword;
+      if ((password || !hasPw) && password.length < 4) return toast("Parol kamida 4 ta belgi bo'lsin", true);
       const b = ev.currentTarget; b.disabled = true;
-      const next = list.map(x => x.id === id ? { ...x, login, platformCourseId: sh.querySelector('#cr').value || null, ...(password ? { password } : {}) } : x);
-      try { const r = await api('/api/state', { method: 'PATCH', body: { students: next } }); store.state.students = (r?.state?.students || next).map(({ password: _p, ...x }) => x); close(); toast('Ilovaga kirish saqlandi'); }
-      catch (e) { toast(e.message, true); b.disabled = false; }
+      const crEl = sh.querySelector('#cr');
+      try {
+        const r = await api(`/api/students/${encodeURIComponent(id)}/app-login`, { method: 'PUT', body: { login, ...(password ? { password } : {}), ...(crEl ? { platformCourseId: crEl.value || null } : {}) } });
+        // Holatni PATCH /api/state'siz yangilaymiz (sotuv menejerida bulk saqlash huquqi yo'q)
+        if (Array.isArray(store.state.students)) store.state.students = store.state.students.map(x => x.id === id ? { ...x, login: r.login, hasAppPassword: r.hasAppPassword, ...(crEl ? { platformCourseId: crEl.value || null } : {}) } : x);
+        sh.querySelector('[data-pw]')?.remove();
+        b.insertAdjacentHTML('beforebegin', `<div data-pw style="padding:12px;border-radius:14px;background:rgba(21,128,61,.10);color:#15803D;font-size:14px;line-height:1.5"><b>Login berildi ✓</b><br>Login: <b>${esc(r.login)}</b>${password ? `<br>Parol: <b>${esc(password)}</b><br><small style="color:${C.muted}">O'quvchiga hozir ayting — parol boshqa ko'rsatilmaydi.</small>` : ''}</div>`);
+        sh.querySelector('#pw').value = ''; b.textContent = 'Yopish'; b.disabled = false; b.onclick = () => close();
+        toast('Ilovaga kirish saqlandi');
+      } catch (e) { toast(e.message, true); b.disabled = false; }
     };
   });
 }

@@ -22,6 +22,8 @@
     const phoneFmt = p => { const d = String(p || '').replace(/\D/g, ''); return d.length === 12 && d.startsWith('998') ? `+${d.slice(0, 3)} ${d.slice(3, 5)} ${d.slice(5, 8)} ${d.slice(8, 10)} ${d.slice(10)}` : String(p || ''); };
     const gi = k => { try { const v = window.getItem(window.STORAGE_KEYS[k], []); return Array.isArray(v) ? v : []; } catch { return []; } };
     const roleKey = () => window.MAVR_ROLE_MENU?.roleKeyOf?.(window.getCurrentUser?.()) || '';
+    // Rahbar qarori: Student App loginini sotuv menejeri (o'z o'quvchisi), ROP, admin, qabulxona beradi (server tekshiradi)
+    const canAppLogin = () => ['admin', 'boshqaruvchi', 'rop', 'sotuv', 'qabulxona'].includes(roleKey());
     const TAG = { green: 'background: rgba(21,128,61,0.10); color: #15803D', grey: 'background: rgba(22,35,59,0.06); color: #33415C', blue: 'background: rgba(39,81,159,0.10); color: #1D3E7D', red: 'background: rgba(180,35,24,0.10); color: #B42318', amber: 'background: rgba(180,83,9,0.10); color: #9A3412' };
     const tag = (t, c = 'grey') => `<span style="font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; ${TAG[c]}; white-space: nowrap">${esc(t)}</span>`;
     const SVG = (d, size = 17, stroke = 'currentColor') => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${stroke}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
@@ -94,7 +96,7 @@
         const g = (d.groups || [])[0];
         const m0 = (g?.memberships || [])[0];
         const kpi = (ic, label, v) => `<div style="display: grid; gap: 4px; padding: 14px; border-radius: 16px; background: rgba(255,255,255,0.12)"><span style="display: flex; gap: 6px; align-items: center; font-size: 12px; color: #D5E1F7">${SVG(ic, 14, '#D5E1F7')}${label}</span><b class="h" style="font-size: 22px">${esc(v)}</b></div>`;
-        const appCard = `<section class="gd" style="border-radius: 24px; padding: 20px; color: #FFFFFF; display: grid; gap: 12px"><div style="display: flex; justify-content: space-between; align-items: center"><b class="h" style="font-size: 17px">Student App</b>${app ? tag('Ulangan', 'green') : tag('Ulanmagan', 'grey')}</div><div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px">${kpi(IC.coin, 'Coin', ls.coins != null ? fmt(ls.coins) : '—')}${kpi(IC.fire, 'Seriya', ls.streak != null ? `${ls.streak} kun` : '—')}${kpi(IC.book, "Yo'l xaritasi", `${ls.roadmapDone ?? '—'}/48`)}${kpi(IC.cup, 'Guruhda', ls.groupRank ? '#' + ls.groupRank : '#—')}</div><span style="font-size: 12.5px; color: #D5E1F7">Oxirgi kirish: ${esc(ls.appLastSeen ? ago(ls.appLastSeen) : '—')} · login: ${esc(login || '—')}</span></section>`;
+        const appCard = `<section class="gd" style="border-radius: 24px; padding: 20px; color: #FFFFFF; display: grid; gap: 12px"><div style="display: flex; justify-content: space-between; align-items: center"><b class="h" style="font-size: 17px">Student App</b>${app ? tag('Ulangan', 'green') : tag('Ulanmagan', 'grey')}</div><div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px">${kpi(IC.coin, 'Coin', ls.coins != null ? fmt(ls.coins) : '—')}${kpi(IC.fire, 'Seriya', ls.streak != null ? `${ls.streak} kun` : '—')}${kpi(IC.book, "Yo'l xaritasi", `${ls.roadmapDone ?? '—'}/48`)}${kpi(IC.cup, 'Guruhda', ls.groupRank ? '#' + ls.groupRank : '#—')}</div><span style="font-size: 12.5px; color: #D5E1F7">Oxirgi kirish: ${esc(ls.appLastSeen ? ago(ls.appLastSeen) : '—')} · login: ${esc(login || '—')}</span>${canAppLogin() ? `<button type="button" data-o2-login style="height: 40px; border-radius: 12px; border: 0; background: #FFFFFF; color: #1D3E7D; font-weight: 700; font-size: 13.5px">${login ? 'Login berildi ✓ · parolni yangilash' : 'Ilovaga login berish'}</button>` : ''}</section>`;
         const steps = [['Guruhga qo\'shildi', m0?.startDate ? dS(m0.startDate) : '', !!m0], ['Login berildi', login ? '' : '', !!login], ["Ilova o'rnatildi va kirdi", ls.appLastSeen ? ago(ls.appLastSeen) : '', app], [`Kitob berildi${g?.course ? '' : ''} (1-qism · 40 000)`, '', !!ls.bookGiven], ['Ota-ona botga ulandi', '', !!ls.parentBotLinked]];
         const done = steps.filter(x2 => x2[2]).length;
         const stepRow = ([t, when, ok]) => `<div style="display: flex; gap: 10px; align-items: center; padding: 9px 0; ${LINE}; font-size: 13.5px"><span style="width: 24px; height: 24px; border-radius: 12px; background: ${ok ? '#15803D' : 'rgba(22,35,59,0.08)'}; display: flex; align-items: center; justify-content: center">${ok ? SVG(IC.check, 14, '#FFFFFF') : ''}</span><span style="flex: 1">${esc(t)}</span><span style="font-size: 12px; color: #4A5873">${esc(ok ? (when || '✓') : '—')}</span></div>`;
@@ -184,6 +186,7 @@
         if (window.V2Stu?.payNext === id) { window.V2Stu.payNext = null; if (el.querySelector('[data-o2-pay]')) payModal(id, x, re); }
         el.querySelector('[data-o2-edit]')?.addEventListener('click', () => editModal(id, x, re));
         el.querySelector('[data-o2-ts]')?.addEventListener('click', () => tsModal(id, x, re));
+        el.querySelector('[data-o2-login]')?.addEventListener('click', () => loginModal(id, x, re));
         el.querySelector('[data-o2-grp]')?.addEventListener('click', e => { e.preventDefault(); window.switchTab('guruhlar', { groupId: e.currentTarget.dataset.o2Grp }); });
         el.querySelector('[data-o2-lead]')?.addEventListener('click', e => { e.preventDefault(); const r = x.row?.leadRef; if (r && typeof window.openLeadDetails === 'function') window.openLeadDetails(r.lang, r.id); else if (r) window.switchTab('leads2'); });
         el.querySelectorAll('[data-o5-soon]').forEach(b => b.onclick = () => toast("Student App bilan bog'lanish hali ulanmagan"));
@@ -215,6 +218,38 @@
     }
     const LBL = 'display: grid; gap: 6px; font-size: 13px; font-weight: 600';
     const INP = 'height: 44px; border-radius: 12px; border: 1px solid rgba(22,35,59,0.14); padding: 0 12px; font: inherit; font-weight: 400; background: #FFFFFF; box-sizing: border-box; min-width: 0';
+
+    // Student App login/parol — PUT /api/students/:id/app-login. Parol faqat saqlangandan keyin bir marta ko'rsatiladi.
+    async function loginModal(id, x, done) {
+        const s = x.d.student || {}, ls = x.local || {};
+        const st = await api(`/api/students/${encodeURIComponent(id)}/app-login`).catch(e => ({ error: e.message }));
+        if (st.error) return toast(st.error);
+        const digits = String(s.phone || ls.phone || '').replace(/\D/g, '');
+        const has = !!st.login;
+        const body = `<div style="font-size: 13.5px; color: #33415C">${esc(s.name || '')}${has ? ` · <b style="color: #15803D">Login berildi ✓</b> (${esc(st.login)})` : ''}</div>
+            <label style="${LBL}">Login<input id="alLg" autocomplete="off" autocapitalize="none" value="${esc(st.login || st.suggestion?.login || '')}" placeholder="+998XXXXXXXXX" style="${INP}"></label>
+            <label style="${LBL}">Parol<input id="alPw" autocomplete="off" value="${has ? '' : esc(digits.slice(-4))}" placeholder="${has ? "bo'sh qoldirsangiz o'zgarmaydi" : 'kamida 4 belgi'}" style="${INP}"><span style="font-size: 12px; font-weight: 400; color: #4A5873">Standart: login — telefon, parol — telefonning oxirgi 4 raqami.</span></label>
+            <div data-al-res></div>
+            <div style="display: flex; gap: 10px; justify-content: flex-end"><button type="button" data-al-cancel style="height: 44px; padding: 0 16px; border-radius: 14px; border: 1px solid rgba(22,35,59,0.12); background: #FFFFFF; font-weight: 600">Bekor qilish</button><button type="button" data-al-ok style="height: 44px; padding: 0 18px; border-radius: 14px; border: 0; background: #27519F; color: #FFFFFF; font-weight: 700">Saqlash</button></div>`;
+        const { bg, close } = dialog('Ilovaga login berish', body, 460);
+        bg.querySelector('[data-al-cancel]').onclick = close;
+        bg.querySelector('[data-al-ok]').onclick = async e => {
+            const login = bg.querySelector('#alLg').value.trim(), password = bg.querySelector('#alPw').value.trim();
+            if (!login) return toast('Login kiriting');
+            if ((password || !st.hasAppPassword) && password.length < 4) return toast("Parol kamida 4 ta belgi bo'lsin");
+            const b = e.currentTarget; b.disabled = true;
+            try {
+                const r = await api(`/api/students/${encodeURIComponent(id)}/app-login`, { method: 'PUT', body: JSON.stringify({ login, ...(password ? { password } : {}) }) });
+                // Ekrandagi holat — PATCH /api/state'siz (sotuv menejerida bulk saqlash huquqi yo'q)
+                const list = gi('students');
+                if (list.some(z => z.id === id)) window.setCachedItem?.(window.STORAGE_KEYS.students, list.map(z => z.id === id ? { ...z, login: r.login, hasAppPassword: r.hasAppPassword } : z));
+                bg.querySelector('[data-al-res]').innerHTML = `<div style="padding: 12px 14px; border-radius: 14px; background: rgba(21,128,61,0.10); color: #15803D; font-size: 14px; line-height: 1.6"><b>Login berildi ✓</b><br>Login: <b>${esc(r.login)}</b>${password ? `<br>Parol: <b>${esc(password)}</b><br><span style="font-size: 12px; color: #4A5873">O'quvchiga hozir ayting — parol boshqa ko'rsatilmaydi.</span>` : ''}</div>`;
+                bg.querySelector('#alPw').value = '';
+                b.textContent = 'Yopish'; b.disabled = false; b.onclick = () => { close(); done(); };
+                toast('Ilovaga kirish saqlandi');
+            } catch (err) { toast(err.message); b.disabled = false; }
+        };
+    }
 
     // D-O3: To'lov qabul qilish
     async function payModal(id, x, done) {
