@@ -88,6 +88,7 @@ router.post('/send', authRequired, smsRequired, async (req, res) => {
                 continue;
             }
             try {
+                if (dryRun() && !eskiz.isValidUzPhone(eskiz.normalizePhone(phone))) throw new Error(`Noto'g'ri telefon raqami: ${phone}`);
                 const resp = dryRun() ? { id: null, dryRun: true } : await eskiz.sendSms(phone, personalText);
                 results.push({
                     phone, name, status: 'sent',
