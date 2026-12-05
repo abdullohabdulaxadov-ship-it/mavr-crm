@@ -35,6 +35,7 @@
         alert: '<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',
         org: '<rect x="9" y="2" width="6" height="5" rx="1"/><rect x="2" y="17" width="6" height="5" rx="1"/><rect x="16" y="17" width="6" height="5" rx="1"/><path d="M12 7v5M5 17v-3h14v3"/>',
         sms: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+        logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/>',
         gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
     };
     const svg = (ic, size = 18) => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${P[ic] || P.file}</svg>`;
@@ -64,6 +65,46 @@
 
     const initials = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase();
 
+    // D-SB-Logout: Profil sahifasi (D-P2) yo'q rollar — chiqish tugmasi yon menyu pastida, «Onlayn» ostida.
+    // Kalit MENU.roleKeyOf() dan (realRole hisobga olinadi; boshqaruvchi → admin; admin xodim kabinetiga
+    // kirganda — xodimning roli). Qolgan rollar chiqishni D-P2 #pfLogout orqali qiladi.
+    const LOGOUT_ROLES = new Set(['ustoz', 'yordamchi', 'target', 'tozalovchi']);
+
+    // Umumiy chiqish: tasdiqlash oynasi (v2Hr.js modal() uslubi, kanvas D-SB-Logout 2-blok) → apiLogout →
+    // o'quvchi demo sessiyasi tozalanadi → login.html. Esc / Bekor / fon bosilsa — yopiladi.
+    let logoutOpen = false;
+    window.v2Logout = function (opener) {
+        if (logoutOpen) return;
+        logoutOpen = true;
+        const back = opener || document.activeElement;
+        const bg = document.createElement('div');
+        bg.className = 'v2-logout-bg';
+        bg.style.cssText = 'position:fixed;inset:0;z-index:1300;background:rgba(22,35,59,.28);display:flex;align-items:center;justify-content:center';
+        bg.innerHTML = `<div class="g" role="dialog" aria-modal="true" aria-labelledby="v2LogoutH" aria-describedby="v2LogoutP" style="width:380px;max-width:92vw;border-radius:24px;padding:22px;background:rgba(255,255,255,.97)!important;display:flex;flex-direction:column;gap:12px">
+            <span style="width:44px;height:44px;border-radius:14px;background:rgba(180,35,24,0.10);color:#B42318;display:flex;align-items:center;justify-content:center">${svg('logout', 22)}</span>
+            <h2 class="h" id="v2LogoutH" style="margin:0;font-size:19px;color:#16233B">Tizimdan chiqasizmi?</h2>
+            <p id="v2LogoutP" style="margin:0;font-size:13.5px;line-height:1.5;color:#4A5873">Shu qurilmadagi sessiya yopiladi. Qayta kirish uchun login va parol kerak boʻladi.</p>
+            <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:4px"><button type="button" class="g" data-x style="height:40px;padding:0 16px;border-radius:13px;font-weight:600;font-size:14px;color:#16233B">Bekor</button><button type="button" data-ok style="height:40px;padding:0 18px;border-radius:13px;border:0;background:#B42318;color:#FFFFFF;font-weight:700;font-size:14px;display:flex;align-items:center;gap:8px;box-shadow:0 8px 18px rgba(180,35,24,0.28)">${svg('logout', 16)}Chiqish</button></div></div>`;
+        document.body.appendChild(bg);
+        const close = () => { bg.remove(); document.removeEventListener('keydown', onKey, true); logoutOpen = false; try { back?.focus?.(); } catch { /* */ } };
+        const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
+        document.addEventListener('keydown', onKey, true);
+        bg.onclick = e => { if (e.target === bg) close(); };
+        bg.querySelector('[data-x]').onclick = close;
+        const ok = bg.querySelector('[data-ok]');
+        ok.onclick = async () => {
+            ok.disabled = true;
+            document.removeEventListener('keydown', onKey, true);
+            try { await apiLogout(); } catch { /* sessiya baribir tozalanadi */ }
+            // umumiy kompyuterda keyingi xodim o'quvchi demo sessiyasini meros qilib olmasin (app.js profileLogoutBtn bilan bir xil)
+            try { localStorage.removeItem('mv_student_token'); localStorage.removeItem('mv_student_info'); } catch { /* */ }
+            try { sessionStorage.removeItem('mavr_token'); } catch { /* */ }
+            window.location.href = 'login.html';
+        };
+        bg.querySelector('[data-x]').focus();
+        return bg;
+    };
+
     function renderSidebar() {
         const sidebar = document.getElementById('sidebar');
         const nav = document.getElementById('sidebarMenu');
@@ -74,8 +115,9 @@
             `<a href="#" class="v2-item" data-v2-item="${id}">${svg(MENU.ITEMS[id].dic || MENU.ITEMS[id].ic)}${esc(MENU.ITEMS[id].dlabel || MENU.ITEMS[id].label)}</a>`).join('')}`).join('');
         if (!sidebar.querySelector('.v2-brand')) {
             sidebar.insertAdjacentHTML('afterbegin', `${snow()}<div class="v2-brand"><div><span class="v2-logo"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10l4-4 4 4 4-4 4 4M4 17l4-4 4 4 4-4 4 4"/></svg></span><span class="name">Mavriyat</span></div><button type="button" class="v2-collapse" aria-label="Menyuni yig'ish"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button></div>`);
-            sidebar.insertAdjacentHTML('beforeend', `<div class="v2-side-foot"><div class="v2-online"><div><span>ONLAYN</span><span class="n" id="v2OnlineN">● —</span></div><div class="av" id="v2OnlineAv"></div></div>${roleKey === 'admin' ? `<a href="#" class="v2-item" data-v2-settings>${svg('gear')}Sozlamalar</a>` : ''}</div>`);
+            sidebar.insertAdjacentHTML('beforeend', `<div class="v2-side-foot"><div class="v2-online"><div><span>ONLAYN</span><span class="n" id="v2OnlineN">● —</span></div><div class="av" id="v2OnlineAv"></div></div>${roleKey === 'admin' ? `<a href="#" class="v2-item" data-v2-settings>${svg('gear')}Sozlamalar</a>` : ''}${LOGOUT_ROLES.has(roleKey) ? `<a href="#" class="v2-item v2-logout" data-v2-logout role="button" title="Tizimdan chiqish">${svg('logout')}<span class="lbl">Tizimdan chiqish</span></a>` : ''}</div>`);
             sidebar.querySelector('[data-v2-settings]')?.addEventListener('click', e => { e.preventDefault(); window.switchTab('settings'); });
+            sidebar.querySelector('[data-v2-logout]')?.addEventListener('click', e => { e.preventDefault(); window.v2Logout(e.currentTarget); });
             loadOnline();
         }
         if (!nav.dataset.v2Bound) {

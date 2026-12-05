@@ -51,6 +51,14 @@ body.v2 .sidebar-menu { flex: 1; display: flex; flex-direction: column; gap: 2px
 .v2-online .av span { position: relative; margin-left: -6px; width: 26px; height: 26px; border-radius: 13px; box-shadow: 0 0 0 2px #1E2F4F; background: linear-gradient(135deg,#3568C4,#27519F); color: #fff; font-size: 10px; font-weight: 700; display: grid; place-items: center; }
 .v2-online .av span i { position: absolute; right: -1px; bottom: -1px; width: 8px; height: 8px; border-radius: 50%; background: #22C55E; border: 1.5px solid #1E2F4F; }
 .v2-online .more { font-size: 11px; color: #9FB5DA; margin-left: 6px; }
+/* D-SB-Logout: «Tizimdan chiqish» — ustoz / yordamchi / target / tozalovchi yon menyusi pastida */
+.v2-item.v2-logout { background: transparent; border: 1px solid rgba(252,165,165,0.22); color: #FCA5A5 !important; font-weight: 600; }
+.v2-item.v2-logout:hover, .v2-item.v2-logout:focus-visible { background: rgba(239,68,68,0.22); border-color: rgba(252,165,165,0.50); color: #FFFFFF !important; font-weight: 700; }
+.v2-item.v2-logout:focus-visible { outline: 2px solid #FCA5A5; outline-offset: 2px; }
+.v2-item.v2-logout svg { flex-shrink: 0; }
+/* yig'ilgan menyu: faqat ikonka */
+#sidebar.v2-collapsed .v2-logout, body.v2-sb-collapsed .v2-logout { justify-content: center; padding: 0; gap: 0; }
+#sidebar.v2-collapsed .v2-logout .lbl, body.v2-sb-collapsed .v2-logout .lbl { display: none; }
 .v2-snow { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; border-radius: inherit; }
 .v2-snow svg { position: absolute; top: 0; filter: drop-shadow(0 0 3px rgba(255,255,255,.7)); animation: v2snow linear infinite; }
 @keyframes v2snow { 0% { transform: translate(0,-20px) rotate(0deg); opacity: 0 } 10% { opacity: .35 } 100% { transform: translate(22px,900px) rotate(220deg); opacity: 0 } }

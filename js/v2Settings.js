@@ -115,12 +115,8 @@ ${sect('Xavfsizlik', `<form id="pwForm" style="display: grid; gap: 10px">${fld('
             try { await api('/api/auth/change-password', { method: 'POST', body: JSON.stringify({ currentPassword: cur.value, newPassword: nw.value }) }); cur.value = ''; nw.value = ''; toast('Parol almashtirildi'); }
             catch (x) { toast(x.message, 3500); }
         };
-        el.querySelector('#pfLogout')?.addEventListener('click', async () => {
-            if (!window.confirm('Tizimdan chiqasizmi?')) return;
-            try { await apiLogout(); } catch { /* sessiya baribir tozalanadi */ }
-            try { localStorage.removeItem('mv_student_token'); localStorage.removeItem('mv_student_info'); } catch { /* */ }
-            window.location.href = 'login.html';
-        });
+        // Umumiy oyna (v2Shell.js window.v2Logout — kanvas D-SB-Logout): tasdiq → sessiya yopiladi → login.html
+        el.querySelector('#pfLogout')?.addEventListener('click', e => window.v2Logout(e.currentTarget));
         const loadSess = async () => {
             const box = el.querySelector('#pfSess'); if (!box) return;
             try {
