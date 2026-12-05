@@ -39,10 +39,29 @@ test('passwordHash: bazadagisi saqlanadi, klientniki e\'tiborsiz; login eskirgan
     assert.equal(b.passwordHash, undefined);
     const c = merge({ id: 's3', passwordHash: '$2a$10$evil' }, undefined);
     assert.equal(c.passwordHash, undefined);
-    const p = publicStudent({ id: 's1', login: 'x', passwordHash: '$2a$10$abc' });
+    const p = publicStudent({ id: 's1', login: 'x', passwordHash: '$2a$10$abc' }, true);
     assert.equal(p.passwordHash, undefined);
     assert.equal(p.hasAppPassword, true);
-    assert.deepEqual(publicStudent({ id: 's4' }), { id: 's4' });
+    assert.deepEqual(publicStudent({ id: 's4' }, true), { id: 's4' });
+});
+
+// QA (2026-12-06): Student App login maydonlari faqat loginni boshqara oladiganlarga; qolganlarga umuman yo'q (appHidden belgisi)
+test("publicStudent: ruxsatsiz — ilova-login maydonlari yo'q; .map(publicStudent) indeksi ruxsat bermaydi; appHidden PATCH'da e'tiborsiz", () => {
+    const { publicStudent, APP_LOGIN_KEYS, mergeServerOwnedStudentKeys: merge } = require('../server/services/studentExtraMerge');
+    const full = { id: 's1', name: 'A', coins: 5, login: '+998901112233', passwordHash: 'h', hasAppPassword: true, appLoginNotice: { text: 'n' },
+        appConnectedAt: 't', appLastLoginAt: 't', appDevice: 'iPhone', appLoginAt: 't', appLoginBy: 'u', appLoginByName: 'X', appLoginAuto: true,
+        appLastSeen: 't', appPasswordChangedAt: 't', appLinked: true };
+    const hidden = publicStudent(full);
+    assert.deepStrictEqual(hidden, { id: 's1', name: 'A', coins: 5, appHidden: true });
+    for (const k of APP_LOGIN_KEYS) assert.ok(!(k in hidden), k);
+    assert.ok([full].map(publicStudent).every(x => !('login' in x)));
+    assert.ok([full, full].map(publicStudent)[1].appHidden);
+    const shown = publicStudent(full, true);
+    assert.equal(shown.login, '+998901112233'); assert.equal(shown.appDevice, 'iPhone'); assert.ok(!('passwordHash' in shown) && !shown.appHidden);
+    // kesilgan obyekt qaytarib saqlansa — bazadagi login/hash/ulanganlik saqlanadi, appHidden yozilmaydi
+    const stored = { login: '+998901112233', passwordHash: 'h', appConnectedAt: 't', appDevice: 'iPhone', appLoginNotice: { text: 'n' } };
+    const back = merge({ ...hidden }, stored);
+    assert.deepStrictEqual(back, { id: 's1', name: 'A', coins: 5, login: '+998901112233', passwordHash: 'h', appConnectedAt: 't', appDevice: 'iPhone', appLoginNotice: { text: 'n' } });
 });
 
 // Mustaqil QA (2026-12-05): bulk saqlash login/parolni umuman yoza olmaydi (faqat PUT /api/students/:id/app-login)

@@ -130,9 +130,11 @@ async function profileView({ id, q }) {
 route('/student/:id', profileView);
 
 // Student App holati (avtomatik): «Ulanmagan» / «Ulangan · 05.12 · iPhone», oxirgi kirish, login, eslatma
-function appStrip(id, app = null) {
+function appStrip(id, app) {
   // Server profilidagi (bazadagi) holat ustun — store eskirgan bo'lsa ham aylantirish / birinchi kirishdan keyin darhol to'g'ri
   const ls0 = (store.state?.students || []).find(x => x.id === id) || {};
+  // Server ilova-login maydonlarini faqat loginni boshqara oladiganlarga beradi; qolganlarga karta ko'rsatilmaydi
+  if (app === null || (!app && ls0.appHidden)) return '';
   const ls = app ? { ...ls0, ...app } : ls0;
   if (app && Array.isArray(store.state?.students)) store.state.students = store.state.students.map(x => x.id === id ? { ...x, ...app } : x);
   const on = !!(ls.appConnectedAt || ls.appLinked || ls.appLastSeen);

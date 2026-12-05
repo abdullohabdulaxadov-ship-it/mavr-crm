@@ -20,14 +20,31 @@ function keepStoredPasswordHash(extra, stored) {
     delete extra.hasAppPassword;
     delete extra.password;
     delete extra.login;
+    delete extra.appHidden;
     if (stored && typeof stored.passwordHash === 'string' && stored.passwordHash) extra.passwordHash = stored.passwordHash;
     if (stored && typeof stored.login === 'string' && stored.login) extra.login = stored.login;
     return extra;
 }
-// Klientga (GET /api/state, /api/state/core) parol hash'i yuborilmaydi — faqat «parol bor» belgisi
-function publicStudent(s) {
-    if (!s || typeof s !== 'object' || !('passwordHash' in s || 'password' in s)) return s;
+// Student App login maydonlari (QA 2026-12-06): faqat shu o'quvchining loginini boshqara oladiganlarga yuboriladi
+// (studentAppLogin.appLoginVisibility — PUT/GET app-login bilan aynan bir xil qaror). Qolgan rollarga umuman yo'q.
+// Bulk PATCH baribir ularni klientdan qabul qilmaydi (keepStoredPasswordHash + SERVER_OWNED) — kesilgan state
+// qaytarib saqlansa ham bazadagi login/hash/ulanganlik o'chmaydi.
+const APP_LOGIN_KEYS = ['login', 'hasAppPassword', 'appLoginAt', 'appLoginBy', 'appLoginByName', 'appLoginAuto', 'appLoginNotice',
+    'appConnectedAt', 'appLastLoginAt', 'appDevice', 'appLastSeen', 'appPasswordChangedAt', 'appLinked'];
+// Klientga (GET /api/state, /api/state/core, lite, PATCH javobi) parol hash'i hech qachon yuborilmaydi — ruxsati borlarga
+// faqat «parol bor» belgisi; withApp=false bo'lsa ilova-login maydonlari butunlay olib tashlanadi.
+// Yagona sanitizatsiya nuqtasi: o'quvchi obyektini xodimga qaytaradigan barcha yo'llar shundan o'tadi.
+function publicStudent(s, withApp = false) {
+    withApp = withApp === true; // .map(publicStudent) indeksi ruxsat bo'lib qolmasin
+    if (!s || typeof s !== 'object') return s;
     const { passwordHash, password: _p, ...rest } = s;
+    if (!withApp) {
+        for (const key of APP_LOGIN_KEYS) delete rest[key];
+        // UI uchun belgi: «login yo'q» emas — «ko'rsatilmaydi» (Student App teg/kartasi neytral bo'ladi). PATCH'da e'tiborsiz.
+        rest.appHidden = true;
+        return rest;
+    }
+    if (!('passwordHash' in s || 'password' in s)) return rest;
     return { ...rest, hasAppPassword: !!passwordHash };
 }
 function mergeServerOwnedStudentKeys(extra, stored) {
@@ -47,4 +64,4 @@ function mergeServerOwnedStudentKeys(extra, stored) {
     return extra;
 }
 
-module.exports = { mergeServerOwnedStudentKeys, publicStudent, keepStoredPasswordHash, SERVER_OWNED_STUDENT_KEYS, CLIENT_EDITABLE_STUDENT_KEYS };
+module.exports = { mergeServerOwnedStudentKeys, publicStudent, APP_LOGIN_KEYS, keepStoredPasswordHash, SERVER_OWNED_STUDENT_KEYS, CLIENT_EDITABLE_STUDENT_KEYS };

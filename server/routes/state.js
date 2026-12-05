@@ -4,7 +4,7 @@ getDemoStudentAssistantRatings, submitDemoStudentAssistantRating, getDemoStudent
 const { authRequired, studentAuthOptional } = require('../middleware/auth');
 const { clientVersionRequired } = require('../services/clientVersion');
 const { getSchoolDirectory } = require('../services/schoolDirectory');
-const { publicStudent } = require('../services/studentExtraMerge');
+const { publicStudentsFor } = require('../services/studentAppLogin');
 const multer = require('multer');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -954,8 +954,9 @@ async function getStateForUser(user, opts = {}) {
         const idx = await A.loadAccountIndex(pool);
         state.hrLockedIds = state.hrEmployees.filter(e => !A.hrCanManage(e, idx)).map(e => e.id);
     }
-    // O'quvchi parol hash'i hech bir rolga yuborilmaydi (faqat hasAppPassword belgisi)
-    if (Array.isArray(state.students)) state.students = state.students.map(publicStudent);
+    // O'quvchi parol hash'i hech bir rolga yuborilmaydi; Student App login maydonlari faqat loginni boshqara oladiganlarga
+    // (admin/boshqaruvchi/qabulxona — hammasi, ROP — jamoasi, sotuv — o'zining o'quvchilari; PUT app-login bilan bir xil)
+    if (Array.isArray(state.students)) state.students = await publicStudentsFor(pool, user, state.students);
     if (lite) {
         delete state.leads; state.leadsDeferred = true;
         // /api/state/core bilan bir xil versiya — birinchi 30 soniyalik tekshiruv ham 204 bo'lsin
@@ -970,7 +971,7 @@ async function getStateForUser(user, opts = {}) {
 router.get('/core', authRequired, crmStateRequired, async (req, res) => {
     try {
         const core = await getCoreState();
-        if (Array.isArray(core.students)) core.students = core.students.map(publicStudent);
+        if (Array.isArray(core.students)) core.students = await publicStudentsFor(pool, req.user, core.students);
         const body = JSON.stringify(core);
         const v = require('node:crypto').createHash('sha1').update(body).digest('hex').slice(0, 16);
         res.set('Cache-Control', 'no-store');

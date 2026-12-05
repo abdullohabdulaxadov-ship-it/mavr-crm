@@ -95,11 +95,13 @@ function createReader({ pool, groups, scopedBalance, timestamp, validateQuick, l
                 course: settings.courses.find(c => c.id === t.group_data?.courseId)?.name || null,
                 teacher: names.get(t.group_data?.teacherId) || null, date: t.trial_date,
                 time: t.time_start, attendance: t.attendance || null }));
+            // Student App login maydonlari faqat loginni boshqara oladiganlarga (PUT/GET app-login bilan bir xil qaror)
+            const canAppLogin = await require('./studentAppLogin').canManageRow(client, pool, user, student);
             const result = { student: { id: student.id, name: student.name, phone: student.phone || '', createdAt: timestamp(student.extra_data?.createdAt),
                 avatarUrl: effectiveStudentAvatar(student.extra_data, student.id, student.name) }, month, today, groups: visible, trials,
                 // Student App holati bazadan (lokal kesh eskirgan bo'lsa ham profil darhol to'g'ri: «Login berildi ✓», «Ulangan · sana · qurilma»).
                 // Parol/hash yo'q — faqat login va belgilar (CRM holatida ham shu ko'rinadi).
-                app: { login: String(student.extra_data?.login || ''), hasAppPassword: !!student.extra_data?.passwordHash,
+                app: !canAppLogin ? null : { login: String(student.extra_data?.login || ''), hasAppPassword: !!student.extra_data?.passwordHash,
                     appConnectedAt: student.extra_data?.appConnectedAt || null, appLastLoginAt: student.extra_data?.appLastLoginAt || null,
                     appDevice: String(student.extra_data?.appDevice || ''), appLoginNotice: student.extra_data?.appLoginNotice?.text ? { text: String(student.extra_data.appLoginNotice.text) } : null },
                 // 2+6 faollashish sanasi (yagona manba: extra_data.twoSixActivatedAt); admin tahrirlaydi
@@ -113,7 +115,7 @@ function createReader({ pool, groups, scopedBalance, timestamp, validateQuick, l
                     ? { amount: null, state: 'not-applicable', basis: 'trial', scope: 'visible-groups' }
                     : { amount: Number.isSafeInteger(amount) ? amount : null, scope: 'visible-groups' },
                 pinnedNote: note ? { id: note.id, text: note.text, author: note.actor || null, createdAt: timestamp(note.created_at) } : null,
-                permissions: { canManage: ['admin', 'rop', 'boshliq'].includes(user.role),
+                permissions: { canManage: ['admin', 'rop', 'boshliq'].includes(user.role), canAppLogin,
                     canTakePayment: cashReady && ['admin', 'rop', 'boshliq'].includes(user.role),
                     canManualDebit: cashReady && ['admin', 'rop', 'boshliq'].includes(user.role),
                     canRequestRefund: cashReady && ['admin', 'rop', 'boshliq'].includes(user.role),

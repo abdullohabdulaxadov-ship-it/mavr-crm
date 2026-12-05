@@ -42,19 +42,52 @@ async function studentManagerId(client, row) {
     return String(row.extra_data?.managerId || '');
 }
 
-async function assertCanManage(client, pool, user, row) {
-    if (!ROLES.has(user?.role)) throw fail("Ilovaga login berishga ruxsat yo'q", 403);
-    if (FULL_ROLES.has(user.role)) return;
-    const managerId = await studentManagerId(client, row);
+// Ruxsat qarori — bitta joyda (PUT/GET app-login va state/profil sanitizatsiyasi aynan shundan foydalanadi).
+// ctx: { allowed, full, own (sotuv menejerining manager id'si), scope (ROP ko'rish doirasi) }
+async function manageContext(client, pool, user) {
+    if (!ROLES.has(user?.role)) return { allowed: false };
+    if (FULL_ROLES.has(user.role)) return { allowed: true, full: true };
+    if (user.role === 'sales_manager') return { allowed: true, own: await linkedManagerId(client, user) };
+    return { allowed: true, scope: await leadBoard.scopeFor(pool, user) };
+}
+// → '' (ruxsat bor) yoki rad etish sababi
+function denyReason(ctx, user, managerId) {
+    if (!ctx.allowed) return "Ilovaga login berishga ruxsat yo'q";
+    if (ctx.full) return '';
     if (user.role === 'sales_manager') {
-        const own = await linkedManagerId(client, user);
-        if (!own) throw fail("Sotuv menejeri CRM profiliga bog'lanmagan", 403);
-        if (!managerId || managerId !== own) throw fail("Bu o'quvchi sizga biriktirilmagan", 403);
-        return;
+        if (!ctx.own) return "Sotuv menejeri CRM profiliga bog'lanmagan";
+        if (!managerId || managerId !== ctx.own) return "Bu o'quvchi sizga biriktirilmagan";
+        return '';
     }
     // ROP — o'z jamoasi (jamoalar sozlanmagan bo'lsa hammasi — leadBoard bilan bir xil)
-    const scope = await leadBoard.scopeFor(pool, user);
-    if (!leadBoard.leadInScope(scope, { managerId })) throw fail("Bu o'quvchi sizning jamoangizda emas", 403);
+    if (!leadBoard.leadInScope(ctx.scope, { managerId })) return "Bu o'quvchi sizning jamoangizda emas";
+    return '';
+}
+
+async function assertCanManage(client, pool, user, row) {
+    const ctx = await manageContext(client, pool, user);
+    if (!ctx.allowed) throw fail(denyReason(ctx, user, ''), 403);
+    if (ctx.full) return;
+    const reason = denyReason(ctx, user, await studentManagerId(client, row));
+    if (reason) throw fail(reason, 403);
+}
+
+// Ko'p o'quvchi uchun (GET /api/state, /api/state/core, lite, PATCH javobi): kim qaysi o'quvchining Student App
+// login maydonlarini ko'ra oladi — assertCanManage bilan aynan bir xil qaror. → (studentId) => boolean
+// O'quvchi menejeri SQL'da studentManagerId bilan bir xil: bog'langan (o'chirilmagan, tili mos) lid menejeri,
+// lid topilmasa extra.managerId.
+async function appLoginVisibility(pool, user) {
+    const ctx = await manageContext(pool, pool, user);
+    if (!ctx.allowed) return () => false;
+    if (ctx.full || ctx.scope?.all) return () => true;
+    if (user.role === 'sales_manager' && !ctx.own) return () => false;
+    if (ctx.scope?.none) return () => false;
+    const { rows } = await pool.query(`SELECT s.id, CASE WHEN COALESCE(s.extra_data->'leadRef'->>'id', '') <> '' AND l.found
+            THEN COALESCE(l.manager_id, '') ELSE COALESCE(s.extra_data->>'managerId', '') END AS manager_id
+        FROM students s LEFT JOIN LATERAL (SELECT TRUE AS found, manager_id FROM leads
+            WHERE id = s.extra_data->'leadRef'->>'id' AND language = COALESCE(s.extra_data->'leadRef'->>'lang', '') AND deleted_at IS NULL LIMIT 1) l ON TRUE`);
+    const ok = new Set(rows.filter(r => !denyReason(ctx, user, String(r.manager_id || ''))).map(r => r.id));
+    return id => ok.has(id);
 }
 
 // Login boshqa o'quvchi yoki xodimda bandmi (katta-kichik harf farqsiz; telefon-loginlar oxirgi 9 raqam bo'yicha).
@@ -272,4 +305,18 @@ function dryRunSenders(file = '/tmp/student-app-bot-outbox.jsonl') {
     return { sendBot: async (chatId, text) => put('telegram', chatId, text), sendSms: async (phone, text) => put('sms', phone, text) };
 }
 
-module.exports = { dryRunSenders, createService, createAutoService, recordAppLogin, deviceOf, phoneLogin, suggestion };
+// Yagona kirish nuqtasi: xodimga qaytariladigan o'quvchilar ro'yxati (state, core, lite, PATCH javobi)
+async function publicStudentsFor(pool, user, students) {
+    if (!Array.isArray(students)) return students;
+    const { publicStudent } = require('./studentExtraMerge');
+    const can = await appLoginVisibility(pool, user);
+    return students.map(s => publicStudent(s, !!(s && can(s.id))));
+}
+
+// Bitta o'quvchi (profil): row = { id, extra_data } — assertCanManage'ning o'zi, 403 → false
+async function canManageRow(client, pool, user, row) {
+    try { await assertCanManage(client, pool, user, row); return true; }
+    catch (err) { if (err.status === 403) return false; throw err; }
+}
+
+module.exports = { appLoginVisibility, publicStudentsFor, canManageRow, dryRunSenders, createService, createAutoService, recordAppLogin, deviceOf, phoneLogin, suggestion };
