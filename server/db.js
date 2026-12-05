@@ -1303,8 +1303,6 @@ async function saveTeachers(client, teachers) {
     }
 }
 
-const BCRYPT_HASH_RE = /^\$2[aby]\$\d{2}\$/;
-
 const { mergeServerOwnedStudentKeys } = require('./services/studentExtraMerge');
 
 async function saveStudents(client, students) {
@@ -1323,16 +1321,10 @@ async function saveStudents(client, students) {
     await guardBulkDelete(client, 'students', "O'quvchilar", students);
     await client.query('DELETE FROM students');
     for (const s of students) {
+        // Student App login/paroli bulk saqlashda yozilmaydi (mergeServerOwnedStudentKeys: klient `password`/`login`
+        // olib tashlangan, bazadagi login/passwordHash `extra`da) — faqat PUT /api/students/:id/app-login.
         const { id, name, phone, group, subject, teacherId, assistantTeacherId,
-                lessonDayOfWeek, lessonTime, lessonDuration, password, ...extra } = s;
-        // 150-ish: parol endi hech qachon oddiy matn holida saqlanmaydi —
-        // CRM formasi yuborgan (yangi kiritilgan) parolni bcrypt bilan
-        // shifrlab, faqat hash'ni `extra_data.passwordHash`'ga yozamiz.
-        // Forma bo'sh qoldirilgan bo'lsa (`password` yo'q), mavjud hash
-        // `extra` ichida allaqachon bor va o'zgarishsiz qoladi.
-        if (password) {
-            extra.passwordHash = BCRYPT_HASH_RE.test(password) ? password : bcrypt.hashSync(password, 10);
-        }
+                lessonDayOfWeek, lessonTime, lessonDuration, password: _ignoredPassword, ...extra } = s;
         await client.query(
             `INSERT INTO students (id, name, phone, group_name, subject, teacher_id, assistant_teacher_id, lesson_day_of_week, lesson_time, lesson_duration, extra_data)
              VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
@@ -2709,12 +2701,21 @@ async function sendDemoStudentMessage(threadId, text, studentId) {
 // va `passwordHash` haqiqiy ustunlar emas, `extra_data` JSONB ichida
 // saqlanadi, shuning uchun indekslab bo'lmaydi — `findRealStudentIdByFirstName`
 // bilan bir xil to'liq skanerlash patterni.
+// Mustaqil QA (2026-12-05): telefon ko'rinishidagi login har qanday formatda (+998..., 998..., 9 raqam, 0...,
+// bo'sh joy/chiziqcha) kiritilsa ham topiladi — kalit hrAccess.loginKey (telefon: oxirgi 9 raqam, matn: kichik harf).
+// Bir nechta o'quvchi mos kelsa — birinchisini OLMAYDI: AMBIGUOUS_LOGIN xatosi va log (dublikatlarni admin
+// migratsiyasi «student-login-dupes» ko'rsatadi).
 async function findStudentByLogin(login) {
-    const trimmed = String(login || '').trim().toLowerCase();
-    if (!trimmed) return null;
-    const rows = await q('SELECT * FROM students');
-    const match = rows.map(rowToStudent).find(s => String(s.login || '').trim().toLowerCase() === trimmed);
-    return match || null;
+    const { loginKey } = require('./services/hrAccess');
+    const key = loginKey(login);
+    if (!key) return null;
+    const rows = await q("SELECT * FROM students WHERE COALESCE(extra_data->>'login', '') <> ''");
+    const matches = rows.map(rowToStudent).filter(s => loginKey(s.login) === key);
+    if (matches.length > 1) {
+        console.error('[student-login] AMBIGUOUS_LOGIN', key.slice(0, 2) + '…' + key.slice(-4), matches.map(s => s.id).join(','));
+        throw Object.assign(new Error("Bu login bir nechta o'quvchida — markaz administratoriga murojaat qiling"), { code: 'AMBIGUOUS_LOGIN' });
+    }
+    return matches[0] || null;
 }
 
 // 7-vazifa: har bir xodim uchun avtomatik yaratilgan "demo o'quvchi"

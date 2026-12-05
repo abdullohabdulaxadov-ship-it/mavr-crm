@@ -11956,10 +11956,6 @@ document.getElementById('addStudentBtn').addEventListener('click', () => {
         // aks holda bo'sh parol bilan login umuman ishlamas edi.
         const password = document.getElementById('mStPassword').value.trim() || generatePasswordFromPhone(phone);
         const students = getItem(STORAGE_KEYS.students, []);
-        if (login && students.find(s => s.login === login)) {
-            alert('Bu login allaqachon mavjud.');
-            return;
-        }
 
         const subjectVal = document.getElementById('mStSubject').value;
         const lang = leadLangKey(subjectVal);
@@ -12004,26 +12000,13 @@ document.getElementById('addStudentBtn').addEventListener('click', () => {
             tariff: document.getElementById('mStTariff').value || 'standard',
             teacherId,
             assistantTeacherId: document.getElementById('mStAsstTeacher').value || null,
-            login,
-            password,
             source: 'manual'
         };
         students.push(newStudent);
         setItem(STORAGE_KEYS.students, students);
-        // 49-vazifa: server parolni bcrypt bilan shifrlab saqlagach, mijoz
-        // xotirasida oddiy matn holida QOLIB KETMASLIGI kerak — aks holda
-        // keyingi HAR QANDAY saqlash (hatto shu o'quvchiga aloqasi yo'q
-        // bo'lsa ham, chunki butun ro'yxat qayta yuboriladi) shu ESKI
-        // parolni qayta yuborib, uni doim o'sha eski qiymatga "qaytarib"
-        // qo'yardi — admin yangi parol qo'ysa ham, oxir-oqibat eski parol
-        // qolib ketardi.
-        delete newStudent.password;
-        // 150-ish: parol saqlangach shifrlanadi (bcrypt) va qayta ko'rsatib
-        // bo'lmaydi — shu tufayli hozir, hali oddiy matn holida ekan,
-        // adminga bir martalik eslatma ko'rsatiladi.
-        if (login) {
-            alert(`O'quvchi qo'shildi.\n\nLogin: ${login}\nParol: ${password}\n\nBu parolni saqlab qo'ying — u qayta ko'rsatilmaydi.`);
-        }
+        // Mustaqil QA (2026-12-05): login/parol bulk saqlashda yozilmaydi — faqat PUT /api/students/:id/app-login
+        // (rol, jamoa va noyoblik serverda tekshiriladi). O'quvchi serverga yetib borgach yuboriladi.
+        if (login) _saveStudentAppLogin(newStudent.id, login, password, { created: true });
         closeModal();
         renderStudents();
     };
@@ -12057,11 +12040,6 @@ function openEditStudentModal(studentId) {
         const phone = document.getElementById('mStPhoneE').value.trim();
         const login = document.getElementById('mStLoginE').value.trim() || phone.replace(/\s/g, '');
         const password = document.getElementById('mStPasswordE').value.trim();
-        const allStudentsCheck = getItem(STORAGE_KEYS.students, []);
-        if (login && allStudentsCheck.find(st => st.login === login && st.id !== studentId)) {
-            alert('Bu login allaqachon mavjud.');
-            return;
-        }
         // 49-vazifa: ...s orqali eski (oldingi saqlashdan mijoz xotirasida
         // qolib ketgan) oddiy matn parol tasodifan qayta yuborilmasligi
         // uchun, spread qilishdan OLDIN s'dan password ayrim ajratiladi —
@@ -12084,25 +12062,37 @@ function openEditStudentModal(studentId) {
             tariff: document.getElementById('mStTariffE').value || 'standard',
             teacherId,
             assistantTeacherId: document.getElementById('mStAsstTeacherE').value || null,
-            login,
         };
-        // Parol maydoni bo'sh qoldirilsa, mavjud (shifrlangan) parol o'zgarishsiz
-        // qoladi — faqat admin yangi parol kiritsa, u yuboriladi va serverda
-        // qayta shifrlanadi.
-        if (password) updated.password = password;
+        // Login/parol bulk saqlashda yozilmaydi (server e'tiborsiz qoldiradi) — o'zgargan bo'lsa alohida
+        // PUT /api/students/:id/app-login orqali (bo'sh parol — mavjud parol o'zgarmaydi).
+        if (login && (login !== (s.login || '') || password)) _saveStudentAppLogin(studentId, login, password);
         const allStudents = getItem(STORAGE_KEYS.students, []);
         const idx = allStudents.findIndex(st => st.id === studentId);
         if (idx !== -1) allStudents[idx] = updated;
         setItem(STORAGE_KEYS.students, allStudents);
-        // Serverga yuborilgach, mijoz xotirasida oddiy matn parol
-        // QOLIB KETMASLIGI kerak (yuqoridagi izohga qarang) — aks holda
-        // shu student obyekti keyingi HAR QANDAY (unga aloqasi bo'lmagan)
-        // saqlashda ham eski parolni qayta-qayta yuborib, uni doim o'sha
-        // qiymatga "qaytarib" turaverardi.
-        if (idx !== -1) delete allStudents[idx].password;
         closeModal();
         renderStudents();
     };
+}
+
+// Student App login/paroli — faqat server endpointi orqali (yangi o'quvchi hali serverga yetmagan bo'lsa 404 →
+// bir necha marta qayta urinadi). Parol javobda qaytmaydi; admin kiritgan parol faqat shu yerda bir marta ko'rsatiladi.
+async function _saveStudentAppLogin(id, login, password, { created = false } = {}) {
+    for (let attempt = 0; attempt < 8; attempt++) {
+        try {
+            await apiFetch(`/api/students/${encodeURIComponent(id)}/app-login`, { method: 'PUT', body: JSON.stringify({ login, ...(password ? { password } : {}) }) });
+            const st = getItem(STORAGE_KEYS.students, []);
+            const rec = st.find(x => x.id === id);
+            if (rec) { rec.login = login; rec.hasAppPassword = true; setItem(STORAGE_KEYS.students, st); }
+            if (created || password) alert(`Ilovaga kirish saqlandi.\n\nLogin: ${login}${password ? `\nParol: ${password}\n\nBu parolni saqlab qo'ying — u qayta ko'rsatilmaydi.` : ''}`);
+            return true;
+        } catch (err) {
+            if (err?.status === 404 && attempt < 7) { await new Promise(r => setTimeout(r, 1500)); continue; }
+            alert(`Ilova logini saqlanmadi: ${err?.message || 'xatolik'}`);
+            return false;
+        }
+    }
+    return false;
 }
 
 // --- To'lovlar ---

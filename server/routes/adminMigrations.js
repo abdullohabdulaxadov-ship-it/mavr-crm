@@ -7,6 +7,7 @@ const pmt = require('../services/pmtMemberMigration').createService({ pool, grou
 const staffDemo = require('../services/staffDemo');
 const staffLogins = require('../services/staffLogins');
 const orphanDemo = require('../services/orphanStaffDemo');
+const loginDupes = require('../services/studentLoginDupes');
 
 const r = express.Router();
 const adminOnly = (req, res, next) => (req.user?.role === 'admin' && req.user?.realRole !== 'administrator'
@@ -30,5 +31,8 @@ r.post('/staff-logins/apply', h('POST staff-logins apply', req => staffLogins.ap
 // HR'dan o'chirilgan xodimlarning demo o'quvchilari (demo_hr7, demo_hr8 …) — to'lovi/a'zoligi bo'lmasa o'chiriladi (arxivga)
 r.get('/orphan-staff-demo/preview', h('GET orphan-staff-demo preview', () => orphanDemo.preview(pool)));
 r.post('/orphan-staff-demo/apply', h('POST orphan-staff-demo apply', req => orphanDemo.apply(pool, ids(req), req.user)));
+
+// Student App: bir xil login kalitiga ega o'quvchilar (faqat ko'rsatish — apply yo'q)
+r.get('/student-login-dupes/preview', h('GET student-login-dupes preview', () => loginDupes.preview(pool)));
 
 module.exports = r;

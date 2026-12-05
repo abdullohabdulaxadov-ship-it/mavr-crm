@@ -313,6 +313,7 @@ router.post('/student-login', async (req, res) => {
             lang: LEAD_LANGUAGES.includes(student.subject) ? student.subject : 'english'
         } });
     } catch (err) {
+        if (err.code === 'AMBIGUOUS_LOGIN') return res.status(409).json({ error: err.message, code: 'AMBIGUOUS_LOGIN' });
         console.error('POST /student-login', err);
         res.status(500).json({ error: 'Server xatoligi' });
     }

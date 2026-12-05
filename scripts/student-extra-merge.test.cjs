@@ -40,3 +40,24 @@ test('passwordHash: bazadagisi saqlanadi, klientniki e\'tiborsiz; login eskirgan
     assert.equal(p.hasAppPassword, true);
     assert.deepEqual(publicStudent({ id: 's4' }), { id: 's4' });
 });
+
+// Mustaqil QA (2026-12-05): bulk saqlash login/parolni umuman yoza olmaydi (faqat PUT /api/students/:id/app-login)
+test("bulk: klient login / password / tayyor bcrypt hash e'tiborsiz — bazadagi login va hash saqlanadi", () => {
+    const { mergeServerOwnedStudentKeys: merge } = require('../server/services/studentExtraMerge');
+    const stored = { passwordHash: '$2a$10$abc', login: '+998901112233' };
+    const a = merge({ id: 's1', login: 'boshqa', password: '$2a$10$evilhashxxxxxxxxxxxxxxx' }, stored);
+    assert.equal(a.login, '+998901112233');
+    assert.equal(a.passwordHash, '$2a$10$abc');
+    assert.ok(!('password' in a));
+    const b = merge({ id: 's2', login: 'yangi', password: '1234' }, { note: 'x' });
+    assert.ok(!('login' in b) && !('password' in b) && !('passwordHash' in b));
+    const c = merge({ id: 's3', login: '+998901112233', password: '1234' }, undefined);
+    assert.ok(!('login' in c) && !('password' in c) && !('passwordHash' in c));
+});
+
+test('loginKey: telefon har qanday formatda bir xil kalit', () => {
+    const { loginKey } = require('../server/services/hrAccess');
+    const k = loginKey('+998901112233');
+    for (const v of ['998901112233', '901112233', '0901112233', '+998 90 111-22-33', '90 111 22 33', '(90) 111-22-33']) assert.equal(loginKey(v), k, v);
+    assert.equal(loginKey('Ali.Valiyev'), loginKey('ali.valiyev'));
+});

@@ -9,14 +9,18 @@ const SERVER_OWNED_STUDENT_KEYS = ['isStaffDemo', 'demoForEmployeeId', 'staffDem
     'avatarAuto', 'avatarAutoGender', 'avatarAutoSrc', 'avatarAutoV',
     // Student App: login berilgan vaqt/kim, avto-login eslatmasi, ilovaga ulanganlik (server yozadi)
     'appLoginAt', 'appLoginBy', 'appLoginByName', 'appLoginAuto', 'appLoginNotice', 'appConnectedAt', 'appLastLoginAt', 'appDevice'];
-// login: eskirgan tab (login berilishidan oldin yuklangan) bulk saqlashda yangi berilgan loginni o'chirmasin
-const CLIENT_EDITABLE_STUDENT_KEYS = ['status', 'login'];
-// Parol hash'i faqat server yozadi (PUT /api/students/:id/app-login yoki forma `password` maydoni) — klient yuborgan
-// passwordHash / hasAppPassword hech qachon saqlanmaydi, bazadagi hash saqlanib qoladi.
+const CLIENT_EDITABLE_STUDENT_KEYS = ['status'];
+// Student App login/paroli (mustaqil QA 2026-12-05): bulk saqlash (PATCH /api/state) ularni HECH QACHON yozmaydi —
+// login/parol faqat PUT /api/students/:id/app-login (rol + jamoa + noyoblik tekshiruvi) va avtomatik yaratish
+// (lid → o'quvchi) orqali. Klient yuborgan login / password (ochiq yoki tayyor bcrypt hash) / passwordHash /
+// hasAppPassword e'tiborsiz qoladi, bazadagi login va hash saqlanadi (yangi yozuvda — yo'q).
 function keepStoredPasswordHash(extra, stored) {
     delete extra.passwordHash;
     delete extra.hasAppPassword;
+    delete extra.password;
+    delete extra.login;
     if (stored && typeof stored.passwordHash === 'string' && stored.passwordHash) extra.passwordHash = stored.passwordHash;
+    if (stored && typeof stored.login === 'string' && stored.login) extra.login = stored.login;
     return extra;
 }
 // Klientga (GET /api/state, /api/state/core) parol hash'i yuborilmaydi — faqat «parol bor» belgisi
