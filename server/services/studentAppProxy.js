@@ -47,6 +47,8 @@ function createProxy(target, { timeoutMs = 30000, logger = console } = {}) {
     const agent = new mod.Agent({ keepAlive: true, maxSockets: 64 });
     const prefix = base.pathname.replace(/\/+$/, '');
     return function studentAppProxy(req, res) {
+        // 2-QA: Express o'zi qo'ygan X-Powered-By (proksi helmet'dan oldin ulanadi) — texnologiya oshkor qilinmaydi
+        res.removeHeader('x-powered-by');
         if (blockedPath(req.originalUrl)) {
             for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
             return res.status(404).json({ error: 'Topilmadi' });
@@ -73,6 +75,7 @@ function createProxy(target, { timeoutMs = 30000, logger = console } = {}) {
         }, upRes => {
             const out = {};
             for (const [k, v] of Object.entries(upRes.headers)) if (!HOP.has(k.toLowerCase())) out[k] = v;
+            delete out['x-powered-by'];
             // mavr-app to'liq URL bilan yo'naltirsa (Location: https://<mavr-app>/student/...) — mavriyat.uz ichida qolsin
             if (typeof out.location === 'string' && out.location.startsWith(base.origin)) out.location = out.location.slice(base.origin.length) || '/';
             for (const [k, v] of Object.entries(SECURITY_HEADERS)) out[k] = v;
