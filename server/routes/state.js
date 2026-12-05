@@ -872,7 +872,7 @@ function crmStateMutationRequired(req, res, next) {
     // ("Umumiy CRM snapshotini faqat admin yoki ROP..."). Endi ustozga
     // FAQAT o'ziga tegishli uch kalit (davomat, baholar) uchun kirish
     // beriladi - pastda, handlerning o'zida yana ham torroq cheklanadi.
-    if (!['admin', 'rop', 'boshliq', 'targetolog', 'teacher'].includes(req.user?.role)) {
+    if (!['admin', 'rop', 'boshliq', 'targetolog', 'teacher', 'hr'].includes(req.user?.role)) {
         return res.status(403).json({
             error: 'Umumiy CRM snapshotini faqat admin, ROP yoki Targetolog (faqat Marketing ma\'lumotlari) yangilashi mumkin'
         });
@@ -885,6 +885,7 @@ const SCHOOL_DIRECTORY_ROLES = ['admin', 'rop', 'boshliq', 'sales_manager', 'tar
 
 // opts.lite — boshlang'ich yuklash va PATCH javobi uchun: lidlar yo'q (ular /api/leads?sync=1 orqali
 // sahifalab keladi). Avval har kirishda 7+ MB JSON (lidlar arxivi bilan) bitta bo'lib kelardi.
+const canSeeHrPii = user => !user?.imp && ((user?.role === 'admin' && user?.realRole !== 'administrator') || ['hr', 'hr-menejer'].includes(user?.realRole || user?.role));
 async function getStateForUser(user, opts = {}) {
     const lite = Boolean(opts.lite);
     const state = await getFullState({ withLeads: !lite || user.role === 'sales_manager' });
@@ -935,6 +936,10 @@ async function getStateForUser(user, opts = {}) {
         // Ustoz/xodim kabinetiga Sotuv lidlarining PII ma'lumoti kerak emas.
         state.leads = Object.fromEntries(LEAD_LANGUAGES.map(lang => [lang, []]));
         state.archive = [];
+    }
+    // Shaxsiy ma'lumot (pasport, PINFL, karta) faqat HR / admin / boshqaruvchi'ga — boshqa rollarga sizmaydi
+    if (!canSeeHrPii(user) && Array.isArray(state.hrEmployees)) {
+        state.hrEmployees = state.hrEmployees.map(({ cardNumber, passportSeries, pinfl, ...rest }) => rest);
     }
     if (lite) {
         delete state.leads; state.leadsDeferred = true;
@@ -999,6 +1004,7 @@ router.patch('/', authRequired, crmStateMutationRequired, clientVersionRequired,
             'langGroups'
         ] : req.user.role === 'teacher'
             ? ['mainAttendance', 'assistantAttendance', 'liveGrades']
+            : req.user.role === 'hr' ? ['hrEmployees', 'orgChart']
             : ['targetMonitoringPlan', 'targetDailyAdSpend'];
         if (isFullAccess) allowed.push('archive');
         // 5-vazifa: Administrator HR (xodimlar, tuzilma, yo'riqnomalar) va Marketing ma'lumotlarini yozmaydi

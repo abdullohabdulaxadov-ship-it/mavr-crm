@@ -7,13 +7,25 @@ const {
     createSession, getSessionsByUserId, getSessionById,
     deleteSession, deleteSessionByJti, deleteOtherSessions, DATA_DIR,
     findStudentByLogin, findDemoStudentByEmployeeId, getStudentPublicId, setSalesManagerUserLink,
-    getHrEmployeeById, getHrEmployeeByLogin, setHrEmployeeLogin, LEAD_LANGUAGES
+    getHrEmployeeById, getHrEmployeeByLogin, setHrEmployeeLogin, LEAD_LANGUAGES, pool
 } = require('../db');
 const { signToken, authRequired, isRestrictedAdministrator } = require('../middleware/auth');
 
 const router = express.Router();
 
 // Ochiq ro'yxatdan o'tish o'chirilgan — faqat /create-user orqali (admin tomonidan)
+// HR amallari: HR menejer (role 'hr') — admin bilan birga xodim hisoblarini boshqaradi
+const PRIVILEGED_ROLES = new Set(['admin', 'boshqaruvchi', 'administrator']);
+const isHrActor = req => !req.user?.imp && ['hr', 'hr-menejer'].includes(req.user?.realRole || req.user?.role);
+async function findHrEmployeeByLogin(login, exceptId) {
+    const digits = String(login || '').replace(/\D/g, '');
+    const phone = /^[+\d\s().-]+$/.test(String(login)) && digits.length >= 9 ? digits.slice(-9) : '';
+    const { rows } = await pool.query(phone
+        ? `SELECT id FROM hr_employees WHERE id <> $2 AND login ~ '^[+0-9 ().-]+$' AND RIGHT(REGEXP_REPLACE(login, '[^0-9]', '', 'g'), 9) = $1 LIMIT 1`
+        : `SELECT id FROM hr_employees WHERE id <> $2 AND login <> '' AND LOWER(TRIM(login)) = LOWER($1) LIMIT 1`, [phone || String(login).trim(), String(exceptId)]);
+    return rows[0] || null;
+}
+
 router.post('/register', (req, res) => {
     res.status(403).json({ error: 'Ro\'yxatdan o\'tish yopilgan. Admin bilan bog\'laning.' });
 });
@@ -21,9 +33,13 @@ router.post('/register', (req, res) => {
 router.post('/create-user', authRequired, async (req, res) => {
     try {
         // 5-vazifa: Administrator HR bo'limiga kirmaydi — kirish hisoblari HR'da yaratiladi
-        if (req.user.role !== 'admin' || isRestrictedAdministrator(req))
-            return res.status(403).json({ error: 'Faqat admin foydalanuvchi yarata oladi' });
+        // HR menejer ham xodim qo'shadi/tahrirlaydi (HR amallari: HR, admin, boshqaruvchi), lekin imtiyozli rollarga tegmaydi
+        const actorHr = isHrActor(req);
+        if (!actorHr && (req.user.role !== 'admin' || isRestrictedAdministrator(req)))
+            return res.status(403).json({ error: 'Faqat admin yoki HR foydalanuvchi yarata oladi' });
         const { name, login, password, role, salesManagerId, previousLogin, employeeId, employee, operation } = req.body || {};
+        if (actorHr && PRIVILEGED_ROLES.has(role))
+            return res.status(403).json({ error: "HR imtiyozli rol (admin, boshqaruvchi, administrator) bera olmaydi" });
         if (!name?.trim() || !login?.trim() || !password)
             return res.status(400).json({ error: 'Ism, login va parol talab qilinadi' });
         if (String(password).length < 4)
@@ -41,6 +57,13 @@ router.post('/create-user', authRequired, async (req, res) => {
             return res.status(409).json({ error: 'Telefon-login boshqa akkauntga biriktirilgan' });
         }
         const existing = targetUser || oldUser;
+        // Telefon-login boshqa HR xodimiga biriktirilgan bo'lsa — uning akkauntini egallab bo'lmaydi
+        if (employeeId) {
+            const taken = await findHrEmployeeByLogin(targetLogin, employeeId);
+            if (taken) return res.status(409).json({ error: 'Bu telefon-login boshqa xodimga biriktirilgan' });
+        }
+        if (actorHr && existing && PRIVILEGED_ROLES.has(existing.role))
+            return res.status(403).json({ error: "HR imtiyozli akkauntni o'zgartira olmaydi" });
         if (operation === 'create' && existing) {
             return res.status(409).json({ error: 'Bu telefon raqamiga kirish hisobi allaqachon yaratilgan' });
         }
@@ -111,8 +134,9 @@ router.post('/create-user', authRequired, async (req, res) => {
 // topa olmay qolardi.
 router.post('/sync-roles', authRequired, async (req, res) => {
     try {
-        if (req.user.role !== 'admin' || isRestrictedAdministrator(req))
-            return res.status(403).json({ error: 'Faqat admin' });
+        const actorHr = isHrActor(req);
+        if (!actorHr && (req.user.role !== 'admin' || isRestrictedAdministrator(req)))
+            return res.status(403).json({ error: 'Faqat admin yoki HR' });
         const { entries } = req.body || {};
         if (!Array.isArray(entries))
             return res.status(400).json({ error: 'entries massiv bo\'lishi kerak' });
@@ -125,6 +149,7 @@ router.post('/sync-roles', authRequired, async (req, res) => {
             const salesManagerId = entry?.salesManagerId;
             if (!login || !validRoles.includes(role)) continue;
             const user = await findUserByEmail(login);
+            if (actorHr && (PRIVILEGED_ROLES.has(role) || (user && PRIVILEGED_ROLES.has(user.role)))) continue;
             if (user && !(user.email === 'admin' && user.role === 'admin')) {
                 const fields = {};
                 if (user.role !== role) fields.role = role;

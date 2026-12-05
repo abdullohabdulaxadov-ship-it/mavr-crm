@@ -1711,7 +1711,12 @@ async function saveHrEmployeesData(client, employees) {
     if (!isUsableList(employees, 'saveHrEmployeesData')) return;
     await guardBulkDelete(client, 'hr_employees', 'Xodimlar', employees);
     // Avatar holat (state) orqali kelmaydi: o'chirib qayta yozishda mavjudini saqlaymiz
-    const prevAvatars = new Map((await client.query('SELECT id, avatar FROM hr_employees')).rows.map(r => [r.id, r.avatar || '']));
+    const prevRows = (await client.query('SELECT id, avatar, card_number, passport_series, pinfl FROM hr_employees')).rows;
+    const prevAvatars = new Map(prevRows.map(r => [r.id, r.avatar || '']));
+    // Shaxsiy maydonlar (karta, pasport, PINFL) HR bo'lmagan rollarga yuborilmaydi — ular saqlaganda
+    // kalit umuman kelmaydi; bunday holatda eski qiymat o'chib ketmasin
+    const prevPii = new Map(prevRows.map(r => [r.id, r]));
+    const pii = (e, key, col) => e[key] !== undefined ? (e[key] || '') : (prevPii.get(e.id)?.[col] || '');
     await client.query('DELETE FROM hr_employees');
     for (const e of (employees || [])) {
         // langs — normallashtirilgan ro'yxat; lang — doim uning birinchi
@@ -1727,7 +1732,7 @@ async function saveHrEmployeesData(client, employees) {
              e.role || 'employee', e.login || '', e.phone || '', e.email || '',
              e.department || '', e.status || 'active', e.joinDate || '',
              e.gender || '', e.birthDate || '', e.startDate || '',
-             e.cardNumber || '', e.passportSeries || '', e.pinfl || '', e.address || '',
+             pii(e, 'cardNumber', 'card_number'), pii(e, 'passportSeries', 'passport_series'), pii(e, 'pinfl', 'pinfl'), e.address || '',
              langs[0], e.trialGroupLink || '', langs.join(','), hrAvatarFor(e, prevAvatars.get(e.id))]
         );
     }

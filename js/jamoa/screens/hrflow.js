@@ -89,11 +89,13 @@ function empMount(el, e) {
     const next = { ...e, id: e.id || 'hr' + Date.now(), name, firstName: e.firstName || first, lastName: e.lastName || rest.join(' '), role, department: v('#dp'), phone: v('#ph'), email: v('#em'), login, langs, lang: langs[0], status: el.querySelector('#in')?.checked ? 'inactive' : 'active', joinDate: e.joinDate || iso(), startDate: e.startDate || iso() };
     const b = ev.currentTarget; b.disabled = true;
     try {
-      if (!e.id || pw || login !== e.login || role !== e.role || name !== e.name) {
-        const lr = loginRole(role);
-        await api('/api/auth/create-user', { method: 'POST', body: { name, login, operation: e.id ? 'update' : 'create', employee: next, employeeId: next.id, previousLogin: e.login || '', ...(pw ? { password: pw } : {}), role: lr, salesManagerId: lr === 'sales_manager' ? next.id : '' } })
-          .catch(err => { if (!e.id || pw) throw err; });
-      }
+      // Desktop bilan bir xil: yangi → create (HR yozuvi + login birga), parol bilan → reset,
+      // parolsiz tahrir → sync-roles (ism/rol login hisobida ham yangilanadi). Xato yashirilmaydi.
+      const lr = loginRole(role); const smId = lr === 'sales_manager' ? next.id : '';
+      if (!e.id) await api('/api/auth/create-user', { method: 'POST', body: { name, login, operation: 'create', employee: next, password: pw, role: lr, salesManagerId: smId } });
+      else if (pw) await api('/api/auth/create-user', { method: 'POST', body: { name, login, operation: 'reset', employeeId: e.id, previousLogin: e.login || '', password: pw, role: lr, salesManagerId: smId } });
+      else if (e.login && login !== e.login) throw new Error("Login o'zgarsa yangi parol ham kiriting");
+      else if (e.login && (role !== e.role || name !== e.name)) await api('/api/auth/sync-roles', { method: 'POST', body: { entries: [{ login: e.login, name, role: lr, salesManagerId: smId }] } });
       await saveEmployees(e.id ? list.map(x => x.id === e.id ? next : x) : [...list, next]);
       toast('Saqlandi'); go(`/hr/emp/${encodeURIComponent(next.id)}`, true);
     } catch (err) { toast(err.message, true); b.disabled = false; }
