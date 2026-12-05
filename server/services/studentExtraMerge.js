@@ -4,7 +4,7 @@
 // ustun (eskirgan tab eski qiymatni qaytara olmaydi). CLIENT_EDITABLE — CRM'da tahrirlanadi (status): klient
 // yubormagan bo'lsa bazadagisi saqlanadi, yuborgan bo'lsa klientniki. (PMT billFrom — study_group_members.data'da,
 // bulk saqlash unga tegmaydi.)
-const SERVER_OWNED_STUDENT_KEYS = ['isStaffDemo', 'demoForEmployeeId', 'staffDemoMarkedAt', 'staffDemoMarkedBy',
+const SERVER_OWNED_STUDENT_KEYS = ['appLinked', 'isStaffDemo', 'demoForEmployeeId', 'staffDemoMarkedAt', 'staffDemoMarkedBy',
     'staffDemoUnhidden', 'staffDemoUnhiddenAt', 'staffDemoUnhiddenBy', 'staffDemoUnhiddenFrom',
     'avatarAuto', 'avatarAutoGender', 'avatarAutoSrc', 'avatarAutoV',
     // Student App: login berilgan vaqt/kim, avto-login eslatmasi, ilovaga ulanganlik (server yozadi)
