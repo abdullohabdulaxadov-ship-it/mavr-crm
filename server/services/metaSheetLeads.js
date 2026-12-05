@@ -111,6 +111,9 @@ async function intake(row) {
     const existing = await pool.query('SELECT seq, lead_id FROM meta_sheet_leads WHERE meta_lead_id = $1', [metaId]);
     if (existing.rows[0]) return { ok: true, duplicate: true, seq: existing.rows[0].seq };
 
+    // Andijon filtri: boshqa viloyatdagilar lid sifatida olinmaydi
+    if (Object.values(row).some(v => /boshqa viloyat/i.test(String(v || '')))) return { ok: true, skipped: 'boshqa viloyat' };
+
     const name = pick(row, 'ism', 'полное_имя', 'full_name', 'full name', 'name') || 'Meta lid';
     const phone = cleanPhone(pick(row, 'telefon', 'номер_телефона', 'phone_number', 'phone'));
     const age = pick(row, 'yoshingiz', 'возраст', 'age');
