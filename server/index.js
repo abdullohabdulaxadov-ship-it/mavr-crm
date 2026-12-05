@@ -56,6 +56,11 @@ const ROOT = path.join(__dirname, '..');
 // bildiradi — undan uzoqroqdagi (soxta) header'lar hisobga olinmaydi.
 app.set('trust proxy', 1);
 
+// Student App: mavriyat.uz/student → mavr-app serveri (STUDENT_APP_URL). Helmet/CORS/body parser'dan OLDIN —
+// so'rov va javob o'zgarishsiz oqim sifatida uzatiladi (server/services/studentAppProxy.js).
+const STUDENT_APP_URL = String(process.env.STUDENT_APP_URL || '').trim();
+if (STUDENT_APP_URL) app.use('/student', require('./services/studentAppProxy').createProxy(STUDENT_APP_URL));
+
 // ── Xavfsizlik middleware'lari ────────────────────────────────────────────────
 
 // Muhim xavfsizlik headerlari: CSP, HSTS, X-Frame-Options, X-Content-Type va h.k.
