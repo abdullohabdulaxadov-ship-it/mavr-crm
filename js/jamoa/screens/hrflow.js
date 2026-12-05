@@ -95,7 +95,7 @@ function empForm(e = {}) {
       ${kvRow(e.id ? 'Jinsi' : 'Jinsi *', `<select id="gd" aria-label="Jinsi" style="${KVI};appearance:none;-webkit-appearance:none;cursor:pointer;direction:rtl">${[['', 'Tanlang'], ['erkak', 'Erkak'], ['ayol', 'Ayol']].map(([v, l]) => `<option value="${v}" ${v === (e.gender || '') ? 'selected' : ''}>${l}</option>`).join('')}</select><span aria-hidden="true" style="font-size:11px;color:#16233B">▼</span>`)}
       ${kvRow(e.id ? "Tug'ilgan sana" : "Tug'ilgan sana *", `<span style="margin-left:auto;display:flex;justify-content:flex-end;min-width:0"><input id="bd" type="date" aria-label="Tug'ilgan sana" max="${iso()}" value="${esc(e.birthDate || '')}" style="${KVI};flex:none;width:auto"></span>`)}
       ${kvRow('Login', `<input id="lg" autocapitalize="none" placeholder="telefon" value="${esc(e.login || '')}" style="${KVI}">`)}
-      ${kvRow(e.id ? 'Yangi parol' : 'Parol *', `<input id="pw" type="password" autocomplete="new-password" placeholder="${e.id ? 'ixtiyoriy' : '••••'}" style="${KVI}">`, !e.id)}
+      ${kvRow(e.id ? 'Yangi parol' : 'Parol *', `<input id="pw" type="password" autocomplete="new-password" placeholder="${e.id ? 'ixtiyoriy' : 'kamida 6 belgi'}" style="${KVI}">`, !e.id)}
       ${e.id ? kvRow('Nofaol (ishdan ketgan)', `<input type="checkbox" id="in" ${e.status === 'inactive' ? 'checked' : ''} style="width:20px;height:20px;margin-left:auto">`, true) : ''}`, '', 'padding:4px 18px')}`;
 }
 function empMount(el, e) {
@@ -112,7 +112,7 @@ function empMount(el, e) {
     // Rahbar qarori: yangi xodimda parol, jins va tug'ilgan sana majburiy (server ham tekshiradi)
     if (!e.id && !gender) return toast('Jinsi tanlanishi shart', true);
     if (!e.id && !birthDate) return toast("Tug'ilgan sana kiritilishi shart", true);
-    if (!login) return toast('Login kiritilishi shart', true); if (!e.id && pw.length < 4) return toast("Parol kamida 4 ta belgi bo'lishi kerak", true);
+    if (!login) return toast('Login kiritilishi shart', true); if (!e.id && pw.length < 6) return toast("Parol kamida 6 ta belgi bo'lishi kerak", true);
     const list = store.state.hrEmployees || [];
     if (list.some(x => x.id !== e.id && (x.login === login || phoneLogin(x.phone) === login))) return toast('Bu login allaqachon mavjud', true);
     const [first, ...rest] = name.split(' ');

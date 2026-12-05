@@ -38,6 +38,22 @@ async function findHrEmployeeByLogin(login, exceptId) {
     return rows[0] || null;
 }
 
+// Tug'ilgan sana qat'iy: YYYY-MM-DD, haqiqiy kalendar kuni, kelajak emas, 14–90 yosh (Toshkent sanasi bo'yicha)
+function birthDateError(v) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || '').trim());
+    if (!m) return "Tug'ilgan sana kiritilishi shart (YYYY-MM-DD)";
+    const [y, mo, d] = [+m[1], +m[2], +m[3]];
+    const dt = new Date(Date.UTC(y, mo - 1, d));
+    if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return "Tug'ilgan sana noto'g'ri (bunday kun yo'q)";
+    const today = new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10);
+    const b = m[0];
+    if (b > today) return "Tug'ilgan sana kelajakda bo'lishi mumkin emas";
+    const [ty, tmd] = [+today.slice(0, 4), today.slice(5)];
+    const age = ty - y - (tmd < b.slice(5) ? 1 : 0);
+    if (age < 14 || age > 90) return "Tug'ilgan sana: yosh 14 dan 90 gacha bo'lishi kerak";
+    return '';
+}
+
 router.post('/register', (req, res) => {
     res.status(403).json({ error: 'Ro\'yxatdan o\'tish yopilgan. Admin bilan bog\'laning.' });
 });
@@ -94,8 +110,13 @@ router.post('/create-user', authRequired, async (req, res) => {
             const birth = String(employee?.birthDate || '').trim();
             if (!['erkak', 'ayol'].includes(String(employee?.gender || '')))
                 return res.status(400).json({ error: 'Jinsi tanlanishi shart', code: 'GENDER_REQUIRED' });
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(birth) || Number.isNaN(Date.parse(birth + 'T00:00:00Z')) || birth > new Date().toISOString().slice(0, 10))
-                return res.status(400).json({ error: "Tug'ilgan sana kiritilishi shart", code: 'BIRTHDATE_REQUIRED' });
+            const birthErr = birthDateError(birth);
+            if (birthErr) return res.status(400).json({ error: birthErr, code: 'BIRTHDATE_REQUIRED' });
+            // Parolni admin/HR o'zi qo'yadi: kamida 6 belgi va telefonning oxirgi 4 raqami emas
+            const pw = String(password || '');
+            const last4 = String(employee?.phone || login || '').replace(/\D/g, '').slice(-4);
+            if (pw.length < 6) return res.status(400).json({ error: "Parol kamida 6 ta belgidan iborat bo'lishi kerak", code: 'PASSWORD_WEAK' });
+            if (last4 && pw === last4) return res.status(400).json({ error: "Parol telefonning oxirgi 4 raqami bo'lishi mumkin emas", code: 'PASSWORD_WEAK' });
         }
         if (operation === 'create' && existing) {
             return res.status(409).json({ error: 'Bu telefon raqamiga kirish hisobi allaqachon yaratilgan' });

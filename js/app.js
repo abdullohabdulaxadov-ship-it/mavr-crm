@@ -32283,8 +32283,30 @@ const HR_ROLE_MAP = {
     'head-of-teachers': 'Head of Teachers',
     // 5-vazifa
     'administrator': 'Qabulxona administratori',
-    'boshqaruvchi': 'Boshqaruvchi'
+    'boshqaruvchi': 'Boshqaruvchi',
+    'tozalovchi': 'Tozalovchi'
 };
+// Lavozim ro'yxati: HR (admin/boshqaruvchi emas) imtiyozli lavozimni (administrator, boshqaruvchi) ko'rmaydi —
+// Jamoa bilan bir xil (js/roleMenu.js isPrivilegedRole; server ham rad etadi)
+function hrRoleModalEntries(user = getCurrentUser()) {
+    const real = getRealRole(user);
+    const full = user?.role === 'admin' && real !== 'administrator' && real !== 'hr' && real !== 'hr-menejer';
+    const isPriv = window.MAVR_ROLE_MENU?.isPrivilegedRole || (k => ['admin', 'boshqaruvchi', 'administrator'].includes(k));
+    return Object.entries(HR_ROLE_MAP_MODAL).filter(([k]) => full || !isPriv(k));
+}
+// Tug'ilgan sana qat'iy: YYYY-MM-DD, haqiqiy kun, kelajak emas, 14–90 yosh (server ham shu qoida)
+function hrBirthDateError(v) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || '').trim());
+    if (!m) return "Tug'ilgan sana kiritilishi shart (YYYY-MM-DD)";
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    if (d.getUTCFullYear() !== +m[1] || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) return "Tug'ilgan sana noto'g'ri (bunday kun yo'q)";
+    const now = new Date(); const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+    if (d > today) return "Tug'ilgan sana kelajakda bo'lishi mumkin emas";
+    let age = today.getUTCFullYear() - d.getUTCFullYear();
+    if (today.getUTCMonth() < d.getUTCMonth() || (today.getUTCMonth() === d.getUTCMonth() && today.getUTCDate() < d.getUTCDate())) age--;
+    if (age < 14 || age > 90) return "Tug'ilgan sana: yosh 14 dan 90 gacha bo'lishi kerak";
+    return '';
+}
 
 // Modal dropdown uchun (yo'nalishlar — alohida "Yo'nalishlar" maydonida belgilanadi)
 const HR_ROLE_MAP_MODAL = {
@@ -32297,8 +32319,30 @@ const HR_ROLE_MAP_MODAL = {
     'head-of-teachers': 'Head of Teachers',
     // 5-vazifa: Administrator — Marketing / HR / Analitikasiz; Boshqaruvchi — admin bilan bir xil
     'administrator': 'Qabulxona administratori',
-    'boshqaruvchi': 'Boshqaruvchi'
+    'boshqaruvchi': 'Boshqaruvchi',
+    'tozalovchi': 'Tozalovchi'
 };
+// Lavozim ro'yxati: HR (admin/boshqaruvchi emas) imtiyozli lavozimni (administrator, boshqaruvchi) ko'rmaydi —
+// Jamoa bilan bir xil (js/roleMenu.js isPrivilegedRole; server ham rad etadi)
+function hrRoleModalEntries(user = getCurrentUser()) {
+    const real = getRealRole(user);
+    const full = user?.role === 'admin' && real !== 'administrator' && real !== 'hr' && real !== 'hr-menejer';
+    const isPriv = window.MAVR_ROLE_MENU?.isPrivilegedRole || (k => ['admin', 'boshqaruvchi', 'administrator'].includes(k));
+    return Object.entries(HR_ROLE_MAP_MODAL).filter(([k]) => full || !isPriv(k));
+}
+// Tug'ilgan sana qat'iy: YYYY-MM-DD, haqiqiy kun, kelajak emas, 14–90 yosh (server ham shu qoida)
+function hrBirthDateError(v) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || '').trim());
+    if (!m) return "Tug'ilgan sana kiritilishi shart (YYYY-MM-DD)";
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    if (d.getUTCFullYear() !== +m[1] || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) return "Tug'ilgan sana noto'g'ri (bunday kun yo'q)";
+    const now = new Date(); const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+    if (d > today) return "Tug'ilgan sana kelajakda bo'lishi mumkin emas";
+    let age = today.getUTCFullYear() - d.getUTCFullYear();
+    if (today.getUTCMonth() < d.getUTCMonth() || (today.getUTCMonth() === d.getUTCMonth() && today.getUTCDate() < d.getUTCDate())) age--;
+    if (age < 14 || age > 90) return "Tug'ilgan sana: yosh 14 dan 90 gacha bo'lishi kerak";
+    return '';
+}
 
 // 24-vazifa: har bir asosiy o'qituvchi o'zining sinov darsi Telegram guruhiga
 // ega. O'quvchi sinov darsiga biriktirilganda SMS rassilkada aynan o'sha
@@ -32707,7 +32751,7 @@ function openEditEmployeeModal(empId) {
     const displayRole = isMainTeacherRole(emp.role) ? 'oqituvchi' : emp.role;
     const preselectedLangs = getEmployeeLangs(emp);
 
-    const roleOptions = Object.entries(HR_ROLE_MAP_MODAL).map(([k, v]) =>
+    const roleOptions = hrRoleModalEntries().map(([k, v]) =>
         `<option value="${k}"${displayRole === k ? ' selected' : ''}>${escapeHtml(v)}</option>`
     ).join('');
     const deptOptions = HR_DEPARTMENTS.map(d =>
@@ -32990,7 +33034,7 @@ function openEditEmployeeModal(empId) {
 }
 
 function openAddEmployeeModal() {
-    const roleOptions = Object.entries(HR_ROLE_MAP_MODAL).map(([k, v]) =>
+    const roleOptions = hrRoleModalEntries().map(([k, v]) =>
         `<option value="${k}">${escapeHtml(v)}</option>`
     ).join('');
     const deptOptions = HR_DEPARTMENTS.map(d =>
@@ -33019,7 +33063,7 @@ function openAddEmployeeModal() {
             ${trialGroupLinkHtml()}
             <div class="sg3-grid">
                 ${sf('Login', '<input type="text" id="empLogin" placeholder="telefon raqami (avtomatik)" readonly autocomplete="username">')}
-                ${sf('Parol', `<span class="sg3-pw"><input type="password" id="empPassword" placeholder="kamida 4 belgi" autocomplete="new-password"><button type="button" id="empPasswordEye" tabindex="-1" aria-label="Parolni ko'rsat"><svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></span>`, true)}
+                ${sf('Parol', `<span class="sg3-pw"><input type="password" id="empPassword" placeholder="kamida 6 belgi" autocomplete="new-password"><button type="button" id="empPasswordEye" tabindex="-1" aria-label="Parolni ko'rsat"><svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></span>`, true)}
                 ${sf('Holati', '<select id="empStatus"><option value="active">Faol</option><option value="inactive">Nofaol</option></select>')}
             </div>
             <details class="sg3-docs"><summary>Shaxsiy hujjatlar (ixtiyoriy) — karta, pasport, manzil</summary><div class="sg3-grid">
@@ -33101,7 +33145,7 @@ function openAddEmployeeModal() {
         <div class="form-group">
             <label>Parol <span style="color:var(--danger)">*</span></label>
             <div class="input-password-wrap">
-                <input type="password" id="empPassword" class="form-control" placeholder="Avtomatik: telefonning oxirgi 4 raqami" autocomplete="new-password">
+                <input type="password" id="empPassword" class="form-control" placeholder="kamida 6 belgi" autocomplete="new-password">
                 <button type="button" class="input-eye-btn" id="empPasswordEye" tabindex="-1" aria-label="Parolni ko'rsat">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                 </button>
@@ -33131,9 +33175,7 @@ function openAddEmployeeModal() {
         const loginEl = document.getElementById('empLogin');
         loginEl.value = normalizeEmployeePhoneLogin(phone);
     });
-    // 46-vazifa: parol ham avtomatik - telefon raqamining oxirgi 4 raqami
-    // (admin qo'lda o'zgartirsa, avtomatik taklif to'xtaydi).
-    _wirePhonePasswordAutofill('empPhone', 'empPassword');
+    // Rahbar qarori: parolni admin/HR o'zi qo'yadi (majburiy) — telefon raqamidan avtomatik to'ldirilmaydi
 
     // Parol ko'z tugmasi
     document.getElementById('empPasswordEye').addEventListener('click', () => {
@@ -33168,14 +33210,18 @@ function openAddEmployeeModal() {
         if (!firstName) { alert('Ism kiritilishi shart'); return; }
         if (!lastName) { alert('Familiya kiritilishi shart'); return; }
         if (!gender) { alert('Jinsi tanlanishi shart'); return; }
-        if (!birthDate) { alert('Tug\'ilgan sana kiritilishi shart'); return; }
+        const birthErr = hrBirthDateError(birthDate);
+        if (birthErr) { alert(birthErr); return; }
         if (!startDate) { alert('Faoliyat boshlagan sana kiritilishi shart'); return; }
         if (!phone) { alert('Telefon raqam kiritilishi shart'); return; }
         const trialGroupErrorAdd = validateTrialGroupLink(baseRoleAdd, trialGroupLink);
         if (trialGroupErrorAdd) { alert(trialGroupErrorAdd); return; }
         if (!langs.length) { alert("Kamida bitta yo'nalishni tanlang"); return; }
         if (!login) { alert('Login kiritilishi shart'); return; }
-        if (password.length < 4) { alert('Parol kamida 4 ta belgi bo\'lishi kerak'); return; }
+        // Rahbar qarori: parolni admin/HR o'zi qo'yadi — majburiy, kamida 6 belgi, telefonning oxirgi 4 raqami emas
+        if (!password) { alert("Parol kiritilishi shart — parolni admin yoki HR o'zi qo'yadi"); document.getElementById('empPassword')?.focus(); return; }
+        if (password.length < 6) { alert('Parol kamida 6 ta belgi bo\'lishi kerak'); return; }
+        if (password === String(phone).replace(/\D/g, '').slice(-4)) { alert("Parol telefonning oxirgi 4 raqami bo'lishi mumkin emas"); return; }
 
         const employees = getHrEmployees() || [];
         if (employees.find(e => normalizeEmployeePhoneLogin(e.phone) === login || e.login === login)) {
