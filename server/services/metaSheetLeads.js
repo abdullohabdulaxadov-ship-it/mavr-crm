@@ -116,6 +116,11 @@ async function intake(row) {
 
     const name = pick(row, 'ism', 'полное_имя', 'full_name', 'full name', 'name') || 'Meta lid';
     const phone = cleanPhone(pick(row, 'telefon', 'номер_телефона', 'phone_number', 'phone'));
+    // Profildan avtomatik to'ldirilgan ism/raqam (yozilganidan farq qilsa, ikkalasini ham ko'rsatamiz)
+    const autoName = pick(row, 'полное_имя', 'full_name', 'full name');
+    const autoPhone = cleanPhone(pick(row, 'номер_телефона', 'phone_number'));
+    const altName = autoName && autoName !== name ? autoName : '';
+    const altPhone = autoPhone && autoPhone.replace(/\D/g, '') !== String(phone || '').replace(/\D/g, '') ? autoPhone : '';
     const age = pick(row, 'yoshingiz', 'возраст', 'age');
     const adset = pick(row, 'adset_name');
     const adName = pick(row, 'ad_name');
@@ -123,7 +128,7 @@ async function intake(row) {
     const platform = pick(row, 'platform');
     const lang = detectLanguage(adset, campaign, adName);
 
-    const noteParts = ['Meta forma (2+6)', lang.label.replace(/^\S+\s/, ''), age && `Yosh: ${age}`, adset && `To'plam: ${adset}`, adName && `Reklama: ${adName}`, platform && `Platforma: ${platform}`].filter(Boolean);
+    const noteParts = ['Meta forma (2+6)', altName && `Profildagi ism: ${altName}`, altPhone && `Profildagi raqam: ${altPhone}`, lang.label.replace(/^\S+\s/, ''), age && `Yosh: ${age}`, adset && `To'plam: ${adset}`, adName && `Reklama: ${adName}`, platform && `Platforma: ${platform}`].filter(Boolean);
 
     let leadId = '';
     if (!isTest) {
@@ -137,7 +142,9 @@ async function intake(row) {
 
     const summary = [
         `👤 ${esc(name)}`,
+        altName && `👤 Profilda: ${esc(altName)}`,
         `📞 ${esc(phone || '—')}`,
+        altPhone && `📞 Profilda: ${esc(altPhone)}`,
         age && `🎂 ${esc(age)}`,
         adName && `🎬 ${esc(adName)}`,
         isTest && '🧪 <i>Meta test lidi — CRM\'ga yozilmadi</i>',
