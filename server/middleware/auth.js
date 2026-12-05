@@ -52,7 +52,7 @@ function hrLoginKey(login) {
 function invalidateHrStatusCache() { hrStatusCache = null; }
 const PRIV_ACCOUNT_ROLES = new Set(['admin', 'boshqaruvchi', 'administrator']);
 const lowLogin = v => String(v || '').trim().toLowerCase();
-// users akkauntiga bog'langan HR yozuvlari: (1) logini aynan shu akkaunt logini bo'lgan yozuvlar; ular bo'lmasa —
+// users akkauntiga bog'langan HR yozuvlari: (1) logini aynan shu akkaunt logini bo'lgan yozuvlar VA
 // (2) telefon/login kaliti (hrLoginKey) mos yozuvlar, faqat kalit bitta akkauntga tegishli bo'lsa (findUserByEmail
 // qoidasi). Imtiyozli akkaunt (admin/boshqaruvchi/administrator) faqat (1) bo'yicha — boshqa yozuvdagi
 // '901112233' kabi login uni bloklay olmaydi. Natija: user id → true (bloklanadi: bog'langan yozuv bor, faoli yo'q).
@@ -70,8 +70,10 @@ function buildHrBlockMap(hrRows, users) {
     for (const u of users) {
         const k = hrLoginKey(u.email);
         if (!k) continue;
+        // Aynan login YOKI (kalit bitta akkauntga tegishli bo'lsa) telefon kaliti mos yozuvlar birga olinadi —
+        // eski nofaol yozuv aynan login bilan, yangi faol yozuv '90 111 00 01' ko'rinishida bo'lsa ham kira oladi
         let linked = byExact.get(lowLogin(u.email)) || [];
-        if (!linked.length && !PRIV_ACCOUNT_ROLES.has(u.role) && usersByKey.get(k) === 1) linked = byKey.get(k) || [];
+        if (!PRIV_ACCOUNT_ROLES.has(u.role) && usersByKey.get(k) === 1) linked = [...linked, ...(byKey.get(k) || [])];
         // Bir nechta bog'langan HR yozuvi — kamida bittasi faol bo'lsa kira oladi
         if (linked.length && !linked.some(Boolean)) map.set(String(u.id), true);
     }

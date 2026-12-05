@@ -37,6 +37,8 @@ async function isHrProtectedLogin(login) {
     return rows.some(r => isHrProtectedRole(r.role) && hrLoginKey(r.email) === key);
 }
 const HR_PROTECTED_MSG = { error: "HR ROP yoki HR rolini bera olmaydi va ROP/HR akkaunti (yoki uning HR yozuvi) parolini, rolini, loginini o'zgartira olmaydi", code: 'HR_PROTECTED_TARGET' };
+// create-user muvaffaqiyatli — maosh hisobi (salaryV2, 60 s kesh) darhol yangilansin (yangi xodim/rol)
+const invalidateSalary = () => { try { require('../services/salaryV2').invalidate(); } catch { /* ixtiyoriy */ } };
 const isHrActor = req => !req.user?.imp && ['hr', 'hr-menejer'].includes(req.user?.realRole || req.user?.role);
 async function findHrEmployeeByLogin(login, exceptId) {
     const digits = String(login || '').replace(/\D/g, '');
@@ -174,6 +176,7 @@ router.post('/create-user', authRequired, async (req, res) => {
                 userRole,
                 salesManagerId
             });
+            invalidateSalary();
             return res.status(201).json({ ok: true, user: publicUser(user) });
         }
         if (operation === 'reset') {
@@ -187,6 +190,7 @@ router.post('/create-user', authRequired, async (req, res) => {
                 role: userRole,
                 salesManagerId
             });
+            invalidateSalary();
             return res.json({ ok: true, user: publicUser(user) });
         }
         if (existing) {
@@ -197,11 +201,13 @@ router.post('/create-user', authRequired, async (req, res) => {
             if (userRole !== 'sales_manager') await setSalesManagerUserLink(existing.id, '');
             else if (salesManagerId !== undefined) await setSalesManagerUserLink(existing.id, salesManagerId);
             if (employeeId) await setHrEmployeeLogin(employeeId, targetLogin);
+            invalidateSalary();
             return res.json({ ok: true, user: publicUser(await findUserById(existing.id)) });
         }
         const user = await createUser({ name: name.trim(), email: targetLogin, passwordHash, role: userRole });
         await setSalesManagerUserLink(user.id, userRole === 'sales_manager' ? salesManagerId : '');
         if (employeeId) await setHrEmployeeLogin(employeeId, targetLogin);
+        invalidateSalary();
         res.status(201).json({ ok: true, user: publicUser(await findUserById(user.id)) });
     } catch (err) {
         console.error('POST /create-user', err);
