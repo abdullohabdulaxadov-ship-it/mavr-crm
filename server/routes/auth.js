@@ -221,7 +221,7 @@ router.post('/login', async (req, res) => {
         if (!user || !bcrypt.compareSync(password, user.password_hash))
             return res.status(401).json({ error: 'Login yoki parol noto\'g\'ri' });
         // Rahbar qarori: HR'da nofaol (ishdan ketgan) xodim kira olmaydi — asosiy admin bundan mustasno
-        if (await isAccountInactive({ email: user.email, role: user.role }))
+        if (await isAccountInactive({ id: user.id, email: user.email, role: user.role }))
             return res.status(403).json({ error: INACTIVE_MESSAGE, code: 'ACCOUNT_INACTIVE' });
         const { token, jti } = signToken(user);
         const userAgent = req.headers['user-agent'] || '';

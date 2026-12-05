@@ -1784,7 +1784,7 @@ async function saveHrEmployeesData(client, employees) {
     if (!isUsableList(employees, 'saveHrEmployeesData')) return;
     await guardBulkDelete(client, 'hr_employees', 'Xodimlar', employees);
     // Avatar holat (state) orqali kelmaydi: o'chirib qayta yozishda mavjudini saqlaymiz
-    const prevRows = (await client.query('SELECT id, avatar, card_number, passport_series, pinfl, role, status FROM hr_employees')).rows;
+    const prevRows = (await client.query('SELECT id, avatar, card_number, passport_series, pinfl, role, status, login FROM hr_employees')).rows;
     // Lavozim yoki holat o'zgarsa maosh hisobi (salaryV2, 60 s kesh) darhol yangilansin
     const prevKind = new Map(prevRows.map(r => [r.id, `${r.role}|${r.status || 'active'}`]));
     const salaryDirty = employees.length !== prevRows.length
@@ -1815,6 +1815,12 @@ async function saveHrEmployeesData(client, employees) {
              langs[0], e.trialGroupLink || '', langs.join(','), hrAvatarFor(e, prevAvatars.get(e.id))]
         );
     }
+    // Nofaol qilingan (yoki nofaol holda logini o'zgargan) yozuvlar: bog'langan akkauntlarning BARCHA sessiyalari
+    // o'chiriladi — qayta faollashtirilganda eski tokenlar ishlamaydi (middleware/auth buildHrBlockMap qoidasi)
+    const prevById = new Map(prevRows.map(r => [r.id, r]));
+    const deactivated = (employees || []).filter(e => (e.status || 'active') !== 'active' && e.login
+        && (!prevById.has(e.id) || (prevById.get(e.id).status || 'active') === 'active' || prevById.get(e.id).login !== e.login)).map(e => e.login);
+    if (deactivated.length) await require('./middleware/auth').revokeSessionsForBlockedLogins(client, deactivated);
     if (salaryDirty) { try { require('./services/salaryV2').invalidate(); } catch { /* ixtiyoriy */ } }
 }
 

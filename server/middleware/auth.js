@@ -50,32 +50,67 @@ function hrLoginKey(login) {
     return raw ? 'l:' + raw.toLowerCase() : '';
 }
 function invalidateHrStatusCache() { hrStatusCache = null; }
+const PRIV_ACCOUNT_ROLES = new Set(['admin', 'boshqaruvchi', 'administrator']);
+const lowLogin = v => String(v || '').trim().toLowerCase();
+// users akkauntiga bog'langan HR yozuvlari: (1) logini aynan shu akkaunt logini bo'lgan yozuvlar; ular bo'lmasa —
+// (2) telefon/login kaliti (hrLoginKey) mos yozuvlar, faqat kalit bitta akkauntga tegishli bo'lsa (findUserByEmail
+// qoidasi). Imtiyozli akkaunt (admin/boshqaruvchi/administrator) faqat (1) bo'yicha — boshqa yozuvdagi
+// '901112233' kabi login uni bloklay olmaydi. Natija: user id → true (bloklanadi: bog'langan yozuv bor, faoli yo'q).
+function buildHrBlockMap(hrRows, users) {
+    const byExact = new Map(), byKey = new Map(), usersByKey = new Map();
+    for (const r of hrRows) {
+        const active = (r.status || 'active') === 'active';
+        const l = lowLogin(r.login), k = hrLoginKey(r.login);
+        if (!l || !k) continue;
+        if (!byExact.has(l)) byExact.set(l, []); byExact.get(l).push(active);
+        if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push(active);
+    }
+    for (const u of users) { const k = hrLoginKey(u.email); if (k) usersByKey.set(k, (usersByKey.get(k) || 0) + 1); }
+    const map = new Map();
+    for (const u of users) {
+        const k = hrLoginKey(u.email);
+        if (!k) continue;
+        let linked = byExact.get(lowLogin(u.email)) || [];
+        if (!linked.length && !PRIV_ACCOUNT_ROLES.has(u.role) && usersByKey.get(k) === 1) linked = byKey.get(k) || [];
+        // Bir nechta bog'langan HR yozuvi — kamida bittasi faol bo'lsa kira oladi
+        if (linked.length && !linked.some(Boolean)) map.set(String(u.id), true);
+    }
+    return map;
+}
 async function loadHrStatusMap() {
     if (hrStatusCache && Date.now() - hrStatusCache.at < HR_STATUS_TTL) return hrStatusCache.promise;
-    const promise = require('../db').pool.query("SELECT login, COALESCE(NULLIF(status, ''), 'active') AS status FROM hr_employees WHERE login <> ''")
-        .then(({ rows }) => {
-            const map = new Map();
-            for (const r of rows) {
-                const key = hrLoginKey(r.login);
-                if (!key) continue;
-                // Bir login bir nechta HR yozuvida bo'lsa — kamida bittasi faol bo'lsa kira oladi
-                map.set(key, map.get(key) === true || r.status === 'active');
-            }
-            return map;
-        });
+    const { pool } = require('../db');
+    const promise = Promise.all([
+        pool.query("SELECT login, COALESCE(NULLIF(status, ''), 'active') AS status FROM hr_employees WHERE login <> ''"),
+        pool.query("SELECT id, email, role FROM users WHERE role <> 'student'"),
+    ]).then(([hr, us]) => buildHrBlockMap(hr.rows, us.rows));
     hrStatusCache = { at: Date.now(), promise };
     promise.catch(() => { if (hrStatusCache?.promise === promise) hrStatusCache = null; });
     return promise;
 }
 const isMainAdmin = user => String(user?.email || '').trim().toLowerCase() === 'admin'
     && (user?.realRole || user?.role) === 'admin';
-// true — HR yozuvi bor va faol emas (bloklanadi)
+// true — akkauntga bog'langan HR yozuvi bor va birortasi faol emas (bloklanadi)
 async function isAccountInactive(user) {
-    if (!user || user.role === 'student' || isMainAdmin(user)) return false;
-    const key = hrLoginKey(user.email);
-    if (!key) return false;
+    if (!user || user.role === 'student' || isMainAdmin(user) || !user.id) return false;
     const map = await loadHrStatusMap();
-    return map.has(key) && map.get(key) === false;
+    return map.get(String(user.id)) === true;
+}
+// HR yozuvi nofaol qilinganda shu yozuvga bog'langan akkauntlar (buildHrBlockMap qoidasi bo'yicha bloklanadiganlar)
+// ning BARCHA sessiyalari o'chiriladi — qayta faollashtirilganda eski tokenlar ishlamaydi.
+async function revokeSessionsForBlockedLogins(db, logins) {
+    const keys = new Set((logins || []).map(hrLoginKey).filter(Boolean));
+    if (!keys.size) return 0;
+    const [hr, us] = await Promise.all([
+        db.query("SELECT login, COALESCE(NULLIF(status, ''), 'active') AS status FROM hr_employees WHERE login <> ''"),
+        db.query("SELECT id, email, role FROM users WHERE role <> 'student'"),
+    ]);
+    const blocked = buildHrBlockMap(hr.rows, us.rows);
+    const ids = us.rows.filter(u => keys.has(hrLoginKey(u.email)) && blocked.get(String(u.id))
+        && !(lowLogin(u.email) === 'admin' && u.role === 'admin')).map(u => String(u.id));
+    if (!ids.length) return 0;
+    const r = await db.query('DELETE FROM sessions WHERE user_id = ANY($1::text[])', [ids]);
+    return r.rowCount;
 }
 
 async function authRequired(req, res, next) {
@@ -168,4 +203,4 @@ async function studentAuthOptional(req, res, next) {
     next();
 }
 
-module.exports = { signToken, authRequired, isAccountInactive, invalidateHrStatusCache, hrLoginKey, INACTIVE_MESSAGE, studentAuthOptional, JWT_SECRET, applyRoleAlias, isRestrictedAdministrator, ADMIN_ALIAS_ROLES };
+module.exports = { signToken, authRequired, isAccountInactive, invalidateHrStatusCache, hrLoginKey, buildHrBlockMap, revokeSessionsForBlockedLogins, INACTIVE_MESSAGE, studentAuthOptional, JWT_SECRET, applyRoleAlias, isRestrictedAdministrator, ADMIN_ALIAS_ROLES };
