@@ -38,6 +38,18 @@ const asAmount = value => {
     return n;
 };
 
+// Rahbar qarori (2026-12-05): rahbar va boshqaruvchi maoshi (summa, vedomost, sozlama, qo'shimcha, tasdiq, to'lov)
+// faqat asosiy admin (realRole 'admin') uchun. Boshqaruvchi ham approvedRole (admin taxallusi) bo'lgani uchun
+// har bir amal xodim turiga qarab alohida tekshiriladi; aks holda 403 «Tez orada».
+const TOP_SECRET = 'Tez orada';
+const SV2 = () => require('./salaryV2');
+const RULES = () => require('../../js/salaryRules');
+const isTopEmployee = emp => SV2().HIDDEN_KINDS.has(RULES().salaryKindOf(emp));
+const isTopRole = role => SV2().HIDDEN_KINDS.has(RULES().roleKind(role));
+function guardTopEmployee(user, emp) {
+    if (!SV2().seesTopPay(user) && isTopEmployee(emp)) throw fail(TOP_SECRET, 403);
+}
+
 function createService({ pool, groups = require('./studyGroups'),
     ensurePenalties = () => require('./penalties').ensurePenaltyTable() }) {
     let schemaReady;
@@ -84,6 +96,14 @@ function createService({ pool, groups = require('./studyGroups'),
         if (!approvedRole(user) && await ownEmployeeId(c, user) !== employeeId)
             throw fail('Faqat o‘z maoshingizni ko‘ra olasiz', 403);
         return employee(c, employeeId);
+    }
+    async function guardTopOwner(c, user, ownerKind, ownerId) {
+        if (SV2().seesTopPay(user)) return;
+        if (ownerKind === 'employee') return guardTopEmployee(user, await employee(c, ownerId));
+        if (isTopRole(ownerId)) throw fail(TOP_SECRET, 403);
+        // Rol sozlamasi shu roldagi rahbar/boshqaruvchi maoshiga ham ta'sir qiladi (HR'da rol boshqacha yozilgan bo'lsa ham)
+        const { rows } = await c.query('SELECT name,role FROM hr_employees WHERE role=$1', [ownerId]);
+        if (rows.some(isTopEmployee)) throw fail(TOP_SECRET, 403);
     }
     async function latestSettings(c, emp, start, end) {
         const { rows } = await c.query(`SELECT id,owner_kind,owner_id,effective_from::text,rules,revision::text
@@ -533,9 +553,7 @@ function createService({ pool, groups = require('./studyGroups'),
         return tx(false, async c => {
             const emp = await authorizedEmployee(c, employeeId, user);
             // Rahbar qarori: rahbar va boshqaruvchi maoshini faqat asosiy admin ko'radi («Tez orada»)
-            const SV2 = require('./salaryV2');
-            if (!SV2.seesTopPay(user) && SV2.HIDDEN_KINDS.has(require('../../js/salaryRules').salaryKindOf(emp)))
-                throw fail('Tez orada', 403);
+            guardTopEmployee(user, emp);
             const { rows: [approved] } = await c.query(`SELECT id,status,version,approved_at,paid_at,paid_date
                 FROM payrolls WHERE employee_id=$1 AND date_start=$2::date AND date_end=$3::date`, [employeeId, start, end]);
             if (approved) return readApproved(c, approved.id, emp);
@@ -567,18 +585,20 @@ function createService({ pool, groups = require('./studyGroups'),
         return tx(false, async c => {
             const id = await ownEmployeeId(c, user);
             const emp = await employee(c, id);
-            const SV2 = require('./salaryV2');
-            if (!SV2.seesTopPay(user) && SV2.HIDDEN_KINDS.has(require('../../js/salaryRules').salaryKindOf(emp)))
-                throw fail('Tez orada', 403);
+            guardTopEmployee(user, emp);
             const { rows: [approved] } = await c.query(`SELECT id FROM payrolls
                 WHERE employee_id=$1 AND date_start=$2::date AND date_end=$3::date`, [id, start, end]);
             return approved ? readApproved(c, approved.id, emp) : compute(c, emp, start, end);
         });
     }
+    // @mavriy_bot «Mening maoshim»: bot foydalanuvchisining CRM realRole'i yo'q — rahbar/boshqaruvchi turidagi
+    // xodimga summa emas, «Tez orada» (rahbar o'z maoshini CRM'da ko'radi)
     async function botMine(employeeId, start, end) {
         calc.range(start, end);
         return tx(false, async c => {
             const emp = await employee(c, employeeId);
+            if (isTopEmployee(emp)) return { employee: { id: emp.id, name: emp.name, role: emp.role },
+                period: { start, end }, hidden: true, message: TOP_SECRET, items: [], totals: null, issues: [] };
             const { rows: [approved] } = await c.query(`SELECT id FROM payrolls
                 WHERE employee_id=$1 AND date_start=$2::date AND date_end=$3::date`, [employeeId, start, end]);
             return approved ? readApproved(c, approved.id, emp) : compute(c, emp, start, end);
@@ -589,6 +609,7 @@ function createService({ pool, groups = require('./studyGroups'),
         if (!['role', 'employee'].includes(ownerKind) || !calc.validId(ownerId)) throw fail('Sozlama egasi noto‘g‘ri');
         return tx(false, async c => {
             if (ownerKind === 'employee') await employee(c, ownerId);
+            await guardTopOwner(c, user, ownerKind, ownerId);
             const { rows } = await c.query(`SELECT id,effective_from::text,rules,revision::text,created_by,created_at
                 FROM salary_settings WHERE owner_kind=$1 AND owner_id=$2 ORDER BY effective_from DESC LIMIT 50`,
             [ownerKind, ownerId]);
@@ -598,8 +619,10 @@ function createService({ pool, groups = require('./studyGroups'),
     async function options(user) {
         if (!approvedRole(user)) throw fail('Maosh sozlamalariga ruxsat yo‘q', 403);
         return tx(false, async c => {
-            const { rows: employees } = await c.query(`SELECT id,name,role,status FROM hr_employees
+            const { rows: list } = await c.query(`SELECT id,name,role,status FROM hr_employees
                 WHERE status IS DISTINCT FROM 'inactive' ORDER BY name,id LIMIT 1000`);
+            const sees = SV2().seesTopPay(user);
+            const employees = sees ? list : list.map(e => isTopEmployee(e) ? { ...e, hidden: true } : e);
             const { rows: managers } = await c.query(`SELECT id,name FROM sales_managers ORDER BY name,id LIMIT 500`);
             const courses = typeof groups.getSettings === 'function'
                 ? (await groups.getSettings(c)).courses.map(course => ({ id: course.id,
@@ -618,6 +641,7 @@ function createService({ pool, groups = require('./studyGroups'),
             throw fail('Joriy oydan oldingi sanaga stavka kiritilmaydi');
         return tx(true, async c => {
             await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['salary-settings']);
+            await guardTopOwner(c, user, input.ownerKind, input.ownerId);
             const ownerRole = input.ownerKind === 'employee'
                 ? (await employee(c, input.ownerId)).role : input.ownerId;
             if (rules.fixedPlan && !['rop','sales-manager','reception'].includes(employeeRole(ownerRole)))
@@ -659,7 +683,7 @@ function createService({ pool, groups = require('./studyGroups'),
             throw fail('Bonus yoki avans ma’lumotini tekshiring');
         return tx(true, async c => {
             await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`salary:${input.employeeId}`]);
-            await employee(c, input.employeeId);
+            guardTopEmployee(user, await employee(c, input.employeeId));
             const { rows: [overlap] } = await c.query(`SELECT id FROM payrolls WHERE employee_id=$1
                 AND $2::date BETWEEN date_start AND date_end LIMIT 1`, [input.employeeId,input.date]);
             if (overlap) throw fail('Tasdiqlangan davrga qo‘shimcha kiritilmaydi', 409);
@@ -682,6 +706,7 @@ function createService({ pool, groups = require('./studyGroups'),
             await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['study-group-writes']);
             await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`salary:${input.employeeId}`]);
             const emp = await employee(c, input.employeeId);
+            guardTopEmployee(user, emp);
             const { rows: [existing] } = await c.query(`SELECT id FROM payrolls WHERE employee_id=$1
                 AND daterange(date_start,date_end,'[]') && daterange($2::date,$3::date,'[]') LIMIT 1`,
             [emp.id,input.start,input.end]);
@@ -715,6 +740,7 @@ function createService({ pool, groups = require('./studyGroups'),
         return tx(true, async c => {
             const { rows: [p] } = await c.query('SELECT employee_id FROM payrolls WHERE id=$1', [id]);
             if (!p) throw fail('Vedomost topilmadi', 404);
+            guardTopEmployee(user, await employee(c, p.employee_id));
             await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`salary:${p.employee_id}`]);
             const { rows: [updated] } = await c.query(`UPDATE payrolls SET status='paid',paid_by=$3,
                 paid_at=now(),paid_date=$4::date,paid_method=$5,paid_reference=$6,version=version+1

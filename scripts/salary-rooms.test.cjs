@@ -8,7 +8,10 @@ const R = require('../js/salaryRules');
 const INST = require('../js/institutions');
 
 test('belgilangan oyliklar va ustoz formulasi', () => {
-    assert.deepEqual(R.FIXED, { rahbar: 30000000, boshqaruvchi: 20000000, qabulxona: 3000000, yordamchi: 1500000, tozalovchi: 1500000 });
+    assert.deepEqual(R.FIXED, { rahbar: null, boshqaruvchi: null, qabulxona: 3000000, yordamchi: 1500000, tozalovchi: 1500000 });
+    // Rahbar/boshqaruvchi summasi ommaviy js/salaryRules.js da yo'q — faqat serverda
+    assert.doesNotMatch(require('fs').readFileSync(require('path').join(__dirname, '../js/salaryRules.js'), 'utf8'), /30000000|20000000|30[ _]000[ _]000|20[ _]000[ _]000/);
+    assert.deepEqual({ ...require('../server/config/topPay') }, { rahbar: 30000000, boshqaruvchi: 20000000 });
     assert.equal(R.TEACHER_RATES.kozimxon, 150000); assert.equal(R.TEACHER_RATES.fotimaxon, 130000);
     assert.equal(R.TEACHER_RATES.ilyosbek, 100000); assert.equal(R.TEACHER_RATES.zilolaxon, 80000);
     assert.equal(R.TEACHER_RATES.mahmudxon, undefined);

@@ -2,6 +2,8 @@
 // 5-bosqich: oylik maosh hisobi (oy oxirida hisob, keyingi oyning 1-sanasida to'lov).
 // Qoidalar js/salaryRules.js da; bu yerda faqat bazadagi haqiqiy ma'lumot yig'iladi. Ma'lumot bo'lmasa — null + aniq sabab (row.missing).
 const R = require('../../js/salaryRules');
+// Rahbar/boshqaruvchi fiks summasi faqat serverda (server/config/topPay.js); qolganlari salaryRules.FIXED dan
+const FIXED = Object.freeze({ ...R.FIXED, ...require('../config/topPay') });
 const ROLE_MENU = require('../../js/roleMenu');
 const sg = require('./studyGroups');
 const leadBoard = require('./leadBoard');
@@ -142,11 +144,11 @@ async function computeRaw(pool, month) {
         if (!kind) {
             row.rule = 'qoida yoʻq';
             row.missing.unshift(`Rol aniqlanmadi («${e.role || '—'}») — HR'da rolni toʻgʻrilang`);
-        } else if (R.FIXED[kind] != null) {
-            row.gross = row.forecast = R.FIXED[kind];
-            row.rule = `${fmt(R.FIXED[kind])} fiks`;
-            row.items.push({ label: 'Fiks oylik', amount: R.FIXED[kind] });
-            row.breakdown = { fix: R.FIXED[kind] };
+        } else if (FIXED[kind] != null) {
+            row.gross = row.forecast = FIXED[kind];
+            row.rule = `${fmt(FIXED[kind])} fiks`;
+            row.items.push({ label: 'Fiks oylik', amount: FIXED[kind] });
+            row.breakdown = { fix: FIXED[kind] };
         } else if (kind === 'ustoz') {
             const own = Number(rates[e.id]) || null;
             const rate = own || R.teacherRateFor(e.name);
