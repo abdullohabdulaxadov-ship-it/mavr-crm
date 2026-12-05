@@ -39,28 +39,25 @@ async function cleanerHome() { return (await import('./opsV2.js')).cleanerHome()
 
 // ── Rahbariyat ──────────────────────────────────────────────────────────────
 async function adminHome() {
-  const L = allLeads();
-  const today = L.filter(l => isToday(l.createdAt));
-  // «Moliya · kassa bugun» — tushum YAGONA manbadan (services/revenue.js → /api/v2/home-summary), lid yopilish summasidan emas
-  const [stu, gr, att, debt, hs] = await Promise.all([
+  // Bosh sahifa — birinchi ochiladigan ekran: faqat kerakli 4 ta yengil so'rov parallel (to'liq lidlar ro'yxati/guruhlar/davomat emas)
+  const [stu, hs, ts, ts26] = await Promise.all([
     cached('home:stu', () => api('/api/students?pageSize=1&lifecycle=active').catch(() => null)),
-    groupsList().catch(() => ({ groups: [] })),
-    cached('home:att', () => api('/api/attendance/day').catch(() => null)),
-    cached('home:debt', () => api('/api/students?pageSize=1&balanceState=debt').catch(() => null)),
-    api('/api/v2/home-summary').catch(() => null),
+    cached('home:hs', () => api('/api/v2/home-summary').catch(() => null), 30000),
+    cached('home:ts', () => api('/api/twosix/summary').catch(() => null)),
+    cached('home:ts26', () => api('/api/twosix/activation/missing').catch(() => null), 60000),
   ]);
+  // «Moliya · kassa bugun» = desktop D-B1 «Bugun tushum» (kassa jurnali: naqd + karta + Click/Payme + Yonda) — bir xil raqam
   const cashToday = hs?.income ? hs.income.total : null;
-  const st = mgrStats().slice(0, 3); const mSold = L.filter(l => l.status === 'tolov-yopildi' && inMonth(l.paymentClosedSurvey?.closedDate || l.closedDate || l.updatedAt));
+  // «Sotuvlar» va «Sotuv · yopilgan» — desktop «Sotuv · oy» bilan bir manba: shu oy to'lovlari → lid menejeri (home-summary.sales).
+  // Avval lid kartasidagi paymentClosedSurvey summasidan olinardi — u to'ldirilmaydi, shuning uchun «0 soʻm» chiqardi.
+  const S = hs?.sales || null; const st = (S?.managers || []).slice(0, 3);
   // J-AdminHome kanvasi: sarlavha, 2 KPI, «Sotuv · yopilgan», boshqaruv qatorlari
   const r2 = (a, sub, b, h) => `<a href="${h || '#'}" style="display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:28px;box-sizing:content-box;padding:8px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px;color:#16233B"><span style="min-width:0">${a}<div style="font-size:11.5px;color:#4A5873">${sub}</div></span><b style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">${b}${h ? ` <span style="color:#9AA6BD">›</span>` : ''}</b></a>`;
   const k2 = (l, v, sub) => `<div class="g" style="border-radius:18px;padding:12px"><div style="font-size:11px;font-weight:700;color:#33415C;text-transform:uppercase">${l}</div><div class="h" style="font-size:20px;font-weight:700">${esc(v)}</div><div style="font-size:11.5px;color:#27519F;font-weight:600">${esc(sub)}</div></div>`;
-  const ts = (await cached('home:ts', () => api('/api/twosix/summary').catch(() => null)));
-  const ts26 = await api('/api/twosix/activation/missing').catch(() => null);
   const html = `<div style="display:flex;align-items:center;gap:12px"><div style="flex:1;min-width:0"><div style="font-size:13px;color:#4B5870;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(todayStr())} · rahbariyat</div><div style="font-size:19px;font-weight:700">${esc(titleLine())}</div></div>${iconbtn('bell', 'Bildirishnomalar', '#/notif', notifCount() > 0)}</div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${k2("O'quvchilar", stu?.pagination?.totalItems ?? '—', '')}${k2('Sotuvlar', mSold.length, `${fmt(mSold.reduce((a, l) => a + closedAmount(l), 0))} soʻm`)}</div>
-    <section class="g" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">Sotuv · yopilgan</b>${st.map(m => r2(esc(m.name), `${fmt(m.sum)} soʻm`, `${m.deals} ta`)).join('') || r2('—', '', '0 ta')}</section>
-    <section class="g" style="border-radius:20px;padding:14px">${r2('Boshqaruvchi kabineti', 'oyni yopish · kommunal · inkassatsiya', 'kommunal', '#/kommunal')}${r2('Moliya · kassa bugun', 'maoshlar · 2+6 subsidiya', cashToday == null ? '—' : `${fmt(cashToday)} soʻm`, '#/finance')}${r2('2+6 dasturi', 'tasdiqlandi · toʻlov qildi · 70% xavfi', `${ts?.total ?? '—'} oʻquvchi`, '#/twosix')}${ts26?.count ? r2('<span style="color:#9A3412">2+6 faollashish sanasi yoʻq</span>', 'toʻlov qilgan · oʻqituvchiga hisoblanmayapti', `${ts26.count} ta`, '#/twosix-dates') : ''}</section>`;
-  void today; void gr; void att; void debt;
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${k2("O'quvchilar", stu?.pagination?.totalItems ?? '—', '')}${k2('Sotuvlar', S?.count ?? '—', S ? `${fmt(S.sum)} soʻm` : '')}</div>
+    <section class="g" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">Sotuv · yopilgan</b>${st.map(m => r2(esc(m.name), `${fmt(m.sum)} soʻm`, `${m.n} ta`)).join('') || r2('—', '', '0 ta')}</section>
+    <section class="g" style="border-radius:20px;padding:14px">${r2('Boshqaruvchi kabineti', 'oyni yopish · kommunal · inkassatsiya', 'kommunal', '#/kommunal')}${r2('Moliya · bugun tushum', 'maoshlar · 2+6 subsidiya', cashToday == null ? '—' : `${fmt(cashToday)} soʻm`, '#/finance')}${r2('2+6 dasturi', 'tasdiqlandi · toʻlov qildi · 70% xavfi', `${ts?.total ?? '—'} oʻquvchi`, '#/twosix')}${ts26?.count ? r2('<span style="color:#9A3412">2+6 faollashish sanasi yoʻq</span>', 'toʻlov qilgan · oʻqituvchiga hisoblanmayapti', `${ts26.count} ta`, '#/twosix-dates') : ''}</section>`;
   return { html };
 }
 
@@ -71,7 +68,8 @@ async function ropHome() {
   const closedToday = L.filter(l => l.status === 'tolov-yopildi' && isToday(l.paymentClosedSurvey?.closedDate || l.closedDate));
   const stale = L.filter(l => l.status === 'yangi-lidlar' && l.createdAt && Date.now() - new Date(l.createdAt) > 2 * 3600e3);
   const st = mgrStats();
-  const att = await cached('home:ropatt', () => api('/api/attendance/team-day').catch(() => null));
+  // «Bugun lid» — desktop «Bugungi lidlar» bilan bir manba (server, ROP jamoasi doirasida; lidlar sinxroni tugashini kutmaydi)
+  const [att, hs] = await Promise.all([cached('home:ropatt', () => api('/api/attendance/team-day').catch(() => null)), cached('home:hs', () => api('/api/v2/home-summary').catch(() => null), 30000)]);
   const recs = att?.rows || [];
   const stOf = m => { const r = recs.find(x => x.employee?.id === m.id || x.employee?.name === m.name); const v = String(r?.summary?.liveStatus || '').toLowerCase();
     return /leave|ruxsat/.test(v) ? ['Ruxsat', C.vio, T.vio, 'Ruxsatda'] : /late|kech/.test(v) ? ['Kechikdi', C.warn, T.warn] : /absent|kelmadi/.test(v) ? ['Kelmadi', C.bad, T.bad] : ['Faol', C.ok, T.ok]; };
@@ -81,7 +79,7 @@ async function ropHome() {
   const box = (l, v, h) => `<a href="${h || '#/'}" class="g" style="border-radius:18px;padding:12px;color:#16233B"><div style="font-size:11px;font-weight:700;color:#33415C;text-transform:uppercase">${l}</div><div class="h" style="font-size:20px;font-weight:700">${v}</div></a>`;
   const tileF = (l, v) => `<div style="padding:7px 8px;border-radius:11px;background:rgba(39,81,159,.07)"><div style="font-size:10.5px;color:#4A5873;font-weight:600;white-space:nowrap">${l}</div><b style="font-size:15px">${v}</b></div>`;
   const html = `<style>.scr{gap:12px} .j2r>:last-child{border-bottom:none!important}</style>${wirehead(store.user?.name || 'ROP', "ROP · faqat oʻz jamoasi", iconbtn('bell', 'Bildirishnomalar', '#/notif', stale.length > 0))}
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${box('Bugun lid', today.length, '#/leads')}${box('Bugun sotuv', closedToday.length, '#/rating')}</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${box('Bugun lid', hs?.leads?.today ?? today.length, '#/leads')}${box('Bugun sotuv', closedToday.length, '#/rating')}</div>
     <section class="g j2r" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">Jamoa · bugun</b>${st.map(m => { const [l] = stOf(m); const calls = (m.calls ?? L.filter(x => x.managerId === m.id && isToday(x.lastCallAt)).length);
       const sold = L.filter(x => x.managerId === m.id && x.status === 'tolov-yopildi' && isToday(x.paymentClosedSurvey?.closedDate || x.closedDate)).length;
       return `<a href="#/rating" style="${R}"><span>${esc(m.name)}<div style="font-size:11.5px;color:#4A5873">${calls} qoʻngʻiroq · ${sold} sotuv</div></span><b>${esc(l)}</b></a>`; }).join('') || `<div style="${R}"><span>—</span><b>—</b></div>`}</section>
@@ -97,26 +95,32 @@ async function salesHome() {
   const plans = store.state.individualSalesPlans?.[me] || {}; const mk = monthKey();
   const plan = plans[mk] || plans[Object.keys(plans).filter(k => /^\d{4}-\d{2}$/.test(k) && k <= mk).sort().pop()] || { totalAmount: 0, dealsCount: 0 };
   const goal = Number(plan.dealsCount) || 0; const pct = goal ? Math.min(100, Math.round(s.deals / goal * 100)) : 0;
-  const left = Math.max(0, goal - s.deals);
   const rem = L.filter(l => l.reminderAt && new Date(l.reminderAt) <= new Date(iso() + 'T23:59') && !['tolov-yopildi', 'muvaffaqiyatsiz-sotuv'].includes(l.status)).sort((a, b) => new Date(a.reminderAt) - new Date(b.reminderAt));
   const nw = L.filter(l => l.status === 'yangi-lidlar').sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
   const ago = v => { const m = Math.round((Date.now() - new Date(v)) / 6e4); return m < 60 ? `${m} daqiqa` : m < 1440 ? `${Math.round(m / 60)} soat` : `${Math.round(m / 1440)} kun`; };
-  const tr = L.filter(l => l.status === 'sinov-darsida' && [l.trialLessonAt, l.trialDate, l.trialAt].some(isToday));
-  const pay = L.filter(l => ['tolov-kutilyapti', 'tolov-jarayonida'].includes(l.status));
+  // «Tashrif» — bugungi sinov darsi / level test (lid bosqichi), keyingisi: vaqt · guruh
+  const visitAt = l => l.trialLessonAt || l.trialAt || l.trialDate || l.levelTestAt || l.testAt;
+  const tr = L.filter(l => ['sinov-darsida', 'level-testga-yozildi', 'testga-yozildi'].includes(l.status) && isToday(visitAt(l))).sort((a, b) => new Date(visitAt(a)) - new Date(visitAt(b)));
+  const nx = tr.find(l => new Date(visitAt(l)) >= new Date()) || tr[0];
+  // «Izoh: toʻlov kutilyapti» — bosqich emas, eslatma/izoh matni (kanvas J-SalesHome)
+  const payNote = L.filter(l => !['tolov-yopildi', 'muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar'].includes(l.status) && /to[ʻ'`’]?lov kutil/i.test(`${l.reminderNote || ''} ${l.note || ''} ${typeof l.comments === 'string' ? l.comments : (Array.isArray(l.comments) ? l.comments.map(c => c?.text || c).join(' ') : '')}`));
   const short = n => { const p = String(n || '').split(/\s+/); return p[0] || ''; };
-  const items = [
-    todoRow('bell', C.bad, T.bad, `${rem.length} ta eslatma muddati keldi`, !rem.length ? "Bugun eslatma yo'q" : rem.slice(0, 2).map(l => `${short(l.name)} ${hhmm(l.reminderAt)}`).join(' · ') + (rem.length > 2 ? ` · +${rem.length - 2}` : ''), rem.length, '#/leads?st=reminder'),
-    todoRow('chat', C.brand, T.brand, `${nw.length} ta yangi lid`, nw[0]?.createdAt ? `Eng eskisi ${ago(nw[0].createdAt)} oldin kelgan` : "Yangi lid yo'q", nw.length, '#/leads?st=yangi-lidlar'),
-    todoRow('users', C.vio, T.vio, `${tr.length} ta sinov darsi`, !tr.length ? "Bugun sinov darsi yo'q" : tr.slice(0, 2).map(l => `${hhmm(l.trialLessonAt || l.trialAt) || ''} ${l.groupName || short(l.name)}`.trim()).join(' · '), null, '#/leads?st=sinov-darsida'),
-    todoRow('coin', C.ok, T.ok, `${pay.length} ta to'lov kutilmoqda`, pay.length ? `${pay[0].name || ''} · bugun` : "Kutilayotgan to'lov yo'q", null, '#/leads?st=tolov-jarayonida'),
-  ].filter(Boolean);
-  const html = `${head()}
-    <div class="hero gd rise" style="gap:10px"><div style="display:flex;justify-content:space-between"><span class="lbl">${esc(monthName()[0].toUpperCase() + monthName().slice(1))} rejasi</span>${`<span style="font-size:13px;font-weight:700;color:#86EFAC">#${rank || all.length + 1} jamoada</span>`}</div>
-      <div style="display:flex;align-items:baseline;gap:8px"><span style="font-size:34px;font-weight:800">${s.deals}</span><span style="font-size:16px;color:rgba(255,255,255,.78)">/ ${goal} sotuv</span></div>
-      <div style="height:10px;border-radius:5px;background:rgba(255,255,255,.15);overflow:hidden"><div style="width:${pct}%;height:100%;border-radius:5px;background:linear-gradient(90deg,#5EC8F2,#86EFAC)"></div></div>
-      <div style="font-size:12.5px;color:rgba(255,255,255,.78)">${goal ? (left ? `Rejagacha ${left} ta sotuv` : 'Reja bajarildi 🎉') : 'Reja belgilanmagan'} · ${fmt(s.sum)} so'm tushum</div></div>
-    <div class="sect"><h2>Bugun qilinadigan ishlar</h2></div>
-    ${listCard(items)}`;
+  // Aylanma — /api/v2/salary bilan bir manba (shu oy to'lovlari → lid menejeri): home-summary.sales.mine
+  const hs = await cached('home:hs', () => api('/api/v2/home-summary').catch(() => null), 30000);
+  const turnover = hs?.sales?.mine?.sum;
+  const R = 'display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;box-sizing:content-box;padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px;color:#16233B';
+  const r3 = (t, sub, n, h) => `<a href="${h}" style="${R}"><span style="min-width:0">${esc(t)}<div style="font-size:11.5px;color:#4A5873;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(sub)}</div></span><b style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">${n ?? ''} <span style="color:#9AA6BD">›</span></b></a>`;
+  const team = store.user?.ropName || store.user?.teamName || '';
+  const html = `<style>.scr{gap:12px} .j2s>:last-child{border-bottom:none!important}</style>${wirehead(store.user?.name || '', team ? `Sotuv menejeri · ${team} jamoasi` : roleLine(), iconbtn('bell', 'Bildirishnomalar', '#/notif', notifCount() > 0))}
+    <div class="gd rise" style="border-radius:24px;padding:18px;color:#fff;display:grid;gap:10px"><div style="display:flex;justify-content:space-between"><span style="font-size:12px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:rgba(255,255,255,.78)">${esc(monthName()[0].toUpperCase() + monthName().slice(1))} rejasi</span><span style="font-size:13px;font-weight:700;color:#86EFAC">#${rank || all.length + 1} jamoada</span></div>
+      <div style="display:flex;align-items:baseline;gap:8px"><span class="h" style="font-size:34px;font-weight:700">${s.deals}</span><span style="font-size:16px;color:rgba(255,255,255,.78)">sotuv${goal ? ` / ${goal}` : ''}</span></div>
+      <div style="height:10px;border-radius:5px;background:rgba(255,255,255,.15);overflow:hidden"><div class="shine" style="width:${pct}%;height:100%;border-radius:5px;background:linear-gradient(90deg,#5EC8F2,#86EFAC);transition:width .8s"></div></div>
+      <div style="font-size:12.5px;color:rgba(255,255,255,.78)">Aylanma ${turnover == null ? '—' : fmt(turnover) + ' soʻm'} · fix 1 mln uchun ≥ 6 mln</div></div>
+    <section class="g j2s" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">Bugun qilinadigan ishlar</b>
+      ${r3(`${rem.length} ta eslatma muddati keldi`, !rem.length ? 'Bugun eslatma yoʻq' : rem.slice(0, 2).map(l => `${short(l.name)} ${hhmm(l.reminderAt)}`).join(' · ') + (rem.length > 2 ? ` · +${rem.length - 2}` : ''), rem.length, '#/leads?st=reminder')}
+      ${r3(`${nw.length} ta yangi lid`, nw[0]?.createdAt ? `eng eskisi ${ago(nw[0].createdAt)} oldin` : 'Yangi lid yoʻq', nw.length, '#/leads?st=yangi-lidlar')}
+      ${r3(`${tr.length} ta tashrif`, nx ? `keyingisi: ${hhmm(visitAt(nx))}${nx.groupName ? ' · ' + nx.groupName : ''}` : 'Bugun tashrif yoʻq', null, '#/leads?st=sinov-darsida')}
+      ${r3('Izoh: toʻlov kutilyapti', `bosqich emas — eslatma${payNote[0] ? ' · ' + (payNote[0].name || '') : ''}`, payNote.length, '#/leads?st=reminder')}</section>`;
   return { html };
 }
 
@@ -203,8 +207,10 @@ async function recHome() {
 async function targetHome() {
   const L = allLeads(); const T2 = L.filter(l => l.leadType === 'target' || /target/i.test(l.source || ''));
   const mt = T2.filter(l => inMonth(l.createdAt)); const sold = mt.filter(l => l.status === 'tolov-yopildi');
+  // «Sotuv summasi» — lid kartasidagi yopish summasi to'ldirilmaydi (0 chiqardi); yagona manba: shu oy to'lovlari → target lidlar (home-summary.sales.target)
+  const hs = await cached('home:hs', () => api('/api/v2/home-summary').catch(() => null), 30000); const tSum = hs?.sales?.target?.sum;
   const html = `${head()}
-    ${card(statCard('Target statistikasi', [statBox('Target lidlar', mt.length), statBox('Yopilgan sotuvlar', sold.length, C.ok), statBox('Konversiya', (mt.length ? Math.round(sold.length / mt.length * 100) : 0) + '%'), statBox('Sotuv summasi', fmt(sold.reduce((a, l) => a + closedAmount(l), 0)) + " so'm", C.ok)]), '', 'gap:12px')}
+    ${card(statCard('Target statistikasi', [statBox('Target lidlar', mt.length), statBox('Yopilgan sotuvlar', sold.length, C.ok), statBox('Konversiya', (mt.length ? Math.round(sold.length / mt.length * 100) : 0) + '%'), statBox('Sotuv summasi', (tSum == null ? '—' : fmt(tSum)) + " so'm", C.ok)]), '', 'gap:12px')}
     ${listCard([todoRow('target', '#DB2777', 'rgba(219,39,119,0.10)', 'Target monitoringi', '', null, '#/marketing'), todoRow('chat', C.brand, T.brand, 'Lidlar (faqat ko\'rish)', '', null, '#/leads'), todoRow('sms', C.vio, T.vio, 'SMS rassilka', '', null, '#/sms')])}`;
   return { html };
 }

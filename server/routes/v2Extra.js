@@ -44,23 +44,40 @@ r.get('/home-summary', authRequired, h('GET home summary', async req => {
     const { start, end } = sg.monthBounds(today.slice(0, 7));
     const scope = await leadBoard.scopeFor(pool, req.user);
     const sp = [];
-    const scopeSql = scope.all ? 'TRUE' : scope.none ? 'FALSE'
-        : (sp.push(scope.managerIds), scope.includeUnassigned ? `(manager_id = ANY($1) OR COALESCE(manager_id,'') = '')` : 'manager_id = ANY($1)');
+    const scopeOn = col => scope.all ? 'TRUE' : scope.none ? 'FALSE'
+        : scope.includeUnassigned ? `(${col} = ANY($1) OR COALESCE(${col},'') = '')` : `${col} = ANY($1)`;
+    if (!scope.all && !scope.none) sp.push(scope.managerIds);
+    const scopeSql = scopeOn('manager_id');
     sp.push(today);
     const d = `$${sp.length}`;
-    const [leads, top] = await Promise.all([
+    const key = RM.roleKeyOf(req.user);
+    const finance = ['admin', 'boshqaruvchi', 'qabulxona'].includes(key);
+    // Sotuv (yopilgan) — YAGONA manba: oy ichidagi to'lovlar (study_ledger, kind='payment', bekor qilinmagan),
+    // o'quvchi → lid (students.extra_data.leadRef.id) → lid menejeri. Lid kartasidagi paymentClosedSurvey
+    // summasi to'ldirilmaydi (to'lov kassada olinadi) — shuning uchun avval «0 soʻm» chiqardi.
+    // Ko'rinish lid huquqi bo'yicha (leadBoard.scopeFor): admin — hammasi, ROP — o'z jamoasi, menejer — o'zi.
+    const sp2 = [...sp.slice(0, sp.length - 1), start, end];
+    const a = sp2.length - 1, b = sp2.length;
+    const [leads, sales] = await Promise.all([
         pool.query(`SELECT COUNT(*) FILTER (WHERE (created_at AT TIME ZONE 'Asia/Tashkent')::date = ${d}::date)::int AS today,
                 COUNT(DISTINCT NULLIF(manager_id, '')) FILTER (WHERE (created_at AT TIME ZONE 'Asia/Tashkent')::date = ${d}::date)::int AS managers,
                 COUNT(*) FILTER (WHERE stage = 'yangi' AND created_at < now() - interval '24 hours')::int AS stale
               FROM leads WHERE deleted_at IS NULL AND ${scopeSql}`, sp),
-        pool.query(`SELECT COALESCE(he.name, sm.name) AS name, COUNT(*)::int AS n FROM study_ledger l JOIN students s ON s.id = l.student_id
+        pool.query(`SELECT ld.manager_id AS id, COALESCE(he.name, sm.name) AS name, COUNT(*)::int AS n, COALESCE(SUM(l.amount), 0)::float8 AS sum,
+                COUNT(*) FILTER (WHERE ld.lead_type = 'target' OR ld.source ILIKE '%target%')::int AS tn,
+                COALESCE(SUM(l.amount) FILTER (WHERE ld.lead_type = 'target' OR ld.source ILIKE '%target%'), 0)::float8 AS tsum
+               FROM study_ledger l JOIN students s ON s.id = l.student_id
                 JOIN leads ld ON ld.id = s.extra_data->'leadRef'->>'id'
                 LEFT JOIN hr_employees he ON he.id = ld.manager_id LEFT JOIN sales_managers sm ON sm.id = ld.manager_id
-               WHERE l.kind = 'payment' AND l.voided_at IS NULL AND l.date BETWEEN $1::date AND $2::date
-                 AND COALESCE(he.name, sm.name) IS NOT NULL
-               GROUP BY 1 ORDER BY n DESC, 1 LIMIT 3`, [start, end]),
+               WHERE l.kind = 'payment' AND l.voided_at IS NULL AND l.date BETWEEN $${a}::date AND $${b}::date AND ${scopeOn('ld.manager_id')}
+               GROUP BY 1, 2 ORDER BY n DESC, sum DESC, 2`, sp2),
     ]);
-    const finance = ['admin', 'boshqaruvchi', 'qabulxona'].includes(RM.roleKeyOf(req.user));
+    // Menejerlar kesimi — faqat rahbariyat va ROP (o'z jamoasi); menejer — faqat o'zi, targetolog — faqat target jami
+    const showMgrs = finance || key === 'rop';
+    const named = showMgrs ? sales.rows.filter(x => x.name) : [];
+    const sum = k => sales.rows.reduce((acc, x) => acc + Number(x[k] || 0), 0);
+    const mid = key === 'sotuv' || req.user.role === 'sales_manager' ? (scope.managerIds || [])[0] : null;
+    const mine = mid ? sales.rows.find(x => x.id === mid) : null;
     const [income, debt] = finance ? await Promise.all([
         require('../services/revenue').month(pool, today.slice(0, 7)),
         pool.query(`SELECT COUNT(*)::int AS n FROM (SELECT SUM(CASE WHEN kind = 'charge' THEN amount WHEN kind = 'payment' THEN -amount ELSE 0 END) AS b
@@ -68,8 +85,13 @@ r.get('/home-summary', authRequired, h('GET home summary', async req => {
     ]) : [null, null];
     const todayItems = income ? income.items.filter(x => x.date === today) : [];
     return { today, leads: leads.rows[0],
-        income: income ? { total: todayItems.reduce((a, x) => a + x.amount, 0), count: todayItems.length, month: income.total } : null,
-        debtors: debt ? debt.rows[0].n : null, topManagers: finance ? top.rows : [] };
+        income: income ? { total: todayItems.reduce((acc, x) => acc + x.amount, 0), count: todayItems.length, month: income.total } : null,
+        debtors: debt ? debt.rows[0].n : null,
+        // D-B1 «Sotuv · oy» / J-AdminHome «Sotuv · yopilgan» — bir xil ro'yxat (to'lovlar soni va summasi)
+        topManagers: named.slice(0, 3).map(x => ({ name: x.name, n: x.n, sum: x.sum })),
+        sales: { count: showMgrs ? sum('n') : null, sum: showMgrs ? sum('sum') : null, managers: named.map(x => ({ id: x.id, name: x.name, n: x.n, sum: x.sum })),
+            mine: mid ? { n: mine?.n || 0, sum: mine?.sum || 0 } : null,
+            target: ['admin', 'targetolog', 'target'].includes(key) || req.user.role === 'targetolog' ? { n: sum('tn'), sum: sum('tsum') } : null } };
 }));
 // D-F1/F4/F6: oy to'lovlari jurnali, qarzdorlik va qaytarish so'rovlari
 r.get('/finance/ledger', authRequired, h('GET fin ledger', req => require('../services/financeLedger').ledger(pool, req.user, String(req.query.month || ''))));
