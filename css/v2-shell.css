@@ -271,9 +271,38 @@ body.g3-lead #leads2Root{visibility:hidden}
 .lead-g3 .pmt-info-fields .form-select,.lead-g3 .pmt-info-fields .form-control{height:44px;border-radius:12px;border:1px solid rgba(22,35,59,.14);padding:0 12px;font-size:14px;background:#fff;color:#16233B;width:100%;box-sizing:border-box}
 
 /* D-H7 «Xodim qo'shish» (V2) — kanvas kartasi 874px, 3 ustun; parol, jins, tug'ilgan sana majburiy (rahbar qarori) */
-.modal.modal--g3:has(.staff-g3){width:874px;max-height:calc(100dvh - 40px);overflow-y:auto}
+.modal.modal--g3:has(.staff-g3){width:820px;max-height:calc(100dvh - 40px);overflow-y:auto}
 .modal-overlay:has(.staff-g3){background:rgba(22,35,59,.30)}
-body.g3-staff #tab-hr{visibility:hidden}
+body.g3-staff #tab-hr,body.g3-staff #tab-v2page{visibility:hidden}
+/* D-H7 / D-H7b (2026-12-05): kanvas 1:1 — maslahat matni, Yo'nalish ochiladigan ro'yxat, avatar to'plami */
+.staff-g3 .sg3-f > span:first-child{color:#16233B}
+.staff-g3 .sg3-hint{font-size:11.5px;font-weight:500;color:#4A5873;line-height:1.25}
+.staff-g3 .sg3-dd{position:relative}
+.staff-g3 .sg3-dd summary{list-style:none;height:44px;border-radius:12px;border:1px solid rgba(22,35,59,.14);padding:0 12px;font-size:14px;font-weight:400;background:#fff;color:#16233B;display:flex;align-items:center;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.staff-g3 .sg3-dd summary::-webkit-details-marker{display:none}
+.staff-g3 .sg3-ddp{position:absolute;z-index:5;left:0;right:0;top:48px;background:#fff;border-radius:12px;box-shadow:0 12px 30px rgba(22,35,59,.18);padding:8px;display:grid;gap:2px}
+.staff-g3 .sg3-ddp label{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;font-size:13.5px;font-weight:500;cursor:pointer}
+.staff-g3 .sg3-ddp label:hover{background:rgba(22,35,59,.05)}
+.staff-g3 .sg3-avw{display:grid;gap:8px}
+.staff-g3 #empLogin,.staff-g3 #empSchedule{background:#fff}
+.staff-g3 #empRopTeam{padding-right:24px;background-position:right 8px center}
+/* kanvasdagidek: ustunlar 1fr, lekin tanlov matni to'liq ko'rinadi (ROP jamoasi ustuni kengayadi) */
+.modal .staff-g3 > .sg3-grid{grid-template-columns:1fr 1fr 1fr}
+.staff-g3 > .sg3-grid > .sg3-f:has(> select){min-width:auto}
+.staff-g3 > .sg3-grid > .sg3-f > select{min-width:max-content}
+.staff-g3 .sg3-avh{display:flex;align-items:center;justify-content:space-between;font-size:12.5px;font-weight:600}
+.staff-g3 .sg3-tabs{display:flex;gap:6px}
+.staff-g3 .sg3-tabs button{height:32px;padding:0 12px;border-radius:10px;border:0;font-size:12.5px;font-weight:700;background:rgba(22,35,59,.06);color:#33415C;cursor:pointer;font-family:inherit}
+.staff-g3 .sg3-tabs button.on{background:#16233B;color:#fff}
+.staff-g3 .sg3-avs{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.staff-g3 .sg3-avs button{width:52px;height:52px;padding:0;border:0;border-radius:26px;background:transparent;cursor:pointer}
+.staff-g3 .sg3-avs img{width:52px;height:52px;border-radius:26px;object-fit:cover;display:block;box-shadow:0 0 0 2px #fff}
+.staff-g3 .sg3-avs button[aria-pressed="true"] img{box-shadow:0 0 0 3px #fff,0 0 0 5px #27519F}
+.staff-g3 .sg3-avc{font-size:12px;color:#4A5873}
+.staff-g3 .sg3-foot{justify-content:flex-end}
+.staff-g3 .sg3-foot .sg3-cancel{padding:0 16px}
+.staff-g3 .sg3-foot .sg3-save{padding:0 18px}
+
 .staff-g3{display:grid;gap:14px;color:#16233B}
 .staff-g3 .sg3-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 .staff-g3 .sg3-head h2{margin:0;font-size:21px}

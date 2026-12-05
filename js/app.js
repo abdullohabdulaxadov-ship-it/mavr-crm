@@ -32754,6 +32754,8 @@ function openEditEmployeeModal(empId) {
 
     const _canEditEmp = canEditHrRoster();
     if (!_canEditEmp) return;
+    // D-H7b (V2): kanvasdagidek yangi oyna (kartochka va ro'yxatdagi «Tahrirlash»)
+    if (document.body.classList.contains('v2')) return openStaffG3(emp);
 
     const _empInitials = getUserInitials(emp.name);
     const _avatarPreviewHtml = `
@@ -33027,7 +33029,194 @@ function openEditEmployeeModal(empId) {
     };
 }
 
+// D-H7 (xodim qo'shish) va D-H7b (xodimni tahrirlash) — kanvasdagidek bitta 820px oyna, 3 ustunli maydonlar.
+// Rahbar qarorlari (2026-12-05): login = telefon (avtomatik); yangi xodim paroli avtomatik = telefonning oxirgi 4 raqami
+// (o'zgartirsa bo'ladi, kamida 4 belgi); tahrirda «Yangi parol» bo'sh — eski parol o'zgarmaydi; avatar faqat yangi jamoa
+// to'plamidan (images/team/v2, Yigitlar/Qizlar); ROP jamoasi — faqat sotuv menejeri uchun (faol ROP'lar serverdan).
+const STAFF_G3_AV = { m: ['m01', 'm02', 'm03', 'm04', 'm05', 'm06', 'm07', 'm08', 'm09'], f: ['f01', 'f02', 'f03', 'f04', 'f05', 'f06', 'f07', 'f08', 'f09'] };
+function staffG3Last4(phone) { const d = String(phone || '').replace(/\D/g, ''); return d.length >= 9 ? d.slice(-4) : ''; }
+async function openStaffG3(emp) {
+    const isEdit = !!emp;
+    const e = emp || {};
+    const today10 = new Date().toISOString().slice(0, 10);
+    const displayRole = isEdit ? (isMainTeacherRole(e.role) ? 'oqituvchi' : e.role) : 'sotuv-menejeri';
+    const entries = hrRoleModalEntries();
+    if (displayRole && !entries.some(([k]) => k === displayRole)) entries.unshift([displayRole, HR_ROLE_MAP_MODAL[displayRole] || displayRole]);
+    const opt = (v, l, sel) => `<option value="${escapeHtml(v)}"${sel ? ' selected' : ''}>${escapeHtml(l)}</option>`;
+    const roleOptions = entries.map(([k, v]) => opt(k, v, k === displayRole)).join('');
+    const dept = isEdit ? (e.department || '') : 'Sotuv';
+    const depts = HR_DEPARTMENTS.includes(dept) || !dept ? HR_DEPARTMENTS : [dept, ...HR_DEPARTMENTS];
+    const deptOptions = depts.map(d => opt(d, d, d === dept)).join('');
+    const langs0 = isEdit ? getEmployeeLangs(e) : ['english'];
+    const first = isEdit ? (e.firstName || String(e.name || '').split(' ')[0] || '') : '';
+    const last = isEdit ? (e.lastName || String(e.name || '').split(' ').slice(1).join(' ') || '') : '';
+    const avCur = /^\/images\/team\/v2\/([mf]\d\d)\.webp$/.exec(String(e.avatar || ''))?.[1] || '';
+    // Bazadagi eski qiymatlar (male/female) ham tanlovda to'g'ri ko'rinsin
+    const g0 = /^(ayol|female|f$|woman)/i.test(String(e.gender || '')) ? 'ayol' : /^(erkak|male|m$|man)/i.test(String(e.gender || '')) ? 'erkak' : '';
+    let avSex = avCur ? avCur[0] : (g0 === 'ayol' ? 'f' : 'm');
+    let avSel = avCur || (isEdit ? '' : `${avSex}01`);
+    let avPicked = !!avCur;
+    const hint = t => `<span class="sg3-hint">${t}</span>`;
+    const sf = (label, ctl, extra = '', h = '') => `<label class="sg3-f"${extra}><span>${label}</span>${ctl}${h}</label>`;
+    const langDd = `<details class="sg3-dd" id="empLangsWrap"><summary id="empLangsSum"></summary><div class="sg3-ddp">${EMP_LANG_OPTIONS.map(o => `<label><input type="checkbox" name="empLangs" value="${o.value}"${langs0.includes(o.value) ? ' checked' : ''}> ${o.html}</label>`).join('')}</div></details>`;
+    const fields = [
+        sf('Ism', `<input type="text" id="empFirstName" value="${escapeHtml(first)}" autocomplete="off">`),
+        sf('Familiya', `<input type="text" id="empLastName" value="${escapeHtml(last)}" autocomplete="off">`),
+        sf('Telefon', `<input type="tel" id="empPhone" value="${escapeHtml(isEdit ? (e.phone || '') : '+998 ')}" inputmode="tel" autocomplete="off">`),
+        sf('Lavozim', `<select id="empRole">${roleOptions}</select>`),
+        sf('ROP jamoasi', `<select id="empRopTeam"><option value="">— jamoasiz —</option></select>`, ' id="empRopWrap"', hint('Faqat sotuv menejeri uchun · maosh va lidlar shu jamoaga bogʻlanadi')),
+        sf("Bo'lim", `<select id="empDepartment">${deptOptions}</select>`),
+        `<div class="sg3-f"><span>Yo'nalish</span>${langDd}</div>`,
+        sf('Jinsi', `<select id="empGender">${opt('', '— tanlang —', !g0)}${opt('erkak', 'Erkak', g0 === 'erkak')}${opt('ayol', 'Ayol', g0 === 'ayol')}</select>`),
+        sf("Tug'ilgan sana", `<input type="date" lang="en-GB" id="empBirthDate" max="${today10}" value="${escapeHtml(e.birthDate || '')}">`),
+        sf('Ishga kirgan', `<input type="date" lang="en-GB" id="empStartDate" value="${escapeHtml(isEdit ? (e.startDate || e.joinDate || '') : today10)}">`),
+        isEdit ? sf('Holati', `<select id="empStatus">${opt('active', 'Faol', e.status !== 'inactive')}${opt('inactive', 'Nofaol — tizimga kira olmaydi', e.status === 'inactive')}</select>`) : '',
+        sf('Login', `<input type="text" id="empLogin" value="${escapeHtml(isEdit ? (normalizeEmployeePhoneLogin(e.phone) || e.login || '') : '')}" readonly autocomplete="username">`, '', hint(isEdit ? 'Telefon raqami bilan bir xil' : 'Telefon raqamidan avtomatik')),
+        isEdit
+            ? sf('Yangi parol', `<input type="password" id="empPassword" autocomplete="new-password">`, '', hint('Boʻsh qoldirilsa, eski parol oʼzgarmaydi'))
+            : sf('Parol', `<input type="text" id="empPassword" autocomplete="new-password" spellcheck="false">`, '', hint('Avtomatik: telefonning oxirgi 4 raqami · oʼzgartirsa boʻladi')),
+        isEdit ? '' : sf('Ish grafigi', `<input type="text" id="empSchedule" readonly tabindex="-1">`),
+        `<label class="sg3-f" id="empTrialGroupWrap" style="display:none"><span>Sinov darsi Telegram guruhi</span><input type="url" id="empTrialGroupLink" value="${escapeHtml(e.trialGroupLink || '')}" placeholder="https://t.me/+AbCdEf123456"></label>`,
+    ].join('');
+    const title = isEdit ? 'Xodimni tahrirlash' : "Xodim qo'shish";
+    const sub = isEdit ? 'Kartochkadagi «Tahrirlash» tugmasidan ochiladi · login va parol shu yerda'
+        : 'Login — telefon raqami, parol — uning oxirgi 4 raqami (avtomatik). Jinsi va tugʻilgan sana majburiy';
+    openModal(title, `<div class="staff-g3" role="dialog" aria-label="${escapeHtml(title)}">
+        <div class="sg3-head"><div><h2 class="h">${escapeHtml(title)}</h2><div class="sg3-sub">${sub}</div></div><button type="button" aria-label="Yopish" data-g3-close class="sg3-x"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        <div class="sg3-grid">${fields}</div>
+        <div class="sg3-avw"><div class="sg3-avh"><span>Avatar · faqat yangi jamoa avatarlari</span><div class="sg3-tabs"><button type="button" data-avsex="m">Yigitlar</button><button type="button" data-avsex="f">Qizlar</button></div></div><div class="sg3-avs" id="empAvatars"></div></div>
+        <details class="sg3-docs"><summary>Email va shaxsiy hujjatlar (ixtiyoriy)</summary><div class="sg3-grid">
+            ${sf('Email', `<input type="email" id="empEmail" value="${escapeHtml(e.email || '')}" autocomplete="off">`)}
+            ${sf('Plastik karta raqami', `<input type="text" id="empCardNumber" value="${escapeHtml(e.cardNumber || '')}" placeholder="8600 XXXX XXXX XXXX">`)}
+            ${sf('Pasport seriyasi', `<input type="text" id="empPassportSeries" value="${escapeHtml(e.passportSeries || '')}" placeholder="AB1234567">`)}
+            ${sf('Yashash manzili', `<input type="text" id="empAddress" value="${escapeHtml(e.address || '')}">`)}
+        </div></details>
+        <div class="sg3-foot"><button type="button" class="g sg3-cancel" id="cancelStaffG3">Bekor</button><button type="button" class="sg3-save" id="saveStaffG3"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>Saqlash</button></div>
+    </div>`, '', { g3: true });
+    document.body.classList.add('g3-staff');
+    window.MavrShell?.setTitle("HR bo'limi", isEdit ? 'Xodimni tahrirlash' : 'Yangi xodim');
+    const $ = id => document.getElementById(id);
+    document.querySelectorAll('#modalBody [data-g3-close]').forEach(b => b.addEventListener('click', () => closeModal()));
+    $('cancelStaffG3').onclick = () => closeModal();
+
+    // Yo'nalish: tanlanganlar maydon ichida, ro'yxat ochiladigan panelda
+    const paintLangs = () => { const l = readEmployeeLangs(); $('empLangsSum').textContent = l.length ? l.map(x => LEAD_LANG_META[x]?.label || x).join(' · ') : '— tanlang —'; };
+    document.querySelectorAll('input[name="empLangs"]').forEach(i => i.addEventListener('change', paintLangs));
+    paintLangs();
+    document.querySelector('#modalBody .staff-g3').addEventListener('click', ev => { const dd = $('empLangsWrap'); if (dd?.open && !dd.contains(ev.target)) dd.open = false; });
+
+    // Login va parol telefondan (parol foydalanuvchi o'zi yozmaguncha avtomatik)
+    let pwTouched = false;
+    $('empPassword').addEventListener('input', () => { pwTouched = true; });
+    const syncPhone = () => {
+        $('empLogin').value = normalizeEmployeePhoneLogin($('empPhone').value);
+        if (!isEdit && !pwTouched) $('empPassword').value = staffG3Last4($('empPhone').value);
+    };
+    $('empPhone').addEventListener('input', syncPhone);
+    if (!isEdit) syncPhone();
+
+    // Lavozim: ROP jamoasi faqat sotuv menejerida; ish grafigi; sinov guruhi (asosiy ustoz)
+    const isSales = () => hrRoleToLoginRole($('empRole').value) === 'sales_manager';
+    const onRole = () => {
+        $('empRopWrap').style.display = isSales() ? '' : 'none';
+        if ($('empSchedule')) $('empSchedule').value = isMainTeacherRole($('empRole').value) || $('empRole').value === 'yordamchi' ? "Dars jadvali bo'yicha" : 'Umumiy ish grafigi';
+    };
+    $('empRole').addEventListener('change', onRole);
+    bindTrialGroupToggle('empRole');
+    onRole();
+    let teamCur = '';
+    apiFetch(`/api/v2/hr/rop-teams${isEdit ? `?employeeId=${encodeURIComponent(e.id)}` : ''}`).then(d => {
+        const sel = $('empRopTeam'); if (!sel) return;
+        teamCur = d.current || '';
+        const opts = d.options || [];
+        sel.innerHTML = `<option value="">— jamoasiz —</option>${opts.map(o => opt(o.id, o.label, isEdit ? o.id === teamCur : false)).join('')}`;
+        // Yangi xodim: kanvasdagidek birinchi ROP jamoasi oldindan (o'zgartirsa bo'ladi)
+        if (!isEdit && opts.length) sel.value = opts[0].id;
+    }).catch(() => {});
+
+    // Avatar: Yigitlar/Qizlar, jinsga mos tab oldindan, tanlangani ramkada
+    const paintAv = () => {
+        document.querySelectorAll('#modalBody [data-avsex]').forEach(b => b.classList.toggle('on', b.dataset.avsex === avSex));
+        $('empAvatars').innerHTML = (STAFF_G3_AV[avSex] || []).map((n, i) => `<button type="button" data-av="${n}" aria-label="Avatar: ${avSex === 'm' ? 'Yigit' : 'Qiz'} ${i + 1}" aria-pressed="${n === avSel}"><img src="/images/team/v2/${n}.webp" alt=""></button>`).join('')
+            + '<span class="sg3-avc">tanlangani ramkada</span>';
+        $('empAvatars').querySelectorAll('[data-av]').forEach(b => b.onclick = () => { avSel = b.dataset.av; avPicked = true; paintAv(); });
+    };
+    document.querySelectorAll('#modalBody [data-avsex]').forEach(b => b.onclick = () => { avSex = b.dataset.avsex; if (!avPicked && !isEdit) avSel = `${avSex}01`; paintAv(); });
+    $('empGender').addEventListener('change', () => { if (avPicked) return; avSex = $('empGender').value === 'ayol' ? 'f' : 'm'; if (!isEdit) avSel = `${avSex}01`; paintAv(); });
+    paintAv();
+    apiFetch('/api/auth/team-avatars').then(d => { if (d?.m?.length) STAFF_G3_AV.m = d.m; if (d?.f?.length) STAFF_G3_AV.f = d.f; paintAv(); }).catch(() => {});
+
+    $('saveStaffG3').onclick = async () => {
+        const v = id => ($(id)?.value || '').trim();
+        const firstName = v('empFirstName'), lastName = v('empLastName'), gender = $('empGender').value;
+        const birthDate = v('empBirthDate'), startDate = v('empStartDate'), phone = v('empPhone');
+        const baseRole = $('empRole').value;
+        const { role, langs, lang } = buildEmployeeRoleLangFields(baseRole, readEmployeeLangs());
+        const trialGroupLink = v('empTrialGroupLink');
+        const login = normalizeEmployeePhoneLogin(phone);
+        const password = v('empPassword');
+        const ropId = isSales() ? $('empRopTeam').value : '';
+        if (!firstName) { alert('Ism kiritilishi shart'); return; }
+        if (!lastName) { alert('Familiya kiritilishi shart'); return; }
+        if (!gender) { alert('Jinsi tanlanishi shart'); return; }
+        const birthErr = hrBirthDateError(birthDate);
+        if (birthErr && (!isEdit || birthDate || !e.birthDate)) { alert(birthErr); return; }
+        if (!startDate) { alert('Ishga kirgan sana kiritilishi shart'); return; }
+        if (!login) { alert("Telefon raqamini to'liq kiriting (+998 XX XXX XX XX)"); return; }
+        const tgErr = validateTrialGroupLink(baseRole, trialGroupLink);
+        if (tgErr) { alert(tgErr); return; }
+        if (!langs.length) { alert("Kamida bitta yo'nalishni tanlang"); return; }
+        if (!isEdit && !password) { alert('Parol kiritilishi shart'); return; }
+        if (password && password.length < 4) { alert("Parol kamida 4 ta belgi bo'lishi kerak"); return; }
+        const employees = getHrEmployees() || [];
+        if (employees.some(x => x.id !== e.id && (normalizeEmployeePhoneLogin(x.phone) === login || x.login === login))) { alert('Bu login (telefon raqami) allaqachon mavjud.'); return; }
+        const phoneLike = /^[+\d\s().-]+$/.test(String(e.login || '')) && String(e.login || '').replace(/\D/g, '').length >= 9;
+        if (isEdit && !password && e.login && phoneLike && String(e.login).replace(/\D/g, '').slice(-9) !== login.replace(/\D/g, '').slice(-9)) {
+            alert("Telefon o'zgardi — login ham o'zgaradi. Yangi parolni kiriting."); $('empPassword').focus(); return;
+        }
+        const name = `${firstName} ${lastName}`;
+        const avatar = avSel ? `/images/team/v2/${avSel}.webp` : '';
+        const loginRole = hrRoleToLoginRole(role);
+        const rec = {
+            ...e, id: e.id || 'hr' + Date.now(), name, firstName, lastName, gender, birthDate: birthDate || e.birthDate || '', startDate,
+            role, phone, email: v('empEmail'), department: $('empDepartment').value, status: isEdit ? $('empStatus').value : 'active',
+            lang, langs, cardNumber: v('empCardNumber'), passportSeries: v('empPassportSeries'), address: v('empAddress'),
+            trialGroupLink: baseRole === 'oqituvchi' ? trialGroupLink : (e.trialGroupLink || ''),
+            joinDate: e.joinDate || startDate || today10, ...(avatar ? { avatar } : {}),
+        };
+        const btn = $('saveStaffG3'); btn.disabled = true;
+        const fail = msg => { alert(msg); btn.disabled = false; };
+        try {
+            if (!isEdit) {
+                rec.login = login;
+                await apiCreateHrUser({ name, login, operation: 'create', employee: rec, password, role: loginRole, salesManagerId: loginRole === 'sales_manager' ? rec.id : '' });
+            } else if (password) {
+                await apiCreateHrUser({ name, login, previousLogin: e.login || '', employeeId: e.id, operation: 'reset', password, role: loginRole, salesManagerId: loginRole === 'sales_manager' ? e.id : '' });
+                rec.login = login;
+            } else if (e.login) {
+                await apiSyncHrRoles([{ login: e.login, name, role: loginRole, salesManagerId: loginRole === 'sales_manager' ? e.id : '' }]);
+            }
+        } catch (err) {
+            return fail(err.code === 'HR_NOT_ORDINARY' ? err.message : `${isEdit ? "Saqlab bo'lmadi" : "Xodimning kirish hisobini yaratib bo'lmadi"}: ${err.message || 'server xatoligi'}`);
+        }
+        const all = getHrEmployees() || [];
+        const idx = all.findIndex(x => x.id === rec.id);
+        if (idx === -1) all.push(rec); else all[idx] = rec;
+        saveHrEmployees(all);
+        const warn = [];
+        if (isEdit && avatar && avatar !== e.avatar) await apiFetch(`/api/v2/hr/staff/${encodeURIComponent(rec.id)}/avatar`, { method: 'PUT', body: JSON.stringify({ avatar }) }).catch(err => warn.push(`Avatar: ${err.message}`));
+        if (ropId !== teamCur && (ropId || teamCur)) await apiFetch(`/api/v2/hr/staff/${encodeURIComponent(rec.id)}/team`, { method: 'PUT', body: JSON.stringify({ ropId }) }).catch(err => warn.push(`ROP jamoasi: ${err.message}`));
+        closeModal();
+        renderHrEmployees();
+        if (warn.length) alert(warn.join('\n'));
+        showMiniToast(isEdit ? (password ? `${name} paroli va ma'lumotlari yangilandi` : `${name} ma'lumotlari saqlandi`) : `${name} xodimi va kirish hisobi yaratildi`);
+        if (isEdit && document.getElementById('tab-v2page')?.classList.contains('active') && typeof window.switchTab === 'function') window.switchTab('v2page', { v2page: 'staff', v2id: rec.id });
+    };
+}
+
 function openAddEmployeeModal() {
+    // D-H7 (V2): kanvasdagidek yangi oyna
+    if (document.body.classList.contains('v2')) return openStaffG3();
     const roleOptions = hrRoleModalEntries().map(([k, v]) =>
         `<option value="${k}">${escapeHtml(v)}</option>`
     ).join('');
@@ -33035,41 +33224,7 @@ function openAddEmployeeModal() {
         `<option value="${d}">${escapeHtml(d)}</option>`
     ).join('');
 
-    // D-H7 (V2): kanvas uslubi — 874px karta, 3 ustunli maydonlar. Rahbar qarori: parolni admin/HR o'zi qo'yadi
-    // («havola yuborish» oqimi yo'q); jins, tug'ilgan sana va parol majburiy (server ham tekshiradi).
-    const g3 = document.body.classList.contains('v2');
-    const sf = (label, ctl, req = false, extra = '') => `<label class="sg3-f"${extra}><span>${label}${req ? ' <i aria-hidden="true">*</i>' : ''}</span>${ctl}</label>`;
-    const today10 = new Date().toISOString().slice(0, 10);
-    if (g3) openModal("Xodim qo'shish", `<div class="staff-g3">
-            <div class="sg3-head"><div><h2 class="h">Xodim qo'shish</h2><div class="sg3-sub">Login yaratiladi — parolni admin yoki HR o'zi qo'yadi, xodim shu login va parol bilan kiradi</div></div><button type="button" aria-label="Yopish" data-g3-close class="sg3-x"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-            <div class="sg3-grid">
-                ${sf('Ism', '<input type="text" id="empFirstName" autocomplete="off">', true)}
-                ${sf('Familiya', '<input type="text" id="empLastName" autocomplete="off">', true)}
-                ${sf('Telefon', '<input type="tel" id="empPhone" value="+998 " inputmode="tel" autocomplete="off">', true)}
-                ${sf('Lavozim', `<select id="empRole">${roleOptions}</select>`, true)}
-                ${sf("Bo'lim", `<select id="empDepartment">${deptOptions}</select>`)}
-                ${sf('Jinsi', '<select id="empGender"><option value="">Tanlang</option><option value="erkak">Erkak</option><option value="ayol">Ayol</option></select>', true)}
-                ${sf("Tug'ilgan sana", `<input type="date" lang="en-GB" id="empBirthDate" max="${today10}">`, true)}
-                ${sf('Ishga kirgan', `<input type="date" lang="en-GB" id="empStartDate" value="${today10}">`, true)}
-                ${sf('Email', '<input type="email" id="empEmail" placeholder="ixtiyoriy" autocomplete="off">')}
-            </div>
-            ${employeeLangsHtml(['english'])}
-            ${trialGroupLinkHtml()}
-            <div class="sg3-grid">
-                ${sf('Login', '<input type="text" id="empLogin" placeholder="telefon raqami (avtomatik)" readonly autocomplete="username">')}
-                ${sf('Parol', `<span class="sg3-pw"><input type="password" id="empPassword" placeholder="kamida 6 belgi" autocomplete="new-password"><button type="button" id="empPasswordEye" tabindex="-1" aria-label="Parolni ko'rsat"><svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></span>`, true)}
-                ${sf('Holati', '<select id="empStatus"><option value="active">Faol</option><option value="inactive">Nofaol</option></select>')}
-            </div>
-            <details class="sg3-docs"><summary>Shaxsiy hujjatlar (ixtiyoriy) — karta, pasport, manzil</summary><div class="sg3-grid">
-                ${sf('Plastik karta raqami', '<input type="text" id="empCardNumber" placeholder="8600 XXXX XXXX XXXX">')}
-                ${sf('Pasport seriyasi', '<input type="text" id="empPassportSeries" placeholder="AB1234567">')}
-                ${sf('Yashash manzili', '<input type="text" id="empAddress" placeholder="Shahar, tuman, ko\'cha">')}
-            </div></details>
-            <div class="sg3-foot"><span class="sg3-ava" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></span><span class="sg3-avt">Avatar — jinsiga qarab Jamoa App'dagi rasmlardan avtomatik tanlanadi</span>
-                <button type="button" class="g sg3-cancel" id="cancelAddEmployee">Bekor</button>
-                <button type="button" class="sg3-save" id="saveAddEmployee"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Saqlash</button></div>
-        </div>`, '', { g3: true });
-    else openModal("Yangi xodim qo'shish",
+    openModal("Yangi xodim qo'shish",
         `<div style="display:flex;gap:10px">
             <div class="form-group" style="flex:1">
                 <label>Ism <span style="color:var(--danger)">*</span></label>
@@ -33139,7 +33294,7 @@ function openAddEmployeeModal() {
         <div class="form-group">
             <label>Parol <span style="color:var(--danger)">*</span></label>
             <div class="input-password-wrap">
-                <input type="password" id="empPassword" class="form-control" placeholder="kamida 6 belgi" autocomplete="new-password">
+                <input type="password" id="empPassword" class="form-control" placeholder="telefonning oxirgi 4 raqami" autocomplete="new-password">
                 <button type="button" class="input-eye-btn" id="empPasswordEye" tabindex="-1" aria-label="Parolni ko'rsat">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                 </button>
@@ -33157,19 +33312,17 @@ function openAddEmployeeModal() {
         { wide: false }
     );
 
-    if (g3) {
-        document.body.classList.add('g3-staff');
-        window.MavrShell?.setTitle("HR bo'limi", 'Yangi xodim');
-        document.querySelectorAll('#modalBody [data-g3-close]').forEach(b => b.addEventListener('click', () => closeModal()));
-    }
 
     // Login = tel raqam avtomatik
     document.getElementById('empPhone').addEventListener('input', () => {
         const phone = document.getElementById('empPhone').value.trim();
         const loginEl = document.getElementById('empLogin');
         loginEl.value = normalizeEmployeePhoneLogin(phone);
+        const pwEl = document.getElementById('empPassword');
+        if (pwEl && !pwEl.dataset.touched) pwEl.value = staffG3Last4(phone);
     });
-    // Rahbar qarori: parolni admin/HR o'zi qo'yadi (majburiy) — telefon raqamidan avtomatik to'ldirilmaydi
+    // Rahbar qarori (2026-12-05): parol avtomatik — telefonning oxirgi 4 raqami, o'zgartirsa bo'ladi
+    document.getElementById('empPassword').addEventListener('input', ev => { ev.target.dataset.touched = '1'; });
 
     // Parol ko'z tugmasi
     document.getElementById('empPasswordEye').addEventListener('click', () => {
@@ -33212,10 +33365,9 @@ function openAddEmployeeModal() {
         if (trialGroupErrorAdd) { alert(trialGroupErrorAdd); return; }
         if (!langs.length) { alert("Kamida bitta yo'nalishni tanlang"); return; }
         if (!login) { alert('Login kiritilishi shart'); return; }
-        // Rahbar qarori: parolni admin/HR o'zi qo'yadi — majburiy, kamida 6 belgi, telefonning oxirgi 4 raqami emas
-        if (!password) { alert("Parol kiritilishi shart — parolni admin yoki HR o'zi qo'yadi"); document.getElementById('empPassword')?.focus(); return; }
-        if (password.length < 6) { alert('Parol kamida 6 ta belgi bo\'lishi kerak'); return; }
-        if (password === String(phone).replace(/\D/g, '').slice(-4)) { alert("Parol telefonning oxirgi 4 raqami bo'lishi mumkin emas"); return; }
+        // Rahbar qarori (2026-12-05): parol avtomatik — telefonning oxirgi 4 raqami (o'zgartirsa bo'ladi), kamida 4 belgi
+        if (!password) { alert('Parol kiritilishi shart'); document.getElementById('empPassword')?.focus(); return; }
+        if (password.length < 4) { alert('Parol kamida 4 ta belgi bo\'lishi kerak'); return; }
 
         const employees = getHrEmployees() || [];
         if (employees.find(e => normalizeEmployeePhoneLogin(e.phone) === login || e.login === login)) {
