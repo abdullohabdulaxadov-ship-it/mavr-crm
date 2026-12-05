@@ -32286,27 +32286,6 @@ const HR_ROLE_MAP = {
     'boshqaruvchi': 'Boshqaruvchi',
     'tozalovchi': 'Tozalovchi'
 };
-// Lavozim ro'yxati: HR (admin/boshqaruvchi emas) imtiyozli lavozimni (administrator, boshqaruvchi) ko'rmaydi —
-// Jamoa bilan bir xil (js/roleMenu.js isPrivilegedRole; server ham rad etadi)
-function hrRoleModalEntries(user = getCurrentUser()) {
-    const real = getRealRole(user);
-    const full = user?.role === 'admin' && real !== 'administrator' && real !== 'hr' && real !== 'hr-menejer';
-    const isPriv = window.MAVR_ROLE_MENU?.isPrivilegedRole || (k => ['admin', 'boshqaruvchi', 'administrator'].includes(k));
-    return Object.entries(HR_ROLE_MAP_MODAL).filter(([k]) => full || !isPriv(k));
-}
-// Tug'ilgan sana qat'iy: YYYY-MM-DD, haqiqiy kun, kelajak emas, 14–90 yosh (server ham shu qoida)
-function hrBirthDateError(v) {
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || '').trim());
-    if (!m) return "Tug'ilgan sana kiritilishi shart (YYYY-MM-DD)";
-    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
-    if (d.getUTCFullYear() !== +m[1] || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) return "Tug'ilgan sana noto'g'ri (bunday kun yo'q)";
-    const now = new Date(); const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
-    if (d > today) return "Tug'ilgan sana kelajakda bo'lishi mumkin emas";
-    let age = today.getUTCFullYear() - d.getUTCFullYear();
-    if (today.getUTCMonth() < d.getUTCMonth() || (today.getUTCMonth() === d.getUTCMonth() && today.getUTCDate() < d.getUTCDate())) age--;
-    if (age < 14 || age > 90) return "Tug'ilgan sana: yosh 14 dan 90 gacha bo'lishi kerak";
-    return '';
-}
 
 // Modal dropdown uchun (yo'nalishlar — alohida "Yo'nalishlar" maydonida belgilanadi)
 const HR_ROLE_MAP_MODAL = {
