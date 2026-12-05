@@ -1707,11 +1707,76 @@ function hrAvatarFor(e, prev) {
     return TEAM_AV.pickTeamAvatar(e.id, TEAM_AV.guessGender(e.name, e.gender));
 }
 
+// HR (admin/boshqaruvchi bo'lmagan) xodimlar ro'yxatini saqlaganda imtiyozli yozuvlar himoyasi.
+// Imtiyozli = lavozimi admin/boshqaruvchi/qabulxona (js/roleMenu.js isPrivilegedRole — create-user/sync-roles bilan
+// yagona ro'yxat), yoki login hisobi shunday rolda, yoki asosiy admin. Eski klient bulk-save'ni buzmaslik uchun
+// so'rov rad etilmaydi: (a) imtiyozli yozuv o'zgarishsiz (bazadagi holicha) saqlanadi, (b) hech bir yozuvga
+// imtiyozli lavozim/akkaunt qo'yilmaydi, (c) imtiyozli yozuv ro'yxatdan chiqarilsa — qaytadan qo'shiladi.
+// Har bir rad etilgan o'zgarish warnings[] ga yoziladi (PATCH javobida qaytadi).
+async function guardHrPrivilegedEmployees(client, employees) {
+    const { isPrivilegedRole } = require('../js/roleMenu');
+    const warnings = [];
+    if (!Array.isArray(employees)) return { employees, warnings };
+    const prevRows = (await client.query('SELECT * FROM hr_employees')).rows;
+    const privUsers = new Set((await client.query(
+        `SELECT LOWER(TRIM(email)) AS login FROM users WHERE role = ANY($1::text[])`,
+        [require('../js/roleMenu').HR_FORBIDDEN_ROLES])).rows.map(r => r.login));
+    const loginPriv = login => { const l = String(login || '').trim().toLowerCase(); return !!l && (l === 'admin' || privUsers.has(l)); };
+    const rowPriv = r => isPrivilegedRole(r.role) || loginPriv(r.login);
+    const toEmp = r => ({
+        id: r.id, name: r.name, firstName: r.first_name || '', lastName: r.last_name || '',
+        role: r.role, login: r.login || '', phone: r.phone || '', email: r.email || '',
+        department: r.department || '', status: r.status || 'active', joinDate: r.join_date || '',
+        gender: r.gender || '', birthDate: r.birth_date || '', startDate: r.start_date || '',
+        cardNumber: r.card_number || '', passportSeries: r.passport_series || '', pinfl: r.pinfl || '',
+        address: r.address || '', lang: r.lang || 'english', langs: String(r.langs || '').split(',').filter(Boolean),
+        trialGroupLink: r.trial_group_link || '', avatar: r.avatar || ''
+    });
+    const prevById = new Map(prevRows.map(r => [r.id, r]));
+    const seen = new Set();
+    const out = [];
+    for (const e of employees) {
+        if (!e || typeof e !== 'object') { out.push(e); continue; }
+        const prev = prevById.get(e.id);
+        if (seen.has(e.id) && prev && rowPriv(prev)) continue;
+        seen.add(e.id);
+        if (prev && rowPriv(prev)) {
+            const keep = toEmp(prev);
+            const changed = ['name', 'role', 'login', 'status', 'phone', 'department'].some(k => e[k] !== undefined && String(e[k] ?? '') !== String(keep[k] ?? ''));
+            if (changed) warnings.push(`«${prev.name}» — imtiyozli xodim, HR o'zgartira olmaydi`);
+            out.push(keep);
+            continue;
+        }
+        const next = { ...e };
+        if (isPrivilegedRole(next.role)) {
+            warnings.push(`«${next.name || next.id}» — imtiyozli lavozim (${next.role}) HR tomonidan berilmaydi`);
+            if (!prev) continue; // yangi imtiyozli yozuv qo'shilmaydi
+            next.role = prev.role;
+        }
+        if (loginPriv(next.login)) {
+            warnings.push(`«${next.name || next.id}» — imtiyozli akkauntga (${next.login}) ulab bo'lmaydi`);
+            next.login = prev ? (prev.login || '') : '';
+        }
+        out.push(next);
+    }
+    for (const r of prevRows) {
+        if (!seen.has(r.id) && rowPriv(r)) {
+            warnings.push(`«${r.name}» — imtiyozli xodim, HR ro'yxatdan o'chira olmaydi`);
+            out.push(toEmp(r));
+        }
+    }
+    return { employees: out, warnings };
+}
+
 async function saveHrEmployeesData(client, employees) {
     if (!isUsableList(employees, 'saveHrEmployeesData')) return;
     await guardBulkDelete(client, 'hr_employees', 'Xodimlar', employees);
     // Avatar holat (state) orqali kelmaydi: o'chirib qayta yozishda mavjudini saqlaymiz
-    const prevRows = (await client.query('SELECT id, avatar, card_number, passport_series, pinfl FROM hr_employees')).rows;
+    const prevRows = (await client.query('SELECT id, avatar, card_number, passport_series, pinfl, role, status FROM hr_employees')).rows;
+    // Lavozim yoki holat o'zgarsa maosh hisobi (salaryV2, 60 s kesh) darhol yangilansin
+    const prevKind = new Map(prevRows.map(r => [r.id, `${r.role}|${r.status || 'active'}`]));
+    const salaryDirty = employees.length !== prevRows.length
+        || employees.some(e => prevKind.get(e.id) !== `${e.role || 'employee'}|${e.status || 'active'}`);
     const prevAvatars = new Map(prevRows.map(r => [r.id, r.avatar || '']));
     // Shaxsiy maydonlar (karta, pasport, PINFL) HR bo'lmagan rollarga yuborilmaydi — ular saqlaganda
     // kalit umuman kelmaydi; bunday holatda eski qiymat o'chib ketmasin
@@ -1738,6 +1803,7 @@ async function saveHrEmployeesData(client, employees) {
              langs[0], e.trialGroupLink || '', langs.join(','), hrAvatarFor(e, prevAvatars.get(e.id))]
         );
     }
+    if (salaryDirty) { try { require('./services/salaryV2').invalidate(); } catch { /* ixtiyoriy */ } }
 }
 
 async function getJsonData(key) {
@@ -3770,7 +3836,10 @@ const SHOP_ORDER_STAGE_LABELS = {
     delivered: 'Yetkazildi',
 };
 
-async function patchState(partial) {
+// opts.hrRestricted — HR (admin/boshqaruvchi emas) saqlayapti: imtiyozli xodimlar himoyalanadi (guardHrPrivilegedEmployees).
+// Qaytaradi: { warnings } — rad etilgan o'zgarishlar (bo'lmasa bo'sh).
+async function patchState(partial, opts = {}) {
+    const warnings = [];
     if ((partial.payments !== undefined || partial.cashFlow !== undefined)
         && (partial.studentMessages !== undefined || partial.shopOrders !== undefined)) {
         throw Object.assign(new Error('Moliyaviy va xabarnoma o‘zgarishlarini alohida yuboring.'),
@@ -3788,7 +3857,11 @@ async function patchState(partial) {
         // The legacy payment snapshot is verified unchanged above. Never
         // DELETE/INSERT it again: managed student cash has one journal writer.
         if (partial.leads)              await saveLeads(client, partial.leads);
-        if (partial.hrEmployees)        await saveHrEmployeesData(client, partial.hrEmployees);
+        if (partial.hrEmployees) {
+            let list = partial.hrEmployees;
+            if (opts.hrRestricted) { const g = await guardHrPrivilegedEmployees(client, list); list = g.employees; warnings.push(...g.warnings); }
+            await saveHrEmployeesData(client, list);
+        }
         if (partial.bookRoadmap)        await saveBookRoadmap(client, partial.bookRoadmap);
         if (partial.mobileContent)      await saveMobileContentData(client, partial.mobileContent);
         if (partial.scripts !== undefined)     await saveJsonData(client, 'scripts', partial.scripts);
@@ -3819,6 +3892,7 @@ async function patchState(partial) {
     });
     // HR holati (faol/nofaol) kirish huquqiga ta'sir qiladi — commitdan keyin ham keshni tozalash
     if (partial.hrEmployees) { try { require('./middleware/auth').invalidateHrStatusCache(); } catch { /* ixtiyoriy */ } }
+    return { warnings };
 }
 
 // Ustozning bitta o'quvchi/bitta jonli dars uchun davomatini saqlash.

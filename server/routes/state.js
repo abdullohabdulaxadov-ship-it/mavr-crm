@@ -1025,8 +1025,11 @@ router.patch('/', authRequired, crmStateMutationRequired, clientVersionRequired,
                 return res.status(403).json({ error: "Xodimlar ro'yxatini faqat admin, boshqaruvchi yoki HR o'zgartiradi", code: 'HR_READONLY' });
             return res.status(400).json({ error: 'Yangilash uchun ma\'lumot yuborilmadi' });
         }
-        await patchState(partial);
-        res.json({ ok: true, state: await getStateForUser(req.user, { lite: true }) });
+        // HR (admin/boshqaruvchi emas) imtiyozli xodimlarga tega olmaydi va imtiyozli lavozim bera olmaydi (db.js guardHrPrivilegedEmployees)
+        const hrRestricted = !(req.user.role === 'admin' && req.user.realRole !== 'administrator');
+        const { warnings } = await patchState(partial, { hrRestricted });
+        if (warnings.length) console.warn('PATCH /api/state: HR imtiyozli o\'zgarish rad etildi', req.user.email, warnings);
+        res.json({ ok: true, ...(warnings.length ? { warnings } : {}), state: await getStateForUser(req.user, { lite: true }) });
     } catch (err) {
         console.error('PATCH /api/state', err);
         if ([400, 403, 409].includes(err.status))

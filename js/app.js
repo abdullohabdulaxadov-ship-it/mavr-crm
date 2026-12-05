@@ -32967,6 +32967,12 @@ function openEditEmployeeModal(empId) {
                     salesManagerId: roleForLogin === 'sales_manager' ? emp.id : ''
                 }]);
             } catch (err) {
+                // HR imtiyozli lavozim berishga urinsa server 403 qaytaradi — HR yozuvi ham saqlanmaydi
+                if (err.code === 'HR_PRIVILEGED_ROLE') {
+                    alert(err.message);
+                    if (saveBtn) saveBtn.disabled = false;
+                    return;
+                }
                 console.warn('Kirish hisobi ismini yangilashda xatolik:', err.message);
             }
         }

@@ -15,7 +15,9 @@ const router = express.Router();
 
 // Ochiq ro'yxatdan o'tish o'chirilgan — faqat /create-user orqali (admin tomonidan)
 // HR amallari: HR menejer (role 'hr') — admin bilan birga xodim hisoblarini boshqaradi
-const PRIVILEGED_ROLES = new Set(['admin', 'boshqaruvchi', 'administrator']);
+// Yagona ro'yxat (js/roleMenu.js HR_FORBIDDEN_ROLES) — hrEmployees saqlash va Jamoa UI ham shundan oladi
+const { HR_FORBIDDEN_ROLES, isPrivilegedRole } = require('../../js/roleMenu');
+const PRIVILEGED_ROLES = new Set(HR_FORBIDDEN_ROLES);
 const isHrActor = req => !req.user?.imp && ['hr', 'hr-menejer'].includes(req.user?.realRole || req.user?.role);
 async function findHrEmployeeByLogin(login, exceptId) {
     const digits = String(login || '').replace(/\D/g, '');
@@ -40,6 +42,14 @@ router.post('/create-user', authRequired, async (req, res) => {
         const { name, login, password, role, salesManagerId, previousLogin, employeeId, employee, operation } = req.body || {};
         if (actorHr && PRIVILEGED_ROLES.has(role))
             return res.status(403).json({ error: "HR imtiyozli rol (admin, boshqaruvchi, administrator) bera olmaydi" });
+        // HR yozuvidagi lavozim ham (employee.role) imtiyozli bo'lmasin; imtiyozli HR yozuviga HR tegmaydi
+        if (actorHr && isPrivilegedRole(employee?.role))
+            return res.status(403).json({ error: "HR imtiyozli lavozim bera olmaydi", code: 'HR_PRIVILEGED_ROLE' });
+        if (actorHr && employeeId) {
+            const { rows: [target] } = await pool.query('SELECT role, login FROM hr_employees WHERE id = $1', [String(employeeId)]);
+            if (target && (isPrivilegedRole(target.role) || String(target.login || '').trim() === 'admin'))
+                return res.status(403).json({ error: "HR imtiyozli xodim yozuvini o'zgartira olmaydi", code: 'HR_PRIVILEGED_ROLE' });
+        }
         if (!name?.trim() || !login?.trim() || !password)
             return res.status(400).json({ error: 'Ism, login va parol talab qilinadi' });
         if (String(password).length < 4)
@@ -149,6 +159,17 @@ router.post('/sync-roles', authRequired, async (req, res) => {
         if (!Array.isArray(entries))
             return res.status(400).json({ error: 'entries massiv bo\'lishi kerak' });
         const validRoles = ['admin', 'teacher', 'sales_manager', 'rop', 'employee', 'targetolog', 'administrator', 'boshqaruvchi', 'yordamchi', 'hr', 'tozalovchi'];
+        // HR imtiyozli rol bera olmaydi va imtiyozli akkauntga tega olmaydi — jim o'tkazib yubormasdan 403
+        // (aks holda Jamoa/CRM HR yozuvini baribir saqlab, lavozim maoshga o'tib ketardi)
+        if (actorHr) {
+            for (const entry of entries) {
+                const login = entry?.login?.trim();
+                if (!login) continue;
+                const user = PRIVILEGED_ROLES.has(entry?.role) ? null : await findUserByEmail(login);
+                if (PRIVILEGED_ROLES.has(entry?.role) || (user && PRIVILEGED_ROLES.has(user.role)) || login === 'admin')
+                    return res.status(403).json({ error: "HR imtiyozli lavozim (admin, boshqaruvchi, qabulxona) bera olmaydi va bunday akkauntni o'zgartira olmaydi", code: 'HR_PRIVILEGED_ROLE' });
+            }
+        }
         let updated = 0;
         for (const entry of entries) {
             const login = entry?.login?.trim();
@@ -157,7 +178,6 @@ router.post('/sync-roles', authRequired, async (req, res) => {
             const salesManagerId = entry?.salesManagerId;
             if (!login || !validRoles.includes(role)) continue;
             const user = await findUserByEmail(login);
-            if (actorHr && (PRIVILEGED_ROLES.has(role) || (user && PRIVILEGED_ROLES.has(user.role)))) continue;
             if (user && !(user.email === 'admin' && user.role === 'admin')) {
                 const fields = {};
                 if (user.role !== role) fields.role = role;

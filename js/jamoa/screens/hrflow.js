@@ -8,7 +8,12 @@ const DEPTS = ['Sotuv', 'Akademik', 'Marketing', 'Qabulxona', 'HR', 'Boshqaruv',
 const LANGS = [['english', 'Ingliz tili'], ['russian', 'Rus tili'], ['pmt', 'PMT'], ['german', 'Nemis tili'], ['korean', 'Koreys tili'], ['math', 'Matematika']];
 const MAIN_T = ['oqituvchi', 'ingliz-oqituvchi', 'rus-oqituvchi', 'head-of-teachers'];
 const loginRole = r => r === 'rop' ? 'rop' : r === 'sotuv-menejeri' ? 'sales_manager' : r === 'yordamchi' ? 'yordamchi' : MAIN_T.includes(r) ? 'teacher' : r === 'targetolog' ? 'targetolog' : r === 'administrator' ? 'administrator' : r === 'boshqaruvchi' ? 'boshqaruvchi' : r === 'hr' ? 'hr' : r === 'tozalovchi' ? 'tozalovchi' : 'employee';
-const roleL = r => ROLES.find(x => x[0] === r)?.[1] || r || 'Xodim';
+const RM = () => window.MAVR_ROLE_MENU || {};
+const roleL = r => ROLES.find(x => x[0] === r)?.[1] || RM().hrRoleLabel?.(r) || r || 'Xodim';
+// HR (admin/boshqaruvchi emas) imtiyozli lavozim bera olmaydi va imtiyozli xodimga tegmaydi — ro'yxat js/roleMenu.js (server bilan yagona)
+const hrLimited = () => store.cab !== 'admin';
+const isPriv = e => !!RM().isPrivilegedRole?.(e?.role) || String(e?.login || '').trim() === 'admin';
+const canTouch = e => canEditRoster() && !(hrLimited() && isPriv(e));
 const phoneLogin = p => { const d = String(p || '').replace(/\D/g, ''); return d.length >= 9 ? d.slice(-9) : ''; };
 export const canEditRoster = () => ['admin', 'hr'].includes(store.cab) && !store.impersonatedBy;
 const refresh = () => dispatchEvent(new HashChangeEvent('hashchange'));
@@ -18,13 +23,14 @@ async function saveEmployees(list) {
   const clean = list.map(({ password, ...r }) => r);
   const r = await api('/api/state', { method: 'PATCH', body: { hrEmployees: clean } });
   store.state.hrEmployees = r?.state?.hrEmployees || clean;
+  if (r?.warnings?.length) toast(r.warnings.join('; '), true);
 }
 
 // ── J-HREmployeeMenu ───────────────────────────────────────────────────────
 export function employeeMenu(e) {
   const admin = store.cab === 'admin' && !store.impersonatedBy;
   // Rahbar qarori: xodimlar ro'yxatini faqat admin, boshqaruvchi (cab 'admin') va HR o'zgartiradi — ROP'da tahrir/o'chirish yo'q
-  const roster = canEditRoster();
+  const roster = canTouch(e);
   const items = [roster ? ['note', 'Tahrirlash', `#/hr/emp/${encodeURIComponent(e.id)}/edit`, C.brand, T.brand] : null, admin && e.login ? ['eye', 'Kabinetiga kirish', 'imp', C.vio, T.vio] : null,
     ['alert', 'Jarima yozish', 'pen', C.warn, T.warn], ['cal', 'Ruxsat berish', 'lv', C.ok, T.ok], ['fingerprint', "Qo'lda davomat belgisi", 'mark', '#0E7490', 'rgba(14,116,144,.12)'], roster ? ['x', "O'chirish", 'del', C.bad, T.bad] : null].filter(Boolean);
   sheet(`<div style="display:flex;align-items:center;gap:12px">${avatar(e.name, 50, { src: e.avatar || e.photo || '' })}<div style="flex:1"><div style="font-weight:700;font-size:16px">${esc(e.name)}</div><div style="font-size:12.5px;color:${C.muted}">${esc(roleL(e.role))} · ${phoneMask(e.phone)}</div><div style="font-size:12px;color:${C.muted}">${esc([].concat(e.langs || e.lang || []).map(l => LANGS.find(x => x[0] === l)?.[1] || l).join(' · '))}</div></div>${pill(e.status === 'inactive' ? 'NOFAOL' : 'ACTIVE', e.status === 'inactive' ? C.muted : C.ok, e.status === 'inactive' ? T.grey : T.ok)}</div>
@@ -77,7 +83,8 @@ const kvRow = (label, inner, last = false) => `<div style="display:flex;align-it
 function empForm(e = {}) {
   const ls = [].concat(e.langs || e.lang || []);
   const role = e.role || 'sotuv-menejeri';
-  const chipsL = ROLE_CHIPS.some(x => x[0] === role) ? ROLE_CHIPS : [...ROLE_CHIPS, [role, roleL(role)]];
+  const allowed = hrLimited() ? ROLE_CHIPS.filter(([k]) => !RM().isPrivilegedRole?.(k)) : ROLE_CHIPS;
+  const chipsL = allowed.some(x => x[0] === role) || (hrLimited() && RM().isPrivilegedRole?.(role)) ? allowed : [...allowed, [role, roleL(role)]];
   return `${card(`<div class="fld"><label for="nm">Ism familiya</label><input class="inp" id="nm" value="${esc(e.name || '')}" placeholder="Ism familiya" autocomplete="name"></div>
       <div style="font-size:13px;font-weight:700;color:#33415C">Lavozim</div><input type="hidden" id="rl" value="${esc(role)}">
       <div class="chips" style="flex-wrap:wrap;flex:none">${chipsL.map(([k, l]) => `<button type="button" class="chip ${k === role ? 'on' : ''}" data-rl="${esc(k)}" style="${CHIP_S}">${esc(l)}</button>`).join('')}</div>`, '', 'gap:10px')}
@@ -99,6 +106,7 @@ function empMount(el, e) {
     const v = s => el.querySelector(s)?.value.trim() || '';
     const name = v('#nm'), role = v('#rl'), login = v('#lg') || phoneLogin(v('#ph')), pw = el.querySelector('#pw').value.trim();
     const langs = [...el.querySelectorAll('[data-lg].on')].map(b => b.dataset.lg);
+    if (hrLimited() && RM().isPrivilegedRole?.(role)) return toast('HR bu lavozimni bera olmaydi', true);
     if (!name) return toast('Ism familiyani kiriting', true); if (!langs.length) return toast("Kamida bitta yo'nalishni tanlang", true);
     const gender = v('#gd'), birthDate = v('#bd');
     // Rahbar qarori: yangi xodimda parol, jins va tug'ilgan sana majburiy (server ham tekshiradi)
@@ -127,6 +135,7 @@ route('/hr/emp/new', async () => !canEditRoster() ? '/hr' : ({ nobar: true, html
 route('/hr/emp/:id/edit', async ({ id }) => {
   if (!canEditRoster()) return '/hr/emp/' + encodeURIComponent(id);
   const e = (store.state.hrEmployees || []).find(x => x.id === id); if (!e) return '/hr';
+  if (!canTouch(e)) return '/hr/emp/' + encodeURIComponent(id);
   return { nobar: true, html: `${subhead("Qo'shish / tahrir", 'Xodim', iconbtn('bell', 'Bildirishnomalar', '#/notif'))}${empForm(e)}${btn('Saqlash', '', 'p', 'data-ok')}`, mount: el => empMount(el, e) };
 });
 

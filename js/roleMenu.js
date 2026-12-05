@@ -43,6 +43,25 @@
         employee: 'tozalovchi',
     };
 
+    // HR (admin/boshqaruvchi bo'lmagan) bera olmaydigan / tega olmaydigan imtiyozli rollar — YAGONA ro'yxat:
+    // server/routes/auth.js (create-user, sync-roles), server/db.js (hrEmployees saqlash) va Jamoa UI shu yerdan oladi
+    const HR_FORBIDDEN_ROLES = ['admin', 'boshqaruvchi', 'administrator'];
+    // HR yozuvidagi lavozim matni ham (masalan «Qabulxona administratori», «boshliq») shu rollarga tushadi
+    const PRIVILEGED_ROLE_ALIASES = new Set([...HR_FORBIDDEN_ROLES, 'boshliq', 'rahbar', 'direktor', 'menejer-boshqaruvchi',
+        'qabulxona', 'qabulxona-administratori', 'resepshn', 'reception']);
+    const normRole = r => String(r || '').toLowerCase().replace(/[ʻʼ'‘’`]/g, '').trim().replace(/[\s_]+/g, '-');
+    function isPrivilegedRole(role) { return PRIVILEGED_ROLE_ALIASES.has(normRole(role)); }
+    // HR yozuvidagi lavozim kalitining odam o'qiydigan nomi (xom «admin», «sotuv-menejeri» chiqmasin)
+    const HR_ROLE_LABELS = {
+        admin: 'Rahbar', boshliq: 'Rahbar', rahbar: 'Rahbar', direktor: 'Direktor', boshqaruvchi: 'Boshqaruvchi',
+        administrator: 'Qabulxona administratori', qabulxona: 'Qabulxona administratori', rop: 'ROP',
+        'sotuv-menejeri': 'Sotuv menejeri', sales_manager: 'Sotuv menejeri', oqituvchi: "O'qituvchi", teacher: "O'qituvchi",
+        'ingliz-oqituvchi': "Ingliz tili o'qituvchisi", 'rus-oqituvchi': "Rus tili o'qituvchisi", 'head-of-teachers': 'Head of teachers',
+        yordamchi: 'Yordamchi ustoz', marketolog: 'Marketolog', targetolog: 'Targetolog', hr: 'HR menejer', 'hr-menejer': 'HR menejer',
+        tozalovchi: 'Tozalovchi', employee: 'Xodim',
+    };
+    function hrRoleLabel(role) { return HR_ROLE_LABELS[role] || HR_ROLE_LABELS[normRole(role)] || role || 'Xodim'; }
+
     function roleKeyOf(user) {
         const r = String(user?.realRole || user?.role || '').toLowerCase();
         return LOGIN_ROLE_TO_KEY[r] || 'tozalovchi';
@@ -271,5 +290,6 @@
     return {
         ROLES, LOGIN_ROLE_TO_KEY, BOSHQARUVCHI_AS, ITEMS, MENUS, SALES_TABS, salesTabsFor, JAMOA_TABS, PERMS, PLACEHOLDERS,
         roleKeyOf, can, itemsFor, desktopTabsFor, jamoaMoreFor,
+        HR_FORBIDDEN_ROLES, isPrivilegedRole, hrRoleLabel,
     };
 });
