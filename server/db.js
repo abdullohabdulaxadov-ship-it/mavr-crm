@@ -1743,7 +1743,9 @@ async function guardHrPrivilegedEmployees(client, employees) {
         seen.add(e.id);
         if (locked) {
             const keep = toEmp(prev);
-            if (Object.keys(keep).some(k => k !== 'avatar' && e[k] !== undefined && !same(e[k], keep[k])))
+            // lang/langs — normallashtirilgan ko'rinishda solishtiriladi (bazadagi '' = ['english'])
+            const langsDiff = (e.lang !== undefined || e.langs !== undefined) && !same(employeeLangsFromRecord({ ...keep, lang: e.lang ?? keep.lang, langs: e.langs ?? keep.langs }), employeeLangsFromRecord(keep));
+            if (langsDiff || Object.keys(keep).some(k => !['avatar', 'lang', 'langs'].includes(k) && e[k] !== undefined && !same(e[k], keep[k])))
                 warnings.push(`«${prev.name}» — oddiy xodim emas (rahbar/boshqaruvchi/qabulxona/ROP/HR), HR o'zgartira olmaydi`);
             out.push(keep);
             continue;
