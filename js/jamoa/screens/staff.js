@@ -6,7 +6,8 @@ import { logout } from '../main.js';
 const emps = () => (store.state.hrEmployees || []).filter(e => !e.archived && e.status !== 'archived');
 const empName = id => (store.state.hrEmployees || []).find(e => e.id === id)?.name || '—';
 const ROLE_L = { rop: 'ROP', 'sotuv-menejeri': 'Sotuv menejeri', oqituvchi: "O'qituvchi", 'ingliz-oqituvchi': "Ingliz tili o'qituvchisi", 'rus-oqituvchi': "Rus tili o'qituvchisi", yordamchi: 'Yordamchi ustoz', 'head-of-teachers': 'Head of teachers', marketolog: 'Marketolog', targetolog: 'Targetolog', boshqaruvchi: 'Boshqaruvchi', administrator: 'Qabulxona administratori', hr: 'HR menejer' };
-const roleL = r => ROLE_L[r] || r || 'Xodim';
+// Xom kalit («admin», «tozalovchi») chiqmasin — umumiy nomlar js/roleMenu.js hrRoleLabel'dan
+const roleL = r => ROLE_L[r] || window.MAVR_ROLE_MENU?.hrRoleLabel?.(r) || r || 'Xodim';
 
 // ── Xodimlar ────────────────────────────────────────────────────────────────
 route('/hr', async ({ q }) => {
