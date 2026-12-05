@@ -429,7 +429,7 @@ ${sect('Bot va kanallar', [['@mavriy_bot', u.telegramChatId || u.botLinked ? 'Ul
         };
         el.querySelector('#mcQr').onclick = () => { window.location.href = 'davomat.html'; };
         el.querySelector('#mcPenAll').onclick = e => { e.preventDefault(); window.switchTab('v2page', { v2page: 'myPenalties' }); };
-        el.querySelector('#mcSettings').onclick = e => { e.preventDefault(); window.__v2profOld = true; window.switchTab('profile'); window.__v2profOld = false; };
+        el.querySelector('#mcSettings').onclick = e => { e.preventDefault(); window.switchTab('v2page', { v2page: 'profile' }); };
     }
 
 

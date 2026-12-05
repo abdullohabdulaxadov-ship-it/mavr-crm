@@ -232,6 +232,7 @@ ${isAdmin && r.kind === 'rop' ? `<button type="button" data-roprule style="heigh
         try {
             if (ctx.v2page === 'kommunal') { el.innerHTML = ''; return await window.V2Ops.kommunal(el); }
             if (window.V2Stu?.[ctx.v2page]) return await window.V2Stu[ctx.v2page](el, ctx.v2id);
+            if (window.V2Set?.[ctx.v2page]) return await window.V2Set[ctx.v2page](el, ctx.v2id);
             const hr = window.V2HR;
             if (hr && hr[ctx.v2page]) return await hr[ctx.v2page](el, ctx.v2id);
             await ({ salary, rooms, institutions }[ctx.v2page] || salary)(el);

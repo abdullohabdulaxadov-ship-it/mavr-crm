@@ -535,9 +535,12 @@
     // ── D-Z1: Sozlamalar ─────────────────────────────────────────────────────
     async function settings() {
         const el = mount('tab-settings', 'Z1'); if (!el) return;
-        const go = { 'Telegram bot': () => old('settings', { settingsSection: 'bot' }), 'Botga majburiy ulanish': () => old('settings', { settingsSection: 'bot' }), 'Majburiy kanal va guruhlar': () => old('settings', { settingsSection: 'bot' }),
+        const go = { 'Telegram bot': () => window.switchTab('v2page', { v2page: 'bot' }), 'Rollar va ruxsatlar': () => window.switchTab('v2page', { v2page: 'permissions' }), 'Botga majburiy ulanish': () => old('settings', { settingsSection: 'bot' }), 'Majburiy kanal va guruhlar': () => old('settings', { settingsSection: 'bot' }),
             'Kurslar va narxlar': () => window.switchTab('guruhlar'), 'Kitob narxi': () => window.switchTab('books2'), 'Xonalar': () => window.switchTab('v2page', { v2page: 'rooms' }), 'Face ID davomat': () => old('hr', { hrSection: 'davomat' }),
             'Bildirishnomalar': () => old('settings', { settingsSection: 'notifications' }), 'Arxiv': () => old('settings', { settingsSection: 'archive' }) };
+        // D-Z3 ga kirish: Arxiv kartasi nusxasi (kanvas D-Z1 da alohida karta yo'q — ochiq qaror)
+        const arch = [...el.querySelectorAll('section')].find(x => x.querySelector('b')?.textContent.trim() === 'Arxiv');
+        if (arch && !el.querySelector('[data-z3]')) { const c = arch.cloneNode(true); c.dataset.z3 = '1'; c.querySelector('b').textContent = 'Rollar va ruxsatlar'; const pp = c.querySelector('p'); if (pp) pp.textContent = 'Har rol nimani koʻradi · server ham tekshiradi'; arch.after(c); }
         el.querySelectorAll('section').forEach(s => { const t = s.querySelector('b')?.textContent.trim(); if (go[t]) { s.style.cursor = 'pointer'; s.setAttribute('role', 'button'); s.tabIndex = 0; s.onclick = go[t]; s.onkeydown = e => { if (e.key === 'Enter') go[t](); }; } });
         const st = emps().filter(e => e.role !== 'admin');
         const linked = st.filter(e => e.telegramId || e.telegram_id || e.botLinked).length;

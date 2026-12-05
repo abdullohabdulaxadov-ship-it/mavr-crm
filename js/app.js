@@ -1036,7 +1036,8 @@ function switchTab(tab, ctx = {}) {
         financeSection: tab === 'finance' ? (ctx.financeSection || (document.body.classList.contains('v2') ? 'kpi' : 'tolovlar')) : (_tabContext.financeSection || 'tolovlar'),
         analitikaSection: tab === 'analitika' ? (ctx.analitikaSection || 'hisobotlar') : (_tabContext.analitikaSection || 'hisobotlar'),
         marketingSection: _tabContext.marketingSection || 'target',
-        settingsSection: _tabContext.settingsSection || 'archive'
+        // Sozlamalar kartasidan kelgan bo'lim (bot/notifications/archive) — avval e'tiborsiz qolardi
+        settingsSection: (tab === 'settings' && ctx.settingsSection) || _tabContext.settingsSection || 'archive'
     };
 
     updateSidebarActiveState(tab, _tabContext);

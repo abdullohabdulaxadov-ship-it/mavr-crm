@@ -196,12 +196,13 @@
         if (!best && tab === 'twosix' && ctx.twosixView === 'subsidy' && document.querySelector('[data-v2-item="finance"]')) best = 'finance';
         if (!best && tab === 'books2') best = (MENU.MENUS[roleKey] || []).flatMap(([, ids]) => ids).find(id => itemTarget(id)?.tab === 'leads2') || null;
         if (!best && tab === 'assistant-sessions' && document.querySelector('[data-v2-item="academic"]')) best = 'academic';
+        if (!best && tab === 'v2page' && ['profile', 'avatar'].includes(ctx.v2page)) best = ['cabinet', 'profile'].find(id => document.querySelector(`[data-v2-item="${id}"]`)) || null;
         document.querySelectorAll('[data-v2-item]').forEach(el => {
             const on = el.dataset.v2Item === best;
             el.classList.toggle('active', on);
             if (on) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
         });
-        document.querySelector('[data-v2-settings]')?.classList.toggle('active', tab === 'settings');
+        document.querySelector('[data-v2-settings]')?.classList.toggle('active', tab === 'settings' || (tab === 'v2page' && ['bot', 'permissions'].includes(ctx.v2page)));
         window.V2Ops?.syncLock();
         if (tab === 'dashboard') setTitle(greeting(), `${dateLine()} · ${ROLE_VIEW[roleKey] || ''}`);
         else if (!['leads2', 'twosix', 'books2', 'v2page'].includes(tab)) setTitle(best ? (MENU.ITEMS[best].dlabel || MENU.ITEMS[best].label) : (tab === 'settings' ? 'Sozlamalar' : tab === 'profile' ? 'Mening kabinetim' : ''), '');
