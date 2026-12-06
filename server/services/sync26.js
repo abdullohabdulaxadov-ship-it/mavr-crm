@@ -78,6 +78,15 @@ function validate(input) {
     rows.forEach((r, i) => { const k = sheetKey(r); seen.set(k, [...(seen.get(k) || []), `${i + 1}-qator (${String(r.n).trim()})`]); });
     const dups = [...seen.values()].filter(v => v.length > 1);
     if (dups.length) throw bad(`Takrorlangan qatorlar (ism + telefon bir xil): ${dups.map(v => v.join(' = ')).join('; ')}`);
+    // Bir odam ikki qatorda: telefon bir xil + to'liq ism mos, yoki bittasida telefon bo'sh + to'liq ism mos
+    const label = i => `${i + 1}-qator (${String(rows[i].n).trim()})`;
+    const byPh = new Map(), noPh = [];
+    rows.forEach((r, i) => { const k = p9(r.p); if (k.length === 9) byPh.set(k, [...(byPh.get(k) || []), i]); else noPh.push(i); });
+    const same = [];
+    for (const idx of byPh.values()) for (let a = 0; a < idx.length; a++) for (let b = a + 1; b < idx.length; b++)
+        if (sameName(rows[idx[a]].n, rows[idx[b]].n)) same.push(`${label(idx[a])} = ${label(idx[b])}`);
+    for (const i of noPh) rows.forEach((r, j) => { if (j !== i && (!noPh.includes(j) || j > i) && sameName(rows[i].n, r.n)) same.push(`${label(i)} = ${label(j)}`); });
+    if (same.length) throw bad(`Bir odam bir nechta qatorda (telefon bir xil yoki bo'sh, ism mos): ${same.join('; ')}`);
     for (const [n, months] of Object.entries(attendance || {})) for (const [m, blocks] of Object.entries(months || {})) {
         if (!/^\d{4}-\d{2}$/.test(m)) throw bad(`Davomat: ${n} — oy noto'g'ri (${m})`);
         for (const b of Array.isArray(blocks) ? blocks : [blocks])
@@ -138,7 +147,8 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
             if (keyed.length === 1) {
                 const l = keyed[0];
                 const phoneOk = k.length === 9 ? [l.phone, l.phone2].some(x => p9(x) === k) : !p9(l.phone);
-                if (!phoneOk || !sameName(l.name, name)) return { ambiguous: [`${l.name} (jadval kaliti mos, lekin telefon/ism CRM'da o'zgargan)`] };
+                // telefon/ism CRM'da o'zgargan — rahbar links bilan aynan shu lidni ko'rsatsa, tasdiq sifatida qabul qilinadi
+                if ((!phoneOk || !sameName(l.name, name)) && links[name] !== l.id) return { ambiguous: [`${l.name} (jadval kaliti mos, lekin telefon/ism CRM'da o'zgargan — tasdiqlash uchun links: ${l.id})`] };
                 if (links[name] && links[name] !== 'new' && links[name] !== l.id) return { ambiguous: [`links ${links[name]} ↔ jadval kaliti ${l.id} — to'qnashuv`] };
                 return { lead: l, via: 'jadval kaliti' };
             }
@@ -172,10 +182,11 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
             if (!l) { linkErrors.push(`«${nm}» → ${v}: lid topilmadi (yoki ingliz tili lidi emas)`); continue; }
             if (!is26(l)) linkErrors.push(`«${nm}» → ${l.name}: 2+6 lidi emas`);
             const k = p9(r.p);
-            if (!((k.length === 9 && [l.phone, l.phone2].some(x => p9(x) === k)) || sameName(l.name, nm))) linkErrors.push(`«${nm}» → ${l.name}: telefon mos emas va ism to'liq mos emas`);
+            const confirmsKey = l.twoSixSheetKey && l.twoSixSheetKey === sheetKey(r);
+            if (!confirmsKey && !((k.length === 9 && [l.phone, l.phone2].some(x => p9(x) === k)) || sameName(l.name, nm))) linkErrors.push(`«${nm}» → ${l.name}: telefon mos emas va ism to'liq mos emas`);
             const keyed = leads.find(x => x.twoSixSheetKey === sheetKey(r));
             if (keyed && keyed.id !== v) linkErrors.push(`«${nm}» → ${v}: bu qator jadval kaliti bilan boshqa lidga (${keyed.id}) bog'langan`);
-            if (l.activeStudentId) {
+            if (l.activeStudentId && !confirmsKey) {
                 const st = students.find(x => x.id === l.activeStudentId);
                 if (st && !(sameName(st.name, nm) || (k.length === 9 && p9(st.phone) === k))) linkErrors.push(`«${nm}» → ${l.name}: lid boshqa o'quvchiga (${st.name}) biriktirilgan`);
             }
@@ -476,6 +487,13 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
             R.totalChanges = 0;
         }
         R.students = R.students.filter(s => s.actions.length);
+        // Darslar varag'idagi, lekin ro'yxatda yo'q ismlar — jim tashlanmaydi (avtomatik bog'lanmaydi, faqat taklif)
+        const rowNames = rows.map(r => String(r.n).trim());
+        R.attendanceUnmatched = Object.entries(attendance).filter(([n]) => !rowNames.includes(n)).map(([n, months]) => ({
+            name: n, marks: Object.values(months || {}).flat().reduce((a, b) => a + ((b && b.d) || []).length, 0),
+            suggestions: rowNames.filter(x => sameName(x, n)) }));
+        for (const u of R.attendanceUnmatched)
+            R.warnings.push(`Davomatdagi «${u.name}» ro'yxatda topilmadi (${u.marks} ta ✓)${u.suggestions.length ? ` — ehtimol: ${u.suggestions.join(', ')}` : ''}`);
         return R;
     } catch (err) {
         await client.query('ROLLBACK').catch(() => {});

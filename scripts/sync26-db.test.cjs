@@ -149,20 +149,13 @@ test("QA-2: boshqa guruhdagi qo'lda arxiv, links 'new' idempotent, bitta lidni i
     const M = `Sinovova Munira${sfx}`, M2 = `Sinovova Munisa${sfx}`;
     const ph2 = `96${String(Date.now()).slice(-7)}`;
     await sync.run({ rows: [mk(M, { p: ph2, g: '' })], dryRun: false });
-    const both = [[mk(M, { p: ph2, g: '' }), mk(M2, { p: ph2, g: '' })], [mk(M2, { p: ph2, g: '' }), mk(M, { p: ph2, g: '' })]];
-    // sinxron yaratgan lid jadval kaliti bilan aniq o'z qatoriga; ikkinchi da'vogar — noaniq (tartibdan qat'i nazar)
-    for (const rows of both) {
-        const r = await sync.run({ rows, dryRun: true });
-        assert.ok(r.ambiguous.some(x => x.name === M2) && !r.ambiguous.some(x => x.name === M), JSON.stringify(r.ambiguous));
-        assert.strictEqual(r.totalChanges, 0);
-    }
-    // jadval kaliti yo'q (qo'lda/eski import lidi) — ikkala qator ham noaniq
+    // bir telefon + to'liq ism mos (Munira/Munisa) — bitta odam ikki qatorda: 400, hech narsa yaratilmaydi
+    for (const rows of [[mk(M, { p: ph2, g: '' }), mk(M2, { p: ph2, g: '' })], [mk(M2, { p: ph2, g: '' }), mk(M, { p: ph2, g: '' })]])
+        await assert.rejects(sync.run({ rows, dryRun: true }), e => e.status === 400 && /Bir odam/.test(e.message));
+    // jadval kaliti yo'q lid + ikki qator (biri boshqa telefonda) — ikkalasi ham noaniq (tartibdan qat'i nazar)
     await pool.query(`UPDATE leads SET extra_data = extra_data - 'twoSixSheetKey' WHERE name = $1`, [M]);
-    for (const rows of both) {
-        const r = await sync.run({ rows, dryRun: true });
-        assert.ok([M, M2].every(n => r.ambiguous.some(x => x.name === n)), JSON.stringify(r.ambiguous));
-        assert.strictEqual(r.totalChanges, 0);
-    }
+    const both = [[mk(M, { p: ph2, g: '' }), mk(M2, { p: '', g: '' })], [mk(M2, { p: '', g: '' }), mk(M, { p: ph2, g: '' })]];
+    for (const rows of both) await assert.rejects(sync.run({ rows, dryRun: true }), e => e.status === 400, "telefoni bo'sh qator + mos ism — 400");
     // 4) links tekshiruvi — 400
     const leadM = (await pool.query(`SELECT id FROM leads WHERE name = $1`, [M])).rows[0].id;
     await assert.rejects(sync.run({ rows: [mk(M, { p: ph2 })], links: { [M]: 'l-yoq' } }), e => e.status === 400 && /topilmadi/.test(e.message));
@@ -221,6 +214,17 @@ test("QA-3: takror qator 400, A-guruh arxivi + boshqa (T26) guruhda faol, kalit 
     await pool.query(`UPDATE leads SET phone = '+998900000001' WHERE id = $1`, [leadB]);
     const r4 = await sync.run({ rows: [mk(B, { p: phB, g: '' })], dryRun: true });
     assert.ok(r4.ambiguous.some(x => x.name === B && /kaliti/.test(x.candidates.join())), JSON.stringify(r4.ambiguous));
+    // rahbar links bilan aynan shu lidni ko'rsatdi — tasdiq: lid topiladi, noaniq emas
+    const r4b = await sync.run({ rows: [mk(B, { p: phB, g: '', st: 'Tasdiqlandi' })], links: { [B]: leadB }, dryRun: true });
+    assert.ok(!r4b.ambiguous.some(x => x.name === B), JSON.stringify(r4b.ambiguous));
+    assert.strictEqual(r4b.changes.leadsUpdated, 1);
+    // 6) takror: bir telefon + mos ism (boshqacha yozilgan) — 400
+    await assert.rejects(sync.run({ rows: [mk(`Takrorova Nilufar${sfx}`), mk(`Taqrorova Nilufar${sfx}`)] }), e => e.status === 400 && /Bir odam/.test(e.message));
+    // 7) davomatdagi ism ro'yxatda yo'q — ogohlantirish va taklif (avtomatik bog'lanmaydi)
+    const E = `Abduraximova Oyshaxon${sfx}`;
+    const r7 = await sync.run({ rows: [mk(E, { p: '', g: '' })], attendance: { [`Abduraximova Oishaxon${sfx}`]: { '2026-11': [{ group: '8-guruh', d: [17, 19] }] } }, dryRun: true });
+    assert.deepStrictEqual(r7.attendanceUnmatched.map(u => [u.marks, u.suggestions]), [[2, [E]]]);
+    assert.ok(r7.warnings.some(w => /ro'yxatda topilmadi/.test(w)));
     // 5) links: telefon mos emas, faqat familiya o'xshash — 400
     const C = `Ikkiyoqlama Mohira${sfx}`;
     await assert.rejects(sync.run({ rows: [mk(C, { p: '901234560', g: '' })], links: { [C]: leadA.id } }), e => e.status === 400 && /to'liq mos emas/.test(e.message));
