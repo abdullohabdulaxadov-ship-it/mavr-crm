@@ -21,9 +21,11 @@
     function frame(inner, phone) {
         const box = phone
             ? 'position:absolute;left:0;right:0;bottom:0;border-radius:26px 26px 0 0;padding:22px 18px 34px'
-            : 'width:640px;max-width:calc(100vw - 32px);border-radius:26px;padding:22px 26px 26px;max-height:calc(100vh - 48px);overflow:auto';
+            : 'width:640px;max-width:calc(100vw - 32px);border-radius:26px;padding:22px 26px 26px';
+        // Sarlavha doim ko'rinadi, ro'yxat (#rxList) ichida aylanadi — 25+ xodimda ham oyna ekrandan chiqmaydi
+        const limit = phone ? 'max-height:calc(100vh - 32px - env(safe-area-inset-top));max-height:calc(100dvh - 32px - env(safe-area-inset-top));overflow:hidden' : 'max-height:calc(100vh - 48px);overflow:hidden';
         return `<style>@keyframes rxIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}@media (prefers-reduced-motion:reduce){#ruxsatLock [role=dialog]{animation:none!important}}</style>
-          <div role="dialog" aria-modal="true" aria-labelledby="rxT" style="${box};box-sizing:border-box;background:rgba(255,255,255,0.97);box-shadow:0 24px 60px rgba(22,35,59,.22);font-family:Inter,system-ui,sans-serif;color:#16233B;animation:rxIn .35s cubic-bezier(.2,.8,.2,1) both;display:flex;flex-direction:column;gap:10px">${inner}</div>`;
+          <div role="dialog" aria-modal="true" aria-labelledby="rxT" style="${box};${limit};box-sizing:border-box;background:rgba(255,255,255,0.97);box-shadow:0 24px 60px rgba(22,35,59,.22);font-family:Inter,system-ui,sans-serif;color:#16233B;animation:rxIn .35s cubic-bezier(.2,.8,.2,1) both;display:flex;flex-direction:column;gap:10px">${inner}</div>`;
     }
     function mount(html, phone) {
         if (!el) {
@@ -53,7 +55,7 @@
             if (text.length < 3) { errEl.textContent = 'Kelmaganligingiz sababini yozing'; ta.focus(); return; }
             busy = true; const b = el.querySelector('#rxSend'); b.disabled = true;
             try { await call('/api/ruxsat/me/explain', 'POST', { date: e.date, text }); sig = ''; busy = false; tick(); }
-            catch (x) { b.disabled = false; busy = false; errEl.textContent = x.message || 'Qayta urinib ko‘ring'; }
+            catch (x) { b.disabled = false; busy = false; sig = ''; errEl.textContent = x.message || 'Qayta urinib ko‘ring'; }
         };
     }
     // D-KunOxiriPopup
@@ -70,12 +72,20 @@
         mount(`<span style="${PILL};align-self:flex-start;background:rgba(194,65,12,0.10);color:#9A3412">Kun yakuni · ${esc(dates.map(dl).join(', '))}</span>
           <h2 id="rxT" style="margin:2px 0 0;font:700 19px 'Space Grotesk',Inter,sans-serif">Bugun kelmaganlar: ${names}. Javob so‘raganmi?</h2>
           <p style="margin:0;font-size:13.5px;line-height:1.5;color:#33415C">«Yo‘q» — darhol jarima. «Ha» — kun ruxsat, jarima yo‘q. Ertaga 08:00 gacha javob berilmasa, jarima avtomatik yoziladi.</p>
-          ${rows}<div id="rxErr" role="alert" style="font-size:13px;color:#DC2626"></div>`, isJamoa() || innerWidth < 600);
+          <div id="rxList" style="flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain">${rows}</div>
+          <div id="rxErr" role="alert" style="font-size:13px;color:#DC2626"></div>`, isJamoa() || innerWidth < 600);
         el.querySelectorAll('[data-yes],[data-no]').forEach(b => b.onclick = async () => {
             const [employeeId, date] = (b.dataset.yes || b.dataset.no).split('|');
-            busy = true; b.closest('[data-row]').querySelectorAll('button').forEach(x => { x.disabled = true; });
-            try { await call('/api/ruxsat/absence/decide', 'POST', { employeeId, date, answer: b.dataset.yes ? 'yes' : 'no' }); b.closest('[data-row]').remove(); }
-            catch (x) { el.querySelector('#rxErr').textContent = x.message || 'Xatolik'; }
+            const rowEl = b.closest('[data-row]'); const btns = rowEl.querySelectorAll('button');
+            busy = true; btns.forEach(x => { x.disabled = true; });
+            try { await call('/api/ruxsat/absence/decide', 'POST', { employeeId, date, answer: b.dataset.yes ? 'yes' : 'no' }); rowEl.remove(); el.querySelector('#rxErr').textContent = ''; }
+            catch (x) {
+                // Xatoda tugmalar qayta yoqiladi va keyingi tekshiruvda oyna yangidan chiziladi (admin tiqilib qolmasin)
+                btns.forEach(y => { y.disabled = false; });
+                el.querySelector('#rxErr').textContent = `${x.message || 'Xatolik'} — qayta urinib ko‘ring`;
+                sig = '';
+                if (x.status === 409) { busy = false; tick(); return; } // allaqachon hal qilingan — ro'yxat yangilanadi
+            }
             busy = false;
             if (!el.querySelector('[data-row]')) { close(); }
         });

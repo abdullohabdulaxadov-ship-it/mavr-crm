@@ -23,7 +23,12 @@ test('Ruxsat so‘rash va kelmagan kun jarimasi', async () => {
     await pool.query("DELETE FROM hr_employees");
     await pool.query(`INSERT INTO hr_employees(id,name,role,login,status) VALUES
         ('e-rj-t','Malika <script>x</script>','teacher','rjt','active'),('e-rj-s','Aziza Sotuv','sotuv-menejeri','rjs','active'),
-        ('e-rj-b','Shokir Boshqaruvchi','boshqaruvchi','rjb','active')`);
+        ('e-rj-b','Shokir Boshqaruvchi','boshqaruvchi','rjb','active'),('e-rj-n','Yuzsiz Xodim','teacher','rjn','active'),
+        ('e-rj-p','Kutilayotgan Yuz','teacher','rjp','active')`);
+    await pool.query('DELETE FROM face_att_faces');
+    // Face ID yuzi: t, s, b — tasdiqlangan; p — kutilmoqda; n — umuman yo'q
+    await pool.query(`INSERT INTO face_att_faces(employee_id,descriptors,state) VALUES ('e-rj-t','[]','approved'),('e-rj-s','[]','approved'),
+        ('e-rj-b','[]','approved'),('e-rj-p','[]','pending')`);
     await pool.query("DELETE FROM users WHERE email IN ('rja','rjb')").catch(() => {});
     await pool.query(`INSERT INTO face_att_marks(id,employee_id,local_date,datetime,status,ok,source) VALUES('rj-m0','e-rj-x','2026-11-02','2026-11-02T09:00:00+05:00','in',TRUE,'face')`);
     await pool.query(`INSERT INTO json_data(key,data) VALUES('ruxsatSince','{"date":"2026-11-01"}') ON CONFLICT (key) DO UPDATE SET data=EXCLUDED.data`);
@@ -106,9 +111,22 @@ test('Ruxsat so‘rash va kelmagan kun jarimasi', async () => {
     const autoN = await rx.autoPenalize(pool, at(9, 8, 0));
     assert.ok(autoN >= 1);
     assert.equal(await rx.autoPenalize(pool, at(9, 8, 30)), 0);                                // takror yo'q
+    // QA-3: 08:00 dan keyin yaratilgan pending darhol jarimalanmaydi — keyingi 08:00 gacha kutadi
+    await pool.query("DELETE FROM staff_absence_days WHERE employee_id='e-rj-s' AND local_date='2026-12-09'");
+    await rx.scanDay(pool, at(10, 9, 0));                                                     // kechagi (9-dek) kun — 09:00 da topildi
+    assert.ok((await pool.query("SELECT 1 FROM staff_absence_days WHERE employee_id='e-rj-s' AND local_date='2026-12-09' AND state='pending'")).rows[0]);
+    const tickR = await rx.tick(pool, at(10, 9, 1));
+    assert.equal(tickR.autoPenalized, 0);
+    assert.equal(await rx.autoPenalize(pool, at(11, 7, 59)), 0);
+    assert.ok((await rx.admin(pool, admin, at(10, 9, 2))).dayEnd.some(p => p.employeeId === 'e-rj-s' && p.date === '2026-12-09'));
+    assert.equal(await rx.autoPenalize(pool, at(11, 8, 0)), 1);
+    // QA-qo'shimcha: Face ID yuzi tasdiqlanmagan / yo'q xodim — «kelmadi»ga tushmaydi, jarima yo'q
+    const noFace = (await pool.query("SELECT count(*)::int n FROM staff_absence_days WHERE employee_id IN ('e-rj-n','e-rj-p')")).rows[0].n;
+    assert.equal(noFace, 0);
+    assert.equal((await pool.query("SELECT count(*)::int n FROM staff_penalties WHERE employee_id IN ('e-rj-n','e-rj-p')")).rows[0].n, 0);
     const pens = (await pool.query("SELECT employee_id, to_char(date,'YYYY-MM-DD') d, amount FROM staff_penalties WHERE kind='absent' AND status='active' ORDER BY d")).rows;
     // sales 8-dek: «kelmaslik» arizasi tasdiqlanmagan → ruxsat berilmagan, jarima
-    assert.deepEqual(pens.map(p => `${p.employee_id}|${p.d}|${p.amount}`).sort(), ['e-rj-s|2026-12-07|100000', 'e-rj-s|2026-12-08|100000', 'e-rj-t|2026-12-08|100000']);
+    assert.deepEqual(pens.map(p => `${p.employee_id}|${p.d}|${p.amount}`).sort(), ['e-rj-s|2026-12-07|100000', 'e-rj-s|2026-12-08|100000', 'e-rj-s|2026-12-09|100000', 'e-rj-t|2026-12-08|100000']);
     // 9-dekabr — teacher'da tasdiqlangan ruxsat: kelmagan bo'lsa ham pending yo'q
     await rx.scanDay(pool, at(9, 20, 0));
     assert.ok(!(await rx.admin(pool, admin, at(9, 20, 1))).dayEnd.some(p => p.employeeId === 'e-rj-t'));
@@ -130,8 +148,29 @@ test('Ruxsat so‘rash va kelmagan kun jarimasi', async () => {
     assert.equal(ab.explanation, 'Bolam kasal <b>edi</b>');                                   // xom saqlanadi, UI escape qiladi
     assert.match((await pool.query("SELECT note FROM staff_penalties WHERE kind='absent' AND employee_id='e-rj-t'")).rows[0].note, /Xodim izohi: Bolam kasal/);
     const list = await penalties.listPenalties({ month: '2026-12' });
-    assert.equal(list.summary.absent, 300000);
-    assert.equal(list.summary.byEmployee.find(e => e.employeeId === 'e-rj-s').absent, 200000);
+    assert.equal(list.summary.absent, 400000);
+    assert.equal(list.summary.byEmployee.find(e => e.employeeId === 'e-rj-s').absent, 300000);
+
+    // QA-2: writePenalty SERIALIZABLE to'qnashuvida qayta urinadi
+    let fired = false;
+    const origConnect = pool.connect;
+    pool.connect = function (...args) {
+        if (args.length) return origConnect.apply(pool, args); // pool.query (callback) — o'zgarishsiz
+        return origConnect.call(pool).then(c => {
+            const q = c.query;
+            c.query = function (sql, ...rest) {
+                if (!fired && /pg_advisory_xact_lock/.test(String(sql))) { fired = true; c.query = q; return Promise.reject(Object.assign(new Error('serialize'), { code: '40001' })); }
+                return q.call(c, sql, ...rest);
+            };
+            const rel = c.release.bind(c); c.release = (...r) => { c.query = q; c.release = rel; return rel(...r); };
+            return c;
+        });
+    };
+    const retried = await penalties.recordAbsentPenalty({ employeeId: 'e-rj-t', date: '2026-12-11', amount: 100000 });
+    pool.connect = origConnect;
+    assert.ok(fired, 'to‘qnashuv simulyatsiya qilindi');
+    assert.ok(retried?.newlyCreated, 'qayta urinishdan keyin yozildi');
+    assert.ok(retried?.newlyCreated, 'qayta urinishdan keyin yozildi');
 
     // ── 6) Sozlama ─────────────────────────────────────────────────────────
     await assert.rejects(rx.saveSettings(pool, teacher, { absentAmount: 5 }), { status: 403 });

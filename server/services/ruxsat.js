@@ -270,6 +270,8 @@ async function scanDay(pool, now = new Date()) {
         const grouped = aq.groupMarks(await aq.loadMarks(date, date, ids));
         for (const s of staff) {
             if (exempt.has(s.id)) continue;
+            // Face ID yuzi tasdiqlanmagan xodim belgi qo'ya olmaydi — «kelmadi» deb hisoblanmaydi, jarima yo'q
+            if (s.faceState !== 'approved') continue;
             const w = workInfo(s, date);
             if (w.off) continue;
             if (date === today && nowMin < (w.end != null ? Math.max(w.end, 0) : DAY_END_FALLBACK)) continue;
@@ -277,8 +279,8 @@ async function scanDay(pool, now = new Date()) {
             const sm = calc.summarizeDay({ date, marks, schedule: s.schedule, leaves: s.leaves, today, nowMinutes: date === today ? nowMin : null,
                 dedupeSeconds: settings.dedupeSeconds, dataSince });
             if (sm.result !== 'absent') continue;
-            created += (await pool.query(`INSERT INTO staff_absence_days(employee_id,local_date) VALUES($1,$2)
-                ON CONFLICT DO NOTHING`, [s.id, date])).rowCount;
+            created += (await pool.query(`INSERT INTO staff_absence_days(employee_id,local_date,created_at) VALUES($1,$2,$3)
+                ON CONFLICT DO NOTHING`, [s.id, date, now])).rowCount;
         }
     }
     return created;
@@ -320,13 +322,15 @@ async function decideAbsence(pool, user, body, now = new Date()) {
     return { ok: true, state: 'penalized', penaltyId: r.penaltyId };
 }
 
-// Ertasi kuni 08:00 dan keyin javobsiz qolganlar — avto jarima (idempotent)
+// Avto jarima (idempotent): faqat oxirgi 08:00 dan OLDIN yaratilgan (admin kamida bir marta ko'ra olgan) javobsiz yozuvlar.
+// 08:00 dan keyin yaratilgani (masalan kechagi kun uchun kechikkan tekshiruv) keyingi 08:00 gacha yoki admin javobigacha kutadi.
 async function autoPenalize(pool, now = new Date()) {
     await initSchema(pool);
     const today = t.tashkentDate(now);
-    const limit = t.tashkentMinutes(now) >= AUTO_PENALTY_AT ? today : addDays(today, -1);
+    const cutoffDay = t.tashkentMinutes(now) >= AUTO_PENALTY_AT ? today : addDays(today, -1);
+    const cutoff = t.atTashkent(cutoffDay, AUTO_PENALTY_AT);
     const rows = (await pool.query(`SELECT employee_id, to_char(local_date,'YYYY-MM-DD') AS d FROM staff_absence_days
-        WHERE state='pending' AND local_date < $1::date`, [limit])).rows;
+        WHERE state='pending' AND local_date < $1::date AND created_at < $2`, [today, cutoff])).rows;
     let n = 0;
     for (const r of rows) if ((await penalize(pool, r.employee_id, r.d, 'Tizim', true)).penalized) n++;
     return n;

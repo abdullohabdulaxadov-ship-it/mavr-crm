@@ -161,7 +161,17 @@ async function lateAmountForEmployee(rule, employeeId, date, minutes) {
     return lateAmount(rule, minutes, row.n);
 }
 
+// SERIALIZABLE to'qnashuvida (40001/40P01) 3 martagacha qayta urinish
 async function writePenalty(employeeId, action) {
+    for (let attempt = 1; ; attempt++) {
+        try { return await writePenaltyOnce(employeeId, action); }
+        catch (error) {
+            if (!['40001', '40P01'].includes(error.code) || attempt >= 3) throw error;
+            await new Promise(r => setTimeout(r, 30 * attempt + Math.random() * 40));
+        }
+    }
+}
+async function writePenaltyOnce(employeeId, action) {
     const client = await pool.connect();
     try {
         await client.query('BEGIN ISOLATION LEVEL SERIALIZABLE');
