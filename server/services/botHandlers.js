@@ -293,7 +293,7 @@ async function attendanceText(botUser) {
     const lines = [
         `<b>Bugun — ${formatDate(today)}</b>`,
         `${STATUS_EMOJI[s.liveStatus] || ''} Holat: <b>${esc(LIVE_LABELS[s.liveStatus] || s.liveStatus)}</b>`,
-        `Ish grafigi: ${day.employee.schedule.start}–${day.employee.schedule.end}`,
+        `Ish grafigi: ${(s.schedule || day.employee.schedule).start}–${(s.schedule || day.employee.schedule).end}`,
         `Kelgan: ${s.firstIn || '—'}   Ketgan: ${s.lastOut || '—'}`,
     ];
     if (s.lateMinutes) lines.push(`Kechikish: <b>${s.lateMinutes} daqiqa</b>`);

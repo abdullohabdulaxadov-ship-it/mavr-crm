@@ -346,7 +346,7 @@ async function recalcLatePenalties(date = todayTashkent()) {
         if (!summary?.lateMinutes || !summary.firstIn) continue;
         const row = await recordLatePenalty({
             employeeId: s.id, date, minutes: summary.lateMinutes, rule,
-            note: `Kelgan vaqt ${summary.firstIn}, ish boshlanishi ${s.schedule?.start || ''}`,
+            note: `Kelgan vaqt ${summary.firstIn}, ish boshlanishi ${summary.schedule?.start || s.schedule?.start || ''}`,
         });
         if (row?.newlyCreated) created++;
     }

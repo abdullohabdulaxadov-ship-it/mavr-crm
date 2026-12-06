@@ -14130,7 +14130,7 @@ async function attOpenEmployee(employeeId, month) {
                 <div>
                     <div class="att-emp-name">${escapeHtml(e.name)}</div>
                     <div class="att-person-sub">${escapeHtml([e.deptLabel, e.position || HR_ROLE_MAP[e.role] || '', e.faceState === 'approved' ? 'Face ID tayyor' : 'Yuz namunasi tasdiqlanmagan'].filter(Boolean).join(' · '))}</div>
-                    <div class="att-person-sub">Grafik: ${escapeHtml(`${s.start}–${s.end}`)} · tushlik ${escapeHtml(`${s.lunchStart}–${s.lunchEnd}`)} (${s.lunchMinutes} daq) · kechikish chegarasi ${s.graceMinutes} daq · dam olish: ${escapeHtml(daysOff)}</div>
+                    <div class="att-person-sub">Grafik: ${escapeHtml(`${s.start}–${s.end}`)}${s.days ? escapeHtml(' · ' + Object.entries(s.days).map(([n, o]) => `${ATT_WEEKDAYS[n - 1]} ${(o.shifts || [o]).map(x => `${x.start || s.start}–${x.end || s.end}`).join(' / ')}`).join(', ')) : ''} · tushlik ${escapeHtml(`${s.lunchStart}–${s.lunchEnd}`)} (${s.lunchMinutes} daq) · kechikish chegarasi ${s.graceMinutes} daq · dam olish: ${escapeHtml(daysOff)}</div>
                 </div>
             </div>
             <div class="att-emp-month">
@@ -14277,8 +14277,117 @@ function attScheduleFields(prefix, schedule, options = {}) {
         ${time('lunchStart', 'Tushlik boshlanishi')}${time('lunchEnd', 'Tushlik tugashi')}
         ${num('lunchMinutes', 'Tushlik davomiyligi (daq)', 240)}${num('graceMinutes', 'Ruxsat etilgan kechikish (daq)', 120)}
         ${rotationHtml}
-        <div data-att-weekly="${prefix}"${rotation && options.rotation ? ' hidden' : ''}>${daysOff}</div>
+        <div data-att-weekly="${prefix}"${rotation && options.rotation ? ' hidden' : ''}>${daysOff}${options.perDay ? attPerDayFields(prefix, s) : ''}</div>
     </div>`;
+}
+
+// Kunlar bo'yicha alohida vaqt: har kun — asosiy vaqt / alohida vaqt / dam; alohida kunda muqobil smenalar ham bo'lishi mumkin
+function attPerDayFields(prefix, s) {
+    const days = s.days || {};
+    const has = Object.keys(days).length > 0;
+    const shiftRow = (sh, k) => `<span class="att-perday-shift" data-att-shift>
+        <input type="time" class="form-control" data-att-shift-start value="${escapeHtml(sh.start || '')}" aria-label="Smena boshlanishi"><span>–</span>
+        <input type="time" class="form-control" data-att-shift-end value="${escapeHtml(sh.end || '')}" aria-label="Smena tugashi">
+        <button type="button" class="btn-ghost" data-att-shift-del aria-label="Smenani o'chirish">✕</button></span>`;
+    const rows = ATT_WEEKDAYS.map((w, i) => {
+        const n = i + 1;
+        const o = days[String(n)] || null;
+        const off = (s.daysOff || []).includes(n);
+        const mode = off ? 'off' : (o ? 'custom' : 'base');
+        const extra = (o?.shifts || []).slice(1);
+        return `<div class="att-perday-row" data-att-perday-row="${n}" data-mode="${mode}">
+            <strong class="att-perday-day">${w}</strong>
+            <select class="form-control" data-att-perday-mode aria-label="${w} — tur">
+                <option value="base"${mode === 'base' ? ' selected' : ''}>Asosiy vaqt</option>
+                <option value="custom"${mode === 'custom' ? ' selected' : ''}>Alohida vaqt</option>
+                <option value="off"${mode === 'off' ? ' selected' : ''}>Dam</option>
+            </select>
+            <span class="att-perday-times">
+                <input type="time" class="form-control" data-att-perday-start value="${escapeHtml(o?.start || s.start || '')}" aria-label="${w} — boshlanishi"><span>–</span>
+                <input type="time" class="form-control" data-att-perday-end value="${escapeHtml(o?.end || s.end || '')}" aria-label="${w} — tugashi">
+                <label class="att-perday-lunch"><input type="number" class="form-control" min="0" max="240" step="1" data-att-perday-lunch value="${escapeHtml(String(o?.lunchMinutes ?? s.lunchMinutes ?? ''))}" aria-label="${w} — tushlik (daq)"><span>daq tushlik</span></label>
+                <span data-att-shifts>${extra.map(shiftRow).join('')}</span>
+                <button type="button" class="btn-ghost" data-att-shift-add>+ muqobil smena</button>
+            </span>
+            <span class="att-perday-note att-muted">${mode === 'off' ? 'Dam olish kuni' : `${escapeHtml(s.start || '')}–${escapeHtml(s.end || '')}`}</span>
+        </div>`;
+    }).join('');
+    return `<div class="att-perday" data-att-perday="${prefix}">
+        <label class="att-day att-dept-toggle"><input type="checkbox" data-att-perday-toggle="${prefix}"${has ? ' checked' : ''}><span><strong>Kunlar bo'yicha alohida vaqt</strong> (masalan payshanba 14:00–18:00; «+ muqobil smena» — xodim o'sha kuni smenani o'zi tanlaydi)</span></label>
+        <div class="att-perday-body" data-att-perday-body="${prefix}"${has ? '' : ' hidden'}>${rows}</div>
+    </div>`;
+}
+
+function attWirePerDay(root, prefix) {
+    const box = root.querySelector(`[data-att-perday="${prefix}"]`);
+    if (!box) return;
+    const body = box.querySelector(`[data-att-perday-body="${prefix}"]`);
+    const toggle = box.querySelector(`[data-att-perday-toggle="${prefix}"]`);
+    const dayOffBox = n => root.querySelector(`[data-att-dayoff="${prefix}"][value="${n}"]`);
+    const base = () => `${root.querySelector(`[data-att-field="${prefix}.start"]`)?.value || ''}–${root.querySelector(`[data-att-field="${prefix}.end"]`)?.value || ''}`;
+    const refresh = row => {
+        const mode = row.querySelector('[data-att-perday-mode]').value;
+        row.dataset.mode = mode;
+        row.querySelector('.att-perday-note').textContent = mode === 'off' ? 'Dam olish kuni' : base();
+    };
+    toggle.addEventListener('change', () => { body.hidden = !toggle.checked; });
+    box.querySelectorAll('[data-att-perday-row]').forEach(row => {
+        const n = row.dataset.attPerdayRow;
+        row.querySelector('[data-att-perday-mode]').addEventListener('change', e => {
+            const cb = dayOffBox(n);
+            if (cb) cb.checked = e.target.value === 'off';
+            refresh(row);
+        });
+        const wireDel = el => el.querySelector('[data-att-shift-del]').addEventListener('click', () => el.remove());
+        row.querySelectorAll('[data-att-shift]').forEach(wireDel);
+        row.querySelector('[data-att-shift-add]').addEventListener('click', () => {
+            const holder = row.querySelector('[data-att-shifts]');
+            holder.insertAdjacentHTML('beforeend', `<span class="att-perday-shift" data-att-shift>
+                <input type="time" class="form-control" data-att-shift-start value="14:00" aria-label="Smena boshlanishi"><span>–</span>
+                <input type="time" class="form-control" data-att-shift-end value="18:00" aria-label="Smena tugashi">
+                <button type="button" class="btn-ghost" data-att-shift-del aria-label="Smenani o'chirish">✕</button></span>`);
+            wireDel(holder.lastElementChild);
+        });
+    });
+    root.querySelectorAll(`[data-att-dayoff="${prefix}"]`).forEach(cb => cb.addEventListener('change', () => {
+        const row = box.querySelector(`[data-att-perday-row="${cb.value}"]`);
+        if (!row) return;
+        const sel = row.querySelector('[data-att-perday-mode]');
+        if (cb.checked) sel.value = 'off'; else if (sel.value === 'off') sel.value = 'base';
+        refresh(row);
+    }));
+    root.querySelectorAll(`[data-att-field="${prefix}.start"], [data-att-field="${prefix}.end"]`).forEach(i => i.addEventListener('input', () => box.querySelectorAll('[data-att-perday-row]').forEach(refresh)));
+}
+
+// Kunlar bo'yicha vaqtni yig'adi: { ok, days } — days null bo'lsa o'zgacha kun yo'q
+function attCollectPerDay(root, prefix) {
+    const box = root.querySelector(`[data-att-perday="${prefix}"]`);
+    if (!box) return { ok: true, absent: true };
+    if (!box.querySelector(`[data-att-perday-toggle="${prefix}"]`).checked) return { ok: true, days: null };
+    const toMin = t => (/^\d{2}:\d{2}$/.test(t) ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) : null);
+    const days = {};
+    for (const row of box.querySelectorAll('[data-att-perday-row]')) {
+        if (row.querySelector('[data-att-perday-mode]').value !== 'custom') continue;
+        const n = row.dataset.attPerdayRow;
+        const sel = q => `[data-att-perday-row="${n}"] ${q}`;
+        const start = row.querySelector('[data-att-perday-start]').value;
+        const end = row.querySelector('[data-att-perday-end]').value;
+        if (toMin(start) === null || toMin(end) === null) return { ok: false, error: 'Kun vaqtini kiriting', target: sel('[data-att-perday-start]') };
+        if (toMin(end) <= toMin(start)) return { ok: false, error: "Tugash vaqti boshlanishidan keyin bo'lishi kerak", target: sel('[data-att-perday-end]') };
+        const lunch = Number(row.querySelector('[data-att-perday-lunch]').value);
+        if (!Number.isInteger(lunch) || lunch < 0 || lunch > 240) return { ok: false, error: 'Tushlik 0–240 daqiqa', target: sel('[data-att-perday-lunch]') };
+        const day = { start, end, lunchMinutes: lunch };
+        const extra = [];
+        for (const sh of row.querySelectorAll('[data-att-shift]')) {
+            const a = sh.querySelector('[data-att-shift-start]').value;
+            const b = sh.querySelector('[data-att-shift-end]').value;
+            if (toMin(a) === null || toMin(b) === null || toMin(b) <= toMin(a)) return { ok: false, error: "Muqobil smena vaqti noto'g'ri", target: sel('[data-att-shift-end]') };
+            extra.push({ start: a, end: b });
+        }
+        if (extra.length) day.shifts = [{ start, end }, ...extra];
+        days[n] = day;
+    }
+    return { ok: true, days: Object.keys(days).length ? days : null };
 }
 
 // Maydonlardan grafik: { ok, schedule } yoki { ok: false, error, target }
@@ -14311,6 +14420,9 @@ function attCollectSchedule(root, prefix) {
         schedule.rotation = { anchor, workDays, offDays };
         schedule.daysOff = [];
     }
+    const perDay = attCollectPerDay(root, prefix);
+    if (!perDay.ok) return perDay;
+    if (!perDay.absent) schedule.days = schedule.rotation ? null : perDay.days;
     return { ok: true, schedule };
 }
 
@@ -14555,7 +14667,7 @@ function attOpenEmployeeSchedule(employeeId) {
         <div class="att-settings" id="attEmpSet">
             <section class="att-set-section">
                 <label class="att-day att-dept-toggle"><input type="checkbox" id="attEmpCustom"${own ? ' checked' : ''}><span><strong>Alohida grafik</strong> (belgilanmasa — bo'lim yoki umumiy grafik)</span></label>
-                <div id="attEmpCustomBody"${own ? '' : ' hidden'}>${attScheduleFields('emp', own || base, { rotation: true })}</div>
+                <div id="attEmpCustomBody"${own ? '' : ' hidden'}>${attScheduleFields('emp', own || base, { rotation: true, perDay: true })}</div>
             </section>
             <section class="att-set-section">
                 <div class="att-set-head"><h4 class="att-section-title">Ta'til kunlari</h4><button type="button" class="btn-ghost" id="attLeaveAdd">+ Ta'til qo'shish</button></div>
@@ -14569,6 +14681,7 @@ function attOpenEmployeeSchedule(employeeId) {
     const body = document.getElementById('modalBody');
     wireLeadModalValidationClear(body);
     attWireScheduleKinds(root);
+    attWirePerDay(root, 'emp');
     document.getElementById('attEmpCustom').addEventListener('change', e => { document.getElementById('attEmpCustomBody').hidden = !e.target.checked; });
     const readLeaves = () => [...root.querySelectorAll('[data-att-leave]')].map(row => ({
         from: row.querySelector('[data-att-leave-from]').value,

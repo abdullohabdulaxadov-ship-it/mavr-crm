@@ -11,6 +11,9 @@
 // lunchMinutes: 60, graceMinutes: 10, daysOff: [7] } yoki siljuvchi grafik:
 // { ..., rotation: { anchor: '2026-09-01', workDays: 2, offDays: 2 } } (anchor — birinchi ish kuni).
 // Hafta kunlari: 1 = Dushanba … 7 = Yakshanba.
+// Kunlar bo'yicha alohida vaqt (ixtiyoriy): days: { '4': { start: '14:00', end: '18:00', lunchMinutes: 0 } } —
+// faqat o'zgacha kunlar yoziladi; qolgan kunlar asosiy start/end bilan. Dam kunlari baribir daysOff'da.
+// Kun jadvalini olish uchun doim scheduleForDate(schedule, date) ishlatiladi.
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -24,7 +27,55 @@ const DEFAULT_SCHEDULE = Object.freeze({
     graceMinutes: 10,
     daysOff: [7],
     rotation: null,
+    days: null,
 });
+
+const DAY_KEYS = ['1', '2', '3', '4', '5', '6', '7'];
+
+// Kun bo'yicha o'zgacha vaqtlarni tekshiradi: noto'g'ri maydon tashlanadi, bo'sh kun olib tashlanadi.
+// start/end va lunchStart/lunchEnd juft bo'lib, asosiy grafik bilan birga tekshiriladi (end > start).
+function normalizeDays(raw, main) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const out = {};
+    for (const key of DAY_KEYS) {
+        const d = raw[key];
+        if (!d || typeof d !== 'object' || Array.isArray(d)) continue;
+        const o = {};
+        const t = k => (TIME_RE.test(text(d[k])) ? text(d[k]) : null);
+        const st = t('start') || null;
+        const en = t('end') || null;
+        if (st || en) {
+            const s2 = st || main.start;
+            const e2 = en || main.end;
+            if (timeToMinutes(e2) > timeToMinutes(s2)) { if (st) o.start = st; if (en) o.end = en; }
+        }
+        const ls = t('lunchStart');
+        const le = t('lunchEnd');
+        if (ls || le) {
+            const a = ls || main.lunchStart;
+            const b = le || main.lunchEnd;
+            if (timeToMinutes(b) > timeToMinutes(a)) { if (ls) o.lunchStart = ls; if (le) o.lunchEnd = le; }
+        }
+        // Muqobil smenalar (masalan shanba 08–12 yoki 14–18): kun kelish vaqtiga eng yaqin smena bilan hisoblanadi
+        if (Array.isArray(d.shifts)) {
+            const seen = new Set();
+            const shifts = d.shifts
+                .map(x => ({ s: text(x?.start), e: text(x?.end) }))
+                .filter(x => TIME_RE.test(x.s) && TIME_RE.test(x.e) && timeToMinutes(x.e) > timeToMinutes(x.s))
+                .map(x => ({ start: x.s, end: x.e }))
+                .filter(x => { const k = `${x.start}-${x.end}`; if (seen.has(k)) return false; seen.add(k); return true; })
+                .sort((a, b) => timeToMinutes(a.start) - timeToMinutes(b.start))
+                .slice(0, 4);
+            if (shifts.length) { o.shifts = shifts; o.start = shifts[0].start; o.end = shifts[0].end; }
+        }
+        if (d.lunchMinutes !== undefined && d.lunchMinutes !== null && d.lunchMinutes !== '') {
+            const n = Number(d.lunchMinutes);
+            if (Number.isInteger(n) && n >= 0 && n <= 240) o.lunchMinutes = n;
+        }
+        if (Object.keys(o).length) out[key] = o;
+    }
+    return Object.keys(out).length ? out : null;
+}
 
 // Takroriy belgilar oynasi: shu vaqt ichidagi keyingi belgilar hisobga olinmaydi (faqat birinchisi)
 const DEFAULT_DEDUPE_SECONDS = 120;
@@ -107,7 +158,7 @@ function normalizeSchedule(raw, fallback = DEFAULT_SCHEDULE) {
             ? { anchor: text(src.rotation.anchor), workDays, offDays }
             : null;
     }
-    return {
+    const out = {
         start,
         end,
         lunchStart,
@@ -117,6 +168,24 @@ function normalizeSchedule(raw, fallback = DEFAULT_SCHEDULE) {
         daysOff,
         rotation,
     };
+    // days: berilmasa — asosiy (bo'lim/umumiy) grafikdan meros; null yoki {} — o'zgacha kun yo'q
+    const days = src.days === undefined ? normalizeDays(base.days, out) : normalizeDays(src.days, out);
+    if (days) out.days = days;
+    else if (src.days !== undefined) out.days = null; // aniq bo'sh/null — meros olinmaydi
+    return out;
+}
+
+// Shu sananing hafta kuniga mos kunlik grafik (days[weekday] asosiy qiymatlar ustiga yoziladi).
+// days bo'lmasa — normalizeSchedule natijasining o'zi (eski xatti-harakat).
+function scheduleForDate(schedule, dateKey) {
+    const n = normalizeSchedule(schedule);
+    const o = n.days && isValidDate(dateKey) ? n.days[String(weekdayOf(dateKey))] : null;
+    if (!o) return n;
+    const day = { ...n, ...o };
+    if (timeToMinutes(day.end) <= timeToMinutes(day.start)) { day.start = n.start; day.end = n.end; }
+    if (timeToMinutes(day.lunchEnd) <= timeToMinutes(day.lunchStart)) { day.lunchStart = n.lunchStart; day.lunchEnd = n.lunchEnd; }
+    day.dayOverride = true;
+    return day;
 }
 
 // Xodim uchun amaldagi grafik: umumiy → bo'lim → xodimning o'zi (har biri faqat berilgan maydonlarni almashtiradi)
@@ -174,12 +243,12 @@ function markKind(status, previousStatus) {
 //           earlyLeaveMinutes, missingCheckout, isDayOff, onLeave, result, liveStatus, marks: [...] }
 function summarizeDay(options) {
     const { date, schedule: rawSchedule, leaves = [], today, nowMinutes = null, dedupeSeconds = DEFAULT_DEDUPE_SECONDS, dataSince = '' } = options;
-    const schedule = normalizeSchedule(rawSchedule);
+    const schedule = scheduleForDate(rawSchedule, date);
     const kept = dedupeMarks((options.marks || []).filter(m => parseMarkTime(m?.datetime)?.date === date), dedupeSeconds);
     const dayOff = isDayOff(schedule, date);
     const onLeave = isOnLeave(leaves, date);
-    const start = timeToMinutes(schedule.start);
-    const end = timeToMinutes(schedule.end);
+    let start = timeToMinutes(schedule.start);
+    let end = timeToMinutes(schedule.end);
     const isToday = date === today;
     const isPast = Boolean(today) && date < today;
 
@@ -231,6 +300,19 @@ function summarizeDay(options) {
         }
     }
 
+    // Muqobil smenalar: birinchi «Keldim»ga eng yaqin smena (teng bo'lsa — ertaroq); belgi yo'q bo'lsa,
+    // bugun «kelmadi» oxirgi smena boshlanishi + ruxsatdan keyin
+    let shiftIndex = null;
+    let absentAfter = start;
+    if (Array.isArray(schedule.shifts) && schedule.shifts.length) {
+        const list = schedule.shifts.map(x => ({ s: timeToMinutes(x.start), e: timeToMinutes(x.end) }));
+        if (firstIn !== null) {
+            shiftIndex = 0;
+            list.forEach((x, i) => { if (Math.abs(firstIn - x.s) < Math.abs(firstIn - list[shiftIndex].s)) shiftIndex = i; });
+        } else shiftIndex = 0;
+        if (!marks.length) absentAfter = list[list.length - 1].s;
+        if (shiftIndex !== null) { start = list[shiftIndex].s; end = list[shiftIndex].e; }
+    }
     const grace = schedule.graceMinutes;
     const lateMinutes = firstIn !== null && !dayOff && firstIn > start + grace ? Math.round(firstIn - start) : 0;
     const earlyLeaveMinutes = state === 'out' && lastOut !== null && !dayOff && lastOut < end ? Math.round(end - lastOut) : 0;
@@ -242,7 +324,7 @@ function summarizeDay(options) {
         else if (dayOff) result = 'day-off';
         else if (dataSince && date < dataSince) result = 'no-data';
         else if (isPast) result = 'absent';
-        else if (isToday) result = nowMinutes !== null && nowMinutes > start + grace ? 'absent' : 'not-arrived';
+        else if (isToday) result = nowMinutes !== null && nowMinutes > absentAfter + grace ? 'absent' : 'not-arrived';
         else result = 'future';
     } else {
         result = lateMinutes > 0 ? 'late' : 'on-time';
@@ -256,9 +338,11 @@ function summarizeDay(options) {
     else if (state === 'out') liveStatus = 'left';
     else liveStatus = lateMinutes > 0 ? 'late' : 'working';
 
+    const daySchedule = shiftIndex === null ? schedule
+        : { ...schedule, start: schedule.shifts[shiftIndex].start, end: schedule.shifts[shiftIndex].end, shiftIndex };
     return {
         date,
-        schedule,
+        schedule: daySchedule,
         firstIn: firstIn === null ? '' : formatClock(firstIn),
         lastOut: lastOut === null || state !== 'out' ? '' : formatClock(lastOut),
         workedMinutes: Math.max(0, Math.round(workedMinutes)),
@@ -378,6 +462,8 @@ module.exports = {
     daysBetween,
     parseMarkTime,
     normalizeSchedule,
+    normalizeDays,
+    scheduleForDate,
     resolveSchedule,
     isDayOff,
     isOnLeave,
