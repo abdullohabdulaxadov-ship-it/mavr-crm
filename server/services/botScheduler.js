@@ -508,8 +508,10 @@ let cleanupDay = '';
 function start() {
     if (state.timer) return;
     if (!tg.isConfigured()) return;
+    setTimeout(() => require('./metaSheetLeads').renumberOnce().catch(err => console.error('[metaSheetLeads] raqam:', err.message)), 15000);
     state.timer = setInterval(() => {
         runTick().catch(err => console.error('[bot] rejalashtiruvchi xatosi:', err.message));
+        require('./metaSheetLeads').dailySummary().catch(err => console.error('[metaSheetLeads] yakun:', err.message));
         require('./metaSheetLeads').remindUntaken().catch(err => console.error('[metaSheetLeads] eslatma:', err.message));
         const today = davomat.localNow().date;
         if (cleanupDay !== today) {

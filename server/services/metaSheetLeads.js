@@ -37,7 +37,7 @@ function ensureSchema() {
                 taken_by_name  TEXT NOT NULL DEFAULT '',
                 taken_at       TIMESTAMPTZ,
                 created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
-            )`).then(() => pool.query('ALTER TABLE meta_sheet_leads ADD COLUMN IF NOT EXISTS remind_msg_id BIGINT')).catch(err => { ready = null; throw err; });
+            )`).then(() => pool.query('ALTER TABLE meta_sheet_leads ADD COLUMN IF NOT EXISTS remind_msg_id BIGINT, ADD COLUMN IF NOT EXISTS day_no INT')).catch(err => { ready = null; throw err; });
     }
     return ready;
 }
@@ -96,8 +96,13 @@ function cleanPhone(raw) {
 
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+const TZ_DAY = `(created_at AT TIME ZONE 'Asia/Tashkent')::date`;
+function dayStr(d) {
+    return new Date(d || Date.now()).toLocaleDateString('ru-RU', { timeZone: 'Asia/Tashkent', day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+function label(rec) { return `${dayStr(rec.created_at)} · №${rec.day_no || rec.seq}`; }
 function card(rec, extra = '') {
-    return `<b>#${rec.seq}</b> · ${esc(rec.language)}\n${rec.summary}${extra}`;
+    return `📅 <b>${label(rec)}</b> · ${esc(rec.language)}\n${rec.summary}${extra}`;
 }
 
 const takeKeyboard = seq => ({ inline_keyboard: [[{ text: '✅ Men olaman', callback_data: `${CB_PREFIX}${seq}` }]] });
@@ -162,7 +167,9 @@ async function intake(row) {
     const ins = await pool.query(
         `INSERT INTO meta_sheet_leads (meta_lead_id, lead_id, language, summary) VALUES ($1, $2, $3, $4) RETURNING *`,
         [metaId, leadId, lang.label, summary]);
-    const rec = ins.rows[0];
+    const rec = (await pool.query(
+        `UPDATE meta_sheet_leads SET day_no = (SELECT COUNT(*) FROM meta_sheet_leads m WHERE (m.created_at AT TIME ZONE 'Asia/Tashkent')::date = $2::date AND m.seq <= $1)
+         WHERE seq = $1 RETURNING *`, [ins.rows[0].seq, ins.rows[0].created_at.toLocaleDateString('en-CA', { timeZone: 'Asia/Tashkent' })])).rows[0];
 
     const { channelId, groupId } = await targets();
     if (channelId) {
@@ -229,15 +236,56 @@ async function remindUntaken() {
          WHERE taken_by_tg IS NULL AND group_msg_id IS NOT NULL
            AND created_at < NOW() - INTERVAL '10 minutes' AND created_at > NOW() - INTERVAL '11 minutes'
            AND EXTRACT(HOUR FROM created_at AT TIME ZONE 'Asia/Tashkent') BETWEEN 9 AND 20
-         RETURNING seq, group_id, group_msg_id`);
+         RETURNING seq, group_id, group_msg_id, day_no, created_at`);
     for (const r of rows) {
-        const m = await tg.sendMessage(r.group_id, `⏰ <b>#${r.seq}</b> lidni 10 daqiqadan beri hech kim olmadi!`, { reply_to_message_id: Number(r.group_msg_id) }).catch(() => null);
+        const m = await tg.sendMessage(r.group_id, `⏰ <b>${label(r)}</b> lidni 10 daqiqadan beri hech kim olmadi!`, { reply_to_message_id: Number(r.group_msg_id) }).catch(() => null);
         const mid = m?.message_id || m?.result?.message_id;
         if (mid) {
             const { rows: t } = await pool.query('UPDATE meta_sheet_leads SET remind_msg_id = $1 WHERE seq = $2 RETURNING taken_by_tg', [mid, r.seq]);
             if (t[0]?.taken_by_tg) await tg.deleteMessage(r.group_id, mid).catch(() => {});
         }
     }
+}
+
+// Kun yakuni: Toshkent bo'yicha yangi kun boshlanganda kechagi hisobot kanalga
+async function dailySummary() {
+    await ensureSchema();
+    const st = await settings();
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tashkent' });
+    if (!st.lastSummaryDay) { await saveSettings({ lastSummaryDay: today }); return; }
+    if (st.lastSummaryDay >= today) return;
+    await saveSettings({ lastSummaryDay: today });
+    const { rows } = await pool.query(
+        `SELECT COUNT(*)::int AS n, COUNT(taken_by_tg)::int AS taken FROM meta_sheet_leads WHERE ${TZ_DAY} = ($1::date - 1)`, [today]);
+    const { channelId } = await targets();
+    if (!channelId) return;
+    const y = new Date(Date.parse(today + 'T12:00:00+05:00') - 864e5);
+    const { n, taken } = rows[0];
+    await tg.sendMessage(channelId, `📊 <b>${dayStr(y)} — kun yakuni</b>\nBugun jami <b>${n} ta</b> lid keldi.${n ? `\nMenejer olgan: ${taken} ta` : ''}\n\n— Yangi kun: raqamlar №1 dan boshlanadi —`).catch(err => console.error('[metaSheetLeads] yakun:', err.message));
+}
+
+// Bir martalik: eski lidlarni kun bo'yicha raqamlab, xabarlarni tahrirlash
+async function renumberOnce() {
+    await ensureSchema();
+    const st = await settings();
+    if (st.renumberedV1) return;
+    await saveSettings({ renumberedV1: true });
+    await pool.query(`UPDATE meta_sheet_leads t SET day_no = x.n FROM (
+        SELECT seq, ROW_NUMBER() OVER (PARTITION BY ${TZ_DAY} ORDER BY seq) AS n FROM meta_sheet_leads) x WHERE t.seq = x.seq`);
+    const { rows } = await pool.query('SELECT * FROM meta_sheet_leads ORDER BY seq');
+    for (const rec of rows) {
+        const time = rec.taken_at ? new Date(rec.taken_at).toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tashkent' }) : '';
+        const who = esc(rec.taken_by_name || '');
+        if (rec.group_id && rec.group_msg_id) {
+            await tg.editMessageText(rec.group_id, rec.group_msg_id, rec.taken_by_tg
+                ? `🔥 <b>2+6 lid</b>\n${card(rec, `\n\n✅ <b>${who}</b> oldi · ${time}`)}`
+                : `🔥 <b>Yangi 2+6 lid</b>\n${card(rec)}`, rec.taken_by_tg ? {} : { reply_markup: takeKeyboard(rec.seq) }).catch(() => {});
+        }
+        if (rec.channel_id && rec.channel_msg_id) {
+            await tg.editMessageText(rec.channel_id, rec.channel_msg_id, card(rec, rec.taken_by_tg ? `\n\n→ <b>${who}</b> · ${time}` : '\n\n⏳ <i>Menejer kutilmoqda</i>')).catch(() => {});
+        }
+    }
+    console.log(`[metaSheetLeads] ${rows.length} ta lid qayta raqamlandi`);
 }
 
 async function saveSettings(patch) {
@@ -247,4 +295,4 @@ async function saveSettings(patch) {
     return data;
 }
 
-module.exports = { intake, isOurCallback, handleTake, remindUntaken, settings, saveSettings, targets, detectLanguage, ensureSchema };
+module.exports = { dailySummary, renumberOnce, intake, isOurCallback, handleTake, remindUntaken, settings, saveSettings, targets, detectLanguage, ensureSchema };
