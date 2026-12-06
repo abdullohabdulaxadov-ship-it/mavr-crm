@@ -933,3 +933,39 @@ test("rahbar bergan transfers[].date ni avtomatik start-surish o'zgartirmaydi", 
     const again = await sync.run({ rows, attendance, asOf: '2026-11-21', dryRun: false, decisions: { transfers: [{ name: T.n, from: 'A8', to: 'A10', date: '2026-11-18' }] } });
     assert.strictEqual(again.totalChanges, 0, JSON.stringify(again.changes));
 });
+
+test("Rahbar (A): allowJournaledIds — kassa jurnalidagi aniq import yozuvi bekor (task9Cash yoqilgan), chek/operatsiya qoladi, tushumdan chiqadi; mos kelmasa skip", async () => {
+    const K = await qarorKit();
+    const { rows: [t9] } = await pool.query(`SELECT data FROM json_data WHERE key = 'task9Cash'`);
+    try {
+        const A = await K.person('Ajurnal', 'A8'), B = await K.person('Bmosemas', 'A8'), Cn = await K.person('Cruxsatsiz', 'A8');
+        await K.manualPay(A, 660000, '2026-11-18'); const ia = await K.importPay(A, 660000, '2026-11-18');
+        await K.manualPay(B, 660000, '2026-11-18'); const ib = await K.importPay(B, 660000, '2026-11-18');
+        await K.manualPay(Cn, 660000, '2026-11-18'); const ic = await K.importPay(Cn, 660000, '2026-11-18');
+        await pool.query(`INSERT INTO json_data (key, data) VALUES ('task9Cash', '{"enabled":true}'::jsonb) ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data`);
+        const P = [{ month: '2026-11', amount: 660000, date: '18.11.2026' }];
+        const rows = [K.row(A, '8-guruh', P), K.row(B, '8-guruh', P), K.row(Cn, '8-guruh', P)];
+        const allow = [{ id: ia, name: A.n, amount: 660000, date: '2026-11-18' }, { id: ib, name: B.n, amount: 600000, date: '2026-11-18' }];
+        const decisions = { voidImportDuplicates: { month: '2026-11', names: [A.n, B.n, Cn.n], allowJournaledIds: allow } };
+        const revenue = require('../server/services/revenue');
+        const before = (await revenue.payments(pool, '2026-11-18', '2026-11-18')).filter(x => [ia, ib, ic].includes(x.id)).length;
+        const r = await sync.run({ rows, decisions, asOf: '2026-11-21', dryRun: false });
+        const V = r.decisions.voidImportDuplicates;
+        assert.deepStrictEqual(V.voided.map(x => x.entry.id), [ia]);
+        assert.ok(V.voided[0].journaled && V.voided[0].journaled.cashOperation === 'payment');
+        assert.ok(V.skipped.some(x => x.name === B.n && /mos emas/.test(x.reason)), JSON.stringify(V.skipped));
+        assert.ok(V.cashJournal.some(x => x.name === Cn.n), 'ruxsat ro\'yxatida yo\'q — avvalgidek skip');
+        assert.deepStrictEqual(V.allowJournaledUnused.map(x => x.id), [ib]);
+        const [e] = await K.q(`SELECT voided_at IS NOT NULL v, void_reason FROM study_ledger WHERE id = $1`, [ia]);
+        assert.ok(e.v && /rahbar ruxsati/.test(e.void_reason), e.void_reason);
+        assert.strictEqual(Number((await K.q(`SELECT (SELECT count(*) FROM study_cash_operations WHERE ledger_id = $1) + (SELECT count(*) FROM study_receipts WHERE payment_ledger_id = $1) AS n`, [ia]))[0].n), 2, 'chek va kassa operatsiyasi saqlanadi');
+        const after = (await revenue.payments(pool, '2026-11-18', '2026-11-18')).filter(x => [ia, ib, ic].includes(x.id));
+        assert.strictEqual(before, 3); assert.deepStrictEqual(after.map(x => x.id).sort(), [ib, ic].sort(), "bekor qilingan yozuv tushum/kunlik kassadan chiqdi");
+        assert.strictEqual((await sync.run({ rows, decisions, asOf: '2026-11-21', dryRun: false })).totalChanges, 0);
+        const sg = require('../server/services/studyGroups');
+        await assert.rejects(sg.voidEntry(A.g, ic, 'sinov', 'Kassir'), x => x.status === 409, 'UI siyosati o\'zgarmagan');
+    } finally {
+        if (t9) await pool.query(`UPDATE json_data SET data = $1::jsonb WHERE key = 'task9Cash'`, [JSON.stringify(t9.data)]);
+        else await pool.query(`DELETE FROM json_data WHERE key = 'task9Cash'`);
+    }
+});

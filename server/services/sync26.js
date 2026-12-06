@@ -133,6 +133,16 @@ function validateDecisions(dec, rows) {
     if (v != null) {
         if (typeof v !== 'object' || Array.isArray(v) || !isMonth(v.month) || !Array.isArray(v.names) || !v.names.length || v.names.length > 1000)
             throw bad("decisions.voidImportDuplicates: { month: 'YYYY-MM', names: [...] } kerak");
+        if (v.allowJournaledIds != null) {
+            if (!Array.isArray(v.allowJournaledIds) || v.allowJournaledIds.length > 200) throw bad("decisions.voidImportDuplicates.allowJournaledIds noto'g'ri");
+            const ids = new Set();
+            for (const a of v.allowJournaledIds) {
+                if (!a || !/^\d{1,19}$/.test(String(a.id)) || typeof a.name !== 'string' || !names.has(a.name.trim()) || !Number.isInteger(a.amount) || a.amount <= 0 || !isDay(a.date))
+                    throw bad(`decisions.voidImportDuplicates.allowJournaledIds: { id, name, amount, date } kerak — ${JSON.stringify(a)}`);
+                if (ids.has(String(a.id))) throw bad(`decisions.voidImportDuplicates.allowJournaledIds: #${a.id} takrorlangan`);
+                ids.add(String(a.id));
+            }
+        }
         const seen = new Set();
         for (const n of v.names) {
             if (typeof n !== 'string' || !names.has(n.trim())) throw bad(`decisions.voidImportDuplicates: «${n}» jadval qatorlarida yo'q`);
@@ -211,10 +221,12 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
     const importDay = dec.importDay || IMPORT_DAY;
     const voidMonth = dec.voidImportDuplicates?.month || '';
     const voidNames = new Set((dec.voidImportDuplicates?.names || []).map(n => n.trim()));
+    // Rahbar (A): kassa jurnalidagi aniq import yozuvlari — id + o'quvchi + summa + sana hammasi mos bo'lsagina
+    const allowJournaled = new Map((dec.voidImportDuplicates?.allowJournaledIds || []).map(a => [String(a.id), a]));
     const transferRules = new Map((dec.transfers || []).map(t => [t.name.trim(), t]));
     const D = R.decisions = {
         importDay,
-        voidImportDuplicates: { month: voidMonth, requested: voidNames.size, voided: [], alreadyVoided: [], sumDiffers: [], skipped: [], remainingOverpaid: [], notInList: [], cashJournal: [] },
+        voidImportDuplicates: { month: voidMonth, requested: voidNames.size, voided: [], alreadyVoided: [], sumDiffers: [], skipped: [], remainingOverpaid: [], notInList: [], cashJournal: [], allowJournaledUnused: [] },
         transfers: { done: [], already: [], skipped: [] },
         lessonDateOverrides: { applied: [], unchanged: [], skipped: [] },
         reattachPayments: { requested: Boolean(dec.reattachPayments), moved: [], attributed: [], alreadyAttributed: [], skipped: [], archivedLedger: [] },
@@ -475,22 +487,31 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
             const { rows: [cj] } = await client.query(`SELECT
                 (SELECT string_agg(kind, ',') FROM study_cash_operations WHERE ledger_id = $1) AS ops,
                 (SELECT string_agg(id::text, ',') FROM study_receipts WHERE payment_ledger_id = $1) AS receipts`, [e.id]);
-            if (cj.ops || cj.receipts) {
+            const allow = allowJournaled.get(String(e.id));
+            const allowOk = allow && allow.name.trim() === name && Number(allow.amount) === Number(e.amount) && allow.date === e.date;
+            if ((cj.ops || cj.receipts) && allow && !allowOk) {
+                V.skipped.push({ name, entry: P(e), reason: `allowJournaledIds #${e.id} mos emas (qarorda: ${allow.name}, ${allow.amount}, ${allow.date}; CRM'da: ${name}, ${Number(e.amount)}, ${e.date}) — tegilmadi` });
+                return;
+            }
+            if ((cj.ops || cj.receipts) && !allowOk) {
                 const info = { name, entry: P(e), cashOperation: cj.ops || '', receipt: cj.receipts || '' };
                 V.cashJournal.push(info);
                 V.skipped.push({ ...info, reason: `kassa jurnalida (operatsiya: ${cj.ops || "yo'q"}, chek: ${cj.receipts || "yo'q"}) — rahbar qarori bo'yicha faqat kassa jurnalidan tashqari import yozuvi bekor qilinadi, tegilmadi` });
                 return;
             }
-            const reason = `${DUP_REASON} (kassa jurnalidan tashqari yozuv) — qo'lda kiritilgan: ${manual.map(x => `#${x.id} ${fmt(x.amount)} ${x.method} ${x.date}`).join('; ')}`.slice(0, 300);
+            const journaled = Boolean(cj.ops || cj.receipts);
+            const reason = `${DUP_REASON} (${journaled ? `kassa jurnalidagi yozuv — rahbar ruxsati #${e.id}` : 'kassa jurnalidan tashqari yozuv'}) — qo'lda kiritilgan: ${manual.map(x => `#${x.id} ${fmt(x.amount)} ${x.method} ${x.date}`).join('; ')}`.slice(0, 300);
             try {
                 await safe(() => sg.voidEntryInTx(client, e.group_id, e.id, reason, actorName,
-                    { source: 'sync26', decision: DUP_REASON, importDay, manualIds: manual.map(x => x.id), outsideCashJournal: true }, { syncImportOnly: true }));
+                    { source: 'sync26', decision: DUP_REASON, importDay, manualIds: manual.map(x => x.id), outsideCashJournal: !journaled, journaledAllowed: journaled ? { cashOperation: cj.ops || '', receipt: cj.receipts || '' } : undefined },
+                    { syncImportOnly: true, allowJournaled: journaled && allowOk }));
             } catch (err) {
                 if ((err.status && err.status < 500) || err.code === '23514') { V.skipped.push({ name, entry: P(e), reason: `storno rad etildi: ${err.message}` }); return; }
                 fail(name, "import takrorini bekor qilish", err); return;
             }
             const sumMatch = manual.some(x => Number(x.amount) === Number(e.amount));
-            const item = { name, studentId: student.id, entry: P(e), createdDay: e.created_day, note: e.note, manual: manual.map(P), sumMatch, reason };
+            const item = { name, studentId: student.id, entry: P(e), createdDay: e.created_day, note: e.note, manual: manual.map(P), sumMatch, reason,
+                journaled: journaled ? { cashOperation: cj.ops || '', receipt: cj.receipts || '' } : null };
             V.voided.push(item);
             if (!sumMatch) V.sumDiffers.push({ name, import: Number(e.amount), manual: manual.map(x => Number(x.amount)) });
             R.changes.paymentsVoided++; R.changes.voidedSum += Number(e.amount);
@@ -1304,6 +1325,8 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
 
         // Qarorda bor, lekin qatori shu bosqichga yetmagan (noaniq, guruh yo'q, ziddiyat) — alohida ro'yxat
         for (const n of voidNames) if (!voidTouched.has(n)) D.voidImportDuplicates.skipped.push({ name: n, reason: "qator qo'llanmadi (lid/o'quvchi noaniq, guruh yo'q yoki ziddiyat) — tegilmadi" });
+        for (const [aid, a] of allowJournaled) if (!D.voidImportDuplicates.voided.some(x => x.entry.id === aid) && !D.voidImportDuplicates.alreadyVoided.some(x => (x.entries || []).some(y => y.id === aid)))
+            D.voidImportDuplicates.allowJournaledUnused.push({ ...a, reason: "ruxsat berilgan, lekin bu ishda bekor qilinmadi (mos import yozuvi topilmadi yoki skip — skipped ga qarang)" });
         for (const [n, m] of memberStarts) if (!msTouched.has(n)) D.startAlign.skipped.push({ name: n, group: m.group, to: m.date, reason: `qaror qo'llanmadi — jadvalda/CRM'da ${m.group} a'zoligi topilmadi (yoki qator noaniq)` });
         for (const n of transferRules.keys()) if (!transferTouched.has(n)) D.transfers.skipped.push({ name: n, reason: "qator qo'llanmadi (lid/o'quvchi noaniq, guruh yo'q yoki ziddiyat) — tegilmadi" });
         const total = Object.entries(R.changes).filter(([k]) => !['paymentSum', 'voidedSum', 'chargesVoidedSum'].includes(k)).reduce((a, [, v]) => a + v, 0);

@@ -2215,7 +2215,8 @@ async function voidEntryInTx(client, groupId, entryId, reason, actor, data = {},
                 (to_regclass('study_cash_operations') IS NOT NULL AND EXISTS(SELECT 1 FROM study_cash_operations WHERE ledger_id = $1)) AS op,
                 (to_regclass('study_receipts') IS NOT NULL AND EXISTS(SELECT 1 FROM study_receipts WHERE payment_ledger_id = $1)) AS receipt,
                 (to_regclass('study_refund_requests') IS NOT NULL AND EXISTS(SELECT 1 FROM study_refund_requests WHERE original_payment_id = $1)) AS refund`, [e.id]);
-            outside = !j.op && !j.receipt && !j.refund;
+            // opts.allowJournaled — rahbar ruxsat bergan aniq import yozuvi (sinxron tekshirgan): chek va kassa operatsiyasi saqlanadi
+            outside = !j.refund && ((!j.op && !j.receipt) || opts.allowJournaled === true);
         }
         if (!outside) throw badRequest('To‘lovni bekor qilish o‘rniga tekshiriladigan qaytarish jarayonidan foydalaning',409);
     }
