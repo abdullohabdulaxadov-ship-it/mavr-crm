@@ -8,8 +8,15 @@ const { pool } = require('../server/db');
 const sync = require('../server/services/sync26');
 test.after(() => setImmediate(() => process.exit(process.exitCode || 0)));
 
-const phone = `90${String(Date.now()).slice(-7)}`;
-const name = `Sinovov Testbek${String(Date.now()).slice(-4).replace(/\d/g, d => 'abcdefghij'[d])}`;
+// noyob ism/telefon (takror ishda oldingi qoldiqlar bilan to'qnashmasin) va oxirida tozalash
+const rnd = n => Array.from(require('crypto').randomBytes(n), b => 'abcdefghijklmnopqrstuvwxyz'[b % 26]).join('');
+const phone = `90${String(require('crypto').randomInt(1000000, 9999999))}`;
+const name = `Sinovov Testbek${rnd(6)}`;
+test.after(async () => {
+    const { rows } = await pool.query(`SELECT id FROM students WHERE name = $1`, [name]).catch(() => ({ rows: [] }));
+    for (const r of rows) await pool.query(`UPDATE students SET name = name || ' (sinov-qoldiq)' WHERE id = $1`, [r.id]).catch(() => {});
+    await pool.query(`UPDATE leads SET deleted_at = now() WHERE name = $1`, [name]).catch(() => {});
+});
 const row = (extra = {}) => ({ n: name, p: phone, src: 'Sinov', mg: '', reg: '10.11.2026', conf: '11.11.2026', st: "To'lov qildi",
     pays: [{ month: '2026-11', amount: 660000, date: '18.11.2026' }], start: '16.11.2026', g: '8-guruh', ...extra });
 const run = (rows, att, dryRun = false) => sync.run({ rows, attendance: { [name]: { '2026-11': [{ group: '8-guruh', d: att }] } }, asOf: '2026-11-21', dryRun });
@@ -405,7 +412,8 @@ const qarorKit = async () => {
     const sfx = String(Date.now()).slice(-5).replace(/\d/g, d => 'klmnoprstu'[d]);
     let seq = 0; const ph = () => `88${String(Date.now()).slice(-5)}${String(seq++).padStart(2, '0')}`;
     const q = async (s, a) => (await pool.query(s, a)).rows;
-    const gid = async nm => (await q(`SELECT id FROM study_groups WHERE data->>'name' = $1 AND deleted_at IS NULL`, [nm]))[0].id;
+    const gid = async nm => { const g = (await q(`SELECT id FROM study_groups WHERE data->>'name' = $1 AND deleted_at IS NULL`, [nm]))[0];
+        if (!g) throw Object.assign(new Error(`sinov bazasida ${nm} guruhi yo'q (prep.js kerak)`), { code: 'NO_GROUP' }); return g.id; };
     const IMPORT = '2+6 import (admin)';
     // 3-dekabr importi yozgan kabi: lid (2+6, to'lov yopildi) + o'quvchi + a'zolik (2+6 tarifi)
     const person = async (tag, group, start = '2026-11-16') => {
@@ -791,6 +799,7 @@ test("QA-11 E5 + Muhammadaliyev: yangi guruh maoshi tasdiqlangan — reattach sk
         const U = await K.person('E5u', 'A8', '2026-11-18'); const um = await arch(U, '2026-11-18');
         await charge(U, um, 0, '2026-11-18');
         await pool.query(`INSERT INTO study_ledger (student_id, group_id, member_id, kind, amount, period_index, date, note, created_by) VALUES ($1,$2,$3,'charge',660000,0,'2026-11-18','A8','Tizim')`, [U.s, U.g, U.m]);
+        await pool.query(`UPDATE study_group_members SET data = jsonb_set(data, '{discounts}', data->'discounts' || '[{"id":"d_chalaU","price":440000,"from":"2026-11-18","until":"2026-11-18","reason":"2+6 — birinchi oy (chala oy)"}]'::jsonb) WHERE id = $1`, [U.m]);
         const att = { [U.n]: { '2026-11': [{ group: '6-guruh', d: [18, 20, 23] }], '2026-12': [{ group: '8-guruh', d: [3] }] } };
         const ru = await sync.run({ rows: [K.row(U, '8-guruh', [], { start: '18.11.2026' })], attendance: att, asOf: '2026-12-04', dryRun: false, decisions: { voidArchivedCharges: {} } });
         const d = ru.decisions.voidArchivedCharges.done.find(x => x.name === U.n);
@@ -802,7 +811,7 @@ test("QA-11 E5 + Muhammadaliyev: yangi guruh maoshi tasdiqlangan — reattach sk
         const sg = require('../server/services/studyGroups');
         await sg.getBalances({ role: 'admin', id: 'sinov' });
         const live = await K.q(`SELECT g.data->>'name' g, l.date::text d, l.amount::int a FROM study_ledger l JOIN study_groups g ON g.id = l.group_id WHERE l.student_id = $1 AND l.kind = 'charge' AND l.voided_at IS NULL ORDER BY l.date`, [U.s]);
-        assert.deepStrictEqual(live.map(x => [x.g, x.d]), [['A6', '2026-11-18'], ['A8', '2026-12-03']], 'bir davr — bitta a\'zolikda hisob');
+        assert.deepStrictEqual(live.map(x => [x.g, x.d, x.a]), [['A6', '2026-11-18', 400000], ['A8', '2026-12-03', 440000]], "bir davr — bitta a'zolikda hisob; chala oy chegirmasi W ga ko'chdi");
         assert.strictEqual((await sync.run({ rows: [K.row(U, '8-guruh', [], { start: '18.11.2026' })], attendance: att, asOf: '2026-12-04', dryRun: false, decisions: { voidArchivedCharges: {} } })).totalChanges, 0);
     } finally { await pool.query(`UPDATE json_data SET data = $1::jsonb WHERE key = 'studySettings'`, [JSON.stringify(st.data)]); }
 });
@@ -815,7 +824,9 @@ test("A'zolik boshi jadval bo'yicha: boshqa guruhda ✓ bo'lgan davr — shu gur
     try {
         const a10 = await K.gid('A10');
         const P = await K.person('Pboshla', 'A10', '2026-11-26');
-        await pool.query(`INSERT INTO study_ledger (student_id, group_id, member_id, kind, amount, period_index, date, note, created_by) VALUES ($1,$2,$3,'charge',660000,0,'2026-11-26','A10','Tizim')`, [P.s, a10, P.m]);
+        await pool.query(`INSERT INTO study_ledger (student_id, group_id, member_id, kind, amount, period_index, date, note, created_by) VALUES ($1,$2,$3,'charge',355385,0,'2026-11-26','A10','Tizim')`, [P.s, a10, P.m]);
+        // birinchi davr (chala oy) chegirmasi — boshlanish surilganda W ga ko'chishi kerak
+        await pool.query(`UPDATE study_group_members SET data = jsonb_set(data, '{discounts}', data->'discounts' || '[{"id":"d_chala","price":355385,"from":"2026-11-26","until":"2026-11-26","reason":"2+6 — birinchi oy (chala oy)"}]'::jsonb) WHERE id = $1`, [P.m]);
         await K.mark(P, a10, '2026-11-30', 'present'); // import: jadvalda 30.11 9-guruhda
         const rows = [K.row(P, '10-guruh', [], { start: '26.11.2026' })];
         const attendance = { [P.n]: { '2026-11': [{ group: '9-guruh', d: [28, 30] }], '2026-12': [{ group: '10-guruh', d: [2, 4] }] } };
@@ -826,9 +837,12 @@ test("A'zolik boshi jadval bo'yicha: boshqa guruhda ✓ bo'lgan davr — shu gur
         assert.deepStrictEqual(r.decisions.historyMemberships.created.map(x => [x.group, x.start, x.end]), [['A9', '2026-11-28', '2026-11-30']]);
         assert.strictEqual((await K.q(`SELECT start_date::text s FROM study_group_members WHERE id = $1`, [P.m]))[0].s, '2026-12-02');
         await sg.getBalances({ role: 'admin', id: 'sinov' });
-        const live = await K.q(`SELECT g.data->>'name' g, l.date::text d FROM study_ledger l JOIN study_groups g ON g.id = l.group_id WHERE l.student_id = $1 AND l.kind = 'charge' AND l.voided_at IS NULL ORDER BY l.date`, [P.s]);
-        assert.deepStrictEqual(live.map(x => [x.g, x.d]), [['A10', '2026-12-02']], 'tarix (A9) hisobsiz, A10 — 2-dekabrdan');
-        assert.strictEqual((await run(false)).totalChanges, 0);
+        const live = await K.q(`SELECT g.data->>'name' g, l.date::text d, l.amount::int a FROM study_ledger l JOIN study_groups g ON g.id = l.group_id WHERE l.student_id = $1 AND l.kind = 'charge' AND l.voided_at IS NULL ORDER BY l.date`, [P.s]);
+        assert.deepStrictEqual(live.map(x => [x.g, x.d, x.a]), [['A10', '2026-12-02', 355385]], "tarix (A9) hisobsiz, A10 — 2-dekabrdan, chala oy chegirmasi saqlandi");
+        const again = await run(false);
+        assert.strictEqual(again.totalChanges, 0);
+        assert.ok(!again.warnings.some(w => w.startsWith(P.n) && /boshlanish sanasi jadvalda/.test(w)), JSON.stringify(again.warnings.filter(w => w.startsWith(P.n))));
+        assert.ok(again.decisions.startAlign.already.some(x => x.name === P.n));
         // yangi o'quvchi: a'zolik jadvaldagi birinchi ✓ dan
         const N = await K.person('Nyangi', 'A8'); await pool.query(`DELETE FROM study_group_members WHERE id = $1`, [N.m]);
         const rn = await sync.run({ rows: [K.row(N, '10-guruh', [], { start: '26.11.2026' })], attendance: { [N.n]: { '2026-11': [{ group: '9-guruh', d: [28] }], '2026-12': [{ group: '10-guruh', d: [2] }] } }, asOf: '2026-12-05', dryRun: true });
@@ -840,8 +854,9 @@ test("A'zolik boshi jadval bo'yicha: boshqa guruhda ✓ bo'lgan davr — shu gur
     } finally { await pool.query(`UPDATE json_data SET data = $1::jsonb WHERE key = 'studySettings'`, [JSON.stringify(st.data)]); }
 });
 
-test("memberStarts (rahbar qarori): A5 a'zoligi A-7 dagi oxirgi darsdan keyingi kundan — W dan oldingi hisob storno, tarix a'zoligi bilan ustma-ust emas, qayta 0", async () => {
+test("memberStarts (rahbar qarori): A5 a'zoligi A-7 dagi oxirgi darsdan keyingi kundan — W dan oldingi hisob storno, tarix a'zoligi bilan ustma-ust emas, qayta 0", async t => {
     const K = await qarorKit();
+    try { await K.gid('A-7'); } catch (e) { if (e.code === 'NO_GROUP') { t.skip(e.message); return; } throw e; }
     const sg = require('../server/services/studyGroups');
     const st = (await pool.query(`SELECT data FROM json_data WHERE key = 'studySettings'`)).rows[0];
     await pool.query(`UPDATE json_data SET data = jsonb_set(data, '{billing}', '{"startDate":"2026-09-01"}'::jsonb) WHERE key = 'studySettings'`);
@@ -866,5 +881,31 @@ test("memberStarts (rahbar qarori): A5 a'zoligi A-7 dagi oxirgi darsdan keyingi 
         assert.ok(again.decisions.startAlign.already.some(x => x.name === I.n));
         await assert.rejects(sync.run({ rows, decisions: { memberStarts: [{ name: I.n, group: 'A5', date: '2026-13-01' }] } }), e => e.status === 400);
         await assert.rejects(sync.run({ rows, decisions: { memberStarts: [{ name: 'Yoq', group: 'A5', date: '2026-11-26' }] } }), e => e.status === 400);
+        await assert.rejects(sync.run({ rows: [...rows, { ...rows[0], p: '991112233' }], decisions: { memberStarts: [{ name: I.n, group: 'A5', date: '2026-11-26' }] } }), e => e.status === 400, 'jadvalda ikki qator — noaniq');
+        // qarordagi sanadan oldin shu guruhda jadval ✓ — skip + ziddiyat
+        const J = await K.person('Jtikli', 'A5', '2026-11-18');
+        const rj = await sync.run({ rows: [K.row(J, '5-guruh', [], { start: '18.11.2026' })], attendance: { [J.n]: { '2026-11': [{ group: '5-guruh', d: [19] }] } }, asOf: '2026-12-05', dryRun: true,
+            decisions: { memberStarts: [{ name: J.n, group: 'A5', date: '2026-11-26' }] } });
+        assert.ok(rj.decisions.startAlign.skipped.some(x => x.name === J.n && /oldin ✓ bor/.test(x.reason)), JSON.stringify(rj.decisions.startAlign));
+        assert.ok(rj.conflicts.some(c => c.name === J.n && c.kind === "a'zolik boshlanishi"));
+        // yangi a'zolik yo'lida asOf dan keyingi sana — skip
+        const Nw = await K.person('Nkelajak', 'A5'); await pool.query(`DELETE FROM study_group_members WHERE id = $1`, [Nw.m]);
+        const rk = await sync.run({ rows: [K.row(Nw, '5-guruh', [], { start: '18.11.2026' })], attendance: {}, asOf: '2026-11-20', dryRun: true,
+            decisions: { memberStarts: [{ name: Nw.n, group: 'A5', date: '2026-11-26' }] } });
+        assert.ok(rk.decisions.startAlign.skipped.some(x => x.name === Nw.n && /asOf/.test(x.reason)), JSON.stringify(rk.decisions.startAlign));
     } finally { await pool.query(`UPDATE json_data SET data = $1::jsonb WHERE key = 'studySettings'`, [JSON.stringify(st.data)]); }
+});
+
+test("rahbar bergan transfers[].date ni avtomatik start-surish o'zgartirmaydi", async () => {
+    const K = await qarorKit();
+    const a10 = await K.gid('A10');
+    const T = await K.person('Ttsana', 'A8');
+    const rows = [K.row(T, '10-guruh')];
+    const attendance = { [T.n]: { '2026-11': [{ group: '9-guruh', d: [19] }, { group: '10-guruh', d: [20] }] } };
+    const r = await sync.run({ rows, attendance, asOf: '2026-11-21', dryRun: false, decisions: { transfers: [{ name: T.n, from: 'A8', to: 'A10', date: '2026-11-18' }] } });
+    assert.strictEqual(r.changes.transfers, 1);
+    assert.strictEqual((await K.q(`SELECT start_date::text s FROM study_group_members WHERE student_id = $1 AND group_id = $2`, [T.s, a10]))[0].s, '2026-11-18');
+    assert.strictEqual(r.decisions.startAlign.aligned.length, 0);
+    const again = await sync.run({ rows, attendance, asOf: '2026-11-21', dryRun: false, decisions: { transfers: [{ name: T.n, from: 'A8', to: 'A10', date: '2026-11-18' }] } });
+    assert.strictEqual(again.totalChanges, 0, JSON.stringify(again.changes));
 });
