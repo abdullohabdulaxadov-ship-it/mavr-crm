@@ -154,6 +154,44 @@ test('haqiqiy index.html bundle\'ga yig\'iladi (yig\'ib bo\'lmaydigan o\'zgarish
     assert.ok(!/<script src="js\/(?!theme\.js\?v=)/.test(html), 'index.html\'da bundle\'dan tashqari skript qolmasin');
 });
 
+test('jamoa: klassik skriptlar bitta, ES modullar grafi bitta ESM fayl (aylanma va dinamik import bilan)', async () => {
+    const { root, w } = fixture();
+    w('jamoa.html', '<link rel="stylesheet" href="/css/b.css">\n<script src="/js/mid.js"></script>\n<script src="/js/theme.js"></script>\n<script type="module" src="/js/jamoa/main.js"></script>\n</body>');
+    w('js/jamoa/main.js', "import { val } from './core.js';\nimport './screens/s.js';\nglobalThis.__runs = (globalThis.__runs || 0) + 1;\nexport function logout() { return 'out:' + val; }\nglobalThis.__main = logout;");
+    w('js/jamoa/core.js', "export const val = 7;");
+    w('js/jamoa/screens/s.js', "import { logout } from '../main.js';\nimport { val } from '../core.js';\nglobalThis.__s = () => logout();\nglobalThis.__lazy = async () => (await import('./lazy.js')).lazy() + (await import('../core.js')).val;\nglobalThis.__sval = val;");
+    w('js/jamoa/screens/lazy.js', "export const lazy = () => 100;");
+    const sa = createStaticAssets({ root, bundle: true, logger: quiet, recheckMs: 0 });
+    const html = sa.renderHtml('jamoa');
+    const lib = /<script src="(\/assets\/jamoa-lib\.[a-f0-9]{10}\.js)"><\/script>/.exec(html);
+    const mod = /<script type="module" src="(\/assets\/jamoa\.[a-f0-9]{10}\.js)"><\/script>/.exec(html);
+    assert.ok(lib && mod, html);
+    assert.match(html, /\/css\/b\.css\?v=[a-f0-9]{10}"/);
+    assert.ok(!/\/js\/(mid|theme)\.js|js\/jamoa\/main/.test(html));
+    const r = fetchAsset(sa, mod[1]);
+    assert.equal(r.headers['Cache-Control'], IMMUTABLE);
+    assert.ok(!/import\(|from\s*["']\./.test(r.body), 'bundle ichida tashqi import qolmasin');
+    const tmp = path.join(root, 'out.mjs'); fs.writeFileSync(tmp, r.body);
+    await import(require('node:url').pathToFileURL(tmp).href);
+    assert.equal(globalThis.__runs, 1, 'main.js bir marta ishga tushadi');
+    assert.equal(globalThis.__s(), 'out:7');
+    assert.equal(globalThis.__sval, 7);
+    assert.equal(await globalThis.__lazy(), 107);
+    // Bundle'siz rejimda — avvalgidek alohida modullar
+    const dev = createStaticAssets({ root, bundle: false, logger: quiet }).renderHtml('jamoa');
+    assert.match(dev, /<script type="module" src="\/js\/jamoa\/main\.js"><\/script>/);
+});
+
+test('haqiqiy jamoa.html bundle\'ga yig\'iladi', () => {
+    const root = path.join(__dirname, '..');
+    const errors = [];
+    const sa = createStaticAssets({ root, bundle: true, logger: { log() {}, error: (...a) => errors.push(a.join(' ')) } });
+    const html = sa.renderHtml('jamoa');
+    assert.deepEqual(errors, []);
+    assert.equal((html.match(/<script /g) || []).length, 2);
+    assert.match(html, /<script type="module" src="\/assets\/jamoa\.[a-f0-9]{10}\.js"><\/script>/);
+});
+
 function fetchAsset(sa, url, v) {
     const headers = {}; let body = null; let next = false;
     const req = { method: 'GET', path: url, query: v ? { v } : {}, headers: {} };

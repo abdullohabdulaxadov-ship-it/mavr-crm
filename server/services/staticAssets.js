@@ -17,6 +17,8 @@
 //    esbuild bilan yig'iladi: tartib aynan saqlanadi, fayllar `;` bilan oddiy
 //    ulanadi (global funksiyalar/o'zgaruvchilar avvalgidek bitta global doirada),
 //    minify faqat lokal nomlarni qisqartiradi (top-level nomlar o'zgarmaydi).
+//    Jamoa App (jamoa.html): klassik skriptlar → 'jamoa-lib', ES modullar grafi
+//    (js/jamoa/main.js va barcha import/import() lari) → bitta ESM fayl 'jamoa'.
 //    Bundle xotirada quriladi (diskka yozilmaydi), nomida mazmun xeshi bor.
 //    Yig'ishda xato bo'lsa — ogohlantirish va alohida fayllar rejimi (avvalgidek).
 'use strict';
@@ -77,118 +79,158 @@ function createStaticAssets({ root, bundle = bundleWanted(), logger = console, b
         });
     }
 
-    // ── Bundle (faqat index.html) ───────────────────────────────────────────
-    const assets = new Map(); // nom ('crm-app') → { ext, hash, type, body, gzip, br }
-    let built = null;         // { sig, html, files }
-    let lastSigCheck = 0;
+    // ── Bundle'lar (index.html va jamoa.html) ───────────────────────────────
+    const assets = new Map();  // '/assets/<fayl>' → asset (fayl nomida mazmun xeshi)
+    const current = new Map(); // asset nomi ('crm-app', 'jamoa') → hozirgi asset (deploy paytidagi eski URL uchun)
+    const pages = new Map();   // 'index' | 'jamoa' → { sig, html, files, sizes, assets, checkedAt }
+    const pageErrors = new Map();
 
     const CSS_LINK = /<link rel="stylesheet" href="(css\/[A-Za-z0-9_.-]+\.css)(?:\?v=[^"]*)?">/g;
     const JS_TAG = /<script src="(js\/[A-Za-z0-9_.-]+\.js)(?:\?v=[^"]*)?"><\/script>/g;
+    const JAMOA_JS_TAG = /<script src="\/(js\/[A-Za-z0-9_.-]+\.js)(?:\?v=[^"]*)?"><\/script>/g;
+    const JAMOA_MODULE = /<script type="module" src="\/(js\/jamoa\/main\.js)(?:\?v=[^"]*)?"><\/script>/;
 
     function sourceSignature(files) {
         return files.map(f => { try { return statKey(fs.statSync(path.join(root, f))); } catch { return 'x'; } }).join('|');
     }
+    const read = f => fs.readFileSync(path.join(root, f), 'utf8');
 
-    function buildBundle() {
-        const esbuild = require('esbuild');
-        const indexFile = 'index.html';
-        const src = fs.readFileSync(path.join(root, indexFile), 'utf8');
+    function makeAsset(name, ext, code, prefix) {
+        const body = Buffer.isBuffer(code) ? code : Buffer.from(code, 'utf8');
+        const hash = sha(body);
+        const file = `${name}.${hash}.${ext}`;
+        return {
+            name, ext, hash, body, file,
+            type: ext === 'css' ? 'text/css; charset=utf-8' : 'application/javascript; charset=utf-8',
+            gzip: zlib.gzipSync(body, { level: 9 }),
+            br: null,
+            url: `${prefix}assets/${file}`,
+        };
+    }
+    // Ketma-ket klassik <script src> bloki — orasida faqat bo'sh joy bo'lishi shart
+    function contiguous(src, tags, page) {
+        for (let i = 1; i < tags.length; i++) {
+            const gap = src.slice(tags[i - 1].index + tags[i - 1][0].length, tags[i].index);
+            if (gap.trim()) throw new Error(`${page}: skriptlar orasida boshqa kod bor (${tags[i - 1][1]} → ${tags[i][1]})`);
+        }
+    }
+    // Har fayl alohida <script> edi: oxirgi qatordagi izoh yoki `;`siz ifoda keyingi faylga
+    // yopishmasin — `\n;\n` bilan ajratiladi. Ulangan matn bitta skript sifatida tahlil qilinadi:
+    // ikki faylda bir xil top-level let/const/class bo'lsa — yig'ish xatosi (fallback).
+    function classicBundle(esbuild, files) {
+        return esbuild.transformSync(files.map(f => `${read(f)}\n;\n`).join(''), { loader: 'js', minify: true, legalComments: 'none', charset: 'utf8' }).code;
+    }
+
+    function buildIndex(esbuild) {
+        const src = read('index.html');
         const bodyAt = src.search(/<body\b/i);
         if (bodyAt < 0) throw new Error('index.html: <body> topilmadi');
-
         // CSS: <head>dagi mahalliy stylesheet'lar → bitta fayl (birinchisining o'rnida)
         const cssTags = [...src.slice(0, bodyAt).matchAll(CSS_LINK)];
-        // JS: <body>dagi <script src> lar — orasida faqat bo'sh joy bo'lgan YAGONA ketma-ket blok bo'lishi shart
+        // JS: <body>dagi <script src> lar — YAGONA ketma-ket blok, undan keyin boshqa skript yo'q
         const jsTags = [...src.matchAll(JS_TAG)].filter(m => m.index > bodyAt);
         if (!cssTags.length || !jsTags.length) throw new Error('index.html: CSS/JS havolalari topilmadi');
-        for (let i = 1; i < jsTags.length; i++) {
-            const gap = src.slice(jsTags[i - 1].index + jsTags[i - 1][0].length, jsTags[i].index);
-            if (gap.trim()) throw new Error(`index.html: skriptlar orasida boshqa kod bor (${jsTags[i - 1][1]} → ${jsTags[i][1]})`);
-        }
-        const afterJs = src.slice(jsTags.at(-1).index + jsTags.at(-1)[0].length);
-        if (/<script\b/i.test(afterJs)) throw new Error('index.html: bundle blokidan keyin skript bor');
+        contiguous(src, jsTags, 'index.html');
+        if (/<script\b/i.test(src.slice(jsTags.at(-1).index + jsTags.at(-1)[0].length))) throw new Error('index.html: bundle blokidan keyin skript bor');
 
         const cssFiles = cssTags.map(m => m[1]);
         const jsFiles = jsTags.map(m => m[1]);
         const split = jsFiles.indexOf('js/app.js');
         const groups = split > 0 ? [['crm-core', jsFiles.slice(0, split)], ['crm-app', jsFiles.slice(split)]] : [['crm-app', jsFiles]];
-        const allFiles = [indexFile, ...cssFiles, ...jsFiles];
-        const sig = sourceSignature(allFiles);
-
-        const read = f => fs.readFileSync(path.join(root, f), 'utf8');
-        const next = new Map();
-        const put = (name, ext, code) => {
-            const body = Buffer.from(code, 'utf8');
-            const hash = sha(body);
-            next.set(name, {
-                name, ext, hash, body,
-                type: ext === 'css' ? 'text/css; charset=utf-8' : 'application/javascript; charset=utf-8',
-                gzip: zlib.gzipSync(body, { level: 9 }),
-                br: null,
-                url: `assets/${name}.${hash}.${ext}`,
-            });
-        };
         // CSS: /assets/ va /css/ bir xil chuqurlikda — url(../images/..) yo'llari o'zgarmaydi
-        put('crm', 'css', esbuild.transformSync(cssFiles.map(read).join('\n'), { loader: 'css', minify: true, legalComments: 'none', charset: 'utf8' }).code);
-        for (const [name, files] of groups) {
-            // Har fayl alohida <script> edi: oxirgi qatordagi izoh yoki `;`siz ifoda keyingi faylga
-            // yopishmasin — `\n;\n` bilan ajratiladi. Ulangan matn bitta skript sifatida tahlil qilinadi:
-            // ikki faylda bir xil top-level let/const/class bo'lsa — yig'ish xatosi (fallback).
-            const joined = files.map(f => `${read(f)}\n;\n`).join('');
-            put(name, 'js', esbuild.transformSync(joined, { loader: 'js', minify: true, legalComments: 'none', charset: 'utf8' }).code);
-        }
+        const css = makeAsset('crm', 'css', esbuild.transformSync(cssFiles.map(read).join('\n'), { loader: 'css', minify: true, legalComments: 'none', charset: 'utf8' }).code, '');
+        const js = groups.map(([name, files]) => makeAsset(name, 'js', classicBundle(esbuild, files), ''));
 
         // HTML: CSS → bitta <link>, JS bloki → bundle teglari. ?v=<xesh> — mijoz versiyasi
         // (update-check.js / clientVersion.js) ?v= havolalardan hisoblanadi, shu sabab saqlanadi.
-        const css = next.get('crm');
         let html = src.slice(0, cssTags[0].index) + `<link rel="stylesheet" href="${css.url}?v=${css.hash}">`;
         let cursor = cssTags[0].index + cssTags[0][0].length;
         for (const m of cssTags.slice(1)) { html += src.slice(cursor, m.index).replace(/\n[ \t]*$/, ''); cursor = m.index + m[0].length; }
-        const jsStart = jsTags[0].index, jsEnd = jsTags.at(-1).index + jsTags.at(-1)[0].length;
-        html += src.slice(cursor, jsStart);
-        html += groups.map(([name]) => { const a = next.get(name); return `<script src="${a.url}?v=${a.hash}"></script>`; }).join('\n    ');
-        html += src.slice(jsEnd);
-        html = versionHtml(html); // qolgan mahalliy havolalar (js/theme.js)
-
-        assets.clear();
-        for (const [k, v] of next) assets.set(k, v);
-        built = { sig, html, files: allFiles, sizes: [...next.values()].map(a => ({ url: a.url, bytes: a.body.length, gzip: a.gzip.length })) };
-        // Brotli (q11) ~3 s — ishga tushishni to'smasin: fon rejimida, tayyor bo'lguncha gzip
-        for (const a of next.values()) {
-            zlib.brotliCompress(a.body, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: a.body.length } },
-                (err, out) => { if (!err && assets.get(a.name) === a) a.br = out; });
-        }
-        return built;
+        html += src.slice(cursor, jsTags[0].index);
+        html += js.map(a => `<script src="${a.url}?v=${a.hash}"></script>`).join('\n    ');
+        html += src.slice(jsTags.at(-1).index + jsTags.at(-1)[0].length);
+        return { html: versionHtml(html), files: ['index.html', ...cssFiles, ...jsFiles], assets: [css, ...js] };
     }
 
+    // Jamoa App: klassik skriptlar → 'jamoa-lib'; ES modullar (main.js grafi) → bitta ESM fayl 'jamoa'.
+    // Bitta modul grafi: staff.js → '../main.js' kabi aylanma import va dinamik import()'lar ham
+    // shu fayl ichida hal qilinadi (modul ikki marta ishga tushmaydi, qo'shimcha so'rov yo'q).
+    function buildJamoa(esbuild) {
+        const src = read('jamoa.html');
+        const jsTags = [...src.matchAll(JAMOA_JS_TAG)];
+        const mod = JAMOA_MODULE.exec(src);
+        if (!jsTags.length || !mod) throw new Error('jamoa.html: skript havolalari topilmadi');
+        contiguous(src, jsTags, 'jamoa.html');
+        const lastEnd = jsTags.at(-1).index + jsTags.at(-1)[0].length;
+        if (src.slice(lastEnd, mod.index).trim()) throw new Error('jamoa.html: klassik skriptlar va modul orasida boshqa kod bor');
+        if (/<script\b/i.test(src.slice(mod.index + mod[0].length))) throw new Error('jamoa.html: modul skriptidan keyin skript bor');
+
+        const jsFiles = jsTags.map(m => m[1]);
+        const lib = makeAsset('jamoa-lib', 'js', classicBundle(esbuild, jsFiles), '/');
+        const out = esbuild.buildSync({
+            entryPoints: [path.join(root, mod[1])], bundle: true, format: 'esm', splitting: false,
+            write: false, outdir: path.join(root, '.assets-virtual'), minify: true, legalComments: 'none', charset: 'utf8',
+            metafile: true, logLevel: 'silent', platform: 'browser',
+        });
+        const jsOut = out.outputFiles.filter(f => f.path.endsWith('.js'));
+        if (out.outputFiles.length !== 1 || jsOut.length !== 1) throw new Error(`jamoa: kutilmagan esbuild natijasi (${out.outputFiles.length} fayl)`);
+        const app = makeAsset('jamoa', 'js', Buffer.from(jsOut[0].contents), '/');
+        const modFiles = Object.keys(out.metafile.inputs).map(f => path.relative(root, path.resolve(root, f)).split(path.sep).join('/'));
+
+        const html = versionHtml(src.slice(0, jsTags[0].index)
+            + `<script src="${lib.url}"></script>\n<script type="module" src="${app.url}"></script>`
+            + src.slice(mod.index + mod[0].length));
+        return { html, files: ['jamoa.html', ...jsFiles, ...modFiles], assets: [lib, app] };
+    }
+
+    const BUILDERS = { index: buildIndex, jamoa: buildJamoa };
     const bundleOn = !!bundle;
-    let bundleError = null;
-    function ensureBundle() {
-        if (!bundleOn) return null;
+
+    function ensurePage(page) {
+        if (!bundleOn || !BUILDERS[page]) return null;
+        const prev = pages.get(page);
         const now = Date.now();
-        if (built && now - lastSigCheck < recheckMs) return built;
-        lastSigCheck = now;
-        if (built && sourceSignature(built.files) === built.sig) return built;
+        if (prev && now - prev.checkedAt < recheckMs) return prev;
+        if (prev && sourceSignature(prev.files) === prev.sig) { prev.checkedAt = now; return prev; }
+        if (!prev && pageErrors.has(page) && now - pageErrors.get(page).at < recheckMs) return null;
+        const drop = () => { if (prev) for (const a of prev.assets) { assets.delete('/assets/' + a.file); if (current.get(a.name) === a) current.delete(a.name); } };
         try {
             const t0 = Date.now();
-            buildBundle();
-            bundleError = null;
-            logger.log?.(`[assets] index.html bundle tayyor (${Date.now() - t0} ms): ${built.sizes.map(s => `${s.url} ${Math.round(s.gzip / 1024)} KB gzip`).join(', ')}`);
+            const r = BUILDERS[page](require('esbuild'));
+            const sig = sourceSignature(r.files);
+            drop();
+            for (const a of r.assets) {
+                assets.set('/assets/' + a.file, a); current.set(a.name, a);
+                // Brotli (q11) ~1–3 s — ishga tushishni to'smasin: fon rejimida, tayyor bo'lguncha gzip
+                zlib.brotliCompress(a.body, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: a.body.length } },
+                    (err, out) => { if (!err) a.br = out; });
+            }
+            const built = { sig, html: r.html, files: r.files, assets: r.assets, checkedAt: Date.now(),
+                sizes: r.assets.map(a => ({ url: a.url, bytes: a.body.length, gzip: a.gzip.length })) };
+            pages.set(page, built);
+            pageErrors.delete(page);
+            logger.log?.(`[assets] ${page}.html bundle tayyor (${Date.now() - t0} ms): ${built.sizes.map(x => `${x.url} ${Math.round(x.gzip / 1024)} KB gzip`).join(', ')}`);
             return built;
         } catch (err) {
             // Xavfsiz yo'l: alohida fayllar rejimi (avvalgi xatti-harakat), sabab logda
-            if (bundleError !== err.message) logger.error?.('[assets] bundle yig\'ilmadi — alohida fayllar ishlatiladi:', err.message);
-            bundleError = err.message;
-            built = null; assets.clear();
+            const old = pageErrors.get(page);
+            if (!old || old.message !== err.message) logger.error?.(`[assets] ${page}.html bundle yig'ilmadi — alohida fayllar ishlatiladi:`, err.message);
+            pageErrors.set(page, { message: err.message, at: now });
+            drop(); pages.delete(page);
             return null;
         }
+    }
+    // Barcha bundle'larni quradi; index natijasini qaytaradi (null — alohida fayllar)
+    function ensureBundle() {
+        ensurePage('jamoa');
+        return ensurePage('index');
     }
 
     // Ildizdagi HTML sahifa (versiyalangan); index.html — bundle rejimida bundle'li
     const htmlCache = new Map();
     function renderHtml(name) {
-        if (name === 'index') {
-            const b = ensureBundle();
+        if (BUILDERS[name]) {
+            const b = ensurePage(name);
             if (b) return b.html;
         }
         const abs = path.join(root, `${name}.html`);
@@ -222,13 +264,15 @@ function createStaticAssets({ root, bundle = bundleWanted(), logger = console, b
     // /assets/<nom>.<xesh>.<ext> — xotiradagi bundle'lar
     function bundleMiddleware(req, res, next) {
         if (req.method !== 'GET' && req.method !== 'HEAD') return next();
-        const m = /^\/assets\/([a-z-]+)\.([a-f0-9]+)\.(js|css)$/.exec(req.path);
+        const m = /^\/assets\/([a-z-]+)\.([A-Za-z0-9]+)\.(js|css)$/.exec(req.path);
         if (!m) return next();
-        ensureBundle();
-        const a = assets.get(m[1]);
-        if (!a || a.ext !== m[3]) return next();
-        // Xesh mos — abadiy kesh. Mos emas (deploy paytida eski HTML) — hozirgi mazmun, lekin keshlanmaydi.
-        res.setHeader('Cache-Control', m[2] === a.hash && req.query.v === a.hash ? IMMUTABLE : NO_CACHE);
+        ensurePage(m[1].startsWith('jamoa') ? 'jamoa' : 'index');
+        let a = assets.get(req.path);
+        // Fayl nomidagi xesh = mazmun xeshi → abadiy kesh. Noma'lum xesh (deploy paytida ochilgan
+        // eski HTML) — shu nomli hozirgi bundle, lekin keshlanmaydi.
+        const exact = !!a;
+        if (!a) { a = current.get(m[1]); if (!a || a.ext !== m[3]) return next(); }
+        res.setHeader('Cache-Control', exact ? IMMUTABLE : NO_CACHE);
         res.setHeader('Content-Type', a.type);
         res.setHeader('Vary', 'Accept-Encoding');
         res.setHeader('ETag', `"${a.hash}"`);
@@ -257,7 +301,7 @@ function createStaticAssets({ root, bundle = bundleWanted(), logger = console, b
         htmlMiddleware, bundleMiddleware, staticHeaders,
         // Mijoz versiyasi xuddi brauzer oladigan index.html'dan hisoblanishi kerak
         indexHtml: () => renderHtml('index'),
-        info: () => ({ bundle: bundleOn, active: !!built, error: bundleError, sizes: built ? built.sizes : [] }),
+        info: () => ({ bundle: bundleOn, pages: Object.fromEntries([...pages].map(([k, v]) => [k, v.sizes])), errors: Object.fromEntries([...pageErrors].map(([k, v]) => [k, v.message])) }),
         IMMUTABLE, NO_CACHE,
     };
 }
