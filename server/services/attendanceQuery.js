@@ -56,6 +56,8 @@ async function loadMarks(from, to, trackIds = null) {
         source: r.source || '',
         location: { title: r.source === 'manual' ? `Sabab: ${r.note}` : 'Mavr binosi' },
         photoUrl: r.photo_url || '',
+        selfReported: r.self_reported === true,
+        verifiedAt: r.verified_at || '',
         userName: '',
     }));
 }

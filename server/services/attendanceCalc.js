@@ -272,6 +272,9 @@ function summarizeDay(options) {
             source: text(mark.source),
             location: text(mark.location?.title || mark.locationTitle),
             photo: firstPhoto(mark),
+            // O'z vaqtini qo'lda kiritgan (datetime = kiritilgan vaqt); verifiedTime — haqiqiy Face ID vaqti
+            selfReported: mark.selfReported === true,
+            verifiedTime: mark.selfReported === true ? text(mark.verifiedAt).slice(11, 16) : '',
         });
         prevStatus = status;
         if (status === 'in') {
@@ -415,6 +418,11 @@ function normalizeAttendanceSettings(raw) {
         used.add(cid);
         links[id(key)] = cid;
     }
+    // O'z vaqtini qo'lda kiritishi mumkin bo'lgan xodimlar: { [employeeId]: true }
+    const selfReportTime = {};
+    for (const [key, value] of Object.entries(obj(src.selfReportTime)).slice(0, 1000)) {
+        if (id(key) && value === true) selfReportTime[id(key)] = true;
+    }
     const dedupe = Number(src.dedupeSeconds);
     return {
         defaults,
@@ -422,6 +430,7 @@ function normalizeAttendanceSettings(raw) {
         byEmployee,
         leaves,
         links,
+        selfReportTime,
         dedupeSeconds: Number.isInteger(dedupe) && dedupe >= 0 && dedupe <= 600 ? dedupe : DEFAULT_DEDUPE_SECONDS,
         updatedAt: text(src.updatedAt).slice(0, 40),
         updatedBy: text(src.updatedBy).slice(0, 120),

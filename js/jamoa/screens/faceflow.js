@@ -28,8 +28,9 @@ async function home() {
       ${btn("Yuzimni ro'yxatdan o'tkazish", 'fingerprint', 'p', 'data-en')}`); return wire({ en: enroll });
   }
   if (me.face === 'pending') { set(center('⏳', C.warn, 'Yuz namunangiz tekshirilmoqda', `<div style="color:${C.muted};font-size:14px;line-height:1.5">Rahbariyat tasdiqlagach shu sahifada «Keldim» tugmasi chiqadi.</div>${pill('Tasdiq kutmoqda', C.warn, T.warn)}`, btn('Yangilash', '', 's', 'data-re'))); return wire({ re: home }); }
+  if (me.selfReport && me.yesterdayOpen) return selfTime('out', me, { yesterday: me.yesterdayOpen });
   const kOf = m => m.status || m.kind;
-  const tl = (me.today || []).map((m, i, a) => `<div class="ftl"><div class="d"><i style="background:${kOf(m) === 'out' ? C.muted : kOf(m) === 'break' ? C.warn : C.ok}"></i>${i < a.length - 1 || me.next?.length ? '<b></b>' : ''}</div><div style="padding-bottom:12px;flex:1"><div style="display:flex;justify-content:space-between"><b>${esc(m.label || KIND[kOf(m)]?.[0] || '')}</b><b style="font-family:'Space Grotesk'">${esc(m.time)}</b></div><div style="font-size:12.5px;color:${C.muted}">${m.source === 'manual' ? "Qo'lda belgi" : `Face ID · bino ichida${m.distance != null ? ` (${esc(m.distance)} m)` : ''}`}</div></div></div>`).join('');
+  const tl = (me.today || []).map((m, i, a) => `<div class="ftl"><div class="d"><i style="background:${kOf(m) === 'out' ? C.muted : kOf(m) === 'break' ? C.warn : C.ok}"></i>${i < a.length - 1 || me.next?.length ? '<b></b>' : ''}</div><div style="padding-bottom:12px;flex:1"><div style="display:flex;justify-content:space-between"><b>${esc(m.label || KIND[kOf(m)]?.[0] || '')}</b><b style="font-family:'Space Grotesk'">${esc(m.time)}</b></div><div style="font-size:12.5px;color:${C.muted}">${m.source === 'manual' ? "Qo'lda belgi" : m.selfReported ? `qo'lda kiritilgan · Face ID ${esc(m.verifiedTime)}` : `Face ID · bino ichida${m.distance != null ? ` (${esc(m.distance)} m)` : ''}`}</div></div></div>`).join('');
   const can = k => (me.next || []).includes(k);
   const lastK = kOf((me.today || []).slice(-1)[0] || {});
   const kb = (k, primary) => `<button type="button" data-k="${k}" ${can(k) ? '' : 'disabled'} style="height:${primary ? 64 : 46}px;border-radius:${primary ? 20 : 14}px;border:0;font-size:${primary ? 19 : 14}px;font-weight:700;${primary ? `background:${can(k) ? 'linear-gradient(135deg,#22C55E,#15803D)' : 'rgba(255,255,255,.15)'};color:#fff` : `background:rgba(255,255,255,${can(k) ? '.16' : '.08'});color:rgba(255,255,255,${can(k) ? '1' : '.5'})`};display:flex;align-items:center;justify-content:center;gap:8px">${primary ? svg('check', 22, 3) : ''}${k === 'in' && lastK === 'break' ? 'Keldim (tushlikdan)' : KIND[k][0]}</button>`;
@@ -41,7 +42,33 @@ async function home() {
       ${kb('in', true)}<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${kb('break')}${kb('out')}</div></div>
     <div style="text-align:center;font-size:12.5px;color:${C.muted}">Har belgi: yuz + Mavr binosi lokatsiyasi · kechikish (+5 daq): oyda 1-chi 30 000, keyingilari 50 000</div>
     ${card(row(tile('wallet', C.brand, T.brand, 36), 'Mening maoshim', '', chev(), '#/salary') + row(tile('brief', C.warn, T.warn, 36), "Ruxsat so'rash", '', chev(), '#/leave') + row(tile('alert', C.bad, T.bad, 36), 'Jarimalarim', '', chev(), '#/my-penalties'), 'tight')}`);
-  root.querySelectorAll('[data-k]').forEach(b => b.onclick = () => check(b.dataset.k, me));
+  root.querySelectorAll('[data-k]').forEach(b => b.onclick = () => (me.selfReport && b.dataset.k !== 'break' ? selfTime(b.dataset.k, me) : check(b.dataset.k, me)));
+}
+
+// O'z vaqtini qo'lda kiritish (faqat ruxsat berilgan xodimlar; Face ID baribir majburiy). Kanvas: J-FaceSelfTime, J-FaceYesterdayOut
+function selfTime(kind, me, { yesterday = null } = {}) {
+  const last = yesterday ? yesterday.time : ((me.today || []).slice(-1)[0]?.time || '');
+  const note = yesterday ? "Kecha <b>Ketdim</b> belgilanmagan. Kecha soat nechida ishni yakunlagansiz?"
+    : kind === 'in' ? "Agar Face ID'dan o'tayotgan vaqtingiz ishga kelgan vaqtingizdan kechroq bo'lsa, <b>aslida kelgan vaqtingizni</b> kiriting."
+      : "Agar ishdan aslida avvalroq ketgan bo'lsangiz, <b>aslida ketgan vaqtingizni</b> kiriting.";
+  const label = yesterday ? 'Kecha ishni yakunlagan vaqtingiz' : kind === 'in' ? 'Aslida kelgan vaqtingiz (ixtiyoriy)' : 'Aslida ketgan vaqtingiz (ixtiyoriy)';
+  const hint = yesterday ? `Kechagi oxirgi belgi (${last}) dan keyin, 23:59 gacha. Face ID tasdig'idan so'ng kechagi kunga Ketdim yoziladi.`
+    : `Bo'sh qoldirsangiz — hozirgi vaqt (${clock()}) yoziladi.${last ? ` Oldingi belgidan (${last}) erta bo'lmasin.` : ''}`;
+  set(`${css}<div style="text-align:center"><h2 class="h" style="margin:0;font-size:20px">${yesterday ? 'Kecha — Ketdim' : esc(KIND[kind][0])}</h2></div>
+    ${card(`<div style="display:flex;gap:12px;align-items:flex-start">${tile('clock', C.warn, T.warn, 34)}<div style="flex:1;font-size:13.5px;line-height:1.4">${note}</div></div>`)}
+    ${card(`<label for="fSelf" style="font-size:15px;font-weight:700">${esc(label)}</label>
+      <div style="display:flex;gap:10px"><input id="fSelf" type="time" style="flex:1;min-width:0;height:50px;border-radius:16px;border:1px solid rgba(22,35,59,0.07);background:rgba(255,255,255,0.85);font-size:20px;font-weight:800;color:${C.navy};padding:0 14px;box-sizing:border-box">${yesterday ? '' : `<button type="button" data-now style="height:50px;padding:0 14px;border-radius:16px;border:1px solid rgba(255,255,255,0.85);background:${T.brand};color:${C.brand};font-size:14px;font-weight:700">Hozir</button>`}</div>
+      <div style="font-size:12.5px;color:${C.muted};line-height:1.35">${esc(hint)}</div><div data-err role="alert" style="font-size:13px;color:${C.bad}"></div>`, '', 'gap:10px')}
+    ${btn(yesterday ? 'Tasdiqlash · Face ID' : "Face ID'dan o'tish", 'check', 'p', 'data-go')}${yesterday ? '' : btn('Orqaga', '', 's', 'data-re')}
+    <div style="text-align:center;font-size:12.5px;color:${C.muted}">Face ID baribir majburiy: kamera, bosh burish va joylashuv tekshiriladi</div>`);
+  const inp = root.querySelector('#fSelf'), err = root.querySelector('[data-err]');
+  wire({ re: home, now: () => { inp.value = ''; err.textContent = ''; }, go: () => {
+    const v = inp.value;
+    if (yesterday && !v) { err.textContent = 'Ketgan vaqtingizni kiriting'; return; }
+    if (v && !yesterday && v > clock()) { err.textContent = "Vaqt hozirgi vaqtdan kech bo'lmasin"; return; }
+    if (v && last && v < last) { err.textContent = `Vaqt oldingi belgidan (${last}) erta bo'lmasin`; return; }
+    check(kind, me, yesterday ? { reportedTime: v, forDate: 'yesterday' } : v ? { reportedTime: v } : {});
+  } });
 }
 function wire(map) { for (const [k, fn] of Object.entries(map)) { const el = root?.querySelector(`[data-${k}]`); if (el) el.onclick = fn; } }
 
@@ -73,7 +100,7 @@ async function enroll() {
     await F('/me/face', { frames: [a, b] }); home();
   } catch (e) { st.cam?.stop(); if (!e.cancelled) fail(e.message, enroll, 'face'); }
 }
-async function check(kind, me) {
+async function check(kind, me, extra = {}) {
   stage("Kameraga to'g'ri qarang"); const st = session();
   try {
     const geo = locate(); st.cam = await camera(); st.alive();
@@ -83,12 +110,12 @@ async function check(kind, me) {
     await countdown(2, ch.direction === 'left' ? 'Endi boshingizni sekin CHAPGA buring' : "Endi boshingizni sekin O'NGGA buring"); st.alive(); const turned = grab(st.cam.v);
     st.cam.stop(); st.cam = null; busy('Joylashuv aniqlanmoqda…'); const loc = await geo;
     busy('Yuz tekshirilmoqda — 10–20 soniya…');
-    const body = { kind, challenge: ch.id, frame: front, turned, location: loc.error ? null : loc }; let res;
+    const body = { kind, challenge: ch.id, frame: front, turned, location: loc.error ? null : loc, ...extra }; let res;
     for (let i = 0; ; i++) { try { res = await F('/me/check', body); break; } catch (e) { if (e.status !== 503 || i >= 4) throw e; busy('Navbat band — bir necha soniyada qayta tekshiriladi…'); await wait(5000 + i * 3000); } }
-    if (res.ok) { set(center('✓', C.ok, DONE[kind], `<div style="font-size:40px;font-weight:800;font-family:'Space Grotesk'">${esc(res.clock)}</div><div style="font-size:13px;color:${C.muted}">Face ID · ${esc(me.office?.name || 'Mavr binosi')} ichida${res.distance != null ? ` (${res.distance} m)` : ''}</div>`, btn('Yopish', '', 's', 'data-re'))); return wire({ re: home }); }
-    if (res.reason === 'outside' || res.reason === 'no_location') return failGeo(res, me, loc, () => check(kind, me));
-    fail(res.message, () => check(kind, me), 'face');
-  } catch (e) { st.cam?.stop(); if (e.cancelled) return; if (e.data?.code === 'wrong_order' || e.code === 'wrong_order') return home(); fail(e.message, () => check(kind, me), 'face'); }
+    if (res.ok) { set(center('✓', C.ok, extra.forDate === 'yesterday' ? 'Kechagi ketish belgilandi' : DONE[kind], `<div style="font-size:40px;font-weight:800;font-family:'Space Grotesk'">${esc(res.clock)}</div><div style="font-size:13px;color:${C.muted}">${res.selfReported ? `qo'lda kiritilgan · Face ID ${esc(res.verifiedClock)}` : `Face ID · ${esc(me.office?.name || 'Mavr binosi')} ichida${res.distance != null ? ` (${res.distance} m)` : ''}`}</div>`, btn('Yopish', '', 's', 'data-re'))); return wire({ re: home }); }
+    if (res.reason === 'outside' || res.reason === 'no_location') return failGeo(res, me, loc, () => check(kind, me, extra));
+    fail(res.message, () => check(kind, me, extra), 'face');
+  } catch (e) { st.cam?.stop(); if (e.cancelled) return; if (e.data?.code === 'wrong_order' || e.code === 'wrong_order') return home(); fail(e.message, () => check(kind, me, extra), 'face'); }
 }
 function fail(msg, retry, kind) {
   set(center('!', C.bad, 'Belgilanmadi', `<div style="font-size:14.5px;line-height:1.5">${esc(msg || 'Yuz namunangizga mos kelmadi.')}</div>${kind === 'face' ? `<div style="font-size:13px;color:${C.muted}">Yorug' joyda turing, ko'zoynak va kepkani yeching</div>` : ''}`, `<div class="grid2">${btn('Orqaga', '', 's', 'data-re')}${btn('Qayta urinish', 'check', 'p', 'data-rt')}</div>`));

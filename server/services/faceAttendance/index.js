@@ -56,6 +56,10 @@ CREATE TABLE IF NOT EXISTS face_att_marks (
 );
 CREATE INDEX IF NOT EXISTS face_att_marks_emp_date ON face_att_marks(employee_id, local_date);
 CREATE INDEX IF NOT EXISTS face_att_marks_date ON face_att_marks(local_date) WHERE ok;
+-- O'z vaqtini qo'lda kiritish (istisno xodimlar): datetime = xodim kiritgan vaqt, verified_at = haqiqiy Face ID vaqti
+ALTER TABLE face_att_marks ADD COLUMN IF NOT EXISTS self_reported BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE face_att_marks ADD COLUMN IF NOT EXISTS reported_time TEXT;
+ALTER TABLE face_att_marks ADD COLUMN IF NOT EXISTS verified_at TEXT;
 `;
 
 async function initSchema(pool) {
@@ -89,6 +93,53 @@ async function saveSettings(db, user, raw) {
     const s = rules.normalizeSettings({ ...(raw || {}), updatedAt: new Date().toISOString(), updatedBy: user?.email || user?.id || '' });
     await db.query('INSERT INTO json_data(key,data) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET data=EXCLUDED.data', [SETTINGS_KEY, JSON.stringify(s)]);
     return s;
+}
+
+// O'z vaqtini qo'lda kiritish huquqi: json_data 'attendanceSettings'.selfReportTime[employeeId] === true
+// (HR → Davomat → ⚙ Sozlamalar → xodim «Grafik» oynasi; faqat admin/boshqaruvchi o'zgartiradi).
+async function selfReportAllowed(db, employeeId) {
+    const row = (await db.query("SELECT data FROM json_data WHERE key='attendanceSettings'")).rows[0];
+    const map = row?.data?.selfReportTime;
+    return Boolean(map && typeof map === 'object' && map[String(employeeId)] === true);
+}
+
+function addDays(date, n) {
+    return new Date(Date.parse(`${date}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+}
+function markMinutes(datetime) { return t.parseClock(String(datetime || '').slice(11, 16)); }
+
+// Kecha Keldim bor, Ketdim yo'q (oxirgi belgi in yoki break) → { date, status, time }
+async function openYesterday(db, employeeId, today) {
+    const date = addDays(today, -1);
+    const last = await lastOkMark(db, employeeId, date);
+    return last && (last.status === 'in' || last.status === 'break') ? { date, status: last.status, time: String(last.datetime).slice(11, 16) } : null;
+}
+
+// Xodim kiritgan vaqtni tekshirish (server tomonda). Natija: { date, minutes, clock } yoki xato.
+//   bugun: hozirdan kech emas, bugungi oxirgi belgidan erta emas;
+//   kecha (forDate='yesterday'): faqat Ketdim, kechagi oxirgi belgidan erta emas, 23:59 gacha.
+async function resolveReported(db, emp, kind, body, now) {
+    const raw = body?.reportedTime == null ? '' : String(body.reportedTime).trim();
+    const yesterday = body?.forDate === 'yesterday';
+    if (body?.forDate != null && body.forDate !== '' && !yesterday) throw error(400, 'Noto‘g‘ri sana');
+    if (!raw && !yesterday) return null;
+    if (!(await selfReportAllowed(db, emp.id))) throw error(403, 'Sizga vaqtni qo‘lda kiritish ruxsat etilmagan', 'self_report_forbidden');
+    const today = t.tashkentDate(now);
+    if (yesterday) {
+        if (kind !== 'out') throw error(400, 'Kechagi kun uchun faqat «Ketdim» kiritiladi');
+        const open = await openYesterday(db, emp.id, today);
+        if (!open) throw error(409, 'Kecha ochiq qolgan «Keldim» yo‘q', 'wrong_order');
+        const minutes = t.parseClock(raw);
+        if (minutes == null) throw error(400, 'Ketgan vaqtingizni kiriting (SS:DD)');
+        if (minutes < t.parseClock(open.time)) throw error(400, `Vaqt kechagi oxirgi belgidan (${open.time}) erta bo‘lmasin`);
+        return { date: open.date, minutes, clock: t.clock(minutes) };
+    }
+    const minutes = t.parseClock(raw);
+    if (minutes == null) throw error(400, 'Vaqt noto‘g‘ri (SS:DD)');
+    if (minutes > t.tashkentMinutes(now)) throw error(400, 'Kiritilgan vaqt hozirgi vaqtdan kech bo‘lmasin');
+    const last = await lastOkMark(db, emp.id, today);
+    if (last && minutes < markMinutes(last.datetime)) throw error(400, `Vaqt oldingi belgidan (${String(last.datetime).slice(11, 16)}) erta bo‘lmasin`);
+    return { date: today, minutes, clock: t.clock(minutes) };
 }
 
 // ── Kim? ─────────────────────────────────────────────────────────────────────
@@ -252,19 +303,26 @@ async function me(pool, user, now = new Date()) {
     // Bog'lanmagan akkaunt: 403 o'rniga bo'sh holat (UI «HR xodimiga biriktirilmagan» kartasini ko'rsatadi)
     const emp = await employeeOf(pool, user);
     if (!emp) return { employee: null, linked: false, face: 'none', date, last: null, next: [], today: [], message: 'Sizning akkauntingiz HR xodimiga biriktirilmagan. Rahbariyat bilan bog‘laning' };
-    const [face, last, settings, todays] = await Promise.all([
+    const [face, last, settings, todays, selfReport] = await Promise.all([
         pool.query('SELECT state FROM face_att_faces WHERE employee_id=$1', [emp.id]).then(r => r.rows[0]),
         lastOkMark(pool, emp.id, date),
         getSettings(pool),
-        pool.query(`SELECT status,datetime,source FROM face_att_marks WHERE employee_id=$1 AND local_date=$2 AND ok ORDER BY datetime`, [emp.id, date]).then(r => r.rows),
+        pool.query(`SELECT status,datetime,source,self_reported,verified_at FROM face_att_marks WHERE employee_id=$1 AND local_date=$2 AND ok ORDER BY datetime`, [emp.id, date]).then(r => r.rows),
+        selfReportAllowed(pool, emp.id),
     ]);
+    const yesterdayOpen = selfReport ? await openYesterday(pool, emp.id, date) : null;
     return {
         employee: { id: emp.id, name: emp.name },
         face: face?.state || 'none',
         date,
         last: last ? last.status : null,
         next: rules.nextAllowed(last?.status),
-        today: todays.map(m => ({ status: m.status, label: KIND_LABELS[m.status], time: String(m.datetime).slice(11, 16), source: m.source })),
+        today: todays.map(m => ({ status: m.status, label: KIND_LABELS[m.status], time: String(m.datetime).slice(11, 16), source: m.source,
+            selfReported: Boolean(m.self_reported), verifiedTime: m.self_reported && m.verified_at ? String(m.verified_at).slice(11, 16) : '' })),
+        // Faqat flagli xodimlar uchun: o'z vaqtini kiritish va kecha ochiq qolgan Keldim
+        selfReport,
+        yesterdayOpen,
+        nowClock: t.tashkentClock(now),
         office: { name: settings.office.name, radius: settings.office.radius, lat: settings.office.lat, lng: settings.office.lng },
         checkTurnDirection: settings.checkTurnDirection,
     };
@@ -293,12 +351,16 @@ async function check(pool, analyzer, user, body, meta = {}) {
 
 async function checkLocked(pool, analyzer, emp, kind, body, meta) {
     const now = meta.now || new Date();
-    const date = t.tashkentDate(now);
+    const today = t.tashkentDate(now);
     const settings = await getSettings(pool);
-    const tries = (await pool.query('SELECT COUNT(*)::int AS n FROM face_att_marks WHERE employee_id=$1 AND local_date=$2', [emp.id, date])).rows[0].n;
+    const tries = (await pool.query('SELECT COUNT(*)::int AS n FROM face_att_marks WHERE employee_id=$1 AND local_date=$2', [emp.id, today])).rows[0].n;
     if (tries >= MAX_CHECKS_PER_DAY) throw error(429, 'Bugungi urinishlar soni tugadi. Rahbariyat bilan bog‘laning');
+    // O'z vaqtini kiritish (flagsiz xodim yuborsa — 403). reported: { date, minutes, clock } | null
+    const reported = await resolveReported(pool, emp, kind, body, now);
+    const date = reported ? reported.date : today;
+    const yesterdayMode = date !== today;
     const last = await lastOkMark(pool, emp.id, date);
-    if (!rules.nextAllowed(last?.status).includes(kind)) throw error(409, rules.reasonText('wrong_order'), 'wrong_order');
+    if (!yesterdayMode && !rules.nextAllowed(last?.status).includes(kind)) throw error(409, rules.reasonText('wrong_order'), 'wrong_order');
     const face = (await pool.query("SELECT descriptors FROM face_att_faces WHERE employee_id=$1 AND state='approved'", [emp.id])).rows[0];
     if (!face) throw error(409, rules.reasonText('no_face_profile'), 'no_face_profile');
     const ch = (await pool.query('SELECT direction,expires_at,used_at FROM face_att_challenges WHERE id=$1 AND employee_id=$2',
@@ -350,24 +412,30 @@ async function checkLocked(pool, analyzer, emp, kind, body, meta) {
         if (!used.rowCount) throw error(409, 'Urinish vaqti tugadi. Qaytadan boshlang', 'challenge');
         if (!reason) {
             const lastTx = await lastOkMark(db, emp.id, date);
-            if (!rules.nextAllowed(lastTx?.status).includes(kind)) throw error(409, rules.reasonText('wrong_order'), 'wrong_order');
+            const allowed = yesterdayMode ? ['in', 'break'].includes(lastTx?.status) : rules.nextAllowed(lastTx?.status).includes(kind);
+            if (!allowed) throw error(409, rules.reasonText('wrong_order'), 'wrong_order');
+            if (reported && lastTx && reported.minutes < markMinutes(lastTx.datetime)) throw error(409, rules.reasonText('wrong_order'), 'wrong_order');
         }
+        const verifiedAt = tashkentDatetime(now);
+        const markDatetime = reported && !reason ? `${date}T${reported.clock}:00+05:00` : verifiedAt;
         // Dalil rasmi — tekshirilgan kadrning o'zi (2 barobar kichraytirilgan). Bino tashqarisida rasm saqlanmaydi.
         const photoId = locOk ? await savePhoto(db, emp.id, 'check', png.encodePng(png.halve(front.img))) : null;
         await db.query(`INSERT INTO face_att_marks(id,employee_id,local_date,datetime,status,ok,reason,lat,lng,accuracy,distance_m,location_method,
-            face_distance,yaw_delta,descriptor,frame_hash,photo_id,source,created_by,ip,user_agent)
-            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'faceid',$18,$19,$20)`,
-            [id, emp.id, date, tashkentDatetime(now), kind, !reason, reason, record.lat, record.lng, record.accuracy, record.distance, record.method,
+            face_distance,yaw_delta,descriptor,frame_hash,photo_id,source,created_by,ip,user_agent,self_reported,reported_time,verified_at)
+            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'faceid',$18,$19,$20,$21,$22,$23)`,
+            [id, emp.id, reason ? today : date, reason ? verifiedAt : markDatetime, kind, !reason, reason, record.lat, record.lng, record.accuracy, record.distance, record.method,
                 Number.isFinite(record.faceDistance) ? record.faceDistance : null, record.yawDelta,
                 record.descriptor ? JSON.stringify(record.descriptor) : null, locOk ? frameHash : null, photoId, String(meta.userId || ''),
-                String(meta.ip || '').slice(0, 64), String(meta.userAgent || '').slice(0, 300)]);
+                String(meta.ip || '').slice(0, 64), String(meta.userAgent || '').slice(0, 300),
+                Boolean(reported) && !reason, reported ? reported.clock : null, verifiedAt]);
     });
     if (reason) {
         bus.emit('event', { type: 'attempt', employeeId: emp.id, kind, reason });
         return { ok: false, reason, message: rules.reasonText(reason), distance: record.distance };
     }
     bus.emit('event', { type: 'mark', employeeId: emp.id, kind, date });
-    return { ok: true, kind, label: KIND_LABELS[kind], clock: t.tashkentClock(now), date, distance: record.distance,
+    return { ok: true, kind, label: KIND_LABELS[kind], clock: reported ? reported.clock : t.tashkentClock(now), date, distance: record.distance,
+        selfReported: Boolean(reported), verifiedClock: t.tashkentClock(now),
         faceScore: Number.isFinite(record.faceDistance) ? Math.max(0, Math.min(100, Math.round((1 - record.faceDistance) * 100))) : null };
 }
 
@@ -413,11 +481,12 @@ async function loadMarks(pool, from, to, employeeIds = null) {
         params.push(employeeIds.map(String));
         filter = 'AND employee_id = ANY($3::text[])';
     }
-    const { rows } = await pool.query(`SELECT id,employee_id,to_char(local_date,'YYYY-MM-DD') AS local_date,datetime,status,source,photo_id,note
+    const { rows } = await pool.query(`SELECT id,employee_id,to_char(local_date,'YYYY-MM-DD') AS local_date,datetime,status,source,photo_id,note,self_reported,verified_at
         FROM face_att_marks WHERE ok AND local_date BETWEEN $1 AND $2 ${filter} ORDER BY datetime`, params);
     return rows.map(r => ({
         id: r.id, employee_id: r.employee_id, local_date: r.local_date, datetime: r.datetime, status: r.status,
         source: r.source, note: r.note, photo_url: r.photo_id ? `/api/face-attendance/photos/${r.photo_id}` : '',
+        self_reported: Boolean(r.self_reported), verified_at: r.self_reported ? String(r.verified_at || '') : '',
     }));
 }
 
@@ -431,11 +500,12 @@ async function attempts(pool, user, date) {
     requireManage(user);
     const d = t.isDate(date) ? date : t.tashkentDate();
     const rows = (await pool.query(`SELECT m.id,m.employee_id,he.name,m.datetime,m.status,m.ok,m.reason,m.distance_m,m.location_method,
-        m.face_distance,m.photo_id,m.source,m.note FROM face_att_marks m LEFT JOIN hr_employees he ON he.id=m.employee_id
+        m.face_distance,m.photo_id,m.source,m.note,m.self_reported,m.verified_at FROM face_att_marks m LEFT JOIN hr_employees he ON he.id=m.employee_id
         WHERE m.local_date=$1 ORDER BY m.datetime DESC LIMIT 500`, [d])).rows;
     return rows.map(r => ({ id: r.id, employeeId: r.employee_id, name: r.name || r.employee_id, time: String(r.datetime).slice(11, 16),
         status: r.status, label: KIND_LABELS[r.status], ok: r.ok, reason: r.reason, reasonText: r.ok ? '' : (rules.REASONS[r.reason] || r.reason),
         distance: r.distance_m, method: r.location_method, source: r.source, note: r.note,
+        selfReported: Boolean(r.self_reported), verifiedTime: r.self_reported && r.verified_at ? String(r.verified_at).slice(11, 16) : '',
         faceScore: r.face_distance == null ? null : Math.max(0, Math.min(100, Math.round((1 - r.face_distance) * 100))),
         photoUrl: r.photo_id ? `/api/face-attendance/photos/${r.photo_id}` : '' }));
 }
@@ -461,6 +531,6 @@ async function cleanupPhotos(pool) {
 module.exports = {
     bus, initSchema, transaction, getSettings, saveSettings, canManage, employeeOf,
     submitOwnFace, enrollFor, reviewFace, faces, me, challenge, check, manualMark, deleteMark,
-    loadMarks, trackingSince, attempts, photo, cleanupPhotos, tashkentDatetime, KIND_LABELS,
+    loadMarks, trackingSince, selfReportAllowed, openYesterday, attempts, photo, cleanupPhotos, tashkentDatetime, KIND_LABELS,
     FRAME_W, FRAME_H,
 };

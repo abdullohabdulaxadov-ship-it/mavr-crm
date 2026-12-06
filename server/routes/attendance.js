@@ -115,7 +115,7 @@ router.get('/settings', async (req, res) => {
 
 router.put('/settings', async (req, res) => {
     try {
-        const settings = await davomat.saveSettings(req.body?.settings || req.body || {}, req.user?.email || req.user?.id || '');
+        const settings = await davomat.saveSettings(req.body?.settings || req.body || {}, req.user?.email || req.user?.id || '', req.user);
         res.json({ settings });
     } catch (err) {
         console.error('PUT /api/attendance/settings', err);
@@ -240,6 +240,8 @@ router.get('/feed', async (req, res) => {
                     source: mark.source,
                     location: mark.location?.title || '',
                     photo: mark.photoUrl || '',
+                    selfReported: mark.selfReported === true,
+                    verifiedTime: mark.selfReported === true ? String(mark.verifiedAt || '').slice(11, 16) : '',
                     employeeId: s?.id || '',
                     name: s?.name || mark.userName || id,
                     avatar: s?.avatar || '',

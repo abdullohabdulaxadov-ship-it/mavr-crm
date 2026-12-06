@@ -105,3 +105,25 @@ test('Meros: xodim grafigida days berilmasa bo\'lim days; days:null — o\'chiri
     assert.equal(calc.resolveSchedule(norm, 'teachers', 'b').days ?? null, null);
     assert.equal(calc.summarizeDay({ date: '2026-12-10', schedule: calc.resolveSchedule(norm, 'teachers', 'b'), marks: [] }).schedule.start, '08:00');
 });
+
+test("O'z vaqtini kiritish: summarizeDay kiritilgan vaqt bilan hisoblaydi, Face ID vaqti izohda", () => {
+    const S = { start: '09:00', end: '18:00', lunchMinutes: 0, graceMinutes: 10, daysOff: [] };
+    const marks = [
+        { id: 1, status: 'in', datetime: `${MON}T09:05:00+05:00`, selfReported: true, verifiedAt: `${MON}T09:42:00+05:00` },
+        { id: 2, status: 'out', datetime: `${MON}T18:30:00+05:00` },
+    ];
+    const r = day(S, MON, marks);
+    assert.equal(r.firstIn, '09:05');
+    assert.equal(r.lateMinutes, 0); // 09:05 imtiyoz ichida (Face ID 09:42 hisobga olinmaydi)
+    assert.equal(r.lastOut, '18:30');
+    assert.equal(r.marks[0].selfReported, true);
+    assert.equal(r.marks[0].verifiedTime, '09:42');
+    assert.equal(r.marks[1].selfReported, false);
+    assert.equal(r.marks[1].verifiedTime, '');
+});
+
+test("selfReportTime sozlamasi: faqat true qiymatlar saqlanadi", () => {
+    const n = calc.normalizeAttendanceSettings({ selfReportTime: { a: true, b: 'yes', c: false } });
+    assert.deepEqual(n.selfReportTime, { a: true });
+    assert.deepEqual(calc.normalizeAttendanceSettings({}).selfReportTime, {});
+});

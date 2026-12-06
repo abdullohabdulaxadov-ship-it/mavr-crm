@@ -13998,7 +13998,7 @@ function attRenderFeed(items) {
             ${attAvatar(i, 34)}
             <div class="att-feed-main">
                 <div class="att-feed-name">${escapeHtml(i.name)}</div>
-                <div class="att-feed-meta"><span class="att-badge att-badge--${kindTone}">${escapeHtml(ATT_KIND_LABELS[i.kind] || i.kind)}</span> ${escapeHtml(ATT_SOURCE_LABELS[i.source] || i.source || '')}${i.location ? ` · ${escapeHtml(i.location)}` : ''}</div>
+                <div class="att-feed-meta"><span class="att-badge att-badge--${kindTone}">${escapeHtml(ATT_KIND_LABELS[i.kind] || i.kind)}</span> ${escapeHtml(ATT_SOURCE_LABELS[i.source] || i.source || '')}${i.location ? ` · ${escapeHtml(i.location)}` : ''}${i.selfReported ? ` · <span class="att-muted">qo'lda kiritilgan · Face ID ${escapeHtml(i.verifiedTime)}</span>` : ''}</div>
             </div>
             <div class="att-feed-side">
                 <div class="att-feed-time">${escapeHtml(i.time)}</div>
@@ -14475,7 +14475,7 @@ function attRenderSettingsModal() {
     const employees = attActiveEmployees();
     const empRows = employees.map(e => {
         const dept = ATT_DEPARTMENTS.find(x => x.key === attDeptOfRole(e.role))?.label || '';
-        const custom = d.byEmployee[e.id] ? 'Alohida grafik' : '';
+        const custom = [d.byEmployee[e.id] ? 'Alohida grafik' : '', d.selfReportTime?.[e.id] ? "O'z vaqtini kiritadi" : ''].filter(Boolean).join(' · ');
         const leaves = (d.leaves[e.id] || []).length ? `Ta'til: ${(d.leaves[e.id] || []).length}` : '';
         const face = faceById.get(String(e.id)) || { state: 'none' };
         const [label, tone] = ATT_FACE_STATES[face.state] || ATT_FACE_STATES.none;
@@ -14671,6 +14671,10 @@ function attOpenEmployeeSchedule(employeeId) {
                 <label class="att-day att-dept-toggle"><input type="checkbox" id="attEmpCustom"${own ? ' checked' : ''}><span><strong>Alohida grafik</strong> (belgilanmasa — bo'lim yoki umumiy grafik)</span></label>
                 <div id="attEmpCustomBody"${own ? '' : ' hidden'}>${attScheduleFields('emp', own || base, { rotation: true, perDay: true })}</div>
             </section>
+            ${attCanEditSelfReport() ? `<section class="att-set-section">
+                <label class="att-day att-dept-toggle"><input type="checkbox" id="attEmpSelfReport"${d.selfReportTime?.[employeeId] ? ' checked' : ''}><span><strong>O'z vaqtini qo'lda kiritishi mumkin</strong></span></label>
+                <p class="att-muted" style="margin:6px 0 0">Face ID baribir majburiy. Keldim/Ketdim'da aslida kelgan/ketgan vaqtni kiritadi; Face ID vaqti alohida saqlanadi.</p>
+            </section>` : ''}
             <section class="att-set-section">
                 <div class="att-set-head"><h4 class="att-section-title">Ta'til kunlari</h4><button type="button" class="btn-ghost" id="attLeaveAdd">+ Ta'til qo'shish</button></div>
                 <div id="attLeaves">${leaveRows()}</div>
@@ -14719,9 +14723,21 @@ function attOpenEmployeeSchedule(employeeId) {
         if (bad >= 0) { showLeadModalValidation(body, { error: "Ta'til sanalarini to'g'ri kiriting (boshlanishi ≤ tugashi)", target: `[data-att-leave="${bad}"] input` }); return; }
         if (list.length) d.leaves[employeeId] = list;
         else delete d.leaves[employeeId];
+        const selfBox = document.getElementById('attEmpSelfReport');
+        if (selfBox) {
+            d.selfReportTime = { ...(d.selfReportTime || {}) };
+            if (selfBox.checked) d.selfReportTime[employeeId] = true;
+            else delete d.selfReportTime[employeeId];
+        }
         attRenderSettingsModal();
         showMiniToast("Qo'llandi — o'zgarishlar «Saqlash» bosilganda yoziladi", 2600);
     };
+}
+
+// «O'z vaqtini qo'lda kiritish» katakchasi — faqat admin/boshqaruvchi (server: davomat.canEditSelfReport)
+function attCanEditSelfReport() {
+    const u = getCurrentUser();
+    return ['admin', 'boshqaruvchi', 'boshliq'].includes(u?.role) && u?.realRole !== 'administrator';
 }
 
 // Server bilan bir xil qoida (attendanceCalc.departmentOfRole)
