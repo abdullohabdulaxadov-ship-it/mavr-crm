@@ -25,6 +25,7 @@ const pool = {
         if (/DELETE FROM bot_sent/.test(sql)) { sentKeys.delete(p[0] + '|' + p[1]); return { rowCount: 1, rows: [] }; }
         if (/CREATE TABLE IF NOT EXISTS bot_reminder_msgs/.test(sql)) return { rows: [] };
         if (/INSERT INTO bot_reminder_msgs/.test(sql)) { st.tracked.push({ key: p[0], chat_id: p[1], message_id: p[2] }); return { rows: [] }; }
+        if (/DELETE FROM bot_reminder_msgs WHERE created_at/.test(sql)) return { rows: [] };
         if (/DELETE FROM bot_reminder_msgs/.test(sql)) { const out = st.tracked.filter(t => t.key === p[0]); st.tracked = st.tracked.filter(t => t.key !== p[0]); return { rows: out }; }
         if (/FROM study_trial_slots t JOIN/.test(sql)) return { rows: st.trials };
         if (/FROM leads l JOIN hr_employees/.test(sql)) return { rows: p[0] ? [{ name: 'Menejer Bonu' }] : [] };

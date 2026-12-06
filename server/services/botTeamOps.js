@@ -101,7 +101,7 @@ async function newStudents(ctx) {
     for (const r of trials) {
         const who = await teacherMention(r.g?.teacherId);
         const text = `🧪 ${who || 'Ustoz'}, guruhingizga sinov darsi uchun o'quvchi biriktirildi!\n\n${studentLine(r.student, r.g, await managerName(r.lead_id))}\n📅 Birinchi sinov darsi: <b>${esc(r.d)}</b>${r.time_start ? ' · ' + esc(r.time_start) : ''}\n\nO'quvchi 2–3 dars kelib ko'radi. Iliq kutib oling — qaror shu darslarda qilinadi 🤝`;
-        if (await sendOnce('teach-trial', String(r.lead_id), chat, text)) n += 1;
+        if (await sendOnce('teach-trial', `${r.lead_id}:${r.d}`, chat, text)) n += 1;
     }
     return n;
 }
@@ -118,7 +118,7 @@ async function sendTracked(kind, key, chatId, text, trackKey) {
     if (!chatId || !await ident.rememberSent(kind, key, chatId)) return false;
     try {
         const m = await tg.sendMessage(chatId, text);
-        if (m?.message_id && trackKey) await pool.query('INSERT INTO bot_reminder_msgs (key, chat_id, message_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [trackKey, String(chatId), m.message_id]);
+        if (m?.message_id && trackKey) await pool.query('INSERT INTO bot_reminder_msgs (key, chat_id, message_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [trackKey, String(chatId), m.message_id]).catch(e => console.warn('[bot] eslatma id saqlanmadi:', e.message));
         return true;
     } catch (err) { console.warn(`[bot] (${kind}) yuborilmadi:`, err.message); if (!err.unreachable) await ident.forgetSent(kind, key); return false; }
 }
@@ -135,6 +135,8 @@ async function attendanceMissing(ctx) {
     const exchange = await staffChat('exchange');
     if (!exchange) return 0;
     await initMsgTable();
+    // Eski (1 kundan oshgan) eslatma yozuvlari tozalanadi — xabarlarning o'zi chatda qoladi
+    await pool.query("DELETE FROM bot_reminder_msgs WHERE created_at < now() - interval '1 day'").catch(() => {});
     const dow = weekdayOf(ctx.now.date);
     let n = 0;
     for (const g of await activeGroups()) {
@@ -145,7 +147,7 @@ async function attendanceMissing(ctx) {
         if (start === null) continue;
         const end = start + (Number(d.duration) || 90);
         const trackKey = `att:${ctx.now.date}:${g.id}`;
-        if (ctx.now.minutes < start || ctx.now.minutes > end + 30) continue;
+        if (ctx.now.minutes < start || ctx.now.minutes > end + 240) continue; // belgilangach o'chirish 4 soatgacha
         const { rows: [c] } = await pool.query(`SELECT
             (SELECT COUNT(*)::int FROM study_group_members WHERE group_id = $1 AND status = 'active'
                AND (start_date IS NULL OR start_date <= $2::date) AND (end_date IS NULL OR end_date >= $2::date)) AS total,
@@ -272,7 +274,7 @@ async function ropLive(ctx) {
 }
 
 const PARTS = [
-    ['teachersNewStudent', newStudents, true], ['teachersAttendance', attendanceMissing, true],
+    ['teachersNewStudent', newStudents, true], ['teachersAttendance', attendanceMissing, false],
     ['groupWatch', groupWatch, true], ['offboard', offboard, false],
     ['salesCoach', salesCoach, true], ['ropLive', ropLive, true],
 ];
