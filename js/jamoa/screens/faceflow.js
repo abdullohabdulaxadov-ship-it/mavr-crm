@@ -1,6 +1,6 @@
 // Ilova ichidagi Face ID davomat (/davomat sahifasi bilan bir xil oqim va server):
 // J-MyDayMarked, FacePending, FaceCamera, FaceOk, FaceFailFace, FaceFailGeo (+ FaceRegister/FaceCheck)
-import { route, api, esc, toast, dateLabel, iso } from '../core.js';
+import { route, api, esc, toast, dateLabel, iso, go } from '../core.js';
 import { subhead, card, svg, C, T, btn, pill, IMG, row, tile, chev, iconbtn } from '../ui.js';
 
 const W = 360, H = 480;
@@ -126,6 +126,59 @@ function failGeo(res, me, loc, retry) {
   wire({ re: home, rt: retry });
 }
 
-route('/myday', async () => ({ html: `${subhead('Mening kunim', 'Davomat', iconbtn('bell', 'Bildirishnomalar', '#/notif'))}<div data-face style="display:flex;flex-direction:column;gap:12px"></div>`,
-  mount(el) { root = el; home().catch(e => toast(e.message, true)); } }));
+route('/myday', async () => ({ html: `${subhead('Mening kunim', 'Davomat', iconbtn('bell', 'Bildirishnomalar', '#/notif'))}<div data-dayface></div><div data-face style="display:flex;flex-direction:column;gap:12px"></div>`,
+  mount(el) { root = el; home().catch(e => toast(e.message, true)); import('./facehome.js').then(m => m.mountHomeFace(el.querySelector('[data-dayface]'), { button: false, asks: false })).catch(() => {}); } }));
+
+// ── Ish safari / javob so'rash / ofisga qaytish (J-TripCapture, J-NotAtWork, J-TripCheck) ──────────────
+// mode: trip (Keldim · safar), moved (safarda yangi joy), leave (javob so'raganman), return (ofisga qaytdim)
+const TRIP_T = { trip: 'Ish safari', moved: 'Yangi joy · ish safari', leave: 'Javob so\'raganman', return: 'Ofisga qaytdim' };
+let scene = '';
+function shrink(file) {
+  return new Promise((res, rej) => { const img = new Image(); const u = URL.createObjectURL(file);
+    img.onload = () => { const k = Math.min(1, 1280 / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u); res(c.toDataURL('image/jpeg', 0.72)); };
+    img.onerror = () => rej(new Error('Rasmni o\'qib bo\'lmadi')); img.src = u; });
+}
+function tripForm(mode) {
+  const needScene = mode === 'trip' || mode === 'moved', needNote = needScene || mode === 'leave';
+  scene = '';
+  set(`${css}<div style="text-align:center"><h2 class="h" style="margin:0;font-size:20px">${esc(TRIP_T[mode])}</h2></div>
+    ${needNote ? card(`<label for="tNote" style="font-size:15px;font-weight:700">${mode === 'leave' ? 'Izoh (ixtiyoriy)' : 'Qayerdasiz?'}</label>
+      <textarea id="tNote" rows="2" maxlength="300" style="border-radius:16px;border:1px solid rgba(22,35,59,0.07);background:rgba(255,255,255,0.85);font-size:14px;padding:10px 12px;resize:none" placeholder="${mode === 'leave' ? 'Masalan: kasal bo\'lib qoldim' : 'Masalan: 21-maktab, Bobur ko\'chasi'}"></textarea>
+      <div style="font-size:12.5px;color:${C.muted}">${mode === 'leave' ? 'Rahbariyat ko\'radi' : 'Qaysi maktab / kollej / universitet, qayerdasiz?'}</div>`, '', 'gap:8px') : ''}
+    ${needScene ? card(`<div style="font-size:15px;font-weight:700">Atrofni rasmga oling</div>
+      <label style="height:150px;border-radius:16px;background:linear-gradient(135deg,#3568C4,#5EC8F2);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-weight:700;cursor:pointer;overflow:hidden;position:relative"><span data-sc style="display:contents"><span style="font-size:30px">◉</span>Orqa kamera</span><input type="file" accept="image/*" capture="environment" data-file style="position:absolute;opacity:0;inset:0"></label>
+      <div style="font-size:12.5px;color:${C.muted}">O'zingizni emas, atrofni rasmga oling</div>`, '', 'gap:8px') : ''}
+    <div style="font-size:12.5px;color:${C.muted};text-align:center">${mode === 'return' ? 'Face ID + Mavr binosi joylashuvi tekshiriladi' : 'Face ID (bino tekshiruvisiz) va GPS joylashuv olinadi'}</div>
+    <div data-err role="alert" style="font-size:13px;color:${C.bad};text-align:center"></div>
+    ${btn(mode === 'trip' ? 'Safarda — Keldim · Face ID' : mode === 'leave' ? 'Face ID va yuborish' : "Face ID'dan o'tish", 'check', 'p', 'data-go')}${btn('Orqaga', '', 's', 'data-bk')}`);
+  const f = root.querySelector('[data-file]');
+  if (f) f.onchange = async () => { try { scene = await shrink(f.files[0]); root.querySelector('[data-sc]').innerHTML = `<img src="${scene}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">`; } catch (e) { toast(e.message, true); } };
+  wire({ bk: () => go('/'), go: () => {
+    const note = root.querySelector('#tNote')?.value.trim() || '';
+    const err = root.querySelector('[data-err]');
+    if (needScene && note.length < 3) { err.textContent = 'Qayerda ekaningizni yozing'; return; }
+    if (needScene && !scene) { err.textContent = 'Atrof rasmini oling'; return; }
+    faceFlow(mode, { action: mode === 'moved' ? 'trip' : mode === 'leave' ? 'leave_claimed' : mode === 'return' ? 'trip_return' : 'trip', note, scene: needScene ? scene : undefined });
+  } });
+}
+async function faceFlow(mode, payload) {
+  stage("Kameraga to'g'ri qarang"); const st = session(); wire({ cancel: () => { st.off = true; st.cam?.stop(); tripForm(mode); } });
+  try {
+    const geo = locate(); st.cam = await camera(); st.alive();
+    const ch = await F('/me/challenge', {}); st.alive();
+    await countdown(3, "Kameraga to'g'ri qarang"); st.alive(); const front = grab(st.cam.v);
+    const t = root.querySelector('.trn'); t.hidden = false; t.dataset.dir = ch.direction; t.textContent = ch.direction === 'left' ? '⟵' : '⟶';
+    await countdown(2, ch.direction === 'left' ? 'Endi boshingizni sekin CHAPGA buring' : "Endi boshingizni sekin O'NGGA buring"); st.alive(); const turned = grab(st.cam.v);
+    st.cam.stop(); st.cam = null; busy('Joylashuv aniqlanmoqda…'); const loc = await geo;
+    if (loc.error) return fail(loc.error, () => tripForm(mode), 'geo');
+    busy('Yuz tekshirilmoqda — 10–20 soniya…');
+    const res = await F('/me/flow', { ...payload, challenge: ch.id, frame: front, turned, location: loc });
+    if (!res.ok) return fail(res.message, () => tripForm(mode), 'face');
+    set(center('✓', mode === 'leave' ? C.brand : C.ok, res.message || 'Qayd etildi', res.clock ? `<div style="font-size:40px;font-weight:800;font-family:'Space Grotesk'">${esc(res.clock)}</div>` : '', btn('Bosh sahifa', '', 's', 'data-re')));
+    wire({ re: () => go('/') });
+  } catch (e) { st.cam?.stop(); if (!e.cancelled) fail(e.message, () => tripForm(mode), 'face'); }
+}
+route('/trip', async (params) => ({ html: `${subhead('Davomat', 'Face ID')}<div data-face style="display:flex;flex-direction:column;gap:12px"></div>`,
+  mount(el) { root = el; const m = (location.hash.split('?')[1] || '').match(/mode=(\w+)/); tripForm(TRIP_T[m?.[1]] ? m[1] : 'trip'); } }));
 export { svg };

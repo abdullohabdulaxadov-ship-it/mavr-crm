@@ -272,22 +272,15 @@ r.get('/my-day', authRequired, h('GET my-day', async req => {
 // Rahbariyat (admin/boshqaruvchi) va xodim yozuvi yo'q akkauntlar uchun qulf yo'q.
 const FACE_LOCK_FREE = ['admin', 'boshqaruvchi'];
 r.get('/face-lock', authRequired, h('GET face lock', async req => {
-    // Qulf faqat FACE_LOCK_ENABLED=1 bo'lsa yoqiladi (rahbar qaroridan keyin).
+    // Qulf va so'rovlar faqat FACE_LOCK_ENABLED=1 bo'lsa (realflow.status o'zi tekshiradi). Rahbariyat — qulfsiz.
     if (process.env.FACE_LOCK_ENABLED !== '1') return { mode: 'none', disabled: true };
-    const key = require('../../js/roleMenu').roleKeyOf(req.user);
-    if (FACE_LOCK_FREE.includes(key)) return { mode: 'none', exempt: true };
-    const { rows: [e] } = await pool.query(`SELECT id FROM hr_employees WHERE login <> '' AND LOWER(login) = LOWER($1) AND COALESCE(status, 'active') <> 'inactive' LIMIT 1`, [String(req.user.email || '')]);
-    if (!e) return { mode: 'none' };
-    const aq = require('../services/attendanceQuery');
-    const day = await aq.employeeDay(e.id, davomat.localNow().date).catch(() => null);
-    const sm = day?.summary; if (!sm || sm.isDayOff || sm.onLeave || !sm.schedule?.start) return { mode: 'none' };
-    const nm = davomat.localNow().minutes; const now = `${String(Math.floor(nm / 60)).padStart(2, '0')}:${String(nm % 60).padStart(2, '0')}`;
-    const st = sm.schedule.start, en = sm.schedule.end;
+    if (FACE_LOCK_FREE.includes(require('../../js/roleMenu').roleKeyOf(req.user))) return { mode: 'none', exempt: true };
+    const st = await require('../services/faceAttendance/realflow').status(pool, req.user);
+    if (!st.linked) return { mode: 'none' };
+    const mode = st.ask === 'start' ? 'in' : /^early/.test(st.ask || '') ? 'early' : /^after/.test(st.ask || '') ? 'out' : 'none';
     const url = `${req.protocol}://${req.get('host')}/jamoa#/myday`;
-    const base = { start: st, end: en, now, in: sm.firstIn || '', out: sm.lastOut || '', url, qr: require('../services/botLinkRequests').qrPath(url) };
-    if (!sm.firstIn) return { ...base, mode: now >= st ? 'in' : 'early' };
-    if (!sm.lastOut && en && now >= en) return { ...base, mode: 'out' };
-    return { ...base, mode: 'none' };
+    return { mode, again: /_again$/.test(st.ask || ''), start: st.schedule?.start || '', end: st.schedule?.end || '', now: st.now, in: st.in, out: st.out,
+        url, qr: mode === 'none' ? null : require('../services/botLinkRequests').qrPath(url) };
 }));
 const remindAt = new Map();
 r.post('/face-lock/remind', ...w, h('POST face remind', async req => {

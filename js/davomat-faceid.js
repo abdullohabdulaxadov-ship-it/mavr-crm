@@ -23,6 +23,17 @@
         if (!res.ok) throw Object.assign(new Error(data.error || 'Xatolik'), { status: res.status, code: data.code });
         return data;
     }
+    // J-HomeFaceCard holati (/davomat sahifasida ham): Keldim / kechikdi / kelmagan / safarda / dam kuni / yakunlandi
+    const TONE = { ok: '#15803D', warn: '#B45309', bad: '#DC2626', vio: '#7C3AED', brand: '#27519F', muted: '#4B5870' };
+    async function dayCard() {
+        const box = document.getElementById('dayCard'); if (!box) return;
+        try {
+            const st = await api('/me/status');
+            if (!st.linked) { box.innerHTML = ''; return; }
+            const c = TONE[st.card.tone] || TONE.muted;
+            box.innerHTML = `<div class="card" style="border-left:4px solid ${c};margin-bottom:12px"><div style="font-size:12px;font-weight:700;color:${c};text-transform:uppercase">Face ID davomat</div><div style="font-size:16px;font-weight:700;margin-top:2px">${esc(st.card.title)}</div>${st.card.sub ? `<div class="muted" style="font-size:12.5px;margin-top:2px">${esc(st.card.sub)}</div>` : ''}</div>`;
+        } catch { box.innerHTML = ''; }
+    }
     function goLogin() { location.href = '/login.html?next=/davomat'; }
 
     // ── Kamera va joylashuv ──────────────────────────────────────────────────
@@ -90,6 +101,7 @@
 
     // ── Bosh ko'rinish ───────────────────────────────────────────────────────
     async function load() {
+        dayCard();
         if (!token()) return goLogin();
         loading('Yuklanmoqda…');
         let me;
