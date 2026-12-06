@@ -674,7 +674,11 @@ ${!converted && shell()?.can('leads.convert') ? `<button type="button" data-dcon
             return;
         }
         shell().setTitle('Lidlar', canStage() ? "Voronka · bosqichlar orasida sudrab o'tkazish · kartada oxirgi izoh" : "Lidlar — faqat ko'rish");
+        // Doska o'z ichida scroll bo'ladi — qayta chizilganda joyi saqlanadi
+        const prevBoard = root.querySelector('.v2-page > .v2-kanban');
+        const keep = prevBoard ? [prevBoard.scrollLeft, prevBoard.scrollTop] : null;
         root.innerHTML = `<div class="v2-page">${tabsHtml('leads')}${toolbar()}${boardHtml()}</div>`;
+        if (keep) { const nb = root.querySelector('.v2-page > .v2-kanban'); if (nb) { nb.scrollLeft = keep[0]; nb.scrollTop = keep[1]; } }
         bindCommon(root); bindBoard(root);
         if (keepSearch) { const s = root.querySelector('#v2LeadSearch'); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
     }

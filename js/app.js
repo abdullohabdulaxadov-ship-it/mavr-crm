@@ -28951,7 +28951,7 @@ const LEAD_COLUMN_STYLES = {
 const LEAD_COLUMN_SETS = {
     english: [
         ['yangi-lidlar',            'Yangi lidlar'],
-        ['boglanishga-urinilmoqda', "Bog'lanishga urinilmoqda"],
+        ['boglanishga-urinilmoqda', "Urinilmoqda"],
         ['malumot-berildi',         "Ma'lumot berildi"],
         ['level-testga-yozildi',    'Level Testga yozildi'],
         ['kelmadi',                 'Kelmadi'],
@@ -28966,7 +28966,7 @@ const LEAD_COLUMN_SETS = {
     ],
     russian: [
         ['yangi-lidlar',            'Yangi lidlar'],
-        ['boglanishga-urinilmoqda', "Bog'lanishga urinilmoqda"],
+        ['boglanishga-urinilmoqda', "Urinilmoqda"],
         ['malumot-berildi',         "Ma'lumot berildi"],
         ['level-testga-yozildi',    'Level Testga yozildi'],
         ['kelmadi',                 'Kelmadi'],
@@ -28981,7 +28981,7 @@ const LEAD_COLUMN_SETS = {
     ],
     pmt: [
         ['yangi-lidlar',            'Yangi lidlar'],
-        ['boglanishga-urinilmoqda', "Bog'lanishga urinilmoqda"],
+        ['boglanishga-urinilmoqda', "Urinilmoqda"],
         ['boglanildi',              "Aloqa o'rnatildi / Saralandi"],
         ['testga-yozildi',          'Testga yozildi'],
         ['testga-kelmadi',          'Testga kelmadi'],

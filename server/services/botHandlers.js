@@ -95,7 +95,7 @@ const STATUS_EMOJI = {
     'not-arrived': '⏳', 'day-off': '🛌', leave: '🌴', 'no-data': '➖', future: '➖',
 };
 const STAGE_LABELS = {
-    'yangi-lidlar': 'Yangi lid', 'boglanishga-urinilmoqda': "Bog'lanishga urinilmoqda",
+    'yangi-lidlar': 'Yangi lid', 'boglanishga-urinilmoqda': "Urinilmoqda",
     boglanildi: "Bog'lanildi", 'malumot-berildi': "Ma'lumot berildi",
     'level-testga-yozildi': 'Level testga yozildi', 'testga-yozildi': 'Testga yozildi',
     kelmadi: 'Kelmadi', 'testga-kelmadi': 'Testga kelmadi', 'test-topshirdi': 'Test topshirdi',

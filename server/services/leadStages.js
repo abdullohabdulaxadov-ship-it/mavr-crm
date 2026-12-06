@@ -11,7 +11,7 @@
 
 const LANGUAGE_STAGES = [
     { id: 'yangi-lidlar', label: 'Yangi lidlar' },
-    { id: 'boglanishga-urinilmoqda', label: "Bog'lanishga urinilmoqda" },
+    { id: 'boglanishga-urinilmoqda', label: "Urinilmoqda" },
     { id: 'malumot-berildi', label: "Ma'lumot berildi" },
     { id: 'level-testga-yozildi', label: 'Level Testga yozildi' },
     { id: 'kelmadi', label: 'Kelmadi' },
@@ -37,7 +37,7 @@ const STAGE_SETS = {
     programming: LANGUAGE_STAGES,
     pmt: [
         { id: 'yangi-lidlar', label: 'Yangi lidlar' },
-        { id: 'boglanishga-urinilmoqda', label: "Bog'lanishga urinilmoqda" },
+        { id: 'boglanishga-urinilmoqda', label: "Urinilmoqda" },
         { id: 'boglanildi', label: "Aloqa o'rnatildi / Saralandi" },
         { id: 'testga-yozildi', label: 'Testga yozildi' },
         { id: 'testga-kelmadi', label: 'Testga kelmadi' },

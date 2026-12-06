@@ -60,7 +60,7 @@
     // ── Kanban ustunlari = eski CRM bosqichlari (leads.status), har kurs uchun o'z ro'yxati va tartibi ──
     // Manba: js/app.js → LEAD_COLUMN_SETS (eski voronka). PMT'dan boshqa kurslar Ingliz tili ro'yxatida.
     const STATUS_LABELS = {
-        'yangi-lidlar': 'Yangi lidlar', 'boglanishga-urinilmoqda': "Bog'lanishga urinilmoqda",
+        'yangi-lidlar': 'Yangi lidlar', 'boglanishga-urinilmoqda': "Urinilmoqda",
         'malumot-berildi': "Ma'lumot berildi", 'boglanildi': "Aloqa o'rnatildi / Saralandi",
         'level-testga-yozildi': 'Level Testga yozildi', 'testga-yozildi': 'Testga yozildi',
         'kelmadi': 'Kelmadi', 'testga-kelmadi': 'Testga kelmadi', 'test-topshirdi': 'Test topshirdi',
