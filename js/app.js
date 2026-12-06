@@ -39334,10 +39334,10 @@ async function openStudyGroupForm(groupId, preset = {}) {
     if (tgSel) {
         // Allowlist (server bilan bir xil qoida): Telegram chat nomida guruh kodi alohida token sifatida bo'lishi shart
         const tgMatch = (title, name) => {
-            const toks = String(name || '').toLowerCase().normalize('NFKC').match(/\p{L}+|\p{N}+/gu) || [];
+            const toks = String(name || '').toLowerCase().normalize('NFKC').replace(/['‘’ʻʼ`]/g, ' ').match(/\p{L}+|\p{N}+/gu) || [];
             if (!toks.length) return false;
             const esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            return new RegExp(`(?<![\\p{L}\\p{N}])${toks.map(esc).join('[\\s\\-–—_·.:/|]*')}(?![\\p{L}\\p{N}])`, 'iu').test(String(title || '').normalize('NFKC'));
+            return new RegExp(`(?<![\\p{L}\\p{N}])${toks.map(esc).join("[\\s\\-–—_·.:/|'‘’ʻʼ`]*")}(?![\\p{L}\\p{N}])`, 'iu').test(String(title || '').normalize('NFKC'));
         };
         const warn = form.querySelector('[data-tgchat-warn]');
         const hint = form.querySelector('[data-tgchat-hint]');
@@ -39364,6 +39364,7 @@ async function openStudyGroupForm(groupId, preset = {}) {
                 c && !c.botAdmin ? `Bot bu guruhda administrator emas — a'zolikni tekshira olmaydi, shuning uchun o'quvchilardan talab qilinmaydi. «${c.title}» guruhida @mavriy_bot ni administrator qiling.` : '',
                 c && c.botAdmin && !c.botCanInvite ? `Botda «Taklif havolasi orqali qoʻshish» huquqi yoʻq — oʻquvchiga havola bera olmaydi, shuning uchun talab qilinmaydi. Bot admin huquqlarida shu bandni yoqing.` : '',
                 other.length ? `Bu Telegram guruh «${other.join('», «')}» guruhiga ham bogʻlangan.` : '',
+                c && String(gName()).replace(/[^\p{L}\p{N}]/gu, '').length <= 1 ? `Guruh nomi juda qisqa («${gName()}») — Telegram nomidagi shu belgiga tasodifan boshqa chat ham mos kelishi mumkin. Guruhga aniqroq kod bering (masalan «A2»).` : '',
             ].filter(Boolean).join(' ');
             warn.hidden = !msg; warn.textContent = msg;
         };
@@ -39375,7 +39376,7 @@ async function openStudyGroupForm(groupId, preset = {}) {
             hint.textContent = !canLink
                 ? "Telegram guruhni faqat admin yoki boshqaruvchi bogʻlaydi (siz uchun faqat koʻrish)."
                 : !chats.length ? "Bot hali birorta guruhga qo'shilmagan. @mavriy_bot ni guruhga qo'shib, administrator qiling — guruh shu ro'yxatda chiqadi."
-                    : `Faqat nomida «${gName()}» boʻlgan Telegram guruhlarni tanlash mumkin (xodim va xizmat chatlari koʻrsatilmaydi). Bogʻlanmasa — oʻquvchidan faqat 2 kanal soʻraladi.`;
+                    : `Nomida «${gName()}» boʻlmagan Telegram guruhlar oʻchiq (tanlab boʻlmaydi). Kanallar va sozlamalarda belgilangan xodim/xizmat chatlari roʻyxatga kirmaydi. Bogʻlanmasa — oʻquvchidan faqat 2 kanal soʻraladi.`;
             tgWarn();
         }).catch(err => {
             if (!form.isConnected) return;

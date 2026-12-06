@@ -157,13 +157,13 @@ async function serviceChatIds() {
 // chegaralari orasidagi «-», «_», «·», «.», bo'sh joy ixtiyoriy («PMT 1» = «PMT-1» = «pmt1»), lekin oldi va
 // orqasida boshqa harf/raqam bo'lmasligi kerak («A2» ≠ «A21», «XA2»).
 function groupCodeTokens(name) {
-    return String(name || '').toLowerCase().normalize('NFKC').match(/\p{L}+|\p{N}+/gu) || [];
+    return String(name || '').toLowerCase().normalize('NFKC').replace(/['‘’ʻʼ`]/g, ' ').match(/\p{L}+|\p{N}+/gu) || [];
 }
 function chatTitleMatchesGroup(title, groupName) {
     const tokens = groupCodeTokens(groupName);
     if (!tokens.length) return false;
     const esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const sep = '[\\s\\-–—_·.:/|]*';
+    const sep = "[\\s\\-–—_·.:/|'‘’ʻʼ`]*";
     const re = new RegExp(`(?<![\\p{L}\\p{N}])${tokens.map(esc).join(sep)}(?![\\p{L}\\p{N}])`, 'iu');
     return re.test(String(title || '').normalize('NFKC'));
 }
@@ -205,33 +205,76 @@ async function botChatStatus(chatId, { force = false } = {}) {
 // Guruh talabi havolasi DOIM bog'langan chatdan (telegramChatId) — bot o'zi qo'shimcha taklif havolasi yaratadi
 // (createChatInviteLink: asosiy havola bekor qilinmaydi), chatId bilan birga guruh yozuviga keshlaydi.
 // Qo'lda yozilgan data.telegramLink ishlatilmaydi (QA bloker: unga xodim chati havolasi qo'yilsa o'quvchilarga ketardi)
-async function botInviteFor(groupId, chatId, data) {
+// Single-flight: bir guruh+chat uchun bir vaqtdagi so'rovlar bitta create/revoke'ni kutadi (12 parallel → 1 create).
+// Holat har safar bazadan qayta o'qiladi (chaqiruvchidagi `data` eskirgan bo'lishi mumkin).
+const inviteFlights = new Map(); // `${groupId}:${chatId}` → Promise<link>
+function botInviteFor(groupId, chatId, data) {
     const cached = data?.telegramBotInvite;
+    const fresh = cached && Date.now() - new Date(cached.at || 0).getTime() < INVITE_TTL_MS;
+    if (fresh && canonChatId(cached.chatId) === canonChatId(chatId) && cached.link && !(data?.telegramBotInvitePending || []).length) return Promise.resolve(cached.link);
+    const key = `${groupId}:${canonChatId(chatId)}`;
+    if (inviteFlights.has(key)) return inviteFlights.get(key);
+    const flight = inviteFlight(groupId, chatId).finally(() => inviteFlights.delete(key));
+    inviteFlights.set(key, flight);
+    return flight;
+}
+async function inviteFlight(groupId, chatId) {
+    const { rows } = await pool.query(`SELECT data->'telegramBotInvite' AS inv, data->'telegramBotInvitePending' AS pending FROM study_groups WHERE id = $1`, [groupId]);
+    const cached = rows[0]?.inv || null;
+    let pending = Array.isArray(rows[0]?.pending) ? rows[0].pending : [];
+    // Oldin bekor qilinmay qolgan havolalarni qayta bekor qilishga urinish
+    if (pending.length) pending = await retryPending(groupId, pending);
     const fresh = cached && Date.now() - new Date(cached.at || 0).getTime() < INVITE_TTL_MS;
     // Chat o'zgarsa yoki 24 soat o'tsa — yangisi (qo'lda bekor qilingan havola ham shu bilan tiklanadi)
     if (fresh && canonChatId(cached.chatId) === canonChatId(chatId) && cached.link) return cached.link;
     const st = await botChatStatus(chatId);
     if (!st.canInvite) return '';
+    let link = '';
     try {
         const r = await tg.call('createChatInviteLink', { chat_id: chatId, name: 'Mavr ilova' });
-        const link = r?.invite_link || '';
-        if (link && cached?.link && cached.chatId) revokeInvite(cached.chatId, cached.link);
-        if (link) {
-            await pool.query(`UPDATE study_groups SET data = data || jsonb_build_object('telegramBotInvite', $2::jsonb) WHERE id = $1`,
-                [groupId, JSON.stringify({ chatId: String(chatId), link, at: new Date().toISOString() })]).catch(() => {});
-        }
-        return link;
+        link = r?.invite_link || '';
     } catch (err) {
         console.error('[bot-chats] createChatInviteLink:', chatId, err.message);
         return '';
     }
+    if (!link) return '';
+    await pool.query(`UPDATE study_groups SET data = data || jsonb_build_object('telegramBotInvite', $2::jsonb) WHERE id = $1`,
+        [groupId, JSON.stringify({ chatId: String(chatId), link, at: new Date().toISOString() })]).catch(() => {});
+    if (cached?.link && cached.chatId && !(await revokeInvite(cached.chatId, cached.link))) {
+        await addPendingRevoke(groupId, [{ chatId: String(cached.chatId), link: cached.link }]);
+    }
+    return link;
+}
+// Bekor qilinmay qolgan (Telegram xatosi) havolalar guruh yozuvida saqlanadi — keyingi safar qayta urinish
+async function addPendingRevoke(groupId, items) {
+    if (!items.length) return;
+    await pool.query(`UPDATE study_groups SET data = jsonb_set(data, '{telegramBotInvitePending}',
+        COALESCE(data->'telegramBotInvitePending', '[]'::jsonb) || $2::jsonb) WHERE id = $1`, [groupId, JSON.stringify(items)]).catch(() => {});
+}
+async function retryPending(groupId, pending) {
+    const left = [];
+    for (const it of pending) if (!(await revokeInvite(it.chatId, it.link))) left.push(it);
+    await pool.query(`UPDATE study_groups SET data = jsonb_set(data, '{telegramBotInvitePending}', $2::jsonb) WHERE id = $1`,
+        [groupId, JSON.stringify(left)]).catch(() => {});
+    return left;
+}
+// Guruh saqlanganda (chat almashdi/uzildi, arxivlandi/o'chirildi): bekor qilish, xato bo'lsa pending'ga
+async function revokeForGroup(groupId, items) {
+    const failed = [];
+    for (const it of items) if (it?.link && !(await revokeInvite(it.chatId, it.link))) failed.push({ chatId: String(it.chatId), link: it.link });
+    await addPendingRevoke(groupId, failed);
+    return failed.length === 0;
 }
 const INVITE_TTL_MS = 24 * 3600 * 1000;
-// Bot yaratgan havolani bekor qilish (chat almashtirilganda/uzilganda, 24 soatlik yangilashda) — xatosi muhim emas
+// Bot yaratgan havolani bekor qilish (chat almashtirilganda/uzilganda, 24 soatlik yangilashda)
 async function revokeInvite(chatId, link) {
     if (!chatId || !link || !tg.isConfigured()) return false;
     try { await tg.call('revokeChatInviteLink', { chat_id: chatId, invite_link: link }, { attempts: 1, timeoutMs: 8000 }); return true; }
-    catch (err) { console.error('[bot-chats] revokeChatInviteLink:', chatId, err.message); return false; }
+    catch (err) {
+        // Havola allaqachon bekor qilingan / topilmagan — qayta urinishdan foyda yo'q
+        if (/INVITE_HASH_EXPIRED|invite link.*(revoked|not found|expired)|chat not found/i.test(err.message)) return true;
+        console.error('[bot-chats] revokeChatInviteLink:', chatId, err.message); return false;
+    }
 }
 // Guruhga chatni bog'lash mumkinmi (saqlash va CRM ro'yxati uchun yagona qoida)
 async function chatLinkProblem(chatId, groupName) {
@@ -355,4 +398,4 @@ function promptText(missing, isStudent) {
         + `\n\nA'zo bo'lgach «✅ A'zo bo'ldim — tekshirish» ni bosing. ${isStudent ? 'Ilova' : "CRM"} shundan keyin ochiladi.`;
 }
 
-module.exports = { CHATS, audiencesOf, studentGroupChats, botChatStatus, forgetChat, serviceChatIds, chatsWord, canonChatId, isServiceLink, chatTitleMatchesGroup, chatLinkProblem, revokeInvite, resolvedChats, requiredFor, check, forget, saveMapping, settings, promptMarkup, promptText };
+module.exports = { CHATS, audiencesOf, studentGroupChats, botChatStatus, forgetChat, serviceChatIds, chatsWord, canonChatId, isServiceLink, chatTitleMatchesGroup, chatLinkProblem, revokeInvite, revokeForGroup, _botInviteFor: botInviteFor, resolvedChats, requiredFor, check, forget, saveMapping, settings, promptMarkup, promptText };

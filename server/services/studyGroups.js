@@ -648,7 +648,7 @@ function canLinkTelegramChat(user) {
 async function saveGroup({ id = null, input, actor, force = false, user = null }) {
     let revokeAfter = null;
     const result = await saveGroupTx({ id, input, actor, force, user, setRevoke: v => { revokeAfter = v; } });
-    if (revokeAfter) await require('./botRequiredChats').revokeInvite(revokeAfter.chatId, revokeAfter.link);
+    if (revokeAfter) await require('./botRequiredChats').revokeForGroup(revokeAfter.groupId, [revokeAfter]);
     return result;
 }
 
@@ -712,7 +712,12 @@ async function saveGroupTx({ id, input, actor, force, user, setRevoke }) {
             }
             // Eski chat uchun bot yaratgan havola bekor qilinadi (tranzaksiyadan keyin)
             const oldInvite = prevRow?.data?.telegramBotInvite;
-            if (oldInvite?.link) revokeAfter = { chatId: oldInvite.chatId || prevChat, link: oldInvite.link };
+            if (oldInvite?.link) revokeAfter = { groupId: id, chatId: oldInvite.chatId || prevChat, link: oldInvite.link };
+            delete data.telegramBotInvite;
+        }
+        // Guruh arxivlandi — bot yaratgan havola bekor qilinadi (chat bog'lanishi saqlanadi; qayta ochilsa yangisi yaratiladi)
+        if (prevRow && data.archived && !prevRow.data?.archived && data.telegramBotInvite?.link) {
+            revokeAfter = { groupId: id, chatId: data.telegramBotInvite.chatId || prevChat, link: data.telegramBotInvite.link };
             delete data.telegramBotInvite;
         }
         const groupId = id || newId('g_');
@@ -746,9 +751,11 @@ async function saveGroupTx({ id, input, actor, force, user, setRevoke }) {
 }
 
 async function deleteGroup(id, actor) {
-    return tx(async client => {
+    let inv = null;
+    const out = await tx(async client => {
         const row = await lockGroup(client, id);
         const group = rowToGroup(row);
+        inv = row.data?.telegramBotInvite?.link ? row.data.telegramBotInvite : null;
         await client.query('UPDATE study_groups SET deleted_at = now(), updated_at = now() WHERE id = $1', [id]);
         await client.query(
             `UPDATE study_group_members SET status = 'archived', end_date = COALESCE(end_date, $2::date),
@@ -762,6 +769,9 @@ async function deleteGroup(id, actor) {
         await logEvent(client, { groupId: id, kind: 'group-deleted', text: `Guruh o'chirildi: ${group.name}`, actor });
         return { salesChanges };
     });
+    // Guruh o'chirildi — bot yaratgan havola bekor qilinadi (xato bo'lsa pending'da qoladi)
+    if (inv) await require('./botRequiredChats').revokeForGroup(id, [{ chatId: inv.chatId, link: inv.link }]);
+    return out;
 }
 
 async function togglePin(id, userId) {

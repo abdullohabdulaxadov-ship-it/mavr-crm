@@ -12,6 +12,7 @@ const botGroups = [{ chat_id: '-100500000009', title: 'Boshqaruv A3', kind: 'sup
     { chat_id: '-100500000013', title: 'Mavr HR jamoasi', kind: 'supergroup' }, { chat_id: '-100500000014', title: 'A2 · Mavr English', kind: 'supergroup' },
     { chat_id: '-100500000015', title: 'Ustozlar bilan B1', kind: 'supergroup' }, { chat_id: '-100500000016', title: 'Marketing & Target', kind: 'supergroup' }];
 const noInvite = new Set();
+let revokeFails = false;
 let botUserQueries = 0;
 const updates = [];
 const pool = {
@@ -26,7 +27,18 @@ const pool = {
         if (/UPDATE bot_groups/.test(sql)) return { rows: [] };
         if (/FROM bot_users/.test(sql)) { botUserQueries++; return { rows: [{ telegram_id: 777, username: '', active: true, blocked: false, linked_at: null }] }; }
         if (/FROM study_group_members/.test(sql)) return { rows: groups.filter(g => g.student === params[0]).map(g => ({ id: g.id, data: g.data })) };
-        if (/UPDATE study_groups/.test(sql)) { updates.push(params); return { rows: [] }; }
+        if (/SELECT data->'telegramBotInvite' AS inv/.test(sql)) {
+            const g = groups.find(x => x.id === params[0]);
+            return { rows: g ? [{ inv: g.data.telegramBotInvite || null, pending: g.data.telegramBotInvitePending || null }] : [] };
+        }
+        if (/UPDATE study_groups/.test(sql)) {
+            updates.push(params);
+            const g = groups.find(x => x.id === params[0]);
+            if (g && /'telegramBotInvite', \$2/.test(sql)) g.data.telegramBotInvite = JSON.parse(params[1]);
+            else if (g && /\|\| \$2::jsonb\) WHERE/.test(sql)) g.data.telegramBotInvitePending = [...(g.data.telegramBotInvitePending || []), ...JSON.parse(params[1])];
+            else if (g && /telegramBotInvitePending/.test(sql)) g.data.telegramBotInvitePending = JSON.parse(params[1]);
+            return { rows: [] };
+        }
         throw new Error('kutilmagan SQL: ' + sql);
     },
 };
@@ -47,7 +59,7 @@ tg.call = async (method, p) => {
     }
     if (method === 'createChatInviteLink') return { invite_link: `https://t.me/+bot${String(p.chat_id).slice(-1)}` };
     if (method === 'getChat') { const g = botGroups.find(r => String(r.chat_id) === String(p.chat_id)); if (!g) throw new Error('chat not found'); return { id: p.chat_id, title: g.title, type: g.kind }; }
-    if (method === 'revokeChatInviteLink') return { invite_link: p.invite_link, is_revoked: true };
+    if (method === 'revokeChatInviteLink') { if (revokeFails) throw new Error('Too Many Requests: retry later'); return { invite_link: p.invite_link, is_revoked: true }; }
     throw new Error('kutilmagan Telegram chaqiruvi: ' + method);
 };
 const rc = require('../server/services/botRequiredChats');
@@ -248,4 +260,44 @@ test('force throttle: throttled bayrog\'i va retryAfterMs', async () => {
     assert.ok(!a.throttled);
     assert.equal(b.throttled, true);
     assert.ok(b.retryAfterMs > 0 && b.retryAfterMs <= 5000);
+});
+
+test('single-flight: 12 parallel so\'rov → 1 create, 1 revoke', async () => {
+    groups.length = 0;
+    const old = new Date(Date.now() - 25 * 3600 * 1000).toISOString();
+    const data = { name: 'A2', telegramChatId: '-100500000014', telegramBotInvite: { chatId: '-100500000014', link: 'https://t.me/+eski2', at: old } };
+    groups.push({ id: 'gP', student: 's11', data });
+    calls.length = 0;
+    const links = await Promise.all(Array.from({ length: 12 }, () => rc._botInviteFor('gP', '-100500000014', JSON.parse(JSON.stringify(data)))));
+    assert.equal(new Set(links).size, 1);
+    assert.equal(calls.filter(([m]) => m === 'createChatInviteLink').length, 1);
+    assert.equal(calls.filter(([m]) => m === 'revokeChatInviteLink').length, 1);
+    // Keyingi chaqiruv (eskirgan data bilan ham) bazadagi yangi havolani oladi — yangi create yo'q
+    calls.length = 0;
+    assert.equal(await rc._botInviteFor('gP', '-100500000014', data), links[0]);
+    assert.equal(calls.filter(([m]) => m === 'createChatInviteLink').length, 0);
+});
+
+test('revoke xato bersa eski havola pending\'da qoladi va keyin qayta bekor qilinadi', async () => {
+    groups.length = 0;
+    const old = new Date(Date.now() - 25 * 3600 * 1000).toISOString();
+    groups.push({ id: 'gQ', student: 's12', data: { name: 'A2', telegramChatId: '-100500000014', telegramBotInvite: { chatId: '-100500000014', link: 'https://t.me/+eski3', at: old } } });
+    revokeFails = true;
+    await rc._botInviteFor('gQ', '-100500000014', groups[0].data);
+    assert.deepEqual(groups[0].data.telegramBotInvitePending.map(x => x.link), ['https://t.me/+eski3']);
+    assert.equal(await rc.revokeForGroup('gQ', [{ chatId: '-100500000014', link: 'https://t.me/+eski4' }]), false);
+    assert.equal(groups[0].data.telegramBotInvitePending.length, 2);
+    revokeFails = false;
+    calls.length = 0;
+    await rc._botInviteFor('gQ', '-100500000014', groups[0].data);
+    assert.deepEqual(calls.filter(([m]) => m === 'revokeChatInviteLink').map(([, p]) => p.invite_link).sort(), ['https://t.me/+eski3', 'https://t.me/+eski4']);
+    assert.equal(groups[0].data.telegramBotInvitePending.length, 0);
+});
+
+test("nom mosligi: o'zbekcha apostroflar («O‘quvchilar», «Oʻ», «O'»)", () => {
+    const m = rc.chatTitleMatchesGroup;
+    assert.equal(m("O'quvchilar A2", 'O‘quvchilar A2'), true);
+    assert.equal(m('Oʻquvchilar · A2', "O'quvchilar A2"), true);
+    assert.equal(m('O’quvchilar A2', 'Oʻquvchilar A2'), true);
+    assert.equal(m('Ustozlar', "O'quvchilar A2"), false);
 });
