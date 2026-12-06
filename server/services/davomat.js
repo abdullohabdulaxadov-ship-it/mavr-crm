@@ -39,7 +39,12 @@ async function getSettings() {
     return calc.normalizeAttendanceSettings(await readJson('attendanceSettings', {}));
 }
 
-async function saveSettings(raw, author) {
+// O'z vaqtini qo'lda kiritish ruxsatini (selfReportTime) faqat admin/boshqaruvchi o'zgartiradi
+const SELF_REPORT_ROLES = new Set(['admin', 'boshqaruvchi', 'boshliq']);
+function canEditSelfReport(user) { return Boolean(user) && SELF_REPORT_ROLES.has(user.role) && user.realRole !== 'administrator'; }
+
+async function saveSettings(raw, author, user = null) {
+    if (user && !canEditSelfReport(user)) raw = { ...(raw || {}), selfReportTime: (await getSettings()).selfReportTime };
     const settings = calc.normalizeAttendanceSettings({ ...raw, updatedAt: new Date().toISOString(), updatedBy: author || '' });
     await writeJson('attendanceSettings', settings);
     bus.emit('event', { type: 'settings' });

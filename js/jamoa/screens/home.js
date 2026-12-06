@@ -2,6 +2,7 @@
 import { route, store, api, esc, go, fmt, money, dateLabel, todayStr, iso, monthKey, monthName, debounce, CAB_NAMES, CAB_TO_ROLE, cached, tk } from '../core.js';
 import { statBox, statCard, card, sect, row, pill, kpi, grid, avatar, tile, svg, C, T, btn, bar, kv, chev, iconbtn, mtile, empty, IMG, tophead, backhead, search, STU_G, wirehead } from '../ui.js';
 import { allLeads, mgrStats, stPill, closedAmount, inMonth, myManagerId, mgrName, COLS, stLabel } from './sales.js';
+import { cardHtml } from './facehome.js';
 import { groupsList, daysLabel, endTime, todayWd, staffName } from './teach.js';
 
 const first = n => String(n || '').trim().split(/\s+/)[0] || '';
@@ -18,7 +19,13 @@ const hhmm = v => { const d = tk(v); return isNaN(d) ? '' : `${String(d.getHours
 const isToday = v => v && iso(new Date(v)) === iso();
 const notifCount = () => allLeads().filter(l => isToday(l.createdAt) && (store.cab !== 'sales' || l.managerId === myManagerId())).length;
 
+// J-HomeFaceCard: hamma kabinetlarda tepada Face ID kartasi (+ so'rovlar, FACE_LOCK_ENABLED bo'lsa)
 route('/', async () => {
+  const r = await cabHome();
+  const html = `<div data-homeface>${cardHtml(null)}</div>${r?.html || ''}`;
+  return { ...r, html, mount(el) { r?.mount?.(el); import('./facehome.js').then(m => m.mountHomeFace(el.querySelector('[data-homeface]'))).catch(() => {}); } };
+});
+async function cabHome() {
   const cab = store.cab;
   if (cab === 'admin') return adminHome();
   if (cab === 'rop') return ropHome();
@@ -31,7 +38,7 @@ route('/', async () => {
   if (cab === 'manager') return managerHome();
   if (cab === 'cleaner') return cleanerHome();
   return adminHome();
-});
+}
 
 // ── V2: Boshqaruvchi va Tozalovchi (J2-ManagerHome, J2-CleanerHome) ────────
 async function managerHome() { return (await import('./opsV2.js')).managerHome(); }

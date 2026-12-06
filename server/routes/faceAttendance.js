@@ -30,6 +30,13 @@ router.post('/me/challenge', handle(req => service.challenge(pool, req.user)));
 router.post('/me/face', handle(req => service.submitOwnFace(pool, analyzer, req.user, req.body)));
 router.post('/me/check', handle(req => service.check(pool, analyzer, req.user, req.body, meta(req))));
 
+// Real hayot oqimi (realflow.js): holat/so'rov, xodim javoblari, rahbariyat ro'yxati va qarorlari
+const flow = require('../services/faceAttendance/realflow');
+router.get('/me/status', handle(req => flow.status(pool, req.user)));
+router.post('/me/flow', handle(req => flow.action(pool, analyzer, req.user, req.body, meta(req))));
+router.get('/outside', handle(async req => ({ items: await flow.outsideList(pool, req.user, String(req.query.date || '')) })));
+router.post('/outside/:id/review', handle(req => flow.review(pool, req.user, req.params.id, req.body)));
+
 router.get('/settings', handle(async req => {
     if (!service.canManage(req.user)) throw Object.assign(new Error('Ruxsat yo‘q'), { status: 403 });
     return { settings: await service.getSettings(pool), yourIp: meta(req).ip };

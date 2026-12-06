@@ -292,7 +292,7 @@
                 const sc = sched.get(String(k.employeeId));
                 return sc?.lateMinutes > 0 ? `keldi · ${sc.lateMinutes} daq kechikdi` : 'keldi · Face ID ✓ · binoda';
             };
-            live.insertAdjacentHTML('beforeend', ev.map((k, i) => { const e = byId.get(k.employeeId); return `<div style="display: flex; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid rgba(22,35,59,0.07)">${avatarImg(e.name, e.id, e.avatar, 30)}<div style="flex: 1; font-size: 13px"><b>${esc(String(e.name).split(' ')[0])}</b> ${esc(txt(k, i, marks))}</div><span style="font-size: 12px; color: #4A5873">${esc(k.time)}</span></div>`; }).join('') || '<div style="padding: 9px 0; border-top: 1px solid rgba(22,35,59,0.07); font-size: 13px; color: #4A5873">Hozircha Face ID belgisi yo‘q</div>');
+            live.insertAdjacentHTML('beforeend', ev.map((k, i) => { const e = byId.get(k.employeeId); return `<div style="display: flex; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid rgba(22,35,59,0.07)">${avatarImg(e.name, e.id, e.avatar, 30)}<div style="flex: 1; font-size: 13px"><b>${esc(String(e.name).split(' ')[0])}</b> ${esc(txt(k, i, marks))}${k.selfReported ? `<div style="font-size: 11.5px; color: #4A5873">qo‘lda kiritilgan · Face ID ${esc(k.verifiedTime)}</div>` : ''}</div><span style="font-size: 12px; color: #4A5873">${esc(k.time)}</span></div>`; }).join('') || '<div style="padding: 9px 0; border-top: 1px solid rgba(22,35,59,0.07); font-size: 13px; color: #4A5873">Hozircha Face ID belgisi yo‘q</div>');
         }
         const late1 = per.filter(x => x.late)[0], abs1 = per.filter(x => x.absent)[0];
         kpis(el, [[`${per.filter(x => x.inn).length}/${total}`, 'Face ID belgisi'], [String(per.filter(x => x.inn && !x.late).length), `${String(Math.floor(lim / 60)).padStart(2, '0')}:${String(lim % 60).padStart(2, '0')} gacha`], [String(per.filter(x => x.late).length), late1 ? `${String(late1.e.name).split(' ')[0]} · ${late1.sc.lateMinutes} daq` : '—'], [String(per.filter(x => x.lunch).length), 'hozir'], [String(per.filter(x => x.absent).length), abs1 ? `${String(abs1.e.name).split(' ')[0]}${ATT.day === 0 ? ' · hali kelmagan' : ' · sababi yo‘q'}` : '—']]);
@@ -302,6 +302,8 @@
         // Excel eksport (CSV, Excel ochadi)
         onBtn(el, 'Excel', () => csv(`davomat-${date}.csv`, ['Xodim', "Bo'lim", 'Grafik', 'Keldi', 'Tushlik', 'Ketdi', 'Kechikish (daq)', 'Holat'], sorted.map(x => [x.e.name, ROLE(x.e.role), x.sc ? `${x.sc.start}-${x.sc.end}` : '', x.inn?.time || '', x.brk?.time || '', x.out?.time || '', x.late ? x.sc.lateMinutes : 0, x.out ? 'Ketdi' : x.lunch ? 'Tushlikda' : x.late ? 'Kechikdi' : x.inn ? 'Ishda' : 'Kelmadi'])));
         onBtn(el, 'Bino va radius', () => old('hr', { hrSection: 'davomat' }));
+        // D-H2c: «Tashqarida / javob so'raganlar» (ish safari, javob so'ragan, ruxsatsiz) — js/face-outside.js
+        window.MavrFaceOutside?.render(el, date);
     }
 
     // ── D-H4: HR · Ruxsatlar ─────────────────────────────────────────────────
