@@ -2939,7 +2939,7 @@ module.exports = {
     canLinkTelegramChat,
     setGroupSlot,
     V2_ROOM_NUMBERS, ROOM_CAPACITY, LESSON_SLOTS, TELEGRAM_LINK_RE, migrateRoomsV2, setTelegramLinks, setTelegramLinksReport, telegramNameKey,
-    groupsForUser, hrIdsForUser, groupLessonFacts,
+    groupsForUser, hrIdsForUser, groupLessonFacts, balancesFor,
     GRADE_MIN, GRADE_MAX, MATERIAL_KINDS, EXAM_MAX_SCORE,
     getGrades, setGrade, listExams, createExam, saveExamResults, deleteExam, listMaterials, addMaterial, deleteMaterial,
     setParentContact, notifyParents, runAbsenceJobs, deliveryQueue, resolveDelivery, runDailyJobs, startStudyScheduler, teachersReport, importFromModme,

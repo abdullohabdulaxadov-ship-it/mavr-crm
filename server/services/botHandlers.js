@@ -1216,6 +1216,18 @@ async function handleMessage(message) {
 
     const text = String(message.text || '').trim();
     const command = /^\/(\w+)/.exec(text)?.[1] || '';
+    // Bayram/tadbir e'loni: rahbariyat «/guruhlarga <matn>» → barcha bog'langan o'quv guruhlariga (botStudentMsgs.broadcast)
+    if (command === 'guruhlarga') {
+        const me = await ident.getBotUser(from.id);
+        if (!me || !me.active || me.role !== 'admin') { await tg.sendMessage(chat.id, "Bu buyruq faqat rahbariyat uchun."); return null; }
+        const body = text.replace(/^\/guruhlarga(@\w+)?\s*/, '').trim();
+        if (!body) { await tg.sendMessage(chat.id, "E'lon matnini buyruqdan keyin yozing:\n<code>/guruhlarga Ertaga Mustaqillik kuni munosabati bilan darslar bo'lmaydi</code>"); return null; }
+        if (body.length > 1500) { await tg.sendMessage(chat.id, "Matn juda uzun (1500 belgigacha)."); return null; }
+        const r = await require('./botStudentMsgs').broadcast(body, `${chat.id}:${message.message_id}`);
+        if (r.duplicate) return null;
+        await tg.sendMessage(chat.id, `✅ E'lon ${r.ok}/${r.total} ta o'quv guruhiga yuborildi.`);
+        return null;
+    }
     // CRM / Student App'dagi bir martalik havola (ul_/sl_) — raqamsiz ulash (Domwork sxemasi)
     if (linkRequests.isLinkStart(text)) {
         const result = await linkRequests.claim(message);

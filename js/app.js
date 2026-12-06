@@ -15823,8 +15823,8 @@ const BOT_NOTIFY_LABELS = {
     leadReminders: 'Lid eslatmalari (menejerga)', lessonReminder: 'Dars oldi eslatmasi (ustozga)',
     attendanceNotMarked: "Davomat belgilanmadi eslatmasi", paymentCreated: "To'lov tushdi (rahbariyatga)",
     salesWin: "Sotuv g'alabasi (guruhga)", groupMotivation: 'Kunlik motivatsion xabar (guruhga)',
-    dailyReport: 'Kunlik katta hisobot', studentPayment: "O'quvchiga to'lov eslatmasi",
-    studentAbsence: "O'quvchiga davomat ogohlantirishi", leaveRequests: "Ruxsat so'rovlari",
+    dailyReport: 'Kunlik katta hisobot', studentPayment: "O'quvchiga to'lov eslatmasi (to'lov kuni va 3 kun o'tib, 10:00)",
+    studentAbsence: "O'quvchiga: darsga kelmadi (2 marta ketma-ket — ustozga ham)", leaveRequests: "Ruxsat so'rovlari",
     groupDailySummary: 'Kun yakuni (umumiy guruhga)', groupSalesSummary: "Kunlik sotuv natijasi (sotuv guruhiga)",
     assistantSessions: "Yordamchi ustozga: yangi yozilish, bekor, eslatma",
     studyLessonReminder: "O'quv guruhiga: dars eslatmasi", studyAttendance: "O'quv guruhiga: davomat natijasi (faqat sonlar)",
@@ -15833,6 +15833,10 @@ const BOT_NOTIFY_LABELS = {
     teamAwards: "Sotuv yetakchilari (20:30; bitimlar va summa bo'yicha 2 nominatsiya, summa yozilmaydi)",
     teachersNewStudent: "Exchange guruhiga: yangi o'quvchi va sinov darsi (ustoz belgilanadi)", teachersAttendance: "Exchange: davomat eslatmasi har 2 daq; 10 daqiqada Boshqaruv va Qabulxonaga",
     groupWatch: "ROP/rahbariyatga: botsiz o'quv guruhlari (10:00)", offboard: "Ishdan ketgan xodimni xodim guruhlaridan chiqarish",
+    studentHomework: "O'quvchiga: uy vazifasi bajarilmagan (19:00)", studentGrade: "O'quvchiga: ustoz baholadi",
+    studentTrial: "O'quvchiga: sinov darsi kuni ertalab eslatma", studentMonth: "O'quvchiga: oylik natija (oy oxiri 19:00)",
+    parentWeekly: "Ota-onaga: haftalik hisobot (shanba 19:30)", groupExamTop: "O'quv guruhiga: imtihonda top-3",
+    groupSchedule: "O'quv guruhiga: dars jadvali o'zgardi", groupMonth: "O'quv guruhiga: oy yakuni va oy yulduzi",
     salesCoach: "Sotuv menejeriga: 15:00 muddati o'tgan lidlar turtkisi", ropLive: "ROP'ga: har soat lidlar holati (10:00–20:00)",
 };
 const _bot = { status: null, users: [], groups: [], loading: false };
