@@ -126,8 +126,10 @@ router.get('/telegram-chats', manage, handle('GET /api/groups/telegram-chats', a
 
 router.get('/:id', view, handle('GET /api/groups/:id', req => sg.getGroupDetail(req.params.id, req.user)));
 
+// effectiveFrom — dars kunlari o'zgarsa yangi kunlar qaysi sanadan amal qiladi (standart: bugun, kelajak — yo'q); tarix data.scheduleHistory
 router.put('/:id', manage, clientVersionRequired,
-    handle('PUT /api/groups/:id', async req => ({ ok: true, ...(await sg.saveGroup({ id: req.params.id, input: req.body?.group, actor: actorName(req), force: Boolean(req.body?.force), user: req.user })) })));
+    handle('PUT /api/groups/:id', async req => ({ ok: true, ...(await sg.saveGroup({ id: req.params.id, input: req.body?.group, actor: actorName(req), force: Boolean(req.body?.force), user: req.user,
+        effectiveFrom: req.body?.effectiveFrom ?? req.body?.group?.effectiveFrom ?? null })) })));
 
 // J-AcadGroupEdit: xona + Telegram (sotuv raqamli guruhidan yaratilgan guruh uchun ham)
 router.patch('/:id/slot', manage, clientVersionRequired,

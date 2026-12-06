@@ -92,7 +92,7 @@ function createService({ pool, groups, upsertLeadWithClient, ensure = () => {} }
             const group = groupRow.data || {};
             if (group.archived || group.startDate && selection.date < group.startDate
                 || group.endDate && selection.date > group.endDate
-                || !Array.isArray(group.weekdays) || !group.weekdays.includes(groups.dateWeekday(selection.date))
+                || !Array.isArray(group.weekdays) || !groups.daysOn(group, selection.date).includes(groups.dateWeekday(selection.date))
                 || group.timeStart !== selection.time) throw fail('Sinov kuni yoki vaqt guruh jadvaliga mos emas', 409);
             const { rows: [savedSettings] } = await client.query("SELECT data FROM json_data WHERE key = 'studySettings'");
             const settings = savedSettings?.data || {};

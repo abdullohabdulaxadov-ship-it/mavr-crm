@@ -50,6 +50,21 @@ function guardTopEmployee(user, emp) {
     if (!SV2().seesTopPay(user) && isTopEmployee(emp)) throw fail(TOP_SECRET, 403);
 }
 
+// student-percent + attendanceOnly: «keldi/kechikdi» soni guruh|o'quvchi|oy bo'yicha — faqat dars kunlari (tarixli) va a'zolik davri
+// (groupLessonFacts bilan bir xil qoida: memberCoversDate va muzlatilmagan). Dars kuni bo'lmagan sanadagi belgi sanalmaydi.
+function presentCounts(rows, groupById, members, groups) {
+    const out = new Map();
+    for (const row of rows) {
+        const group = groupById.get(row.group_id);
+        if (!group || !groups.isLessonDate(group, row.date)) continue;
+        if (!members.some(m => m.groupId === row.group_id && m.studentId === row.student_id
+            && groups.memberCoversDate(m, row.date) && !groups.isFrozenOn(m, row.date))) continue;
+        const key = `${row.group_id}|${row.student_id}|${row.date.slice(0, 7)}`;
+        out.set(key, (out.get(key) || 0) + 1);
+    }
+    return out;
+}
+
 function createService({ pool, groups = require('./studyGroups'),
     ensurePenalties = () => require('./penalties').ensurePenaltyTable() }) {
     let schemaReady;
@@ -425,12 +440,10 @@ function createService({ pool, groups = require('./studyGroups'),
             if (ledger.length > 50000) { issues.push('teacher-ledger-too-large'); return items; }
             const cashRows = effectiveCashEntries(ledger, approvedPeriods, end);
             const refundAllocations = await refundAllocationMap(c, cashRows);
-            const { rows: attendance } = await c.query(`SELECT group_id,student_id,to_char(date,'YYYY-MM') AS month,
-                count(*)::int AS present_count FROM study_attendance
-                WHERE group_id=ANY($1::text[]) AND date <= $2::date AND status IN ('present','late')
-                GROUP BY group_id,student_id,to_char(date,'YYYY-MM')`, [ids, end]);
-            const present = new Map(attendance.map(row => [`${row.group_id}|${row.student_id}|${row.month}`,
-                row.present_count]));
+            const { rows: attendance } = await c.query(`SELECT group_id,student_id,date::text AS date FROM study_attendance
+                WHERE group_id=ANY($1::text[]) AND date <= $2::date AND status IN ('present','late')`, [ids, end]);
+            // Faqat sanadagi grafik (dars kunlari tarixi) bo'yicha dars kuni + o'quvchi o'sha kuni guruhda va muzlatilmagan
+            const present = presentCounts(attendance, groupById, members, groups);
             const byMember = new Map();
             for (const row of cashRows) {
                 if (!byMember.has(row.member_id)) byMember.set(row.member_id, []);
@@ -756,4 +769,4 @@ function createService({ pool, groups = require('./studyGroups'),
         approve, markPaid, ownEmployeeId };
 }
 
-module.exports = { createService, employeeRole, approvedRole };
+module.exports = { createService, employeeRole, approvedRole, presentCounts };
