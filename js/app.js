@@ -14286,7 +14286,7 @@ function attPerDayFields(prefix, s) {
     const days = s.days || {};
     const has = Object.keys(days).length > 0;
     const shiftRow = (sh, k) => `<span class="att-perday-shift" data-att-shift>
-        <input type="time" class="form-control" data-att-shift-start value="${escapeHtml(sh.start || '')}" aria-label="Smena boshlanishi"><span>–</span>
+        <span class="att-perday-or">yoki</span><input type="time" class="form-control" data-att-shift-start value="${escapeHtml(sh.start || '')}" aria-label="Smena boshlanishi"><span>–</span>
         <input type="time" class="form-control" data-att-shift-end value="${escapeHtml(sh.end || '')}" aria-label="Smena tugashi">
         <button type="button" class="btn-ghost" data-att-shift-del aria-label="Smenani o'chirish">✕</button></span>`;
     const rows = ATT_WEEKDAYS.map((w, i) => {
@@ -14306,15 +14306,17 @@ function attPerDayFields(prefix, s) {
                 <input type="time" class="form-control" data-att-perday-start value="${escapeHtml(o?.start || s.start || '')}" aria-label="${w} — boshlanishi"><span>–</span>
                 <input type="time" class="form-control" data-att-perday-end value="${escapeHtml(o?.end || s.end || '')}" aria-label="${w} — tugashi">
                 <label class="att-perday-lunch"><input type="number" class="form-control" min="0" max="240" step="1" data-att-perday-lunch value="${escapeHtml(String(o?.lunchMinutes ?? s.lunchMinutes ?? ''))}" aria-label="${w} — tushlik (daq)"><span>daq tushlik</span></label>
-                <span data-att-shifts>${extra.map(shiftRow).join('')}</span>
-                <button type="button" class="btn-ghost" data-att-shift-add>+ muqobil smena</button>
+                <span class="att-perday-alt"><span class="att-perday-shifts" data-att-shifts>${extra.map(shiftRow).join('')}</span>
+                <button type="button" class="btn-ghost" data-att-shift-add>+ muqobil smena</button></span>
             </span>
             <span class="att-perday-note att-muted">${mode === 'off' ? 'Dam olish kuni' : `${escapeHtml(s.start || '')}–${escapeHtml(s.end || '')}`}</span>
         </div>`;
     }).join('');
     return `<div class="att-perday" data-att-perday="${prefix}">
-        <label class="att-day att-dept-toggle"><input type="checkbox" data-att-perday-toggle="${prefix}"${has ? ' checked' : ''}><span><strong>Kunlar bo'yicha alohida vaqt</strong> (masalan payshanba 14:00–18:00; «+ muqobil smena» — xodim o'sha kuni smenani o'zi tanlaydi)</span></label>
-        <div class="att-perday-body" data-att-perday-body="${prefix}"${has ? '' : ' hidden'}>${rows}</div>
+        <label class="att-day att-dept-toggle"><input type="checkbox" data-att-perday-toggle="${prefix}"${has ? ' checked' : ''}><span><strong>Kunlar bo'yicha alohida vaqt</strong> <span class="att-muted">— masalan payshanba 14:00–18:00</span></span></label>
+        <div class="att-perday-body" data-att-perday-body="${prefix}"${has ? '' : ' hidden'}>${rows}
+            <p class="att-perday-hint"><strong>Muqobil smena qanday hisoblanadi:</strong> xodim o'sha kuni smenani o'zi tanlaydi. Birinchi «Keldim» vaqtiga eng yaqin smena hisoblanadi; ruxsat etilgan kechikishdan o'tsa — jarima. Masalan 08:05 → 08:00–12:00 (vaqtida), 14:25 → 14:00–18:00 (25 daq kechikish).</p>
+        </div>
     </div>`;
 }
 
@@ -14343,7 +14345,7 @@ function attWirePerDay(root, prefix) {
         row.querySelector('[data-att-shift-add]').addEventListener('click', () => {
             const holder = row.querySelector('[data-att-shifts]');
             holder.insertAdjacentHTML('beforeend', `<span class="att-perday-shift" data-att-shift>
-                <input type="time" class="form-control" data-att-shift-start value="14:00" aria-label="Smena boshlanishi"><span>–</span>
+                <span class="att-perday-or">yoki</span><input type="time" class="form-control" data-att-shift-start value="14:00" aria-label="Smena boshlanishi"><span>–</span>
                 <input type="time" class="form-control" data-att-shift-end value="18:00" aria-label="Smena tugashi">
                 <button type="button" class="btn-ghost" data-att-shift-del aria-label="Smenani o'chirish">✕</button></span>`);
             wireDel(holder.lastElementChild);
