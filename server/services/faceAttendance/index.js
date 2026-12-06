@@ -146,7 +146,7 @@ function withLock(key, fn) {
 // ── Yuz namunasi ─────────────────────────────────────────────────────────────
 
 // 2-3 ta to'g'ri qaragan kadr: hammasida bitta yuz va bir-biriga mos bo'lishi shart.
-async function buildDescriptors(db, analyzer, employeeId, frames, revealName) {
+async function buildDescriptors(db, analyzer, employeeId, frames, revealName, allowLookalike = false) {
     if (!Array.isArray(frames) || frames.length < 2 || frames.length > 3) throw error(400, '2 yoki 3 ta rasm kerak');
     const parsed = frames.map(frame);
     const descriptors = [];
@@ -163,15 +163,15 @@ async function buildDescriptors(db, analyzer, employeeId, frames, revealName) {
     const others = (await db.query(`SELECT f.employee_id,f.descriptors,he.name FROM face_att_faces f LEFT JOIN hr_employees he ON he.id=f.employee_id
         WHERE f.state='approved' AND f.employee_id<>$1`, [employeeId])).rows;
     const other = others.find(o => analyzer.bestDistance(descriptors[0], o.descriptors) <= analyzer.MATCH_THRESHOLD);
-    if (other) {
+    if (other && !allowLookalike) {
         throw error(409, revealName ? `Bu yuz boshqa xodimga (${other.name || other.employee_id}) biriktirilgan`
             : 'Bu yuz boshqa xodimga biriktirilgan. Rahbariyat bilan bog‘laning');
     }
     return { descriptors, evidence: parsed[0].buf };
 }
 
-async function storeFace(pool, analyzer, { employeeId, frames, state, by }) {
-    const { descriptors, evidence } = await buildDescriptors(pool, analyzer, employeeId, frames, state === 'approved');
+async function storeFace(pool, analyzer, { employeeId, frames, state, by, allowLookalike = false }) {
+    const { descriptors, evidence } = await buildDescriptors(pool, analyzer, employeeId, frames, state === 'approved', allowLookalike);
     return transaction(pool, async db => {
         const old = (await db.query('SELECT photo_id,state FROM face_att_faces WHERE employee_id=$1 FOR UPDATE', [employeeId])).rows[0];
         if (state === 'pending' && old?.state === 'approved') throw error(409, 'Yuz namunangiz allaqachon tasdiqlangan');
@@ -204,7 +204,9 @@ async function enrollFor(pool, analyzer, user, employeeId, body) {
     requireManage(user);
     const emp = (await pool.query('SELECT id FROM hr_employees WHERE id=$1', [String(employeeId)])).rows[0];
     if (!emp) throw error(404, 'Xodim topilmadi');
-    return withLock('face:' + emp.id, () => storeFace(pool, analyzer, { employeeId: emp.id, frames: body?.frames, state: 'approved', by: String(user.id) }));
+    return withLock('face:' + emp.id, () => storeFace(pool, analyzer, { employeeId: emp.id, frames: body?.frames, state: 'approved', by: String(user.id),
+        // Rahbariyat ongli ravishda: «boshqa xodimga o'xshaydi» tekshiruvini chetlab o'tish (faqat admin/boshqaruvchi)
+        allowLookalike: body?.allowLookalike === true && ['admin', 'boshqaruvchi', 'boshliq'].includes(user?.role) }));
 }
 
 async function reviewFace(pool, user, employeeId, decision) {
