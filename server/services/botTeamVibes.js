@@ -106,7 +106,7 @@ async function vibes(ctx, chats) {
     if (day !== 1 && at(10, 0)) await send('vibe-morning', chats.sales, `☀️ <b>Xayrli tong, jamoa!</b>\n\n${esc(rotate(MORNING, date))}`);
     if (at(13, 30)) await send('vibe-joke', chats.sales, `😄 <b>Kayfiyat uchun bir latifa</b>\n\n${esc(rotate(JOKES, date))}`);
     const left = daysLeftInMonth(date);
-    if (left <= 2 && at(11, 0)) await send('vibe-monthend', chats.sales, `⏳ <b>Oy tugashiga ${left === 0 ? 'bugun oxirgi kun' : left + ' kun'} qoldi!</b>\n\n`
+    if (left <= 2 && at(11, 0)) await send('vibe-monthend', chats.sales, `⏳ <b>${left === 0 ? 'Bugun oyning oxirgi kuni!' : 'Oy tugashiga ' + left + ' kun qoldi!'}</b>\n\n`
         + (left === 0 ? "Oxirgi kun — oxirgi imkoniyat. Hamma «o'ylab ko'raman»larga bugun qo'ng'iroq! 📞🔥" : "Har bir to'lov hisobda. «Keyinroq»larni hozir eslaymiz 📞"));
     if (at(18, 0)) await send('vibe-evening', chats.sales, rotate(EVENING, date));
     return n;
