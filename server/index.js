@@ -44,6 +44,12 @@ const faceAttendanceRoutes = require('./routes/faceAttendance');
 const { router: botRoutes, webhookRouter: botWebhookRoutes } = require('./routes/telegramBot');
 
 const app = express();
+// Yo'l xavfsizligi: boshqa hamma middleware'dan oldin (xavfliYol pastda, YOPIQ_YOLLAR yonida).
+app.use((req, res, next) => {
+    const raw = (req.originalUrl || req.url || '').split('?')[0];
+    if (xavfliYol(req.path) || xavfliYol(raw)) return res.status(404).send('Sahifa topilmadi');
+    next();
+});
 const PORT = process.env.PORT || 3000;
 const BIND_HOST = process.env.BIND_HOST || '0.0.0.0';
 const ROOT = path.join(__dirname, '..');
@@ -451,10 +457,25 @@ app.get('/.well-known/assetlinks.json', (req, res) => {
 });
 
 const YOPIQ_YOLLAR = /^\/(server|data|scripts|integrations|mavr-kids|hr-bot|arizalar|node_modules|vendor)(\/|$)/i;
-app.use((req, res, next) => {
-    if (YOPIQ_YOLLAR.test(req.path)) return res.status(404).send('Sahifa topilmadi');
-    next();
-});
+// Yo'l tekshiruvi normalizatsiyadan KEYIN bo'ladi: aks holda `/js/%2e%2e/server/index.js`
+// yoki `/js/../server/db.js` YOPIQ_YOLLAR'dan o'tib ketadi, express.static esa `..` ni
+// o'zi hal qilib, server manba kodini beradi. Kodlangan (bir necha marta ham) `..`,
+// teskari chiziq va NUL bo'lgan har qanday yo'l rad etiladi.
+function xavfliYol(rawPath) {
+    let p = String(rawPath || '');
+    for (let i = 0; i < 4; i++) {
+        let next;
+        try { next = decodeURIComponent(p); } catch { return true; }
+        if (next === p) break;
+        p = next;
+        if (i === 3) return true; // haddan ortiq qavat kodlash — shubhali
+    }
+    if (/[\\\0]/.test(p)) return true;
+    if (p.split('/').some((seg) => seg === '..' || seg === '.')) return true;
+    const norm = path.posix.normalize('/' + p);
+    return YOPIQ_YOLLAR.test(norm) || YOPIQ_YOLLAR.test(p);
+}
+// (Middleware fayl boshida — `const app = express()` dan keyin — ulangan.)
 
 // Statik fayllar keshi va production bundle (server/services/staticAssets.js):
 // HTML'dagi .js/.css havolalari ?v=<mazmun xeshi> bilan yuboriladi → shunday so'rovlar
