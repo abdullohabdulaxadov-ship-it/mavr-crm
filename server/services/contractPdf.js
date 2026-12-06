@@ -5,8 +5,12 @@ const { CONTRACT_TITLE_RU, CONTRACT_SECTIONS_RU } = require('../data/contractTem
 const MONTHS_UZ = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
 
 function formatContractDateUz(isoDate) {
-    const d = isoDate ? new Date(isoDate) : new Date();
-    return `"${d.getDate()}" ${MONTHS_UZ[d.getMonth()]} ${d.getFullYear()} yil`;
+    // Sana (YYYY-MM-DD) o'zicha; bo'lmasa — Toshkent kuni (server/Node vaqt zonasiga bog'liq emas)
+    const s = /^\d{4}-\d{2}-\d{2}/.test(String(isoDate || '')) && !/T/.test(String(isoDate)) ? String(isoDate).slice(0, 10)
+        : (at => (Number.isNaN(at.getTime()) ? '' : require('./faceAttendance/time').tashkentDate(at)))(isoDate ? new Date(isoDate) : new Date());
+    const [y, m, d] = s.split('-').map(Number);
+    if (!y || !m || !d) return '';
+    return `"${d}" ${MONTHS_UZ[m - 1]} ${y} yil`;
 }
 
 // 6-vazifa: lid to'lov jarayonida o'quvchiga aylanganda avtomatik tuziladigan

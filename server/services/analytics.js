@@ -318,28 +318,16 @@ async function reports(pool, user, q = {}) {
 }
 
 const TABS = { sales, acad, staff, fin };
-// Sessiya vaqt zonasi doim Toshkent: «$from::date», «created_at::date», LEFT_DATE va funnel filtrlari server/baza TZ'iga
-// (Railway — UTC) bog'liq bo'lmasin. Asosiy pool sozlamasi bilan alohida kichik pool (ulanish parametri TimeZone) —
-// so'rovlar parallel qoladi (bitta ulanishda navbatga tushmaydi), asosiy pool sessiyalariga tegilmaydi.
-let tkPool = null;
-function tashkentPool(pool) {
-    if (!pool?.options?.connectionString || typeof pool.query !== 'function') return pool; // testdagi soxta pool
-    if (!tkPool) {
-        const { Pool } = require('pg');
-        tkPool = new Pool({ ...pool.options, max: 6, options: '-c TimeZone=Asia/Tashkent' });
-        tkPool.on('error', e => console.error('[analytics] pool:', e.message));
-    }
-    return tkPool;
-}
-const inTashkent = (pool, fn) => fn(tashkentPool(pool));
+// Sessiya vaqt zonasi doim Toshkent: asosiy pool ulanishlari TimeZone=Asia/Tashkent bilan ochiladi (server/db.js) —
+// «$from::date», «created_at::date», LEFT_DATE va funnel filtrlari Railway (UTC) sessiyasiga bog'liq emas, D-S5 bilan bir xil.
 async function summary(pool, user, q = {}) {
     if (!canView(user)) throw err(403, "Analitikaga ruxsat yo'q", 'ANALYTICS_FORBIDDEN');
     if (!Object.hasOwn(TABS, String(q.tab))) throw err(400, "Bo'lim noto'g'ri");
-    return inTashkent(pool, p => TABS[q.tab](p, user, q));
+    return TABS[q.tab](pool, user, q);
 }
 async function report(pool, user, q = {}) {
     if (!canView(user)) throw err(403, "Analitikaga ruxsat yo'q", 'ANALYTICS_FORBIDDEN');
-    return inTashkent(pool, p => reports(p, user, q));
+    return reports(pool, user, q);
 }
 
 module.exports = { migrate, summary, report, canView, range, deptOf, REPORT_ROLES };

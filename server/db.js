@@ -5,6 +5,7 @@ const fs = require('fs');
 const bcrypt = require('bcryptjs');
 const webpush = require('web-push');
 const { generateContractPdfBuffer, generateRussianContractPdfBuffer } = require('./services/contractPdf');
+const { tashkentDate } = require('./services/faceAttendance/time');
 const eskiz = require('./services/eskiz');
 // 11-vazifa: PMT guruhlari (json_data → pmtGroups) saqlashdan oldin normalizatsiya qilinadi
 // 24-vazifa: Ingliz tili guruhlari (json_data → englishGroups) — xuddi shu fayldagi normalizator
@@ -57,11 +58,19 @@ if (!process.env.DATABASE_URL) {
     process.exit(1);
 }
 
+// Rahbar qarori: CRM'dagi HAMMA sana/davr hisoblari O'zbekiston vaqti bo'yicha. Railway Postgres sessiyasi
+// standart UTC — shuning uchun har ulanish Toshkent vaqt zonasida ochiladi (ulanish parametri TimeZone):
+// «created_at::date», «$1::date» (timestamptz bilan solishtirish), CURRENT_DATE, to_char(timestamptz), date_trunc —
+// Toshkent kuniga tushadi. timestamptz qiymatlarning o'zi (lahza) o'zgarmaydi; «… AT TIME ZONE 'Asia/Tashkent'»
+// ifodalari avvalgidek ishlaydi; bazada vaqt zonasisiz «timestamp» ustun yo'q (hammasi timestamptz yoki date).
+// Ulanish parametri (SET emas) — qo'shimcha so'rov yo'q, ulanishdagi birinchi so'rovdan oldin kuchda.
+const DB_TIMEZONE = 'Asia/Tashkent';
 const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
     ssl: process.env.DATABASE_SSL === 'false'
         ? false
-        : { rejectUnauthorized: false }
+        : { rejectUnauthorized: false },
+    options: `-c TimeZone=${DB_TIMEZONE}`,
 });
 
 pool.on('error', (err) => console.error('[DB] Pool xatoligi:', err.message));
@@ -2354,10 +2363,11 @@ function calculateAgeFromBirthDate(birthDate) {
     if (!birthDate) return null;
     const b = new Date(birthDate);
     if (isNaN(b.getTime())) return null;
-    const now = new Date();
-    let age = now.getFullYear() - b.getFullYear();
-    const m = now.getMonth() - b.getMonth();
-    if (m < 0 || (m === 0 && now.getDate() < b.getDate())) age--;
+    // Bugun — Toshkent kuni; tug'ilgan sana (YYYY-MM-DD → UTC yarim tun) UTC bo'yicha o'qiladi (Node TZ'iga bog'liq emas)
+    const [ny, nm, nd] = tashkentDate().split('-').map(Number);
+    let age = ny - b.getUTCFullYear();
+    const m = (nm - 1) - b.getUTCMonth();
+    if (m < 0 || (m === 0 && nd < b.getUTCDate())) age--;
     return age > 0 ? age : null;
 }
 
@@ -2476,7 +2486,7 @@ async function getStudentPublicId(student) {
 // ... ON CONFLICT ... DO UPDATE) atomik ravishda oshiramiz, shu bilan bir
 // nechta admin bir vaqtda konvertatsiya qilsa ham raqam takrorlanmaydi.
 async function getNextContractNumber() {
-    const year = new Date().getFullYear();
+    const year = Number(tashkentDate().slice(0, 4)); // Toshkent yili (Yangi yil tuni 00:00–05:00 ham)
     const row = await q1(
         `INSERT INTO json_data (key, data) VALUES ('contractCounter', '1'::jsonb)
          ON CONFLICT (key) DO UPDATE SET data = to_jsonb((json_data.data)::text::int + 1)
@@ -2510,7 +2520,7 @@ async function getOrCreateStudentContract(studentId) {
             phone: student.phone, lessonDuration: student.lessonDuration,
         };
     }
-    const contract = { number: await getNextContractNumber(), date: new Date().toISOString().slice(0, 10) };
+    const contract = { number: await getNextContractNumber(), date: tashkentDate() }; // Toshkent kuni
     // Faqat contract kaliti atomik (boshqa kalitlar bilan poyga bo'lmasin); parallel so'rovda birinchisi qoladi
     const upd = await q1(`UPDATE students SET extra_data = COALESCE(extra_data, '{}'::jsonb) || jsonb_build_object('contract', $1::jsonb)
         WHERE id = $2 AND NOT (COALESCE(extra_data, '{}'::jsonb) ? 'contract' AND COALESCE(extra_data->'contract'->>'number', '') <> '')
