@@ -1890,27 +1890,33 @@ async function recordPayment(groupId, memberId, { amount, method, date, note, tw
     });
 }
 
-async function voidEntry(groupId, entryId, reason, actor) {
+// Bekor qilish (storno): yozuv o'chirilmaydi — voided_at/voided_by/void_reason + «payment-voided» audit hodisasi.
+// Kassa jurnali triggerlari (study_cash_ledger_guard) faqat shu maydonlarni o'zgartirishga ruxsat beradi; chek saqlanadi.
+// voidEntryInTx — tashqi tranzaksiya ichida (masalan 2+6 sinxroni) xuddi shu tekshiruvlar bilan.
+async function voidEntryInTx(client, groupId, entryId, reason, actor, data = {}) {
     const why = longText(reason, 300);
     if (!why) throw badRequest('Bekor qilish sababini yozing');
-    return tx(async client => {
-        const {rows:[cashMarker]}=await client.query("SELECT data FROM json_data WHERE key='task9Cash' FOR SHARE");
-        const { rows } = await client.query(
-            `SELECT l.*, s.name AS student_name FROM study_ledger l JOIN students s ON s.id = l.student_id
-             WHERE l.id = $1 AND l.group_id = $2 FOR UPDATE OF l`, [entryId, groupId]
-        );
-        const e = rows[0];
-        if (!e) throw badRequest('Yozuv topilmadi', 404);
-        if (e.voided_at) throw badRequest('Yozuv allaqachon bekor qilingan');
-        if (!['payment', 'credit'].includes(e.kind)) throw badRequest("Faqat to'lov yoki kreditni bekor qilish mumkin");
-        if(cashMarker?.data?.enabled===true&&e.kind==='payment')
-            throw badRequest('To‘lovni bekor qilish o‘rniga tekshiriladigan qaytarish jarayonidan foydalaning',409);
-        if (e.kind === 'payment')
-            await require('./salaryPaymentVoidGuard').assertCashVoidAllowed(client,e.id);
-        await client.query(`UPDATE study_ledger SET voided_at = now(), voided_by = $2, void_reason = $3 WHERE id = $1`, [entryId, actor, why]);
-        await logEvent(client, { groupId, studentId: e.student_id, kind: 'payment-voided', text: `${e.student_name}: ${fmtSum(e.amount)} so'mlik to'lov bekor qilindi — ${why}`, actor });
-        return { summary: (await balancesFor(client, [e.student_id])).get(e.student_id) };
-    });
+    const {rows:[cashMarker]}=await client.query("SELECT data FROM json_data WHERE key='task9Cash' FOR SHARE");
+    const { rows } = await client.query(
+        `SELECT l.*, s.name AS student_name FROM study_ledger l JOIN students s ON s.id = l.student_id
+         WHERE l.id = $1 AND l.group_id = $2 FOR UPDATE OF l`, [entryId, groupId]
+    );
+    const e = rows[0];
+    if (!e) throw badRequest('Yozuv topilmadi', 404);
+    if (e.voided_at) throw badRequest('Yozuv allaqachon bekor qilingan');
+    if (!['payment', 'credit'].includes(e.kind)) throw badRequest("Faqat to'lov yoki kreditni bekor qilish mumkin");
+    if(cashMarker?.data?.enabled===true&&e.kind==='payment')
+        throw badRequest('To‘lovni bekor qilish o‘rniga tekshiriladigan qaytarish jarayonidan foydalaning',409);
+    if (e.kind === 'payment')
+        await require('./salaryPaymentVoidGuard').assertCashVoidAllowed(client,e.id);
+    await client.query(`UPDATE study_ledger SET voided_at = now(), voided_by = $2, void_reason = $3 WHERE id = $1`, [entryId, actor, why]);
+    await logEvent(client, { groupId, studentId: e.student_id, kind: 'payment-voided', text: `${e.student_name}: ${fmtSum(e.amount)} so'mlik to'lov bekor qilindi — ${why}`, data, actor });
+    return { summary: (await balancesFor(client, [e.student_id])).get(e.student_id) };
+}
+
+async function voidEntry(groupId, entryId, reason, actor) {
+    if (!longText(reason, 300)) throw badRequest('Bekor qilish sababini yozing');
+    return tx(client => voidEntryInTx(client, groupId, entryId, reason, actor));
 }
 
 async function setDiscount(groupId, memberId, { price, from, until, reason }, actor) {
@@ -2625,7 +2631,7 @@ module.exports = {
     PAYMENT_METHODS, PAYMENT_METHOD_LABELS, BILLING_PERIOD_DAYS, PAYMENT_MIN, PAYMENT_MAX,
     effectivePrice, activeDiscount, billingWindow, chargeSchedule, activeDaysBetween, summarizeLedger,
     dailySummary,
-    getBalances, getMemberLedger, recordPayment, voidEntry, setDiscount, removeDiscount,
+    getBalances, getMemberLedger, recordPayment, voidEntry, voidEntryInTx, setDiscount, removeDiscount,
     ATTENDANCE_STATUSES, ATTENDANCE_MISSED, RISK_WINDOW_DAYS, RISK_THRESHOLD, MARK_ROLES,
     dateWeekday, shiftDate, monthBounds, lessonDates, isFrozenOn, memberCoversDate, checkLessonDate,
     getAttendance, markAttendance, markAllPresent, getAlerts,
@@ -2633,7 +2639,7 @@ module.exports = {
     todayTashkent, isDate, isTime, addMinutes, normalizeSettings, normalizeGroupInput, groupStatus, salesSlotFromName,
     salesGroupName, compactName, salesEntryFromGroup, weekdaysFor, findRoomConflict,
     ensureStudyTables, getSettings, saveSettings, saveGroup, deleteGroup, togglePin, listGroups, getGroupDetail,
-    addMember, removeMember, archiveStudentMemberships, freezeMember, unfreezeMember, transferMember, bulkTransferMembers,
+    addMember, removeMember, archiveStudentMemberships, freezeMember, unfreezeMember, transferMember, transferMemberInTx, bulkTransferMembers,
     addNote, setTaskDone, groupAccessForUser, reconcile,
     parseBulkTransfer,
     parseStudentArchive,

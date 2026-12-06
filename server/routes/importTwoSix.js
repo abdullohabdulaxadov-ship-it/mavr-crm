@@ -27,7 +27,7 @@ router.post('/two-six/sync', authRequired, clientVersionRequired, express.json({
     if (!canSync(req.user)) return res.status(403).json({ error: "Faqat rahbariyat (admin, boshqaruvchi)" });
     try {
         const body = req.body || {};
-        res.json(await sync26.run({ rows: body.rows, attendance: body.attendance, asOf: body.asOf, links: body.links, studentLinks: body.studentLinks, dryRun: body.dryRun !== false },
+        res.json(await sync26.run({ rows: body.rows, attendance: body.attendance, asOf: body.asOf, links: body.links, studentLinks: body.studentLinks, decisions: body.decisions, dryRun: body.dryRun !== false },
             `${sync26.ACTOR} (${req.user.name || req.user.email || req.user.id})`, req.user.id));
     } catch (err) {
         console.error('[sync26]', err);
