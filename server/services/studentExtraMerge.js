@@ -9,7 +9,9 @@ const SERVER_OWNED_STUDENT_KEYS = ['appLinked', 'isStaffDemo', 'demoForEmployeeI
     'avatarAuto', 'avatarAutoGender', 'avatarAutoSrc', 'avatarAutoV',
     // Student App: login berilgan vaqt/kim, avto-login eslatmasi, ilovaga ulanganlik (server yozadi)
     'appLoginAt', 'appLoginBy', 'appLoginByName', 'appLoginAuto', 'appLoginNotice', 'appConnectedAt', 'appLastLoginAt', 'appDevice',
-    'appLastSeen', 'appPasswordChangedAt'];
+    'appLastSeen', 'appPasswordChangedAt',
+    // 2+6 sinxron: o'quvchi boshqa lid bilan umumiy bo'lganda 2+6 lidga bog'lanish (eski leadRef saqlanadi) — faqat server
+    'twoSixLeadRef'];
 const CLIENT_EDITABLE_STUDENT_KEYS = ['status'];
 // Student App login/paroli (mustaqil QA 2026-12-05): bulk saqlash (PATCH /api/state) ularni HECH QACHON yozmaydi —
 // login/parol faqat PUT /api/students/:id/app-login (rol + jamoa + noyoblik tekshiruvi) va avtomatik yaratish

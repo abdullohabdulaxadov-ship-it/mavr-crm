@@ -450,7 +450,7 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
             }
 
             // ---- To'lovlar: jadvaldagi har oy summasi CRM'dagi biror jonli to'lov (istalgan usul) bilan moslashsa — tegilmaydi
-            const { rows: live } = await client.query(`SELECT id::text, amount::numeric AS amount, date::text AS date, method, created_by FROM study_ledger
+            const { rows: live } = await client.query(`SELECT id::text, amount::numeric AS amount, date::text AS date, method, created_by, member_id FROM study_ledger
                 WHERE student_id = $1 AND kind = 'payment' AND voided_at IS NULL ORDER BY date, id`, [student.id]);
             const used = new Set();
             let addedPay = 0;
@@ -494,17 +494,23 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
             // ---- Lid bosqichi: faqat shu sinxron biriktirgan (yoki hali biriktirilmagan) lid oldinga suriladi
             try {
                 const cur = (await client.query('SELECT status, extra_data FROM leads WHERE id = $1', [lead.id])).rows[0];
-                const paid = live.reduce((a, x) => a + Number(x.amount), 0);
+                // O'quvchi boshqa (2+6 bo'lmagan / boshqa tildagi) lid bilan umumiy bo'lsa — faqat 2+6 a'zoligi/sinxron yozgan
+                // to'lovlar hisoblanadi; eski lidning to'lovi 2+6 lidni «to'lov yopildi» qilmaydi va paymentClosedSurvey ga yozilmaydi
+                const shared = ownersOf(student).some(o => o.id !== lead.id && !is26(o));
+                const m26 = new Set(members.filter(x => x.student_id === student.id && (x.data?.program === '2+6' || fromSheet(x.data?.addedBy))).map(x => x.id));
+                const counted = shared ? live.filter(x => fromSheet(x.created_by) || (x.member_id && m26.has(x.member_id))) : live;
+                const paid = counted.reduce((a, x) => a + Number(x.amount), 0);
                 const linkedTo = cur.extra_data?.activeStudentId || '';
                 const sel = { activeStudentId: student.id, activeSelection: { groupId: group.id, startDate: member.start_date || start } };
                 if (linkedTo && linkedTo !== student.id) conflict(name, 'lid', { note: "lid boshqa o'quvchiga biriktirilgan — tegilmadi" });
+                else if (shared && !paid) conflict(name, 'lid bosqichi', { note: "o'quvchi boshqa lid bilan umumiy, 2+6 a'zoligida to'lov yo'q — lid bosqichi o'zgartirilmadi" });
                 else if (LOST.includes(cur.status)) conflict(name, 'lid yopilgan', { crm: cur.status, note: "lid bosqichi o'zgartirilmadi" });
                 else if (linkedTo && cur.status !== 'tolov-yopildi' && paid > 0 && !addedPay)
                     R.warnings.push(`${name}: lid «${cur.status}», to'lov bor — CRM'da qo'lda yopilishi kerak (tegilmadi)`);
                 else if (cur.status !== 'tolov-yopildi' && (!linkedTo || addedPay)) {
                     if (!linkedTo || cur.status !== 'tolov-jarayonida') await updateLead(lead, { status: 'tolov-jarayonida', ...sel });
                     if (paid > 0) {
-                        const last = live.map(x => x.date).sort().slice(-1)[0];
+                        const last = counted.map(x => x.date).sort().slice(-1)[0];
                         await updateLead(lead, { status: 'tolov-yopildi', ...sel }, { canonicalCashClose: true });
                         // haqiqiy summa/sana (importTwoSix.fixLeadPayments kabi) + lead_audit izi
                         const survey = { actualAmount: paid, totalAmount: paid, closedDate: last, paymentMethod: 'yonda' };

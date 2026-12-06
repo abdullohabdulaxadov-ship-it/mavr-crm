@@ -101,3 +101,12 @@ test("parol almashtirish taklifi: oxirgi 4 raqam yoki 6 belgidan qisqa", () => {
     assert.equal(s('abc12', { phone: '' }), true);
     assert.equal(s('Kuchli7parol', { phone: '+998901112233' }), false);
 });
+
+test("twoSixLeadRef (2+6 sinxron) — server-owned: klient yoza/o'chira olmaydi, publicStudent'da ko'rinadi", () => {
+    const { mergeServerOwnedStudentKeys: merge, publicStudent } = require('../server/services/studentExtraMerge');
+    const stored = { twoSixLeadRef: { id: 'l26', lang: 'english' }, leadRef: { id: 'lold', lang: 'english' } };
+    assert.deepStrictEqual(merge({ id: 's', note: 'x' }, stored).twoSixLeadRef, { id: 'l26', lang: 'english' }, "bulk saqlash o'chirmaydi");
+    assert.deepStrictEqual(merge({ id: 's', twoSixLeadRef: { id: 'soxta' } }, stored).twoSixLeadRef, { id: 'l26', lang: 'english' });
+    assert.ok(!('twoSixLeadRef' in merge({ id: 's', twoSixLeadRef: { id: 'soxta' } }, {})), 'yangi/bo\'sh yozuvga klient yoza olmaydi');
+    assert.deepStrictEqual(publicStudent({ id: 's', twoSixLeadRef: { id: 'l26' } }).twoSixLeadRef, { id: 'l26' });
+});

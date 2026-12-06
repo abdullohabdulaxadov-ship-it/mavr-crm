@@ -354,6 +354,15 @@ test("QA-7: B1 lidda o'quvchi bor, B2 boshqa lidga bog'langan nomzod, O1 qisqa i
         assert.strictEqual(ex.leadRef.id, Lo, 'eski bog\'lanish saqlandi'); assert.strictEqual(ex.twoSixLeadRef.id, Ln);
         assert.ok(await n(`SELECT count(*) n FROM lead_audit WHERE lead_id=$1 AND snapshot->>'field' = 'student.twoSixLeadRef'`, [Ln]) === 1);
         assert.strictEqual((await sync.run({ rows: [mk(nm, p)], dryRun: false })).totalChanges, 0, 'keyingi ishga studentLinks shart emas');
+        // E8: eski lidning 660 000 to'lovi 2+6 lidni «to'lov yopildi» qilmaydi, paymentClosedSurvey yozilmaydi
+        const ln = (await q(`SELECT status, extra_data FROM leads WHERE id=$1`, [Ln]))[0];
+        assert.notStrictEqual(ln.status, 'tolov-yopildi'); assert.ok(!ln.extra_data.paymentClosedSurvey);
+        assert.ok(ra.conflicts.some(c => c.kind === 'lid bosqichi'), JSON.stringify(ra.conflicts));
+        // jadvalda yangi (dekabr) to'lov — Yonda sinxron yozadi va faqat shu summa bilan yopiladi
+        const rd = await sync.run({ rows: [mk(nm, p, { pays: [{ month: '2026-11', amount: 660000, date: '18.11.2026' }, { month: '2026-12', amount: 500000, date: '02.12.2026' }] })], dryRun: false });
+        assert.strictEqual(rd.changes.payments, 1);
+        const ln2 = (await q(`SELECT status, extra_data FROM leads WHERE id=$1`, [Ln]))[0];
+        assert.strictEqual(ln2.status, 'tolov-yopildi'); assert.strictEqual(ln2.extra_data.paymentClosedSurvey.actualAmount, 500000);
         // boshqa 2+6 lidga bog'langan o'quvchi — 400
         const nm2 = `Ikkinchi Nodira${sfx}`;
         await assert.rejects(sync.run({ rows: [mk(nm, ph())], links: { [nm]: 'new' }, studentLinks: { [nm]: s } }), e => e.status === 400 && /boshqa 2\+6 lidga/.test(e.message)); void nm2; }
