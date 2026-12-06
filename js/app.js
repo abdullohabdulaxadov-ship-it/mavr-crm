@@ -17891,6 +17891,38 @@ const PMT_INFO_OPTIONS = {
     classLangs: ["O'zbek sinf", 'Rus sinf', PMT_INFO_UNKNOWN],
 };
 
+// Muassasalar (Sotuv → Muassasalar): maktabdan tashqari texnikum, kollej, litsey, universitet.
+// Lid formasida «Maktabi» ro'yxatida alohida guruhlar bo'lib chiqadi; tanlansa Smena va
+// Sinf harfi yashiriladi, «Sinfi» o'rniga «Kursi» (1–3, universitet 1–4) so'raladi.
+// Lidga pmtInfo.school = muassasa nomi, pmtInfo.institutionType = tur yoziladi.
+const INSTITUTION_KINDS = { texnikum: ['Texnikum', 3], kollej: ['Kollej', 3], litsey: ['Litsey', 3], universitet: ['Universitet / institut', 4] };
+let INSTITUTION_CACHE = null;
+let INSTITUTION_LOADING = null;
+function institutionGrades(type) {
+    const kind = INSTITUTION_KINDS[type];
+    return kind ? Array.from({ length: kind[1] }, (_, i) => `${i + 1}-kurs`) : [];
+}
+function loadInstitutionsForLeads() {
+    if (INSTITUTION_CACHE) return Promise.resolve(INSTITUTION_CACHE);
+    if (!INSTITUTION_LOADING) {
+        INSTITUTION_LOADING = apiFetch('/api/v2/institutions')
+            .then(d => (INSTITUTION_CACHE = (d?.items || []).filter(i => INSTITUTION_KINDS[i.type] && i.name)))
+            .catch(() => { INSTITUTION_LOADING = null; return []; });
+    }
+    return INSTITUTION_LOADING;
+}
+function schoolSelectOptionsHtml(region, selected, selectedType) {
+    const opt = (id, label, type = '') => `<option value="${escapeHtml(id)}"${type ? ` data-inst="${escapeHtml(type)}"` : ''}${id === selected && (type || '') === (selectedType || '') ? ' selected' : ''}>${escapeHtml(label)}</option>`;
+    const schools = getSchoolOptionsForRegion(region).map(item => opt(item.id, item.label)).join('');
+    const list = INSTITUTION_CACHE || [];
+    const groups = Object.entries(INSTITUTION_KINDS).map(([type, [label]]) => {
+        const names = list.filter(i => i.type === type).map(i => i.name);
+        if (selectedType === type && selected && !names.includes(selected)) names.push(selected);
+        return names.length ? `<optgroup label="${escapeHtml(label)}">${names.sort((a, b) => a.localeCompare(b)).map(n => opt(n, n, type)).join('')}</optgroup>` : '';
+    }).join('');
+    return `<option value="">— Tanlang —</option>${groups ? `<optgroup label="Maktab">${schools}</optgroup>${groups}` : schools}`;
+}
+
 // PMT ma'lumotlari talab qilinadigan birinchi bosqich va talab qilinmaydigan
 // (voronkadan tashqari, yakuniy salbiy) bosqichlar.
 const PMT_INFO_REQUIRED_FROM_STAGE = 'boglanildi';
@@ -17922,6 +17954,14 @@ function validatePmtInfo(info, options = {}) {
     let privateSchoolOther = '';
 
     if (!opts.regions.includes(region)) return fail('region', 'Hududni tanlang');
+    const institutionType = INSTITUTION_KINDS[pmtInfoText(src.institutionType)] ? pmtInfoText(src.institutionType) : '';
+    if (institutionType) {
+        if (!school) return fail('school', 'Muassasani tanlang');
+        if (!institutionGrades(institutionType).includes(grade)) return fail('grade', 'Kursni tanlang');
+        if (!opts.classLangs.includes(classLang)) return fail('classLang', "Ta'lim tilini tanlang");
+        if (strict && classLang === PMT_INFO_UNKNOWN) return fail('classLang', "Ta'lim tili uchun aniq variantni tanlang — bu bosqichda «Ma'lum emas» qabul qilinmaydi");
+        return { ok: true, info: { region, school, institutionType, privateSchool: '', privateSchoolOther: '', shift: '', grade, className: '', classLang } };
+    }
     if (!opts.schools.some(s => s.id === school) && !isDirectorySchool(region, school)) return fail('school', 'Maktabni tanlang');
     if (school === PMT_INFO_PRIVATE_SCHOOL) {
         privateSchool = pmtInfoText(src.privateSchool);
@@ -17946,7 +17986,7 @@ function validatePmtInfo(info, options = {}) {
 
     return {
         ok: true,
-        info: { region, school, privateSchool, privateSchoolOther, shift, grade, className, classLang },
+        info: { region, school, institutionType: '', privateSchool, privateSchoolOther, shift, grade, className, classLang },
     };
 }
 
@@ -19071,7 +19111,7 @@ function pmtInfoNeededForStatus(lang, toStatus, lead) {
 function getPmtSchoolLabel(school) {
     const id = pmtInfoText(school);
     // 6-vazifa: «Maktablar»da qo'shilgan maktab (81-maktab va h.k.)
-    return PMT_INFO_OPTIONS.schools.find(s => s.id === id)?.label || (/^\d{1,3}$/.test(id) ? `${id}-maktab` : '');
+    return PMT_INFO_OPTIONS.schools.find(s => s.id === id)?.label || (/^\d{1,3}$/.test(id) ? `${id}-maktab` : id);
 }
 
 // Xususiy maktab nomi: "Stem School" yoki "Boshqa: <yozilgan nom>"
@@ -19086,6 +19126,10 @@ function getPmtPrivateSchoolLabel(info) {
 // Ko'rsatish uchun [yorliq, qiymat] qatorlari (izohlar oynasi, o'quvchi paneli, izoh matni)
 function getPmtInfoRows(info) {
     if (!info || typeof info !== 'object') return [];
+    const instKind = INSTITUTION_KINDS[pmtInfoText(info.institutionType)];
+    if (instKind) {
+        return [['Hudud', pmtInfoText(info.region)], [instKind[0], pmtInfoText(info.school)], ['Kursi', pmtInfoText(info.grade)], ["Ta'lim tili", pmtInfoText(info.classLang)]];
+    }
     const rows = [
         ['Hudud', pmtInfoText(info.region)],
         ['Maktabi', getPmtSchoolLabel(info.school)],
@@ -19443,7 +19487,8 @@ function renderPmtInfoFields(info, options = {}) {
     const opts = options.lang ? getPmtInfoOptions(options.lang) : PMT_INFO_OPTIONS;
     const src = info && typeof info === 'object' ? info : {};
     const current = key => pmtInfoText(src[key]);
-    const isPrivate = current('school') === PMT_INFO_PRIVATE_SCHOOL;
+    const instType = INSTITUTION_KINDS[current('institutionType')] ? current('institutionType') : '';
+    const isPrivate = !instType && current('school') === PMT_INFO_PRIVATE_SCHOOL;
     const isOther = isPrivate && current('privateSchool') === PMT_INFO_PRIVATE_OTHER;
     const required = ' <span style="color:var(--danger)">*</span>';
     const optionsHtml = (list, selected) => ['<option value="">— Tanlang —</option>', ...list
@@ -19461,23 +19506,26 @@ function renderPmtInfoFields(info, options = {}) {
                 : ''}
         </div>`;
 
-    return `<div class="pmt-info-fields" data-pmt-fields>
+    return `<div class="pmt-info-fields" data-pmt-fields data-school-grades="${escapeHtml(JSON.stringify(opts.grades))}">
         ${selectField('region', 'Hudud', PMT_INFO_OPTIONS.regions)}
-        ${selectField('school', 'Maktabi', getSchoolOptionsForRegion(current('region')), false, !current('region'))}
+        <div class="form-group" data-pmt-group="school">
+            <label for="pmtField_school">Maktabi / muassasa${required}</label>
+            <select id="pmtField_school" class="form-select" data-pmt-field="school"${current('region') ? '' : ' disabled'}>${schoolSelectOptionsHtml(current('region'), current('school'), instType)}</select>
+        </div>
         ${selectField('privateSchool', "Qaysi xususiy maktabda o'qiydi", PMT_INFO_OPTIONS.privateSchools, !isPrivate)}
         <div class="form-group" data-pmt-group="privateSchoolOther"${isOther ? '' : ' hidden'}>
             <label for="pmtField_privateSchoolOther">Xususiy maktab nomi${required}</label>
             <input type="text" id="pmtField_privateSchoolOther" class="form-control" data-pmt-field="privateSchoolOther" maxlength="${PMT_INFO_PRIVATE_OTHER_MAX}" placeholder="Maktab nomini yozing" value="${escapeHtml(current('privateSchoolOther'))}">
         </div>
         <div class="pmt-info-grid">
-            ${selectField('shift', 'Smenasi', PMT_INFO_OPTIONS.shifts)}
-            ${selectField('grade', 'Sinfi', opts.grades)}
-            <div class="form-group" data-pmt-group="className">
+            ${selectField('shift', 'Smenasi', PMT_INFO_OPTIONS.shifts, Boolean(instType))}
+            ${selectField('grade', instType ? 'Kursi' : 'Sinfi', instType ? institutionGrades(instType) : opts.grades)}
+            <div class="form-group" data-pmt-group="className"${instType ? ' hidden' : ''}>
                 <label for="pmtField_className">Sinf harfi${required}</label>
                 <input id="pmtField_className" class="form-control" data-pmt-field="className" list="pmtClassLetters" maxlength="${PMT_INFO_UNKNOWN.length}" autocomplete="off" placeholder="Masalan: A, V, C" value="${escapeHtml(current('className'))}">
                 <datalist id="pmtClassLetters">${schoolClassLetterOptions().map(letter => `<option value="${escapeHtml(letter)}"></option>`).join('')}${strict ? '' : `<option value="${escapeHtml(PMT_INFO_UNKNOWN)}"></option>`}</datalist>
             </div>
-            ${selectField('classLang', 'Sinf tili', PMT_INFO_OPTIONS.classLangs)}
+            ${selectField('classLang', instType ? "Ta'lim tili" : 'Sinf tili', PMT_INFO_OPTIONS.classLangs)}
         </div>
     </div>`;
 }
@@ -19487,10 +19535,31 @@ function renderPmtInfoFields(info, options = {}) {
 function wirePmtInfoFields(root) {
     const container = root?.querySelector('[data-pmt-fields]');
     if (!container) return;
+    const schoolType = () => container.querySelector('[data-pmt-field="school"]')?.selectedOptions?.[0]?.dataset.inst || '';
+    const setLabel = (key, text) => { const l = container.querySelector(`[data-pmt-group="${key}"] label`); if (l) l.innerHTML = `${escapeHtml(text)} <span style="color:var(--danger)">*</span>`; };
+    let shownType = null;
+    const syncKind = () => {
+        const type = schoolType();
+        if (type === shownType) return;
+        shownType = type;
+        container.querySelector('[data-pmt-group="shift"]')?.toggleAttribute('hidden', Boolean(type));
+        container.querySelector('[data-pmt-group="className"]')?.toggleAttribute('hidden', Boolean(type));
+        setLabel('grade', type ? 'Kursi' : 'Sinfi');
+        setLabel('classLang', type ? "Ta'lim tili" : 'Sinf tili');
+        const gradeSel = container.querySelector('[data-pmt-field="grade"]');
+        if (gradeSel) {
+            const prev = gradeSel.value;
+            let schoolGrades = PMT_INFO_OPTIONS.grades;
+            try { schoolGrades = JSON.parse(container.dataset.schoolGrades || 'null') || schoolGrades; } catch { /* standart */ }
+            const list = type ? institutionGrades(type) : schoolGrades;
+            gradeSel.innerHTML = ['<option value="">— Tanlang —</option>', ...list.map(g => `<option value="${escapeHtml(g)}"${g === prev ? ' selected' : ''}>${escapeHtml(g)}</option>`)].join('');
+        }
+    };
     const sync = () => {
+        syncKind();
         const school = container.querySelector('[data-pmt-field="school"]')?.value || '';
         const privateSchool = container.querySelector('[data-pmt-field="privateSchool"]')?.value || '';
-        const isPrivate = school === PMT_INFO_PRIVATE_SCHOOL;
+        const isPrivate = !schoolType() && school === PMT_INFO_PRIVATE_SCHOOL;
         const privateGroup = container.querySelector('[data-pmt-group="privateSchool"]');
         const otherGroup = container.querySelector('[data-pmt-group="privateSchoolOther"]');
         if (privateGroup) privateGroup.hidden = !isPrivate;
@@ -19502,14 +19571,16 @@ function wirePmtInfoFields(root) {
         const select = container.querySelector('[data-pmt-field="school"]');
         if (!select) return;
         const selected = select.value;
-        select.innerHTML = ['<option value="">— Tanlang —</option>', ...getSchoolOptionsForRegion(region).map(item =>
-            `<option value="${escapeHtml(item.id)}"${item.id === selected ? ' selected' : ''}>${escapeHtml(item.label)}</option>`)].join('');
+        const selectedType = select.selectedOptions?.[0]?.dataset.inst || '';
+        select.innerHTML = schoolSelectOptionsHtml(region, selected, selectedType);
         select.disabled = !region;
     };
+    if (!INSTITUTION_CACHE) loadInstitutionsForLeads().then(() => { if (container.isConnected) { syncSchools(); sync(); } });
     container.addEventListener('change', event => {
         if (event.target.matches('[data-pmt-field="region"]')) syncSchools();
         if (event.target.matches('[data-pmt-field="region"], [data-pmt-field="school"], [data-pmt-field="privateSchool"]')) sync();
     });
+    shownType = schoolType() || '';
     sync();
 }
 
@@ -19519,6 +19590,7 @@ function collectPmtInfoFields(root) {
     return {
         region: value('region'),
         school: value('school'),
+        institutionType: container?.querySelector('[data-pmt-field="school"]')?.selectedOptions?.[0]?.dataset.inst || '',
         privateSchool: value('privateSchool'),
         privateSchoolOther: value('privateSchoolOther'),
         shift: value('shift'),

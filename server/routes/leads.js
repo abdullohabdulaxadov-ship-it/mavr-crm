@@ -228,7 +228,7 @@ router.get('/deleted', authRequired, leadArchiveRequired, async (_req, res) => {
 const LEAD_IMPORT_CHUNK_MAX = 50;
 const LEAD_IMPORT_ID_RE = /^l[A-Za-z0-9_-]{6,80}$/;
 const LEAD_IMPORT_SOURCE_LABELS = { organic: 'Organik', target: 'Target (reklama)', promo: 'Promo' };
-const LEAD_IMPORT_PMT_KEYS = ['region', 'school', 'privateSchool', 'privateSchoolOther', 'shift', 'grade', 'className', 'classLang'];
+const LEAD_IMPORT_PMT_KEYS = ['region', 'school', 'institutionType', 'privateSchool', 'privateSchoolOther', 'shift', 'grade', 'className', 'classLang'];
 
 function importText(value, max) {
     return String(value === null || value === undefined ? '' : value).trim().slice(0, max);
