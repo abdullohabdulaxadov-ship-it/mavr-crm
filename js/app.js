@@ -223,7 +223,8 @@ const ROLE_TABS = {
     // Monitoringi/Kontent reja/Raqobatchilar tahlili/Statistika hamon
     // yopiq), avvalgi tor ruxsat saqlanib qoladi.
     // 7-vazifa: «Guruhlar» — sotuv menejeri ko'radi (o'zgartirmaydi), ustoz faqat o'z guruhlarini
-    sales_manager: ['dashboard', 'sales', 'students', 'timetable', 'analitika', 'student-app', 'guides', 'marketing', 'guruhlar'],
+    // Analitika — faqat rahbariyat (kanvas «ROLLAR», roleMenu MENUS.sotuv, server /api/analytics 403)
+    sales_manager: ['dashboard', 'sales', 'students', 'timetable', 'student-app', 'guides', 'marketing', 'guruhlar'],
     // 8-vazifa: Targetolog - Marketing bo'limi xodimi, alohida kabinetga
     // ega. Faqat shu 3 ta bo'lim ko'rinadi; Sotuv bo'limida esa
     // renderLeadCard/initLeadDragDrop/openLeadCommentsModal/openLeadNotifyModal/

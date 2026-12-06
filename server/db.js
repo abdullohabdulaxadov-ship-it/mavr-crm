@@ -4438,6 +4438,7 @@ async function init() {
     await initSchema();
     // Lidlar V2: yangi bosqich ustuni (stage) — eski status saqlanadi, faqat map qilinadi
     await require('./services/leadBoard').migrate(pool);
+    await require('./services/analytics').migrate(pool).catch(err => console.error('[DB] Analitika indekslari:', err.message));
     // V2: 2+6 (sertifikat, Face ID) va Kitoblar jadvallari — faqat qo'shiladi
     await require('./services/twoSix').migrate(pool);
     await require('./services/books').migrate(pool);
