@@ -171,6 +171,7 @@ function validateDecisions(dec, rows) {
             if (!o || !isGroupName(o.group) || !isMonth(o.month) || !Array.isArray(o.dates) || !o.dates.length || o.dates.length > 31
                 || o.dates.some(d => !isDay(d) || d.slice(0, 7) !== o.month) || new Set(o.dates).size !== o.dates.length)
                 throw bad(`decisions.lessonDateOverrides: ${o?.group} ${o?.month} — guruh/oy/sanalar noto'g'ri`);
+            if (o.month >= sg.todayTashkent().slice(0, 7)) throw bad(`decisions.lessonDateOverrides: ${o.group} ${o.month} — faqat tugagan oylar uchun aniq sanalar qo'yiladi`);
             if (seen.has(`${o.group}|${o.month}`)) throw bad(`decisions.lessonDateOverrides: ${o.group} ${o.month} takrorlangan`);
             seen.add(`${o.group}|${o.month}`);
         }
@@ -190,7 +191,7 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
     const lessonOver = (g, d) => d < T || (d === T && (!g.timeStart || (sg.addMinutes(g.timeStart, Number(g.duration) || 90) || '99:99') <= nowHm));
     const R = { dryRun, committed: false, asOf, actor: actorName,
         changes: { leadsCreated: 0, leadsUpdated: 0, studentsCreated: 0, studentsLinked: 0, membersCreated: 0, charges: 0, payments: 0, paymentSum: 0,
-            leadStage: 0, attendanceAdded: 0, attendanceUpdated: 0, paymentsVoided: 0, voidedSum: 0, transfers: 0, attendanceRemoved: 0, paymentsMoved: 0, lessonDateOverrides: 0, archivedClosed: 0, chargesVoided: 0, chargesVoidedSum: 0, historyMembers: 0 },
+            leadStage: 0, attendanceAdded: 0, attendanceUpdated: 0, paymentsVoided: 0, voidedSum: 0, transfers: 0, attendanceRemoved: 0, paymentsMoved: 0, lessonDateOverrides: 0, archivedClosed: 0, chargesVoided: 0, chargesVoidedSum: 0, historyMembers: 0, startAligned: 0 },
         conflicts: [], ambiguous: [], skipped: [], warnings: [], errors: [], students: [],
         // jadval ✓ guruhning hozirgi dars kuni bo'lmagan sanada (tarix): CRM davomat oynasi, maosh va 2+6 hisoblari faqat dars kunlarini ko'radi
         offDayMarks: [], studentIds: {} };
@@ -208,6 +209,8 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
         reattachPayments: { requested: Boolean(dec.reattachPayments), moved: [], skipped: [], archivedLedger: [] },
         // umumiy qoida (qarorsiz ham): jadvalda tasdig'i yo'q 3-dekabr import belgilari
         unconfirmedImportMarks: { removed: [], removedSync: [], manualKept: [] },
+        // umumiy qoida: a'zolik boshi = jadval «boshlanish» yoki — o'quvchi shu davrda boshqa guruhda ✓ olgan bo'lsa — shu guruhdagi birinchi ✓
+        startAlign: { newMembers: [], aligned: [], skipped: [] },
         voidArchivedCharges: { requested: Boolean(dec.voidArchivedCharges), done: [], already: [], skipped: [] },
         historyMemberships: { requested: (dec.historyMemberships?.names || []).length, created: [], extended: [], already: [], skipped: [] },
     };
@@ -711,6 +714,54 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                     H.created.push({ name, group: g.name, month, start, end, ticks: ticks.length });
                 }
         };
+        // A'zolik boshlanishi (jadval bo'yicha): «boshlanish» ustuni; agar o'quvchi undan keyin, shu guruhdagi birinchi ✓ dan oldin boshqa
+        // guruhda ✓ olgan bo'lsa (o'sha davrda u yerda o'qigan) — shu guruhdagi birinchi ✓ (ustma-ust a'zolik va ikki hisob bo'lmasin).
+        const startFromSheet = (name, r, gname) => {
+            const sheetStart = dmy(r.start) || '';
+            const own = [...sheetDates(name, r, gname)].sort();
+            const other = [];
+            for (const [month, blocks] of Object.entries(attendance[name] || attendance[r.n] || {}))
+                for (const b of Array.isArray(blocks) ? blocks : [blocks]) if (groupNameFor(b.group || r.g) !== gname)
+                    for (const d of b.d || []) other.push({ date: `${month}-${String(d).padStart(2, '0')}`, group: groupNameFor(b.group || r.g) });
+            const elsewhere = other.filter(x => (!sheetStart || x.date >= sheetStart) && (!own[0] || x.date < own[0])).sort((a, b) => a.date.localeCompare(b.date));
+            if (!elsewhere.length || !own[0]) return { start: sheetStart, sheetStart, firstOwn: own[0] || '', evidence: [] };
+            return { start: own[0] > sheetStart ? own[0] : sheetStart, sheetStart, firstOwn: own[0], evidence: elsewhere.map(x => `${x.group} ${x.date}`) };
+        };
+        const alignStart = async (r, student, name, member, group) => {
+            const A = D.startAlign;
+            const cs = startFromSheet(name, r, group.name);
+            if (!cs.evidence.length || !member.start_date || member.start_date >= cs.start) return;
+            const W = cs.start;
+            const base = { name, group: group.name, memberId: member.id, from: member.start_date, to: W, sheetStart: cs.sheetStart, evidence: cs.evidence };
+            if (W > asOf) { A.skipped.push({ ...base, reason: `yangi boshlanish ${W} asOf dan keyin` }); return; }
+            const { rows: before } = await client.query(`SELECT date::text AS date, status, marked_by, (marked_at AT TIME ZONE 'Asia/Tashkent')::date::text AS marked_day
+                FROM study_attendance WHERE group_id = $1 AND student_id = $2 AND date < $3::date ORDER BY date`, [group.id, student.id, W]);
+            const keep = before.filter(x => !(fromImport(x) || /^2\+6 jadvalidan/.test(String(x.marked_by || ''))));
+            if (keep.length) {
+                A.skipped.push({ ...base, reason: `${group.name} da ${W} dan oldin qo'lda belgilar bor (${keep.map(x => `${x.date} ${x.status} ${x.marked_by}`).join('; ')}) — tegilmadi` });
+                conflict(name, "a'zolik boshlanishi", { group: group.name, crm: member.start_date, sheet: W, note: "jadval bo'yicha kechroq, lekin CRM'da qo'lda belgilar bor — tegilmadi" });
+                return;
+            }
+            if (has.payrollMonths) {
+                const { rows: lock } = await client.query(`SELECT month FROM study_payroll_months WHERE group_id = $1 AND month >= $2 AND month <= $3`, [group.id, member.start_date.slice(0, 7), W.slice(0, 7)]);
+                if (lock.length) { A.skipped.push({ ...base, reason: `${group.name} maoshi tasdiqlangan (${lock.map(x => x.month).join(', ')}) — tegilmadi` }); return; }
+            }
+            const done = await safe(async () => {
+                const { rows: cc } = await client.query(`SELECT id::text, amount::numeric AS amount, date::text AS date FROM study_ledger
+                    WHERE member_id = $1 AND kind = 'charge' AND voided_at IS NULL AND date < $2::date ORDER BY date`, [member.id, W]);
+                for (const c of cc) await client.query(`UPDATE study_ledger SET voided_at = now(), voided_by = $2, void_reason = $3 WHERE id = $1 AND voided_at IS NULL`,
+                    [c.id, actorName.slice(0, 120), `2+6: a'zolik boshi jadval bo'yicha ${W} (undan oldin boshqa guruhda o'qigan)`]);
+                const audit = { by: actorName, at: new Date().toISOString(), reason: "2+6: a'zolik boshi jadval bo'yicha", previousStart: member.start_date, newStart: W, evidence: cs.evidence, voidedChargeIds: cc.map(c => c.id) };
+                await client.query(`UPDATE study_group_members SET start_date = $2::date, data = data || $3::jsonb, updated_at = now() WHERE id = $1`, [member.id, W, JSON.stringify({ startAligned: audit })]);
+                await client.query(`INSERT INTO study_group_events (group_id, student_id, kind, text, data, actor) VALUES ($1,$2,'member-start-aligned',$3,$4::jsonb,$5)`,
+                    [group.id, student.id, `${student.name}: «${group.name}» a'zoligi boshi ${member.start_date} → ${W} (jadval: shu davrda ${cs.evidence.join(', ')})${cc.length ? ` — ${cc.length} ta hisob bekor` : ''}`,
+                        JSON.stringify({ source: 'sync26', ...audit }), actorName.slice(0, 120)]);
+                return cc;
+            });
+            A.aligned.push({ ...base, voided: done.map(c => ({ id: c.id, date: c.date, amount: Number(c.amount) })) });
+            R.changes.startAligned++; R.changes.chargesVoided += done.length; R.changes.chargesVoidedSum += done.reduce((a, c) => a + Number(c.amount), 0);
+            member.start_date = W;
+        };
         const hasMonthBlock = (name, r, month) => { const bs = (attendance[name] || attendance[r.n] || {})[month]; return Boolean(bs && (Array.isArray(bs) ? bs.length : true)); };
         const sheetMonths = new Set(Object.values(attendance || {}).flatMap(m => Object.keys(m || {})));
         const SHEET_FROM = sheetMonths.size ? `${[...sheetMonths].sort()[0]}-01` : '0000-00-00';
@@ -801,7 +852,8 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                 conflict(name, 'lid yopilgan', { sheet: `${r.st}, ${want}`, crm: lead.twoSixStage === 'bekor' ? "2+6 bosqichi «bekor»" : lead.status, note: "CRM'da yopilgan — o'quvchi/a'zolik yaratilmadi" });
                 continue;
             }
-            const start = dmy(r.start) || group.startDate || T;
+            const cs0 = startFromSheet(name, r, group.name);
+            const start = cs0.start || group.startDate || T;
             // ---- A'zolik: o'quvchi × guruh bo'yicha HAR QANDAY (arxiv ham) a'zolik bo'lsa — yangisi yaratilmaydi
             const mine = student ? members.filter(x => x.student_id === student.id) : [];
             let member = mine.find(x => x.group_id === group.id && x.status !== 'archived') || null;
@@ -933,6 +985,7 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                 if (r.start && member.start_date !== dmy(r.start))
                     R.warnings.push(`${name}: boshlanish sanasi jadvalda ${dmy(r.start)}, CRM'da ${member.start_date} — tegilmadi`);
             } else {
+                if (cs0.evidence.length) D.startAlign.newMembers.push({ name, group: group.name, sheetStart: cs0.sheetStart, start: cs0.start, evidence: cs0.evidence });
                 const firstPay = (r.pays || [])[0];
                 const firstPrice = firstPay && firstPay.amount > 0 && firstPay.amount < PRICE ? Number(firstPay.amount) : PRICE;
                 const discounts = [{ id: id('d_'), price: PRICE, from: start, until: '', reason: '2+6 tarifi', by: actorName, at: new Date().toISOString() }];
@@ -981,6 +1034,7 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                 try { await voidArchivedCharges(r, student, name, member, group); } catch (e) { fail(name, 'arxiv hisoblari', e); }
             }
             if (histNames.size) { try { await historyMembers(r, student, name); } catch (e) { fail(name, "tarix a'zoligi", e); } }
+            if (member && member.status !== 'archived') { try { await alignStart(r, student, name, member, group); } catch (e) { fail(name, "a'zolik boshlanishi", e); } }
             // ---- To'lovlar: jadvaldagi har oy summasi CRM'dagi biror jonli to'lov (istalgan usul) bilan moslashsa — tegilmaydi
             const { rows: live } = await client.query(`SELECT id::text, amount::numeric AS amount, date::text AS date, method, created_by, member_id FROM study_ledger
                 WHERE student_id = $1 AND kind = 'payment' AND voided_at IS NULL ORDER BY date, id`, [student.id]);

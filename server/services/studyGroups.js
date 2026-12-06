@@ -867,6 +867,8 @@ async function setLessonDateOverrides(groupId, month, dates, actor, { client = n
     if (dates.some(d => !isDate(d) || d.slice(0, 7) !== month)) throw badRequest(`Sanalar ${month} oyiga tegishli bo'lishi kerak`);
     const next = [...new Set(dates)].sort();
     if (next.some(d => d > today)) throw badRequest("Kelajak sana bo'lishi mumkin emas");
+    // Faqat tugagan oylar: joriy yoki kelajak oyga aniq sanalar qo'yilsa, oyning qolgan darslari ro'yxatdan tushib qoladi
+    if (month >= today.slice(0, 7)) throw badRequest("Aniq dars sanalari faqat tugagan oylar uchun qo'yiladi (joriy yoki kelajak oy emas)");
     await ensureStudyTables();
     const run = async c => {
         const row = await lockGroup(c, groupId);
