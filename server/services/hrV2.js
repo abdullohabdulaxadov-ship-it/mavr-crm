@@ -199,6 +199,7 @@ async function decide(pool, user, disputeId, body, actor) {
     if (!note) throw httpError(400, 'Qaror sababini yozing');
     const { rows: [d] } = await pool.query("SELECT * FROM penalty_disputes WHERE id = $1::bigint AND status = 'pending'", [String(disputeId).replace(/\D/g, '') || '0']);
     if (!d) throw httpError(404, "E'tiroz topilmadi yoki ko'rib chiqilgan");
+    if (decision === 'accepted') await guardCancel(pool, user, d.penalty_id);
     if (decision === 'accepted') await penalties.cancelPenalty(String(d.penalty_id), `E'tiroz qabul qilindi: ${note}`, actor);
     await pool.query('UPDATE penalty_disputes SET status=$2, decided_by=$3, decided_at=now(), decision_note=$4 WHERE id=$1', [d.id, decision, text(actor, 120), note]);
     await logEvent(pool, d.penalty_id, decision === 'accepted' ? 'dispute-accepted' : 'dispute-rejected', actor, note);
@@ -226,6 +227,8 @@ async function history(pool, user, penaltyId) {
 async function guardCancel(pool, user, penaltyId) {
     const { rows: [p] } = await pool.query('SELECT kind FROM staff_penalties WHERE id = $1::bigint', [String(penaltyId).replace(/\D/g, '') || '0']);
     if (p && p.kind === 'late' && !isHrOrAdmin(user)) throw httpError(403, 'Avto jarimani faqat HR yoki admin bekor qiladi');
+    // Kelmagan kun jarimasi: faqat admin va boshqaruvchi (Abdulloh, 2026-12-07)
+    if (p && p.kind === 'absent' && !require('./ruxsat').canApprove(user)) throw httpError(403, 'Kelmagan kun jarimasini faqat admin yoki boshqaruvchi bekor qiladi');
 }
 
 // ── Xodim kartochkasi (D-H8 / J2-HRStaff) ───────────────────────────────────
