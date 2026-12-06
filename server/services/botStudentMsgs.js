@@ -113,7 +113,9 @@ async function homework(ctx) {
         LEFT JOIN study_grades gr ON gr.group_id = m.group_id AND gr.student_id = m.student_id AND gr.date = $1::date
         WHERE m.status = 'active' AND EXISTS (SELECT 1 FROM study_grades x WHERE x.group_id = m.group_id AND x.date = $1::date AND x.homework IS NOT NULL)
           AND (gr.homework IS NULL OR gr.homework <= 2)
-          AND NOT EXISTS (SELECT 1 FROM study_attendance a WHERE a.group_id = m.group_id AND a.student_id = m.student_id AND a.date = $1::date AND a.status IN ('absent','excused'))`, [ctx.now.date]);
+          AND EXISTS (SELECT 1 FROM study_attendance a WHERE a.group_id = m.group_id AND a.student_id = m.student_id AND a.date = $1::date AND a.status IN ('present','late'))
+          AND (gr.homework IS NOT NULL OR (SELECT COUNT(*) FROM study_grades x WHERE x.group_id = m.group_id AND x.date = $1::date AND x.homework IS NOT NULL)
+               >= (SELECT COUNT(*) FROM study_attendance a WHERE a.group_id = m.group_id AND a.date = $1::date AND a.status IN ('present','late')) * 0.8)`, [ctx.now.date]);
     const users = await studentUsers([...new Set(rows.map(r => r.student_id))]);
     let n = 0;
     for (const r of rows) {
@@ -136,7 +138,7 @@ async function grades(ctx) {
         if (r.activity !== null) parts.push(`faollik — <b>${r.activity}</b>`);
         const top = Math.max(r.homework || 0, r.activity || 0);
         const tail = top >= 5 ? "A'lo! Shunday davom eting 🌟" : top >= 4 ? 'Yaxshi natija! 👏' : "Keyingi darsda yanada yaxshiroq bo'ladi 💪";
-        if (await sendOnce('stu-grade', `${r.d}:${r.group_id}:${r.student_id}:${r.homework}:${r.activity}`, users.get(r.student_id)?.chat_id,
+        if (await sendOnce('stu-grade', `${r.d}:${r.group_id}:${r.student_id}`, users.get(r.student_id)?.chat_id,
             `📝 <b>${esc(firstName(r.name))}, ustozingiz baholadi</b>\n\n👥 ${esc(r.g?.name)} · ${esc(r.d)}\n${parts.join(', ')}\n\n${tail}`)) n += 1;
     }
     return n;
@@ -203,7 +205,7 @@ async function parentWeekly(ctx) {
         const { rows: [a] } = await pool.query(`SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE status IN ('present','late'))::int AS came
             FROM study_attendance WHERE student_id = $1 AND date BETWEEN $2::date AND $3::date`, [l.student_id, from, ctx.now.date]);
         const { rows: [g] } = await pool.query(`SELECT AVG(homework)::numeric(3,1) AS hw, AVG(activity)::numeric(3,1) AS act,
-            COUNT(*) FILTER (WHERE homework IS NULL OR homework <= 2)::int AS weak FROM study_grades
+            COUNT(*) FILTER (WHERE homework <= 2)::int AS weak FROM study_grades
             WHERE student_id = $1 AND date BETWEEN $2::date AND $3::date`, [l.student_id, from, ctx.now.date]);
         if (!a?.total && !g?.hw && !g?.act) continue;
         const lines = [`👨‍👩‍👧 <b>Hurmatli ota-ona!</b>`, '', `${esc(l.name)}ning shu haftadagi natijalari:`, ''];
@@ -278,7 +280,8 @@ async function groupMonth(ctx, groups) {
 }
 
 // Rahbariyat /guruhlarga buyrug'i — bayram/tadbir e'loni barcha bog'langan o'quv guruhlariga
-async function broadcast(text) {
+async function broadcast(text, dedupeKey = '') {
+    if (dedupeKey && !await ident.rememberSent('grp-bcast', dedupeKey, 0)) return { ok: 0, total: 0, duplicate: true };
     const groups = await linkedGroupChats();
     let ok = 0;
     for (const g of groups) { try { await tg.sendMessage(g.chatId, `📢 ${esc(text)}\n\n<i>Mavr o'quv markazi</i>`); ok += 1; } catch (err) { console.warn('[bot] e\'lon:', g.data.name, err.message); } }
