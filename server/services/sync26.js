@@ -15,8 +15,8 @@
 //         «Yonda» to'lovi (qo'lda kiritilgan to'lov ham bo'lsa) mavjud storno (sg.voidEntryInTx) bilan bekor qilinadi
 //     transfers: [{ name, from: 'A1', to: 'A5', date? }] — CRM'dagi «Boshqa guruhga o'tkazish» (sg.transferMemberInTx);
 //         date berilmasa — jadvalda yangi guruhdagi birinchi ✓ sanasi
-//     attendanceDays: [{ group: 'A8', month: '2026-11', weekdays: [1,3,5] }] — shu guruh/oy uchun dars kunlari jadval
-//         bo'yicha (guruh sozlamasi o'zgartirilmaydi); noto'g'ri kundagi IMPORT belgilari audit bilan olib tashlanadi
+//     lessonDateOverrides: [{ group: 'A8', month: '2026-11', dates: ['2026-11-04', ...] }] — shu guruh/oyning aniq dars sanalari
+//         (jadvaldagi belgilangan kunlar); sg.setLessonDateOverrides orqali shu tranzaksiyada, davomatdan OLDIN yoziladi
 const { randomBytes, randomUUID, createHash } = require('crypto');
 const { pool } = require('../db');
 const db = require('../db');
@@ -124,7 +124,7 @@ function validate(input) {
 function validateDecisions(dec, rows) {
     if (dec == null) return;
     if (typeof dec !== 'object' || Array.isArray(dec)) throw bad("decisions noto'g'ri");
-    const extra = Object.keys(dec).filter(k => !['importDay', 'voidImportDuplicates', 'transfers', 'attendanceDays', 'reattachPayments', 'voidArchivedCharges', 'historyMemberships'].includes(k));
+    const extra = Object.keys(dec).filter(k => !['importDay', 'voidImportDuplicates', 'transfers', 'lessonDateOverrides', 'reattachPayments', 'voidArchivedCharges', 'historyMemberships'].includes(k));
     if (extra.length) throw bad(`decisions: noma'lum kalit — ${extra.join(', ')}`);
     const names = new Set(rows.map(r => String(r?.n || '').trim()));
     const isMonth = v => typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(v);
@@ -164,15 +164,15 @@ function validateDecisions(dec, rows) {
         if ((key === 'historyMemberships' && !Array.isArray(v2.names)) || (v2.names != null && (!Array.isArray(v2.names) || !v2.names.length || v2.names.some(n => typeof n !== 'string' || !names.has(n.trim())))))
             throw bad(`decisions.${key}.names: jadval qatorlaridagi ismlar kerak`);
     }
-    if (dec.attendanceDays != null) {
-        if (!Array.isArray(dec.attendanceDays) || dec.attendanceDays.length > 50) throw bad("decisions.attendanceDays noto'g'ri");
+    if (dec.lessonDateOverrides != null) {
+        if (!Array.isArray(dec.lessonDateOverrides) || dec.lessonDateOverrides.length > 50) throw bad("decisions.lessonDateOverrides noto'g'ri");
         const seen = new Set();
-        for (const a of dec.attendanceDays) {
-            if (!a || !isGroupName(a.group) || !isMonth(a.month) || !Array.isArray(a.weekdays) || !a.weekdays.length
-                || a.weekdays.some(w => !Number.isInteger(w) || w < 1 || w > 7) || new Set(a.weekdays).size !== a.weekdays.length)
-                throw bad(`decisions.attendanceDays: ${a?.group} ${a?.month} — guruh/oy/hafta kunlari (1=Du … 7=Ya) noto'g'ri`);
-            if (seen.has(`${a.group}|${a.month}`)) throw bad(`decisions.attendanceDays: ${a.group} ${a.month} takrorlangan`);
-            seen.add(`${a.group}|${a.month}`);
+        for (const o of dec.lessonDateOverrides) {
+            if (!o || !isGroupName(o.group) || !isMonth(o.month) || !Array.isArray(o.dates) || !o.dates.length || o.dates.length > 31
+                || o.dates.some(d => !isDay(d) || d.slice(0, 7) !== o.month) || new Set(o.dates).size !== o.dates.length)
+                throw bad(`decisions.lessonDateOverrides: ${o?.group} ${o?.month} — guruh/oy/sanalar noto'g'ri`);
+            if (seen.has(`${o.group}|${o.month}`)) throw bad(`decisions.lessonDateOverrides: ${o.group} ${o.month} takrorlangan`);
+            seen.add(`${o.group}|${o.month}`);
         }
     }
 }
@@ -190,7 +190,7 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
     const lessonOver = (g, d) => d < T || (d === T && (!g.timeStart || (sg.addMinutes(g.timeStart, Number(g.duration) || 90) || '99:99') <= nowHm));
     const R = { dryRun, committed: false, asOf, actor: actorName,
         changes: { leadsCreated: 0, leadsUpdated: 0, studentsCreated: 0, studentsLinked: 0, membersCreated: 0, charges: 0, payments: 0, paymentSum: 0,
-            leadStage: 0, attendanceAdded: 0, attendanceUpdated: 0, paymentsVoided: 0, voidedSum: 0, transfers: 0, attendanceRemoved: 0, paymentsMoved: 0, archivedClosed: 0, chargesVoided: 0, chargesVoidedSum: 0, historyMembers: 0 },
+            leadStage: 0, attendanceAdded: 0, attendanceUpdated: 0, paymentsVoided: 0, voidedSum: 0, transfers: 0, attendanceRemoved: 0, paymentsMoved: 0, lessonDateOverrides: 0, archivedClosed: 0, chargesVoided: 0, chargesVoidedSum: 0, historyMembers: 0 },
         conflicts: [], ambiguous: [], skipped: [], warnings: [], errors: [], students: [],
         // jadval ✓ guruhning hozirgi dars kuni bo'lmagan sanada (tarix): CRM davomat oynasi, maosh va 2+6 hisoblari faqat dars kunlarini ko'radi
         offDayMarks: [], studentIds: {} };
@@ -200,12 +200,11 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
     const voidMonth = dec.voidImportDuplicates?.month || '';
     const voidNames = new Set((dec.voidImportDuplicates?.names || []).map(n => n.trim()));
     const transferRules = new Map((dec.transfers || []).map(t => [t.name.trim(), t]));
-    const dayRules = new Map((dec.attendanceDays || []).map(a => [`${a.group}|${a.month}`, a]));
     const D = R.decisions = {
         importDay,
         voidImportDuplicates: { month: voidMonth, requested: voidNames.size, voided: [], alreadyVoided: [], sumDiffers: [], skipped: [], remainingOverpaid: [], notInList: [] },
         transfers: { done: [], already: [], skipped: [] },
-        attendanceDays: { rules: [], removed: [], added: 0, updated: 0, notLessonDay: [], keptSheetConfirmed: [], conflicts: [] },
+        lessonDateOverrides: { applied: [], unchanged: [], skipped: [] },
         reattachPayments: { requested: Boolean(dec.reattachPayments), moved: [], skipped: [], archivedLedger: [] },
         // umumiy qoida (qarorsiz ham): jadvalda tasdig'i yo'q 3-dekabr import belgilari
         unconfirmedImportMarks: { removed: [], removedSync: [], manualKept: [] },
@@ -234,15 +233,7 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
         const groupById = new Map([...groups.values()].map(g => [g.id, g]));
         const anyGroupName = new Map(gRows.map(r => [r.id, String(r.data?.name || '')]));
         for (const t of transferRules.values()) for (const gname of [t.from, t.to]) if (!groups.has(gname)) throw bad(`decisions.transfers: ${gname} guruhi CRM'da yo'q`);
-        for (const a of dayRules.values()) {
-            const g = groups.get(a.group);
-            if (!g) throw bad(`decisions.attendanceDays: ${a.group} guruhi CRM'da yo'q`);
-            const crm = [...(g.weekdays || [])].sort();
-            const want = [...a.weekdays].sort();
-            const differs = crm.join(',') !== want.join(',');
-            D.attendanceDays.rules.push({ group: a.group, month: a.month, weekdays: want, crmWeekdays: crm, crmDays: g.days || '', crmSettingDiffers: differs,
-                note: differs ? "CRM guruh sozlamasidagi dars kunlari shu oy uchun jadvaldan farqli — sozlama O'ZGARTIRILMADI (rahbarga savol)" : 'mos' });
-        }
+        for (const o of dec.lessonDateOverrides || []) if (!groups.has(o.group)) throw bad(`decisions.lessonDateOverrides: ${o.group} guruhi CRM'da yo'q`);
         let settingsCache = null;
         const settings = async () => (settingsCache ||= await sg.getSettings(client));
         const { rows: leadRows } = await client.query("SELECT * FROM leads WHERE deleted_at IS NULL AND language = 'english'");
@@ -500,23 +491,6 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
         const monthMarks = async (g, student, month) => (await client.query(`SELECT date::text AS date, status, marked_by,
                 (marked_at AT TIME ZONE 'Asia/Tashkent')::date::text AS marked_day FROM study_attendance
             WHERE group_id = $1 AND student_id = $2 AND date BETWEEN $3::date AND ($3::date + interval '1 month' - interval '1 day')`, [g.id, student.id, `${month}-01`])).rows;
-        // Qaror 4: shu guruh/oyning jadval bo'yicha dars kunlaridan tashqaridagi IMPORT belgilari olib tashlanadi; qo'lda/boshqa — ziddiyat
-        // Jadvalning o'zida shu sanada ✓ bo'lsa (import «keldi» belgisi jadval bilan mos) — olib tashlanmaydi, rahbarga savol sifatida ko'rsatiladi.
-        const cleanupWrongDays = async (g, month, lessons, student, name, cur, present = new Set()) => {
-            for (const ex of cur) {
-                if (lessons.includes(ex.date)) continue;
-                // jadvalda bor narsa hech qachon olib tashlanmaydi (davomat sikli uni jadval bo'yicha yozadi/yangilaydi)
-                if (present.has(ex.date)) {
-                    D.attendanceDays.keptSheetConfirmed.push({ name, group: g.name, date: ex.date, status: ex.status, by: ex.marked_by, note: "jadvalda ✓ bor — saqlandi (qaror kunlariga kirmaydi)" });
-                    continue;
-                }
-                if (fromImport(ex)) { await removeImportMark(g, student, name, ex, `rahbar qarori: ${g.name} ${month} dars kunlari jadval bo'yicha`, D.attendanceDays.removed); continue; }
-                const note = IMPORT_ACTORS.test(String(ex.marked_by || '')) ? `import aktori, lekin belgilangan kun ${ex.marked_day} (${importDay} emas) — aniqlab bo'lmadi, tegilmadi`
-                    : fromSheet(ex.marked_by) ? "jadval sinxroni yozgan (import emas) — tegilmadi" : "CRM'da qo'lda belgilangan — tegilmadi";
-                D.attendanceDays.conflicts.push({ name, group: g.name, date: ex.date, status: ex.status, by: ex.marked_by, note });
-                conflict(name, 'davomat (dars kuni)', { group: g.name, date: ex.date, crm: ex.status, by: ex.marked_by, note });
-            }
-        };
         // Qaror 3: jadvalda yangi guruhdagi birinchi ✓ sanasi
         const firstMarkIn = (name, r, gname) => {
             let best = '';
@@ -740,6 +714,23 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
         const hasMonthBlock = (name, r, month) => { const bs = (attendance[name] || attendance[r.n] || {})[month]; return Boolean(bs && (Array.isArray(bs) ? bs.length : true)); };
         const sheetMonths = new Set(Object.values(attendance || {}).flatMap(m => Object.keys(m || {})));
         const SHEET_FROM = sheetMonths.size ? `${[...sheetMonths].sort()[0]}-01` : '0000-00-00';
+
+        // ---- 4-qaror: aniq dars sanalari (group-days `setLessonDateOverrides`) — davomat yozish/tozalashdan OLDIN, shu tranzaksiyada.
+        // Rad etilsa (409 — tasdiqlangan maosh davri, 400) — faqat shu qism skip, qolgan sinxron davom etadi.
+        for (const o of dec.lessonDateOverrides || []) {
+            const g = groups.get(o.group);
+            try {
+                const res = await safe(() => sg.setLessonDateOverrides(g.id, o.month, o.dates, actorName.slice(0, 120), { client }));
+                const dates = res.dates || [...o.dates].sort();
+                g.lessonDateOverrides = { ...(g.lessonDateOverrides && typeof g.lessonDateOverrides === 'object' ? g.lessonDateOverrides : {}), [o.month]: dates };
+                const item = { group: o.group, month: o.month, dates, previous: res.previous || [], crmWeekdays: g.weekdays || [] };
+                if (res.changed) { D.lessonDateOverrides.applied.push(item); R.changes.lessonDateOverrides++; } else D.lessonDateOverrides.unchanged.push(item);
+            } catch (e) {
+                if (e.status && e.status < 500) { D.lessonDateOverrides.skipped.push({ group: o.group, month: o.month, reason: e.message, code: e.code || '' });
+                    conflict(o.group, 'dars sanalari', { month: o.month, note: `aniq dars sanalari yozilmadi: ${e.message}` }); }
+                else fail(o.group, 'dars sanalari', e);
+            }
+        }
 
         for (const r of rows) {
             const name = String(r.n).trim();
@@ -1071,7 +1062,6 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
             } catch (e) { fail(name, 'lid bosqichi', e); }
 
             // ---- Davomat: jadvaldagi har oy bloki o'sha oydagi guruhga (o'quvchi shu guruhda a'zo bo'lgan bo'lsa)
-            const ruleDone = new Set();
             const confirmed = new Set(); // jadval bo'yicha sinxron shu (guruh, kun) uchun belgi aytadi (✓ yoki dars kunidagi ✗)
             for (const [month, blocks] of Object.entries(attendance[name] || attendance[r.n] || {})) {
                 for (const b of Array.isArray(blocks) ? blocks : [blocks]) {
@@ -1080,16 +1070,13 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                     if (!g) { if (present.size) R.skipped.push({ name, reason: `davomat: ${b.group} guruhi yo'q`, month }); continue; }
                     const mem = members.filter(x => x.student_id === student.id && x.group_id === g.id);
                     if (!mem.length) { if (present.size) R.skipped.push({ name, reason: `davomat: ${g.name} a'zoligi yo'q`, month, dates: [...present].sort() }); continue; }
-                    const rule = dayRules.get(`${g.name}|${month}`);
-                    if (rule) ruleDone.add(`${g.name}|${month}`);
-                    const lessons = sg.lessonDates(rule ? { ...g, weekdays: rule.weekdays, scheduleHistory: [] } : g, month);
+                    // dars sanalari: aniq ro'yxat (lessonDateOverrides) → dars kunlari tarixi → hozirgi kunlar (sg.lessonDates)
+                    const lessons = sg.lessonDates(g, month);
                     // Jadval belgisi dars kuni tekshiruvidan qat'i nazar yoziladi (tarix); «kelmadi» faqat dars kunlariga
                     const offDays = [...present].filter(d => !lessons.includes(d));
-                    if (rule) for (const d of offDays) D.attendanceDays.notLessonDay.push({ name, group: g.name, date: d });
                     const covering = d => mem.find(x => (!x.start_date || x.start_date <= d) && (!x.end_date || x.end_date >= d));
                     const sheetStart = dmy(r.start) || '';
                     const cur = await monthMarks(g, student, month);
-                    if (rule) await cleanupWrongDays(g, month, lessons, student, name, cur, present);
                     const have = new Map(cur.map(x => [x.date, x]));
                     for (const d of [...lessons, ...offDays].sort()) {
                         if (d > asOf || !lessonOver(g, d)) continue;
@@ -1107,7 +1094,6 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                             const res = await client.query(`INSERT INTO study_attendance (group_id, student_id, date, status, marked_by, marked_at)
                                 VALUES ($1,$2,$3::date,$4,$5,now()) ON CONFLICT DO NOTHING`, [g.id, student.id, d, st, actorName]);
                             R.changes.attendanceAdded += res.rowCount;
-                            if (rule) D.attendanceDays.added += res.rowCount;
                             if (off) R.offDayMarks.push({ name, group: g.name, date: d, action: 'yozildi' });
                             continue;
                         }
@@ -1118,16 +1104,8 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                         const res = await client.query(`UPDATE study_attendance SET status = $4, marked_by = $5, marked_at = now()
                             WHERE group_id = $1 AND student_id = $2 AND date = $3::date AND marked_by = $6`, [g.id, student.id, d, st, actorName, ex.marked_by]);
                         R.changes.attendanceUpdated += res.rowCount;
-                        if (rule) D.attendanceDays.updated += res.rowCount;
                     }
                 }
-            }
-            // Qaror 4: jadvalda shu guruh/oy bloki bo'lmasa ham — a'zo bo'lgan guruhdagi noto'g'ri kun IMPORT belgilari olib tashlanadi
-            for (const rule of dayRules.values()) {
-                if (ruleDone.has(`${rule.group}|${rule.month}`)) continue;
-                const g = groups.get(rule.group);
-                if (!g || !members.some(x => x.student_id === student.id && x.group_id === g.id)) continue;
-                await cleanupWrongDays(g, rule.month, sg.lessonDates({ ...g, weekdays: rule.weekdays, scheduleHistory: [] }, rule.month), student, name, await monthMarks(g, student, rule.month));
             }
             // Rahbar qoidasi: «faqat jadval to'g'ri». A-guruhdagi 3-dekabr IMPORT belgisi jadvalda tasdig'i bo'lmasa (shu kuni shu guruhda ✓ yo'q
             // va sinxron shu kunga «kelmadi» ham yozmaydi — dars kuni emas / jadval boshlanishidan oldin / a'zoliksiz / blok yo'q) — audit bilan olinadi.
