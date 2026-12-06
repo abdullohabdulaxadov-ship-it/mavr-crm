@@ -124,7 +124,7 @@ function validate(input) {
 function validateDecisions(dec, rows) {
     if (dec == null) return;
     if (typeof dec !== 'object' || Array.isArray(dec)) throw bad("decisions noto'g'ri");
-    const extra = Object.keys(dec).filter(k => !['importDay', 'voidImportDuplicates', 'transfers', 'lessonDateOverrides', 'reattachPayments', 'voidArchivedCharges', 'historyMemberships'].includes(k));
+    const extra = Object.keys(dec).filter(k => !['importDay', 'voidImportDuplicates', 'transfers', 'lessonDateOverrides', 'memberStarts', 'reattachPayments', 'voidArchivedCharges', 'historyMemberships'].includes(k));
     if (extra.length) throw bad(`decisions: noma'lum kalit — ${extra.join(', ')}`);
     const names = new Set(rows.map(r => String(r?.n || '').trim()));
     const isMonth = v => typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(v);
@@ -163,6 +163,16 @@ function validateDecisions(dec, rows) {
         if (typeof v2 !== 'object' || Array.isArray(v2) || Object.keys(v2).some(k => k !== 'names')) throw bad(`decisions.${key}: {} yoki { names: [...] } kerak`);
         if ((key === 'historyMemberships' && !Array.isArray(v2.names)) || (v2.names != null && (!Array.isArray(v2.names) || !v2.names.length || v2.names.some(n => typeof n !== 'string' || !names.has(n.trim())))))
             throw bad(`decisions.${key}.names: jadval qatorlaridagi ismlar kerak`);
+    }
+    if (dec.memberStarts != null) {
+        if (!Array.isArray(dec.memberStarts) || dec.memberStarts.length > 200) throw bad("decisions.memberStarts noto'g'ri");
+        const seen = new Set();
+        for (const m of dec.memberStarts) {
+            if (!m || typeof m.name !== 'string' || !names.has(m.name.trim()) || !isGroupName(m.group) || !isDay(m.date))
+                throw bad(`decisions.memberStarts: «${m?.name}» — ism (jadval qatori), guruh (A..) va sana (YYYY-MM-DD) kerak`);
+            if (seen.has(m.name.trim())) throw bad(`decisions.memberStarts: «${m.name}» takrorlangan`);
+            seen.add(m.name.trim());
+        }
     }
     if (dec.lessonDateOverrides != null) {
         if (!Array.isArray(dec.lessonDateOverrides) || dec.lessonDateOverrides.length > 50) throw bad("decisions.lessonDateOverrides noto'g'ri");
@@ -210,10 +220,12 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
         // umumiy qoida (qarorsiz ham): jadvalda tasdig'i yo'q 3-dekabr import belgilari
         unconfirmedImportMarks: { removed: [], removedSync: [], manualKept: [] },
         // umumiy qoida: a'zolik boshi = jadval «boshlanish» yoki — o'quvchi shu davrda boshqa guruhda ✓ olgan bo'lsa — shu guruhdagi birinchi ✓
-        startAlign: { newMembers: [], aligned: [], skipped: [] },
+        startAlign: { newMembers: [], aligned: [], already: [], skipped: [], decisions: (dec.memberStarts || []).length },
         voidArchivedCharges: { requested: Boolean(dec.voidArchivedCharges), done: [], already: [], skipped: [] },
         historyMemberships: { requested: (dec.historyMemberships?.names || []).length, created: [], extended: [], already: [], skipped: [] },
     };
+    const msTouched = new Set();
+    const memberStarts = new Map((dec.memberStarts || []).map(m => [m.name.trim(), m]));
     const histNames = new Set((dec.historyMemberships?.names || []).map(n => n.trim()));
     const vacNames = dec.voidArchivedCharges?.names ? new Set(dec.voidArchivedCharges.names.map(n => n.trim())) : null;
     const reattachNames = dec.reattachPayments?.names ? new Set(dec.reattachPayments.names.map(n => n.trim())) : null;
@@ -729,7 +741,13 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
         };
         const alignStart = async (r, student, name, member, group) => {
             const A = D.startAlign;
-            const cs = startFromSheet(name, r, group.name);
+            const ms = memberStarts.get(name);
+            const cs = ms && ms.group === group.name ? { start: ms.date, sheetStart: dmy(r.start) || '', evidence: [`rahbar qarori (memberStarts): ${ms.date}`] } : startFromSheet(name, r, group.name);
+            if (ms && ms.group === group.name) msTouched.add(name);
+            if (ms && ms.group === group.name && member.start_date === ms.date) { A.already.push({ name, group: group.name, date: ms.date }); return; }
+            if (ms && ms.group === group.name && member.start_date && member.start_date > ms.date) {
+                A.skipped.push({ name, group: group.name, memberId: member.id, from: member.start_date, to: ms.date, reason: "qarordagi sana CRM'dagi boshlanishdan oldin — a'zolik orqaga cho'zilmaydi" }); return;
+            }
             if (!cs.evidence.length || !member.start_date || member.start_date >= cs.start) return;
             const W = cs.start;
             const base = { name, group: group.name, memberId: member.id, from: member.start_date, to: W, sheetStart: cs.sheetStart, evidence: cs.evidence };
@@ -852,7 +870,8 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                 conflict(name, 'lid yopilgan', { sheet: `${r.st}, ${want}`, crm: lead.twoSixStage === 'bekor' ? "2+6 bosqichi «bekor»" : lead.status, note: "CRM'da yopilgan — o'quvchi/a'zolik yaratilmadi" });
                 continue;
             }
-            const cs0 = startFromSheet(name, r, group.name);
+            const ms0 = memberStarts.get(name);
+            const cs0 = ms0 && ms0.group === group.name ? { start: ms0.date, sheetStart: dmy(r.start) || '', evidence: [`rahbar qarori (memberStarts): ${ms0.date}`] } : startFromSheet(name, r, group.name);
             const start = cs0.start || group.startDate || T;
             // ---- A'zolik: o'quvchi × guruh bo'yicha HAR QANDAY (arxiv ham) a'zolik bo'lsa — yangisi yaratilmaydi
             const mine = student ? members.filter(x => x.student_id === student.id) : [];
@@ -985,6 +1004,7 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                 if (r.start && member.start_date !== dmy(r.start))
                     R.warnings.push(`${name}: boshlanish sanasi jadvalda ${dmy(r.start)}, CRM'da ${member.start_date} — tegilmadi`);
             } else {
+                if (ms0 && ms0.group === group.name) msTouched.add(name);
                 if (cs0.evidence.length) D.startAlign.newMembers.push({ name, group: group.name, sheetStart: cs0.sheetStart, start: cs0.start, evidence: cs0.evidence });
                 const firstPay = (r.pays || [])[0];
                 const firstPrice = firstPay && firstPay.amount > 0 && firstPay.amount < PRICE ? Number(firstPay.amount) : PRICE;
@@ -1200,6 +1220,7 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
 
         // Qarorda bor, lekin qatori shu bosqichga yetmagan (noaniq, guruh yo'q, ziddiyat) — alohida ro'yxat
         for (const n of voidNames) if (!voidTouched.has(n)) D.voidImportDuplicates.skipped.push({ name: n, reason: "qator qo'llanmadi (lid/o'quvchi noaniq, guruh yo'q yoki ziddiyat) — tegilmadi" });
+        for (const [n, m] of memberStarts) if (!msTouched.has(n)) D.startAlign.skipped.push({ name: n, group: m.group, to: m.date, reason: `qaror qo'llanmadi — jadvalda/CRM'da ${m.group} a'zoligi topilmadi (yoki qator noaniq)` });
         for (const n of transferRules.keys()) if (!transferTouched.has(n)) D.transfers.skipped.push({ name: n, reason: "qator qo'llanmadi (lid/o'quvchi noaniq, guruh yo'q yoki ziddiyat) — tegilmadi" });
         const total = Object.entries(R.changes).filter(([k]) => !['paymentSum', 'voidedSum', 'chargesVoidedSum'].includes(k)).reduce((a, [, v]) => a + v, 0);
         R.totalChanges = total;

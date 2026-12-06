@@ -839,3 +839,32 @@ test("A'zolik boshi jadval bo'yicha: boshqa guruhda ✓ bo'lgan davr — shu gur
         await assert.rejects(sg.setLessonDateOverrides(a10, cur, [`${cur}-01`], 'sinov', { dryRun: true }), e => e.status === 400);
     } finally { await pool.query(`UPDATE json_data SET data = $1::jsonb WHERE key = 'studySettings'`, [JSON.stringify(st.data)]); }
 });
+
+test("memberStarts (rahbar qarori): A5 a'zoligi A-7 dagi oxirgi darsdan keyingi kundan — W dan oldingi hisob storno, tarix a'zoligi bilan ustma-ust emas, qayta 0", async () => {
+    const K = await qarorKit();
+    const sg = require('../server/services/studyGroups');
+    const st = (await pool.query(`SELECT data FROM json_data WHERE key = 'studySettings'`)).rows[0];
+    await pool.query(`UPDATE json_data SET data = jsonb_set(data, '{billing}', '{"startDate":"2026-09-01"}'::jsonb) WHERE key = 'studySettings'`);
+    try {
+        const a5 = await K.gid('A5'), a7 = await K.gid('A-7');
+        const I = await K.person('Iboshla', 'A5', '2026-11-18');
+        await pool.query(`INSERT INTO study_ledger (student_id, group_id, member_id, kind, amount, period_index, date, note, created_by) VALUES ($1,$2,$3,'charge',660000,0,'2026-11-18','A5','Tizim')`, [I.s, a5, I.m]);
+        const rows = [K.row(I, '5-guruh', [], { start: '18.11.2026' })];
+        const attendance = { [I.n]: { '2026-11': [{ group: '7-guruh', d: [18, 20, 25] }], '2026-12': [{ group: '5-guruh', d: [] }] } };
+        const decisions = { historyMemberships: { names: [I.n] }, memberStarts: [{ name: I.n, group: 'A5', date: '2026-11-26' }] };
+        const run = dryRun => sync.run({ rows, attendance, asOf: '2026-12-05', dryRun, decisions });
+        const r = await run(false);
+        assert.deepStrictEqual(r.decisions.startAlign.aligned.map(x => [x.group, x.from, x.to, x.voided.map(v => v.date)]), [['A5', '2026-11-18', '2026-11-26', ['2026-11-18']]]);
+        assert.deepStrictEqual(r.decisions.historyMemberships.created.map(x => [x.group, x.start, x.end]), [['A-7', '2026-11-18', '2026-11-25']]);
+        const mem = await K.q(`SELECT group_id, start_date::text s, end_date::text e FROM study_group_members WHERE student_id = $1 ORDER BY start_date`, [I.s]);
+        assert.deepStrictEqual(mem.map(m => [m.group_id === a7 ? 'A-7' : 'A5', m.s, m.e]), [['A-7', '2026-11-18', '2026-11-25'], ['A5', '2026-11-26', null]], "ustma-ust emas");
+        await sg.getBalances({ role: 'admin', id: 'sinov' });
+        const live = await K.q(`SELECT l.date::text d FROM study_ledger l WHERE l.student_id = $1 AND l.kind = 'charge' AND l.voided_at IS NULL ORDER BY l.date`, [I.s]);
+        assert.deepStrictEqual(live.map(x => x.d), ['2026-11-26'], 'noyabrda bir marta hisob (A5, 26.11 dan)');
+        const again = await run(false);
+        assert.strictEqual(again.totalChanges, 0, JSON.stringify(again.changes));
+        assert.ok(again.decisions.startAlign.already.some(x => x.name === I.n));
+        await assert.rejects(sync.run({ rows, decisions: { memberStarts: [{ name: I.n, group: 'A5', date: '2026-13-01' }] } }), e => e.status === 400);
+        await assert.rejects(sync.run({ rows, decisions: { memberStarts: [{ name: 'Yoq', group: 'A5', date: '2026-11-26' }] } }), e => e.status === 400);
+    } finally { await pool.query(`UPDATE json_data SET data = $1::jsonb WHERE key = 'studySettings'`, [JSON.stringify(st.data)]); }
+});
