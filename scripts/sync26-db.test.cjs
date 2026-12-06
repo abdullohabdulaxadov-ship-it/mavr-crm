@@ -492,7 +492,8 @@ test("Qaror 3: guruh o'tkazish CRM mantiqi bilan (sana — yangi guruhdagi birin
     await K.mark(T, T.g, '2026-11-24', 'absent'); // import, jadval inkor qilmaydi (A10 da 24 ✓ yo'q) — tarix sifatida qoladi
     const rows = [K.row(T, '10-guruh'), K.row(N, '10-guruh')];
     // 19 (Pay) — A10 dars kuni emas, lekin jadvalda ✓: A10 ga yoziladi va A8 dagi 19 import belgisini inkor qiladi
-    const attendance = { [T.n]: { '2026-11': [{ group: '10-guruh', d: [18, 19, 20] }] } };
+    // 8-guruhda 17 ✓ (jadval tasdiqlaydi — qoladi)
+    const attendance = { [T.n]: { '2026-11': [{ group: '8-guruh', d: [17] }, { group: '10-guruh', d: [18, 19, 20] }] } };
     const decisions = { transfers: [{ name: T.n, from: 'A8', to: 'A10' }, { name: N.n, from: 'A8', to: 'A10' }] };
     const run = (dryRun, dec = decisions) => sync.run({ rows, attendance, decisions: dec, asOf: '2026-11-21', dryRun });
 
@@ -513,7 +514,7 @@ test("Qaror 3: guruh o'tkazish CRM mantiqi bilan (sana — yangi guruhdagi birin
     assert.deepStrictEqual(att.map(a => [a.group_id === a10 ? 'A10' : 'A8', a.d, a.status]),
         [['A8', '2026-11-17', 'present'], ['A10', '2026-11-18', 'present'], ['A10', '2026-11-19', 'present'], ['A10', '2026-11-20', 'present'],
             ['A8', '2026-11-21', 'present'], ['A8', '2026-11-24', 'absent']],
-    "A8 19 (import, jadval inkor qiladi) olindi; 21 (ustoz) va 24 (import, jadval inkor qilmaydi) saqlandi; jadval davomati A10 ga (19 — dars kuni bo'lmasa ham) yozildi");
+    "A8 19 (import, jadval inkor qiladi) olindi; 21 (ustoz) va 24 (asOf dan keyin — tozalanmaydi) saqlandi; jadval davomati A10 ga (19 — dars kuni bo'lmasa ham) yozildi");
     assert.ok(r.conflicts.some(c => c.kind === "davomat (o'tkazishdan keyin eski guruhda)" && c.date === '2026-11-21'));
     assert.ok(r.conflicts.some(c => c.kind === "davomat (o'tkazishdan keyin eski guruhda)" && c.date === '2026-11-24'));
     assert.strictEqual(D.done[0].safeDateSuggestion, '2026-11-25');
@@ -593,4 +594,43 @@ test("QA-9: qaytarish so'rovi bor import — skipped (ROLLBACK yo'q); boshqa kur
     const om = await K.q(`SELECT date::text d, status FROM study_attendance WHERE student_id = $1 ORDER BY date`, [O1.s]);
     assert.deepStrictEqual(om.map(x => `${x.d.slice(8)} ${x.status}`), ['16 present', '17 present', '19 absent', '21 absent']);
     assert.ok(r.offDayMarks.some(x => x.name === O1.n && x.date === '2026-11-16'));
+});
+
+test("Qaror (01:30): to'lov o'quvchi bilan — import arxivlagan a'zolikdan hozirgisiga; jadvalda tasdiqsiz import belgisi olinadi", async () => {
+    const K = await qarorKit();
+    const a6 = await K.gid('A6');
+    const M = await K.person('Mkochir', 'A8'), N = await K.person('Nboshqa', 'A8'), Q = await K.person('Qkassa', 'A8');
+    const arch = async x => { const id = `m_a6${x.s}`; await pool.query(`INSERT INTO study_group_members (id, group_id, student_id, status, start_date, end_date, data)
+        VALUES ($1,$2,$3,'archived','2026-11-09','2026-12-03',$4::jsonb)`, [id, a6, x.s, JSON.stringify({ removalReason: 'jadval-boyicha-boshqa-guruh', removedBy: K.IMPORT })]); return { ...x, g: a6, m: id }; };
+    const Ma = await arch(M), Na = await arch(N), Qa = await arch(Q);
+    await K.manualPay(Ma, 660000, '2026-11-10');
+    await K.manualPay(Na, 660000, '2026-11-10');
+    const iq = await K.importPay(Qa, 660000, '2026-11-10'); // kassa operatsiyasi + chek — himoyalangan
+    // boshqa sabab bilan arxivlangan a'zolik to'lovi — tegilmaydi
+    const oth = `m_oth${M.s}`; await pool.query(`INSERT INTO study_group_members (id, group_id, student_id, status, start_date, end_date, data) VALUES ($1,$2,$3,'archived','2026-10-01','2026-10-30','{"removalReason":"kochdi"}'::jsonb)`, [oth, a6, M.s]);
+    await pool.query(`INSERT INTO study_ledger (student_id, group_id, member_id, kind, amount, date, method, created_by) VALUES ($1,$2,$3,'payment',400000,'2026-10-05','cash','Kassir')`, [M.s, a6, oth]);
+    // davomat: 16 (Du, import ✓, jadvalda yo'q) — olinadi; 19 (Pay, import ✓, jadvalda ✓ yo'q, dars kuni) — «kelmadi» ga yangilanadi; 18 (Chor, ustoz) — ziddiyat
+    await K.mark(M, M.g, '2026-11-16', 'present'); await K.mark(M, M.g, '2026-11-19', 'present');
+    await K.mark(M, M.g, '2026-11-18', 'present', 'Ustoz', '2026-11-18T15:00:00+05:00');
+    const rows = [K.row(M, '8-guruh'), K.row(N, '8-guruh'), K.row(Q, '8-guruh')];
+    const attendance = { [M.n]: { '2026-11': [{ group: '8-guruh', d: [17] }] }, [N.n]: { '2026-11': [{ group: '6-guruh', d: [11] }] }, [Q.n]: { '2026-11': [{ group: '8-guruh', d: [17] }] } };
+    const run = dryRun => sync.run({ rows, attendance, asOf: '2026-11-21', dryRun, decisions: { reattachPayments: {} } });
+    const dry = await run(true);
+    assert.strictEqual(dry.changes.paymentsMoved, 1);
+    const r = await run(false);
+    const RP = r.decisions.reattachPayments;
+    assert.deepStrictEqual(RP.moved.map(x => [x.name, x.from, x.to, x.amount]), [[M.n, 'A6', 'A8', 660000]]);
+    assert.ok(RP.skipped.some(x => x.name === N.n && /✓ yo'q/.test(x.reason) && /A6/.test(x.reason)), JSON.stringify(RP.skipped));
+    assert.ok(RP.skipped.some(x => x.name === Q.n && x.id === iq && /kassa jurnali/.test(x.reason)), JSON.stringify(RP.skipped));
+    const led = await K.q(`SELECT group_id, member_id, amount::int a FROM study_ledger WHERE student_id = $1 AND kind = 'payment' ORDER BY id`, [M.s]);
+    assert.deepStrictEqual(led.map(x => [x.group_id === M.g ? 'A8' : 'A6', x.member_id === M.m ? 'joriy' : x.member_id === Ma.m ? 'import-arxiv' : 'boshqa', x.a]),
+        [['A8', 'joriy', 660000], ['A6', 'boshqa', 400000]]);
+    assert.strictEqual((await K.q(`SELECT count(*)::int n FROM study_group_events WHERE student_id = $1 AND kind = 'payment-moved' AND data->>'reason' LIKE '2+6: to''lov o''quvchi bilan%'`, [M.s]))[0].n, 2);
+    const att = await K.q(`SELECT date::text d, status, marked_by FROM study_attendance WHERE student_id = $1 ORDER BY date`, [M.s]);
+    assert.deepStrictEqual(att.map(a => `${a.d.slice(8)} ${a.status}`), ['17 present', '18 present', '19 absent', '21 absent']);
+    assert.ok(r.decisions.unconfirmedImportMarks.removed.some(x => x.name === M.n && x.date === '2026-11-16'));
+    assert.ok(r.conflicts.some(c => c.name === M.n && c.kind === 'davomat (jadvalda tasdiqsiz)' && c.date === '2026-11-18'));
+    const again = await run(false);
+    assert.strictEqual(again.totalChanges, 0, JSON.stringify(again.changes));
+    await assert.rejects(sync.run({ rows, decisions: { reattachPayments: { names: ['Yoq'] } } }), e => e.status === 400);
 });

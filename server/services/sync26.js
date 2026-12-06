@@ -124,7 +124,7 @@ function validate(input) {
 function validateDecisions(dec, rows) {
     if (dec == null) return;
     if (typeof dec !== 'object' || Array.isArray(dec)) throw bad("decisions noto'g'ri");
-    const extra = Object.keys(dec).filter(k => !['importDay', 'voidImportDuplicates', 'transfers', 'attendanceDays'].includes(k));
+    const extra = Object.keys(dec).filter(k => !['importDay', 'voidImportDuplicates', 'transfers', 'attendanceDays', 'reattachPayments'].includes(k));
     if (extra.length) throw bad(`decisions: noma'lum kalit — ${extra.join(', ')}`);
     const names = new Set(rows.map(r => String(r?.n || '').trim()));
     const isMonth = v => typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(v);
@@ -150,6 +150,12 @@ function validateDecisions(dec, rows) {
             if (seen.has(t.name.trim())) throw bad(`decisions.transfers: «${t.name}» takrorlangan`);
             seen.add(t.name.trim());
         }
+    }
+    if (dec.reattachPayments != null) {
+        const ra = dec.reattachPayments;
+        if (typeof ra !== 'object' || Array.isArray(ra) || Object.keys(ra).some(k => k !== 'names')) throw bad("decisions.reattachPayments: {} yoki { names: [...] } kerak");
+        if (ra.names != null && (!Array.isArray(ra.names) || !ra.names.length || ra.names.some(n => typeof n !== 'string' || !names.has(n.trim()))))
+            throw bad("decisions.reattachPayments.names: jadval qatorlaridagi ismlar kerak");
     }
     if (dec.attendanceDays != null) {
         if (!Array.isArray(dec.attendanceDays) || dec.attendanceDays.length > 50) throw bad("decisions.attendanceDays noto'g'ri");
@@ -177,7 +183,7 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
     const lessonOver = (g, d) => d < T || (d === T && (!g.timeStart || (sg.addMinutes(g.timeStart, Number(g.duration) || 90) || '99:99') <= nowHm));
     const R = { dryRun, committed: false, asOf, actor: actorName,
         changes: { leadsCreated: 0, leadsUpdated: 0, studentsCreated: 0, studentsLinked: 0, membersCreated: 0, charges: 0, payments: 0, paymentSum: 0,
-            leadStage: 0, attendanceAdded: 0, attendanceUpdated: 0, paymentsVoided: 0, voidedSum: 0, transfers: 0, attendanceRemoved: 0 },
+            leadStage: 0, attendanceAdded: 0, attendanceUpdated: 0, paymentsVoided: 0, voidedSum: 0, transfers: 0, attendanceRemoved: 0, paymentsMoved: 0 },
         conflicts: [], ambiguous: [], skipped: [], warnings: [], errors: [], students: [],
         // jadval ✓ guruhning hozirgi dars kuni bo'lmagan sanada (tarix): CRM davomat oynasi, maosh va 2+6 hisoblari faqat dars kunlarini ko'radi
         offDayMarks: [], studentIds: {} };
@@ -193,7 +199,11 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
         voidImportDuplicates: { month: voidMonth, requested: voidNames.size, voided: [], alreadyVoided: [], sumDiffers: [], skipped: [], remainingOverpaid: [], notInList: [] },
         transfers: { done: [], already: [], skipped: [] },
         attendanceDays: { rules: [], removed: [], added: 0, updated: 0, notLessonDay: [], keptSheetConfirmed: [], conflicts: [] },
+        reattachPayments: { requested: Boolean(dec.reattachPayments), moved: [], skipped: [], archivedLedger: [] },
+        // umumiy qoida (qarorsiz ham): jadvalda tasdig'i yo'q 3-dekabr import belgilari
+        unconfirmedImportMarks: { removed: [], manualKept: [] },
     };
+    const reattachNames = dec.reattachPayments?.names ? new Set(dec.reattachPayments.names.map(n => n.trim())) : null;
     const conflict = (name, kind, detail) => R.conflicts.push({ name, kind, ...detail });
     await sg.ensureStudyTables();
     const client = await pool.connect();
@@ -513,6 +523,64 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
             return out;
         };
         const transferTouched = new Set();
+        // ---- Qaror (01:30): to'lov o'quvchi bilan yuradi — 3-dekabr importi «jadval-boyicha-boshqa-guruh» sababi bilan arxivlagan a'zolikdagi
+        // jonli to'lov o'quvchining hozirgi faol a'zoligiga ko'chiriladi (yozuv o'chirilmaydi: group_id/member_id), faqat jadval bo'yicha
+        // o'quvchi o'sha oyda hozirgi guruhda o'qigan bo'lsa. Kassa jurnali (chek/operatsiya), qaytarish so'rovi, tasdiqlangan maosh — skip.
+        const REATTACH_REASON = "2+6: to'lov o'quvchi bilan — import arxivi";
+        const reg = async t => (await client.query('SELECT to_regclass($1) IS NOT NULL AS t', [t])).rows[0].t;
+        const has = { ops: await reg('study_cash_operations'), refunds: await reg('study_refund_requests'), payrollMonths: await reg('study_payroll_months') };
+        const reattach = async (r, student, name, member, group) => {
+            const R2 = D.reattachPayments;
+            const arch = members.filter(x => x.student_id === student.id && x.status === 'archived' && x.id !== member.id
+                && (x.data?.removalReason === 'jadval-boyicha-boshqa-guruh') && isGroupName(anyGroupName.get(x.group_id)));
+            if (!arch.length) return;
+            const { rows: kinds } = await client.query(`SELECT member_id, kind, count(*)::int AS n, COALESCE(sum(amount), 0)::numeric AS s FROM study_ledger
+                WHERE member_id = ANY($1) AND voided_at IS NULL GROUP BY member_id, kind`, [arch.map(x => x.id)]);
+            for (const a of arch) R2.archivedLedger.push({ name, group: anyGroupName.get(a.group_id), memberId: a.id, start: a.start_date, end: a.end_date,
+                ledger: Object.fromEntries(kinds.filter(k => k.member_id === a.id).map(k => [k.kind, { n: k.n, sum: Number(k.s) }])) });
+            const { rows: pays } = await client.query(`SELECT l.id::text, l.group_id, l.member_id, l.amount::numeric AS amount, l.date::text AS date, l.method, l.created_by
+                    ${has.ops ? ', EXISTS(SELECT 1 FROM study_cash_operations o WHERE o.ledger_id = l.id) AS managed' : ', false AS managed'}
+                    ${has.refunds ? ', EXISTS(SELECT 1 FROM study_refund_requests q WHERE q.original_payment_id = l.id) AS refund' : ', false AS refund'}
+                FROM study_ledger l WHERE l.member_id = ANY($1) AND l.kind = 'payment' AND l.voided_at IS NULL ORDER BY l.date, l.id`, [arch.map(x => x.id)]);
+            for (const p of pays) {
+                const from = anyGroupName.get(p.group_id) || p.group_id, month = p.date.slice(0, 7);
+                const base = { name, id: p.id, amount: Number(p.amount), date: p.date, method: p.method, by: p.created_by, from, to: group.name };
+                const skip = reason => R2.skipped.push({ ...base, reason });
+                if (!reattachNames || reattachNames.has(name)) {
+                    const here = [...sheetDates(name, r, group.name)].filter(d => d.startsWith(month));
+                    if (!here.length) {
+                        const elsewhere = Object.entries(attendance[name] || attendance[r.n] || {}).filter(([m]) => m === month).flatMap(([, bs]) => (Array.isArray(bs) ? bs : [bs]))
+                            .filter(b => (b.d || []).length).map(b => `${groupNameFor(b.group)} (${b.d.length} ✓)`);
+                        skip(`jadval bo'yicha ${month} da ${group.name} da ✓ yo'q${elsewhere.length ? ` — o'sha oy davomati: ${elsewhere.join(', ')}` : ''} — tegilmadi`); continue;
+                    }
+                    if (p.managed) { skip("kassa jurnali (operatsiya/chek) bilan himoyalangan to'lov — guruhini o'zgartirib bo'lmaydi"); continue; }
+                    if (p.refund) { skip("qaytarish so'rovi bor — tegilmadi"); continue; }
+                    if (has.payrollMonths) {
+                        const { rows: lock } = await client.query(`SELECT group_id FROM study_payroll_months WHERE month = $1 AND group_id = ANY($2)`, [month, [p.group_id, group.id]]);
+                        if (lock.length) { skip(`${month} maoshi tasdiqlangan (${lock.map(x => anyGroupName.get(x.group_id)).join(', ')}) — tegilmadi`); continue; }
+                    }
+                    try { await require('./salaryPaymentVoidGuard').assertCashVoidAllowed(client, p.id); }
+                    catch (e) { if (e.status) { skip(`maosh qulfi: ${e.message}`); continue; } throw e; }
+                    try {
+                        await safe(async () => {
+                            const res = await client.query(`UPDATE study_ledger SET group_id = $2, member_id = $3 WHERE id = $1 AND member_id = $4 AND voided_at IS NULL`, [p.id, group.id, member.id, p.member_id]);
+                            if (res.rowCount !== 1) throw Object.assign(new Error("to'lov o'zgargan"), { status: 409 });
+                            const data = { source: 'sync26', decision: 'reattachPayments', reason: REATTACH_REASON, ledgerId: p.id, amount: Number(p.amount), date: p.date,
+                                fromGroupId: p.group_id, fromGroup: from, fromMemberId: p.member_id, toGroupId: group.id, toGroup: group.name, toMemberId: member.id };
+                            for (const gId of [p.group_id, group.id])
+                                await client.query(`INSERT INTO study_group_events (group_id, student_id, kind, text, data, actor) VALUES ($1,$2,'payment-moved',$3,$4::jsonb,$5)`,
+                                    [gId, student.id, `${student.name}: ${fmt(p.amount)} so'm (${p.date}) to'lovi «${from}» dan «${group.name}» ga ko'chirildi — ${REATTACH_REASON}`, JSON.stringify(data), actorName.slice(0, 120)]);
+                        });
+                    } catch (e) {
+                        if ((e.status && e.status < 500) || e.code === '23514') { skip(`rad etildi: ${e.message}`); continue; }
+                        throw e;
+                    }
+                    R.changes.paymentsMoved++;
+                    R2.moved.push(base);
+                }
+            }
+        };
+        const sheetMonths = new Set(Object.values(attendance || {}).flatMap(m => Object.keys(m || {})));
 
         for (const r of rows) {
             const name = String(r.n).trim();
@@ -605,6 +673,7 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
             }
             const tr = transferRules.get(name);
             if (tr) transferTouched.add(name);
+            let transferCheck = null;
             if (member && tr) {
                 const prev = mine.find(x => x.status === 'archived' && x.data?.transferTo === group.id && groupById.get(x.group_id)?.name === tr.from);
                 if (want === tr.to && prev) D.transfers.already.push({ name, from: tr.from, to: tr.to, date: member.start_date });
@@ -670,21 +739,17 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                     // Faqat jadval INKOR qilgan import belgisi olinadi: jadvalda shu kuni eski guruhda ✓ yo'q va yangi guruhda ✓ bor.
                     // Qolgani (tarix) saqlanadi; o'tkazish sanasidan keyin bo'lgani uchun a'zoliksiz qoladi — ziddiyat + xavfsiz sana taklifi.
                     const oldSheet = sheetDates(name, r, tr.from), newSheet = sheetDates(name, r, want);
-                    const keptOld = [];
                     for (const ex of oldMarks) {
                         const denied = !oldSheet.has(ex.date) && newSheet.has(ex.date);
-                        if (denied && fromImport(ex)) { await removeImportMark(oldG, student, name, ex, `rahbar qarori: ${tr.from} → ${tr.to} o'tkazish (${date}); jadvalda shu kuni ${want} da ✓`, removedOld); continue; }
-                        keptOld.push({ date: ex.date, status: ex.status, by: ex.marked_by });
-                        conflict(name, "davomat (o'tkazishdan keyin eski guruhda)", { group: tr.from, date: ex.date, crm: ex.status, by: ex.marked_by,
-                            note: `${denied ? 'jadval inkor qiladi, lekin import belgisi emas' : `jadval inkor qilmaydi (${want} da shu kuni ✓ yo'q)`} — saqlandi (tarix); eski a'zolik ${date} da yopilgani uchun bu belgi a'zoliksiz: davomat oynasi va ustoz maoshida (groupLessonFacts) hisobga olinmaydi` });
+                        if (denied && fromImport(ex)) await removeImportMark(oldG, student, name, ex, `rahbar qarori: ${tr.from} → ${tr.to} o'tkazish (${date}); jadvalda shu kuni ${want} da ✓`, removedOld);
                     }
-                    const safeDate = keptOld.length ? sg.shiftDate(keptOld.map(x => x.date).sort().at(-1), 1) : '';
+                    // qolgan eski guruh belgilari (a'zoliksiz) — davomat va «jadvalda tasdiqsiz» tozalashdan keyin tekshiriladi
+                    transferCheck = { oldGroupId: old.group_id, from: tr.from, date, newSheet };
                     R.changes.transfers++;
                     D.transfers.done.push({ name, studentId: student.id, from: tr.from, to: tr.to, date, dateSource: tr.date ? 'qarorda berilgan' : `jadval: ${tr.to} dagi birinchi ✓`,
                         oldMemberId: old.id, oldStart: old.start_date, newMemberId: member.id, credit: moved.credit, voidedCharges: moved.voidedCharges,
-                        discounts: moved.carry.map(d => ({ price: d.price, from: d.from, until: d.until || '', reason: d.reason || '' })), removedOldMarks: removedOld,
-                        keptOldMarks: keptOld, ...(safeDate ? { safeDateSuggestion: safeDate, newGroupMarksBeforeSafeDate: [...newSheet].filter(d => d < safeDate).sort(),
-                            safeNote: `eski guruh belgilari a'zolik ichida qolishi uchun o'tkazish sanasi ${safeDate} bo'lishi kerak edi, lekin unda ${want} dagi ${[...newSheet].filter(d => d < safeDate).sort().join(', ') || '—'} belgilari a'zolikdan oldin qoladi — rahbar tanlagan sana standart qoldirildi` } : {}) });
+                        discounts: moved.carry.map(d => ({ price: d.price, from: d.from, until: d.until || '', reason: d.reason || '' })), removedOldMarks: removedOld, keptOldMarks: [] });
+                    transferCheck.item = D.transfers.done.at(-1);
                     out.actions.push(`${tr.from} → ${tr.to} o'tkazildi (${date})`);
                 }
                 if (tr && !otherLive.length) D.transfers.skipped.push({ name, from: tr.from, to: tr.to, reason: `${tr.from} da faol a'zolik yo'q — o'tkazilmadi (sinxron odatdagidek ishlaydi)` });
@@ -753,6 +818,9 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
             // ---- Qaror 2: import takrori (to'lov moslashtirishdan OLDIN — shu ishga tushirishda ham, qayta ishga tushirishda ham natija bir xil)
             if (voidMonth) {
                 try { await voidDuplicates(r, student, name); } catch (e) { fail(name, 'import takrori', e); }
+            }
+            if (dec.reattachPayments && member && member.status !== 'archived') {
+                try { await reattach(r, student, name, member, group); } catch (e) { fail(name, "to'lovni ko'chirish", e); }
             }
             // ---- To'lovlar: jadvaldagi har oy summasi CRM'dagi biror jonli to'lov (istalgan usul) bilan moslashsa — tegilmaydi
             const { rows: live } = await client.query(`SELECT id::text, amount::numeric AS amount, date::text AS date, method, created_by, member_id FROM study_ledger
@@ -836,6 +904,7 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
 
             // ---- Davomat: jadvaldagi har oy bloki o'sha oydagi guruhga (o'quvchi shu guruhda a'zo bo'lgan bo'lsa)
             const ruleDone = new Set();
+            const confirmed = new Set(); // jadval bo'yicha sinxron shu (guruh, kun) uchun belgi aytadi (✓ yoki dars kunidagi ✗)
             for (const [month, blocks] of Object.entries(attendance[name] || attendance[r.n] || {})) {
                 for (const b of Array.isArray(blocks) ? blocks : [blocks]) {
                     const g = groups.get(groupNameFor(b.group || r.g));
@@ -862,6 +931,7 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                         if (!cm) { if (isP) R.skipped.push({ name, reason: `davomat: ${d} a'zolik boshlanishidan oldin (${g.name})`, month }); continue; }
                         if (sg.isFrozenOn(cm, d)) { if (isP) R.skipped.push({ name, reason: `davomat: ${d} muzlatilgan kun (${g.name})`, month }); continue; }
                         if (!isP && sheetStart && d < sheetStart) continue;
+                        confirmed.add(`${g.id}|${d}`);
                         const st = isP ? 'present' : 'absent';
                         const ex = have.get(d);
                         if (!ex) {
@@ -890,6 +960,37 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                 const g = groups.get(rule.group);
                 if (!g || !members.some(x => x.student_id === student.id && x.group_id === g.id)) continue;
                 await cleanupWrongDays(g, rule.month, sg.lessonDates({ ...g, weekdays: rule.weekdays }, rule.month), student, name, await monthMarks(g, student, rule.month));
+            }
+            // Rahbar qoidasi: «faqat jadval to'g'ri». A-guruhdagi 3-dekabr IMPORT belgisi jadvalda tasdig'i bo'lmasa (shu kuni shu guruhda ✓ yo'q
+            // va sinxron shu kunga «kelmadi» ham yozmaydi — dars kuni emas / jadval boshlanishidan oldin / a'zoliksiz / blok yo'q) — audit bilan olinadi.
+            // Qo'lda (CRM) belgisi — tegilmaydi, ziddiyat.
+            {
+                const { rows: mine2 } = await client.query(`SELECT group_id, date::text AS date, status, marked_by, (marked_at AT TIME ZONE 'Asia/Tashkent')::date::text AS marked_day
+                    FROM study_attendance WHERE student_id = $1 AND date <= $2::date ORDER BY date`, [student.id, asOf]);
+                for (const ex of mine2) {
+                    const gname = anyGroupName.get(ex.group_id) || '';
+                    if (!isGroupName(gname) || !sheetMonths.has(ex.date.slice(0, 7))) continue;
+                    if (confirmed.has(`${ex.group_id}|${ex.date}`) || sheetDates(name, r, gname).has(ex.date)) continue;
+                    if (fromImport(ex)) await removeImportMark({ id: ex.group_id, name: gname }, student, name, ex, "jadvalda tasdig'i yo'q (rahbar: faqat jadval to'g'ri)", D.unconfirmedImportMarks.removed);
+                    else if (!fromSheet(ex.marked_by)) {
+                        D.unconfirmedImportMarks.manualKept.push({ name, group: gname, date: ex.date, status: ex.status, by: ex.marked_by });
+                        conflict(name, 'davomat (jadvalda tasdiqsiz)', { group: gname, date: ex.date, crm: ex.status, by: ex.marked_by, note: "jadvalda bu kuni bu guruhda belgi yo'q, CRM'da qo'lda qo'yilgan — tegilmadi" });
+                    }
+                }
+            }
+            if (transferCheck) {
+                const { rows: rest } = await client.query(`SELECT date::text AS date, status, marked_by FROM study_attendance WHERE group_id = $1 AND student_id = $2 AND date >= $3::date ORDER BY date`,
+                    [transferCheck.oldGroupId, student.id, transferCheck.date]);
+                const it = transferCheck.item;
+                it.keptOldMarks = rest.map(x => ({ date: x.date, status: x.status, by: x.marked_by }));
+                for (const x of rest) conflict(name, "davomat (o'tkazishdan keyin eski guruhda)", { group: transferCheck.from, date: x.date, crm: x.status, by: x.marked_by,
+                    note: `saqlandi (jadval yoki CRM tasdig'i bor); eski a'zolik ${transferCheck.date} da yopilgani uchun a'zoliksiz — davomat oynasi va ustoz maoshida (groupLessonFacts) hisobga olinmaydi` });
+                if (rest.length) {
+                    const safe = sg.shiftDate(rest.map(x => x.date).sort().at(-1), 1);
+                    const before = [...transferCheck.newSheet].filter(d => d < safe).sort();
+                    Object.assign(it, { safeDateSuggestion: safe, newGroupMarksBeforeSafeDate: before,
+                        safeNote: `eski guruh belgilari a'zolik ichida qolishi uchun sana ${safe} bo'lishi kerak edi, lekin unda ${want} dagi ${before.join(', ') || '—'} a'zolikdan oldin qoladi — tanlangan sana standart qoldirildi` });
+                }
             }
         }
 
