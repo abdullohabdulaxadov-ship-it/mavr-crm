@@ -227,6 +227,7 @@ async function remindUntaken() {
         `UPDATE meta_sheet_leads SET taken_by_name = taken_by_name
          WHERE taken_by_tg IS NULL AND group_msg_id IS NOT NULL
            AND created_at < NOW() - INTERVAL '10 minutes' AND created_at > NOW() - INTERVAL '11 minutes'
+           AND EXTRACT(HOUR FROM created_at AT TIME ZONE 'Asia/Tashkent') BETWEEN 9 AND 20
          RETURNING seq, group_id, group_msg_id`);
     for (const r of rows) {
         await tg.sendMessage(r.group_id, `⏰ <b>#${r.seq}</b> lidni 10 daqiqadan beri hech kim olmadi!`, { reply_to_message_id: Number(r.group_msg_id) }).catch(() => {});
