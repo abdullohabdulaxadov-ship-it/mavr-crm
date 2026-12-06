@@ -93,7 +93,8 @@ async function computeRaw(pool, month) {
         if (!mgr) { if (monthPaid) noManager++; continue; }
         // Aylanma — oy ichidagi hamma to'lov (undirilgan eski qarz ham shu oyga)
         if (monthPaid) S(mgr).turnover += monthPaid;
-        for (const m of members.filter(x => x.student_id === sid)) {
+        // tarix a'zoligi (2+6 jadvalidan, hisobsiz) — sotuv emas
+        for (const m of members.filter(x => x.student_id === sid && !x.data?.historyOnly)) {
             const first = led.find(e => e.kind === 'charge' && e.member_id === m.id && Number(e.period_index) === 0);
             const firstAmt = first ? Number(first.amount) : 0;
             const paidUntil = d => pays.filter(e => e.date <= d).reduce((a, e) => a + Number(e.amount), 0);

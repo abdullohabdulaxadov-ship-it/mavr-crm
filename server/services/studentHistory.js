@@ -12,6 +12,8 @@ const MANAGER_KINDS = Object.freeze([...ACADEMIC_KINDS,
     'refund', 'discount', 'adjust', 'profile-edit', 'student-payment',
     'student-debit', 'student-refund-request', 'student-refund-approve',
     'student-refund-reject', 'twosix-activation',
+    // 2+6 jadvali sinxroni: to'lov a'zolikka ko'chirildi, takror hisob bekor, tarix a'zoligi kengaytirildi
+    'payment-moved', 'charges-voided', 'member-history-extended',
 ]);
 const LEDGER_KINDS = new Set(['charge', 'payment', 'credit', 'adjust', 'debit', 'refund']);
 
