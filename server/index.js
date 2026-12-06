@@ -456,6 +456,8 @@ app.get('/.well-known/assetlinks.json', (req, res) => {
     }]);
 });
 
+// Repo ildizidagi xizmat fayllari (bog'liqlik versiyalari, deploy, README) tashqariga berilmaydi.
+const YOPIQ_FAYLLAR = /^\/(readme\.md|package(-lock)?\.json|deploy\.sh|render\.yaml|eslint\.config\.mjs|railway\.(json|toml)|nixpacks\.toml|procfile|dockerfile)$/i;
 const YOPIQ_YOLLAR = /^\/(server|data|scripts|integrations|mavr-kids|hr-bot|arizalar|node_modules|vendor)(\/|$)/i;
 // Yo'l tekshiruvi normalizatsiyadan KEYIN bo'ladi: aks holda `/js/%2e%2e/server/index.js`
 // yoki `/js/../server/db.js` YOPIQ_YOLLAR'dan o'tib ketadi, express.static esa `..` ni
@@ -465,7 +467,9 @@ function xavfliYol(rawPath) {
     let p = String(rawPath || '');
     for (let i = 0; i < 4; i++) {
         let next;
-        try { next = decodeURIComponent(p); } catch { return true; }
+        // Birinchi dekodlash xato bersa — buzuq URL, rad. Keyingilari xato bersa, nomda
+        // oddiy `%` bor (masalan `100%.txt`) — express.static faqat bir marta dekodlaydi.
+        try { next = decodeURIComponent(p); } catch { if (i === 0) return true; break; }
         if (next === p) break;
         p = next;
         if (i === 3) return true; // haddan ortiq qavat kodlash — shubhali
@@ -473,7 +477,7 @@ function xavfliYol(rawPath) {
     if (/[\\\0]/.test(p)) return true;
     if (p.split('/').some((seg) => seg === '..' || seg === '.')) return true;
     const norm = path.posix.normalize('/' + p);
-    return YOPIQ_YOLLAR.test(norm) || YOPIQ_YOLLAR.test(p);
+    return YOPIQ_YOLLAR.test(norm) || YOPIQ_YOLLAR.test(p) || YOPIQ_FAYLLAR.test(norm);
 }
 // (Middleware fayl boshida — `const app = express()` dan keyin — ulangan.)
 
