@@ -15831,6 +15831,9 @@ const BOT_NOTIFY_LABELS = {
     studyHomework: "O'quv guruhiga: yangi uy vazifasi", studyRating: "O'quv guruhiga: hafta yulduzlari (shanba 18:00, coin)",
     teamVibes: "Jamoa kayfiyati (sotuv guruhi: tong, latifa, qaynoq soat; Family: juma, yangi xodim)",
     teamAwards: "Sotuv yetakchilari (20:30 kun, shanba hafta, oy oxiri — faqat ism va bitimlar soni)",
+    teachersNewStudent: "Ustozlar guruhiga: yangi o'quvchi qo'shildi", teachersAttendance: "Ustozlar guruhiga: davomat belgilanmagan (dars tugagach 30 daq)",
+    groupWatch: "ROP/rahbariyatga: botsiz o'quv guruhlari (10:00)", offboard: "Ishdan ketgan xodimni xodim guruhlaridan chiqarish",
+    salesCoach: "Sotuv menejeriga: 15:00 muddati o'tgan lidlar turtkisi", ropLive: "ROP'ga: har soat lidlar holati (10:00–20:00)",
 };
 const _bot = { status: null, users: [], groups: [], loading: false };
 

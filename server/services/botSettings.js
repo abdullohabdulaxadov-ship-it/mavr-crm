@@ -43,6 +43,8 @@ const DEFAULT_BOT_SETTINGS = {
         studyLessonReminder: false, studyAttendance: false, studyHomework: false, studyRating: false,
         // Jamoa guruhlariga (botTeamVibes.js): sotuv guruhi kayfiyati + Family, kun/hafta/oy yetakchilari — o'chiq
         teamVibes: false, teamAwards: false,
+        // botTeamOps.js: Ustozlar guruhi, guruh nazorati, ishdan ketganlarni chiqarish, sotuv murabbiyi, ROP jonli
+        teachersNewStudent: false, teachersAttendance: false, groupWatch: false, offboard: false, salesCoach: false, ropLive: false,
     },
     updatedAt: '',
     updatedBy: '',
