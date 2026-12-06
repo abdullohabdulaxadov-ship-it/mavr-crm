@@ -6,11 +6,14 @@ const assert = require('node:assert');
 const path = require('node:path');
 
 const groups = []; // { id, data, member: true }
+const botGroups = [{ chat_id: '-100500000009', title: 'Boshqaruv' }];
+let botUserQueries = 0;
 const updates = [];
 const pool = {
     async query(sql, params = []) {
         if (/FROM json_data/.test(sql)) return { rows: [{ data: { map: { school: '-100500000001', students: '-100500000002' } } }] };
-        if (/FROM bot_groups/.test(sql)) return { rows: [] };
+        if (/FROM bot_groups/.test(sql)) return { rows: botGroups };
+        if (/FROM bot_users/.test(sql)) { botUserQueries++; return { rows: [{ telegram_id: 777, username: '', active: true, blocked: false, linked_at: null }] }; }
         if (/FROM study_group_members/.test(sql)) return { rows: groups.filter(g => g.student === params[0]).map(g => ({ id: g.id, data: g.data })) };
         if (/UPDATE study_groups/.test(sql)) { updates.push(params); return { rows: [] }; }
         throw new Error('kutilmagan SQL: ' + sql);
@@ -86,4 +89,49 @@ test("bot admin bo'lmagan guruh tekshirilmaydi (fail-open), havolasiz guruh matn
 test("xodim uchun o'quvchi guruhlari qo'shilmaydi", async () => {
     const r = await rc.check({ kind: 'employee', role: 'teacher', studentId: 's1' }, 777, { force: true });
     assert.ok(!r.required.some(c => String(c.key).startsWith('group:')));
+});
+
+test("BLOKER: xodim/xizmat chati guruhga bog'langan bo'lsa — talab ham, havola ham yo'q", async () => {
+    botAdminIn.add('-100500000003'); rc.forgetChat('-100500000003');
+    botAdminIn.add('-100500000009');
+    groups.length = 0;
+    groups.push({ id: 'gA', student: 's2', data: { name: 'A3', telegramChatId: '-100500000009' } }); // «Boshqaruv» (nom bo'yicha)
+    groups.push({ id: 'gB', student: 's2', data: { name: 'A4', telegramChatId: '-100500000001' } }); // Mavr School kanali (map)
+    groups.push({ id: 'gC', student: 's2', data: { name: 'A5', telegramChatId: '-100500000003' } }); // oddiy o'quv guruhi
+    const ids = await rc.serviceChatIds();
+    assert.ok(ids.has('-100500000009') && ids.has('-100500000001') && ids.has('-100500000002'));
+    assert.ok(!ids.has('-100500000003'));
+    calls.length = 0;
+    const r = await rc.check({ kind: 'student', role: 'student', studentId: 's2' }, 778, { force: true });
+    assert.deepEqual(r.required.filter(c => c.group).map(c => c.key), ['group:gC']);
+    assert.ok(!calls.some(([m, p]) => m === 'createChatInviteLink' && ['-100500000009', '-100500000001'].includes(String(p.chat_id))));
+});
+
+test("bot admin emas → talab yo'q (botChatStatus().admin false)", async () => {
+    botAdminIn.delete('-100500000003'); rc.forgetChat('-100500000003');
+    // getChatMember (o'quvchi) ishlasa ham — bot admin emasligi sababli talab qilinmaydi
+    const r = await rc.check({ kind: 'student', role: 'student', studentId: 's2' }, 778, { force: true });
+    assert.ok(!r.required.some(c => c.group));
+    botAdminIn.add('-100500000003'); rc.forgetChat('-100500000003');
+});
+
+test('bot matni: kanal/guruh so\'zi', () => {
+    assert.equal(rc.chatsWord([{ key: 'students' }]), 'kanalga');
+    assert.equal(rc.chatsWord([{ key: 'school' }, { key: 'students' }]), 'kanallarga');
+    assert.equal(rc.chatsWord([{ key: 'group:a', group: true }]), 'guruhga');
+    assert.equal(rc.chatsWord([{ key: 'group:a' }, { key: 'group:b' }]), 'guruhlarga');
+    assert.equal(rc.chatsWord([{ key: 'students' }, { key: 'group:a' }]), 'kanal va guruhlarga');
+    assert.match(rc.promptText([{ key: 'group:a', title: 'A1 guruhi', invite: 'https://t.me/+x' }], true), /quyidagi guruhga a'zo/);
+});
+
+test('force=1 throttle: o\'quvchi bo\'yicha 5 s ichida 1 ta haqiqiy tekshiruv', async () => {
+    const gate = require('../server/services/botGate');
+    const before = botUserQueries;
+    await gate.statusForStudent('s9', { force: true });
+    await gate.statusForStudent('s9', { force: true });
+    await gate.statusForStudent('s9', { force: true });
+    assert.equal(botUserQueries - before, 1);
+    gate.invalidate(); // chat_member yangilanishi — keyingi force darhol tekshiradi
+    await gate.statusForStudent('s9', { force: true });
+    assert.equal(botUserQueries - before, 2);
 });

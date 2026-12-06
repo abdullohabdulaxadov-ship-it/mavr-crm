@@ -97,6 +97,34 @@ async function resolvedChats(force = false) {
     return out;
 }
 
+// Xodim / xizmat chatlari — o'quv guruhiga HECH QACHON bog'lanmaydi, o'quvchidan talab qilinmaydi va ular
+// uchun taklif havolasi yaratilmaydi (QA bloker: ROP guruhni «Boshqaruv»ga bog'lab, havola o'quvchilarga ketgan):
+//   • CHATS (Mavr School/Students kanallari va barcha xodim kanal/guruhlari) — sozlama map + nom bo'yicha topilgan
+//   • bot sozlamalari: mainGroupChatId, salesGroupChatId
+//   • lid chatlari: TELEGRAM_LEAD_GROUP_CHAT_ID, 2+6 Meta lid kanali/guruhi (metaSheetLeads.targets)
+const normId = v => { const m = /^-?\d{5,20}$/.exec(String(v ?? '').trim()); return m ? m[0] : ''; };
+async function serviceChatIds() {
+    const ids = new Set();
+    const add = v => { const id = normId(v); if (id) ids.add(id); };
+    const s = await settings().catch(() => ({}));
+    Object.values(s.map || {}).forEach(add);
+    try { (await resolvedChats()).forEach(c => add(c.chatId)); } catch { /* */ }
+    try {
+        const b = await require('./botSettings').getBotSettings();
+        add(b.mainGroupChatId); add(b.salesGroupChatId);
+    } catch { /* */ }
+    add(process.env.TELEGRAM_LEAD_GROUP_CHAT_ID);
+    add(process.env.META_LEADS_CHANNEL_ID); add(process.env.META_LEADS_GROUP_ID);
+    try { const t = await require('./metaSheetLeads').targets(); add(t.channelId); add(t.groupId); } catch { /* */ }
+    // Nomi xodim/xizmat chatiga aynan mos keladigan bot chatlari (sozlamada hali tanlanmagan bo'lsa ham)
+    try {
+        const { rows } = await pool.query('SELECT chat_id, title FROM bot_groups');
+        const titles = new Set(CHATS.map(c => norm(c.title)));
+        rows.filter(r => titles.has(norm(r.title))).forEach(r => add(r.chat_id));
+    } catch { /* */ }
+    return ids;
+}
+
 // O'quvchining faol guruhlari → Telegram guruh talablari (kalit group:<id>)
 const CHAT_ID_RE = /^-?\d{5,20}$/;
 let botIdCache = { at: 0, value: 0 };
@@ -154,10 +182,15 @@ async function studentGroupChats(studentId) {
          ORDER BY m.created_at`, [String(studentId)]);
     const seen = new Set();
     const out = [];
+    const service = rows.some(g => g.data?.telegramChatId) ? await serviceChatIds() : new Set();
     for (const g of rows) {
         const chatId = String(g.data?.telegramChatId || '');
         if (!CHAT_ID_RE.test(chatId) || seen.has(chatId)) continue; // bog'lanmagan guruh — talab yo'q
         seen.add(chatId);
+        // Himoya qatlami: xodim/xizmat chati bog'lanib qolgan bo'lsa — talab ham, havola ham yo'q
+        if (service.has(chatId)) { console.error('[bot-chats] guruhga xizmat chati bog\'langan, e\'tiborsiz:', g.id, chatId); continue; }
+        // Bot admin bo'lmasa a'zolikni tekshira olmaydi — talab qilinmaydi (CRM oynasidagi ogohlantirish bilan bir xil)
+        if (!(await botChatStatus(chatId)).admin) continue;
         const invite = g.data?.telegramLink || await botInviteFor(g.id, chatId, g.data);
         out.push({ key: `group:${g.id}`, title: `${g.data?.name || 'Guruh'} guruhi`, invite, chatId, group: true, audience: ['student'] });
     }
@@ -228,10 +261,18 @@ function promptMarkup(missing) {
         [{ text: "✅ A'zo bo'ldim — tekshirish", callback_data: 'req:check' }],
     ]);
 }
+const CHANNEL_KEYS = new Set(['school', 'students', 'updates']);
+function chatsWord(missing) {
+    const ch = missing.filter(c => CHANNEL_KEYS.has(c.key)).length;
+    const gr = missing.length - ch;
+    if (ch && gr) return 'kanal va guruhlarga';
+    if (ch) return ch > 1 ? 'kanallarga' : 'kanalga';
+    return gr > 1 ? 'guruhlarga' : 'guruhga';
+}
 function promptText(missing, isStudent) {
-    return `Oxirgi qadam: to'liq faollashish uchun quyidagi ${missing.length > 1 ? 'kanal va guruhlarga' : 'kanalga'} a'zo bo'ling:\n\n`
+    return `Oxirgi qadam: to'liq faollashish uchun quyidagi ${chatsWord(missing)} a'zo bo'ling:\n\n`
         + missing.map(c => `• ${tg.escapeHtml(c.title)}${c.invite ? '' : " — havolani ustozingizdan so'rang"}`).join('\n')
         + `\n\nA'zo bo'lgach «✅ A'zo bo'ldim — tekshirish» ni bosing. ${isStudent ? 'Ilova' : "CRM"} shundan keyin ochiladi.`;
 }
 
-module.exports = { CHATS, audiencesOf, studentGroupChats, botChatStatus, forgetChat, resolvedChats, requiredFor, check, forget, saveMapping, settings, promptMarkup, promptText };
+module.exports = { CHATS, audiencesOf, studentGroupChats, botChatStatus, forgetChat, serviceChatIds, chatsWord, resolvedChats, requiredFor, check, forget, saveMapping, settings, promptMarkup, promptText };

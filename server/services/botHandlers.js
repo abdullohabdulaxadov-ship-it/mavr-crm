@@ -1145,7 +1145,7 @@ async function handleChatMember(event) {
     }
     if (!['group', 'supergroup', 'channel'].includes(chat.type)) return null;
     const status = event.new_chat_member?.status || '';
-    reqChats.forgetChat(chat.id); // bot huquqi o'zgardi — admin holati keshi yangilansin
+    reqChats.forgetChat(chat.id); require('./botGate').invalidate(); // bot huquqi o'zgardi — admin holati va qulf keshi yangilansin
     if (['member', 'administrator'].includes(status)) {
         await ident.upsertGroup(chat.id, chat.title || '', chat.type || '');
         console.log(`[bot] guruhga qo'shildi: ${chat.title || ''} (${chat.id})`);

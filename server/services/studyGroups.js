@@ -676,6 +676,9 @@ async function saveGroup({ id = null, input, actor, force = false }) {
                 throw badRequest(`${room} bu vaqtda band: «${conflict.name}» guruhi (${conflict.timeStart})`, 409, { code: 'ROOM_BUSY' });
             }
         }
+        if (clean.telegramChatId && (await require('./botRequiredChats').serviceChatIds()).has(clean.telegramChatId)) {
+            throw badRequest("Bu xodimlar/xizmat chati (kanal yoki xodimlar guruhi) — o'quv guruhiga bog'lab bo'lmaydi. O'quvchilar guruhining Telegram chatini tanlang");
+        }
         if (clean.telegramChatId && clean.telegramChatId !== String(prevRow?.data?.telegramChatId || '')) {
             const { rows: tgRows } = await client.query('SELECT 1 FROM bot_groups WHERE chat_id = $1 AND active = TRUE', [clean.telegramChatId]);
             if (!tgRows.length) throw badRequest('Bu Telegram guruhda bot yoʻq — avval @mavriy_bot ni guruhga qoʻshing');

@@ -94,15 +94,17 @@ router.post('/', manage, clientVersionRequired,
     handle('POST /api/groups', async req => ({ ok: true, ...(await sg.saveGroup({ input: req.body?.group, actor: actorName(req), force: Boolean(req.body?.force) })) })));
 
 // Guruh oynasi: «Telegram guruh (bot)» tanlovi — bot qo'shilgan guruh/superguruhlar va bot shu yerda adminmi.
-// Kanallar ro'yxatga kirmaydi. Turi noma'lum eski yozuvlar getChat bilan aniqlanadi va saqlanadi.
+// Kanallar va xodim/xizmat chatlari (Boshqaruv, Sotuv, Mavr School/Students, lid guruhlari …) ro'yxatga kirmaydi. Turi noma'lum eski yozuvlar getChat bilan aniqlanadi va saqlanadi.
 router.get('/telegram-chats', manage, handle('GET /api/groups/telegram-chats', async () => {
     const reqChats = require('../services/botRequiredChats');
     const { rows } = await pool.query('SELECT chat_id, title, kind FROM bot_groups WHERE active = TRUE ORDER BY title, chat_id');
     const { rows: linked } = await pool.query(`SELECT id, data->>'name' AS name, data->>'telegramChatId' AS chat FROM study_groups
         WHERE deleted_at IS NULL AND COALESCE(data->>'telegramChatId', '') <> ''`);
     const configured = tg.isConfigured();
+    const service = await reqChats.serviceChatIds(); // xodim/xizmat chatlari ro'yxatga kirmaydi
     const chats = [];
     for (const r of rows) {
+        if (service.has(String(r.chat_id))) continue;
         let kind = r.kind || '';
         if (!kind && configured) {
             try {

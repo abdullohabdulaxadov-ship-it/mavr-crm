@@ -16,6 +16,8 @@ const tg = require('./telegramApi');
 
 const CACHE_MS = 30 * 1000;
 const cache = new Map(); // key → { at, value }
+const FORCE_GAP_MS = 5000;
+const forcedAt = new Map(); // `s:<id>` → oxirgi majburiy (force) tekshiruv vaqti
 
 function isEnabled() {
     return String(process.env.BOT_GATE_ENABLED || '').trim() === '1';
@@ -124,6 +126,13 @@ async function statusForUser(userId, { force = false } = {}) {
 async function statusForStudent(studentId, { force = false } = {}) {
     if (!studentId) return { linked: false, blocked: false, missing: [], complete: false };
     const key = `s:${studentId}`;
+    // ?force=1 (ilovadagi «tekshirish») — o'quvchi bo'yicha 5 s'da ko'pi bilan 1 ta haqiqiy Telegram tekshiruvi
+    if (force) {
+        const last = forcedAt.get(key) || 0;
+        if (Date.now() - last < FORCE_GAP_MS && cache.has(key)) return cache.get(key).value;
+        forcedAt.set(key, Date.now());
+        if (forcedAt.size > 5000) for (const [k, t] of forcedAt) if (Date.now() - t > FORCE_GAP_MS) forcedAt.delete(k);
+    }
     const cached = force ? null : fromCache(key);
     if (cached) return cached;
     const { rows } = await pool.query(`
