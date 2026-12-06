@@ -304,6 +304,8 @@
         onBtn(el, 'Bino va radius', () => old('hr', { hrSection: 'davomat' }));
         // D-H2c: «Tashqarida / javob so'raganlar» (ish safari, javob so'ragan, ruxsatsiz) — js/face-outside.js
         window.MavrFaceOutside?.render(el, date);
+        // D-RuxsatArizalar: ruxsat arizalari va kelmagan kunlar izohlari — js/ruxsat-desk.js
+        window.MavrRuxsatDesk?.render(el);
     }
 
     // ── D-H4: HR · Ruxsatlar ─────────────────────────────────────────────────

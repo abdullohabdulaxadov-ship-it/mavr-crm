@@ -310,7 +310,7 @@ route('/profile', async () => {
     <div class="lbl">Xavfsizlik · Muloqot · Kuzatuv</div>
     ${card(pm('lock', 'Parol', '#/profile/password') + pm('mobile', 'Sessiyalar', '#/profile/sessions') + pm('chat', "Qo'llab-quvvatlash", '#/support') + (full ? pm('users', 'Maqsaddoshlar suhbati', '#/profile/peers') + pm('chart', "O'quvchi faoliyati", '#/profile/activity') : ''), 'tight')}
     <div class="lbl">Qo'shimcha</div>
-    ${card(pm('fingerprint', 'Mening kunim (Face ID)', '#/myday') + pm('alert', 'Jarimalarim', '#/my-penalties') + pm('cal', "Ruxsat so'rash", '#/leave'), 'tight')}
+    ${card(pm('fingerprint', 'Mening kunim (Face ID)', '#/myday') + pm('alert', 'Jarimalarim', '#/my-penalties') + pm('cal', "Ruxsat so'rash", '#/ruxsat'), 'tight')}
     <button type="button" class="btn g" style="color:${C.bad}" data-out>${svg('logout', 18)}Chiqish</button>
     <div style="display:flex;flex-direction:column;align-items:center;gap:4px;margin-top:6px;opacity:.7">${logo(90, '#94A3B8', '#94A3B8')}<div style="font-size:11.5px;color:${C.muted}">Mavr o'quv markazi · Andijon</div></div>`;
   return { nobar: true, html, mount(el) { el.querySelector('[data-out]').onclick = async () => { if (await confirmSheet('Chiqish', 'Hisobdan chiqasizmi?', 'Chiqish', true)) logout(); }; } };

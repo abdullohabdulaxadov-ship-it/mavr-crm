@@ -125,12 +125,15 @@ function ask(st, refresh) {
     (o, el) => o === 'office' ? (el.remove(), go('/myday')) : post('early_outside', el, r => praiseView(el, r.praise)));
   } else if (st.ask === 'start') {
     const main = () => ({ pill: `Ish boshlandi · ${st.schedule?.start || ''}`, pillCss: PILL.in, title: 'Hozir qayerdasiz?', text: '«Keldim» belgisi hali yo‘q. Bittasini tanlang — keyin ilova ochiladi.',
-      opts: opt('office', C.ok, T.ok, '✓', 'Ofisdaman', 'Face ID — Keldim (bino)', true) + (st.canTrip ? opt('trip', C.vio, T.vio, '➜', 'Ish safaridaman', 'Face ID + izoh + atrof rasmi + GPS') : '') + opt('not', C.muted, T.grey, '✕', 'Ishda emasman', 'javob so‘raganman yoki ruxsatsiz') });
+      opts: opt('office', C.ok, T.ok, '✓', 'Ofisdaman', 'Face ID — Keldim (bino)', true) + (st.canTrip ? opt('trip', C.vio, T.vio, '➜', 'Ish safaridaman', 'Face ID + izoh + atrof rasmi + GPS') : '') + opt('not', C.muted, T.grey, '✕', 'Ishda emasman', st.permitToday ? 'javob so‘raganman yoki ruxsatsiz' : 'ruxsatsiz kelmadim') });
     sheet(main(), (o, el, render) => {
       if (o === 'office') { el.remove(); go('/myday'); } else if (o === 'trip') { el.remove(); go('/trip'); } else if (o === 'leave') { el.remove(); go('/trip?mode=leave'); } else if (o === 'back') render(main());
       else if (o === 'unexcused') post('absent_unexcused', el, r => praiseView(el, r.message, 'Qayd etildi'));
-      else if (o === 'not') render({ pill: 'Ishda emasman', pillCss: PILL.in, title: 'Bugun nima sababdan ishda emassiz?', text: '«Javob so‘raganman» — Face ID va joylashuv olinadi. Rahbariyatni ogohlantiramiz. Ruxsat berilgan bo‘lsa, jarima yozilmaydi.',
-        opts: opt('leave', C.brand, T.brand, '✓', 'Javob so‘raganman', 'Face ID + GPS · rahbariyat tasdiqlaydi', true) + opt('unexcused', C.muted, T.grey, '✕', 'Ruxsatsiz kelmadim', 'holat qayd etiladi, jarima odatdagidek') + opt('back', C.muted, T.grey, '‹', 'Orqaga', '') });
+      // Rahbar qarori: «Javob so'raganman» faqat bugunga OLDINDAN tasdiqlangan ruxsat bo'lsa ko'rinadi
+      else if (o === 'not') render(st.permitToday ? { pill: 'Ishda emasman', pillCss: PILL.in, title: 'Bugun nima sababdan ishda emassiz?', text: 'Bugunga ruxsatingiz tasdiqlangan. «Javob so‘raganman» — Face ID va joylashuv olinadi.',
+        opts: opt('leave', C.brand, T.brand, '✓', 'Javob so‘raganman', 'ruxsat tasdiqlangan · Face ID + GPS', true) + opt('unexcused', C.muted, T.grey, '✕', 'Ruxsatsiz kelmadim', 'kun oxirida rahbariyat ko‘radi · jarima 100 000 so‘m') + opt('back', C.muted, T.grey, '‹', 'Orqaga', '') }
+        : { pill: 'Ishda emasman', pillCss: PILL.in, title: 'Bugun nima sababdan ishda emassiz?', text: 'Bugunga oldindan tasdiqlangan ruxsat yo‘q. Ruxsatni kamida bir kun oldin «Ruxsat so‘rash» orqali oling.',
+        opts: opt('unexcused', C.bad, T.bad, '✕', 'Ruxsatsiz kelmadim', 'kun oxirida rahbariyat ko‘radi · jarima 100 000 so‘m', true) + opt('back', C.muted, T.grey, '‹', 'Orqaga', '') });
     });
   } else if (st.ask === 'trip_check') {
     sheet({ pill: `Ish safari · ${st.now}`, pillCss: PILL.out, title: 'Ofisga qaytdingizmi yoki hali safardamisiz?', text: '«Hali safardaman» — joylashuv tekshiriladi: oldingi nuqtadan 300 m ichida bo‘lsangiz, rasm so‘ralmaydi.',

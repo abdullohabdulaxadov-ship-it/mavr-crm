@@ -14,7 +14,8 @@ const { REASONS: PENALTY_REASONS, lateAmount } = require('./salaryPenaltyRules')
 const { randomUUID } = require('node:crypto');
 const { salaryTablesPresent, nextOpenDate, frozenPenalty, nextDay } = require('./salaryPenaltyPosting');
 
-const PENALTY_KINDS = ['late', 'manual'];
+// 'absent' — kelmagan kun jarimasi (services/ruxsat.js), kuniga bir marta
+const PENALTY_KINDS = ['late', 'manual', 'absent'];
 const PENALTY_STATUSES = ['active', 'cancelled'];
 const PENALTY_MAX = 100000000;
 
@@ -78,6 +79,8 @@ function ensurePenaltyTable() {
             );
             CREATE UNIQUE INDEX IF NOT EXISTS staff_penalties_late_day
                 ON staff_penalties (employee_id, date) WHERE kind = 'late' AND status = 'active';
+            CREATE UNIQUE INDEX IF NOT EXISTS staff_penalties_absent_day
+                ON staff_penalties (employee_id, date) WHERE kind = 'absent' AND status = 'active';
             CREATE INDEX IF NOT EXISTS staff_penalties_date ON staff_penalties (date DESC);
             CREATE INDEX IF NOT EXISTS staff_penalties_employee ON staff_penalties (employee_id, date DESC);
             ALTER TABLE staff_penalties ADD COLUMN IF NOT EXISTS salary_effective_date DATE;
@@ -192,7 +195,7 @@ async function listPenalties({ month, employeeId = '', kind = '', status = '' } 
     const active = list.filter(p => p.status === 'active');
     const byEmployee = new Map();
     active.forEach(p => {
-        const cur = byEmployee.get(p.employeeId) || { employeeId: p.employeeId, total: 0, count: 0, late: 0, manual: 0 };
+        const cur = byEmployee.get(p.employeeId) || { employeeId: p.employeeId, total: 0, count: 0, late: 0, manual: 0, absent: 0 };
         cur.total += p.amount;
         cur.count += 1;
         cur[p.kind] += p.amount;
@@ -206,6 +209,7 @@ async function listPenalties({ month, employeeId = '', kind = '', status = '' } 
             count: active.length,
             late: active.filter(p => p.kind === 'late').reduce((s, p) => s + p.amount, 0),
             manual: active.filter(p => p.kind === 'manual').reduce((s, p) => s + p.amount, 0),
+            absent: active.filter(p => p.kind === 'absent').reduce((s, p) => s + p.amount, 0),
             cancelled: list.filter(p => p.status === 'cancelled').length,
             byEmployee: [...byEmployee.values()].sort((a, b) => b.total - a.total),
         },
@@ -275,17 +279,50 @@ async function isExcusedDay(employeeId, date) {
     try {
         const { rows } = await pool.query(`SELECT 1 FROM leave_requests WHERE employee_id = $1 AND status = 'approved'
             AND $2::date BETWEEN date_from AND date_to LIMIT 1`, [String(employeeId), date]);
-        return rows.length > 0;
+        if (rows.length > 0) return true;
     } catch (error) {
-        if (error.code === '42P01') return false; // ruxsatlar jadvali hali yo'q
-        throw error;
+        if (error.code !== '42P01') throw error; // ruxsatlar jadvali hali yo'q
     }
+    // Ruxsat so'rash (services/ruxsat.js): tasdiqlangan «kelmaslik» kuni yoki «Ha, ruxsat bergandim»
+    return require('./ruxsat').hasApprovedAbsent(pool, employeeId, date);
 }
 
+// Kelmagan kun jarimasi — kuniga bir marta (unique index), ozodlar (admin/boshqaruvchi) uchun yozilmaydi
+async function recordAbsentPenalty({ employeeId, date, amount, note = '', actor = 'Tizim' }) {
+    await ensurePenaltyTable();
+    if (!employeeId || !isDate(date)) return null;
+    if (await isLateExempt(employeeId)) return null;
+    const sum = Math.round(Number(amount));
+    if (!Number.isSafeInteger(sum) || sum < 1 || sum > PENALTY_MAX) return null;
+    return writePenalty(employeeId, async (client, tables) => {
+        const { rows: [existing] } = await client.query(`SELECT * FROM staff_penalties WHERE employee_id=$1 AND date=$2::date
+            AND kind='absent' AND status='active'`, [employeeId, date]);
+        if (existing) return { ...rowToPenalty(existing), newlyCreated: false };
+        const effectiveDate = await nextOpenDate(client, employeeId, date, tables);
+        const { rows: [row] } = await client.query(
+            `INSERT INTO staff_penalties
+                (employee_id,date,salary_effective_date,kind,amount,reason,note,source,created_by)
+             VALUES($1,$2,$3::date,'absent',$4,'Sababsiz kelmadi',$5,'ruxsat',$6)
+             ON CONFLICT DO NOTHING RETURNING *`,
+            [employeeId, date, effectiveDate, sum, longText(note, 500), text(actor, 120)]);
+        return row ? { ...rowToPenalty(row), newlyCreated: true } : null;
+    });
+}
+
+const clockMin = v => { const m = /^(\d{1,2}):(\d{2})/.exec(String(v || '')); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+
 // Avtomatik kechikish jarimasi — kuniga bir marta (takror chaqirilsa yangi yozuv qo'shilmaydi)
-async function recordLatePenalty({ employeeId, date, minutes, amount, rule, note = '' }) {
+async function recordLatePenalty({ employeeId, date, minutes, amount, rule, note = '', arrivedAt = '' }) {
     await ensurePenaltyTable();
     if (!employeeId || !isDate(date) || !Number.isFinite(Number(minutes))) return null;
+    // Tasdiqlangan «kech qolish» ruxsati: ruxsat vaqtigacha kelgan bo'lsa — jarima yo'q; kechroq kelsa — ruxsat vaqtidan hisoblanadi
+    const until = await require('./ruxsat').lateAllowance(pool, employeeId, date);
+    if (until != null) {
+        const arrived = clockMin(arrivedAt);
+        if (arrived == null || arrived <= until) return null;
+        minutes = arrived - until;
+        note = `${note} · ruxsat ${String(Math.floor(until / 60)).padStart(2, '0')}:${String(until % 60).padStart(2, '0')} gacha edi`.trim();
+    }
     const r = rule || await lateRule();
     // Yoqilmagan, boshlanish sanasidan oldingi kun yoki admin/boshqaruvchi — jarima yozilmaydi
     if (!lateActive(r) || date < r.lateSince) return null;
@@ -345,7 +382,7 @@ async function recalcLatePenalties(date = todayTashkent()) {
         const summary = attendanceQuery.daySummary(s, grouped, date, now, settings.dedupeSeconds, dataSince);
         if (!summary?.lateMinutes || !summary.firstIn) continue;
         const row = await recordLatePenalty({
-            employeeId: s.id, date, minutes: summary.lateMinutes, rule,
+            employeeId: s.id, date, minutes: summary.lateMinutes, rule, arrivedAt: summary.firstIn,
             note: `Kelgan vaqt ${summary.firstIn}, ish boshlanishi ${summary.schedule?.start || s.schedule?.start || ''}`,
         });
         if (row?.newlyCreated) created++;
@@ -357,6 +394,7 @@ async function recalcLatePenalties(date = todayTashkent()) {
 let timer = null;
 function startPenaltyScheduler() {
     // Rahbar qarori: avto kechikish jarimasi doim ishlaydi (bot xabarlariga bog'liq emas). O'chirish — env 'off'.
+    try { require('./ruxsat').startScheduler(pool); } catch (e) { console.warn('[ruxsat] scheduler:', e.message); }
     if (timer || process.env.PENALTY_SCHEDULER === 'off'
         || process.env.SALARY_LATE_PENALTIES === 'off') return;
     timer = setInterval(() => {
@@ -412,5 +450,5 @@ module.exports = {
     PENALTY_KINDS, PENALTY_STATUSES, PENALTY_REASONS, PENALTY_MAX,
     ensurePenaltyTable, lateAmount, lateAmountForEmployee, listPenalties, addManualPenalty, cancelPenalty,
     recordLatePenalty, recalcLatePenalties, lateEnabled, lateSql, lateExemptIds, lateActive, lateRule, isLateExempt, LATE_EXEMPT_ROLES, isExcusedDay, startPenaltyScheduler, employeeMonth, dayTotals,
-    pendingManualNotifications, markManualNotificationSent, todayTashkent, monthBounds,
+    pendingManualNotifications, markManualNotificationSent, todayTashkent, monthBounds, recordAbsentPenalty,
 };

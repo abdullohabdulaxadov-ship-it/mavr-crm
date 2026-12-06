@@ -290,7 +290,7 @@ async function salesMenu() {
   const sec2 = (t, rows) => `<section class="g j2ms" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">${t}</b>${rows.join('')}</section>`;
   const html = `<style>.j2ms>a:last-child{border-bottom:none!important}</style><div style="display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start">${wirehead("Koʻproq", 'Sotuv menejeri · faqat sizga ochiq boʻlimlar', iconbtn('bell', 'Bildirishnomalar', '#/notif'))}
     ${sec2('Sotuv', [ln('Lidlar', '#/leads'), ln('Statistika', '#/sales/stats'), ln('Reyting', '#/rating'), ln('Kitoblar', '#/books'), ln('Muassasalar', '#/institutions'), ln('Sotuv rejasi', '#/plan'), ln('Jamoalar', '#/team')])}
-    ${sec2('Men', [ln('Mening kunim', '#/myday', 'Face ID'), ln('Maoshim', '#/salary', 'oy hisobi'), ln('Jarimalarim va qoidalar', '#/my-penalties', pen ? `${fmt(pen.total || 0)} soʻm` : ''), ln('Onlayn ofis', '#/office', of?.counts ? `${of.counts.ofis || 0} kishi` : '')])}
+    ${sec2('Men', [ln('Mening kunim', '#/myday', 'Face ID'), ln("Ruxsat so'rash", '#/ruxsat', 'kelmaslik · kech qolish'), ln('Maoshim', '#/salary', 'oy hisobi'), ln('Jarimalarim va qoidalar', '#/my-penalties', pen ? `${fmt(pen.total || 0)} soʻm` : ''), ln('Onlayn ofis', '#/office', of?.counts ? `${of.counts.ofis || 0} kishi` : '')])}
     <div style="height:90px"></div></div>`;
   return { html };
 }
@@ -301,7 +301,7 @@ route('/menu', async () => {
   const html = `${tophead("Bo'limlar", "Rolingizga ochiq bo'limlar", iconbtn('search', 'Qidirish', '#/search'))}
     ${groups.map(([t, items]) => { const main = items.filter(x => !EXTRA_M.includes(x[2])); return main.length ? `${sect(t)}${card(main.map(([ic, l, h, c, b]) => row(tile(ic, c || C.brand, b || T.brand, 36), l, '', chev(), h)).join(''), 'tight')}` : ''; }).join('')}
     ${sect('Shaxsiy')}
-    ${card(row(tile('clock', C.ok, T.ok, 36), 'Mening kunim', 'Davomat · jarima · ruxsat', chev(), '#/myday') + row(tile('wallet', C.brand, T.brand, 36), 'Mening maoshim', `${monthName()} hisob-kitobi`, chev(), '#/salary') + row(tile('users', C.ok, T.ok, 36), 'Onlayn ofis', 'Kim qayerda · jonli', chev(), '#/office'), 'tight')}
+    ${card(row(tile('clock', C.ok, T.ok, 36), 'Mening kunim', 'Davomat · jarima · ruxsat', chev(), '#/myday') + row(tile('cal', C.warn, T.warn, 36), "Ruxsat so'rash", 'Ishga kelmaslik · kech qolish', chev(), '#/ruxsat') + row(tile('wallet', C.brand, T.brand, 36), 'Mening maoshim', `${monthName()} hisob-kitobi`, chev(), '#/salary') + row(tile('users', C.ok, T.ok, 36), 'Onlayn ofis', 'Kim qayerda · jonli', chev(), '#/office'), 'tight')}
     ${(() => { const ex = groups.flatMap(([, items]) => items).filter(x => EXTRA_M.includes(x[2])); return `${sect('Qo\'shimcha')}${ex.length ? card(ex.map(([ic, l, h, c, b]) => row(tile(ic, c || C.brand, b || T.brand, 36), l, '', chev(), h)).join(''), 'tight') : ''}${card(row(tile('users', C.vio, T.vio, 36), 'Muloqot', 'Hamkasblar bilan yozishish', chev(), '#/chat') + row(tile('note', C.navy, 'rgba(22,35,59,0.07)', 36), 'Profil', CAB_NAMES[store.cab] || '', chev(), '#/profile'), 'tight')}<div style="height:90px"></div>`; })()}`;
   return { html };
 });
