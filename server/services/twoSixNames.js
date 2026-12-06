@@ -25,7 +25,10 @@ function sameName(a, b) {
 }
 const p9 = s => String(s || '').replace(/\D/g, '').slice(-9);
 
-// Telefon mos kelganda ism tekshiruvi (yumshoq): kamida bitta so'z mos — biri ikkinchisining boshi (Robiya/Robiyaxon,
+// Qat'iy: sameName yoki normallashgan ism aynan teng (bir so'zli ismlar uchun: «Muzayyana» = «Muzayyana»)
+const sameNameStrict = (a, b) => sameName(a, b) || (norm(a).join(' ') !== '' && norm(a).join(' ') === norm(b).join(' '));
+
+// Telefon mos kelganda ism tekshiruvi (yumshoq — faqat hisobot uchun, sinxron ishlatmaydi): kamida bitta so'z mos — biri ikkinchisining boshi (Robiya/Robiyaxon,
 // Ibrohim/Ibrohimjon) yoki yaqin (Mamasiddikova/Mamasidiqova). Aka-uka/opa-singil bitta telefonda bo'lsa — ushlab qoladi.
 function nameRelated(a, b) {
     if (sameName(a, b)) return true;
@@ -36,4 +39,4 @@ function nameRelated(a, b) {
 // Jadvaldagi «N-guruh» → CRM guruh nomi: AN, 7-guruh esa «A-7» (2026-12-03 qarori)
 const groupNameFor = g => { const n = Number(String(g || '').replace(/\D/g, '')); return n ? (n === 7 ? 'A-7' : `A${n}`) : ''; };
 
-module.exports = { norm, lev, close, sameName, nameRelated, p9, groupNameFor };
+module.exports = { norm, lev, close, sameName, sameNameStrict, nameRelated, p9, groupNameFor };
