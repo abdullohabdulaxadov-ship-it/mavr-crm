@@ -105,8 +105,9 @@ test('normalizeScheduleHistory: tartib, takror sana (oxirgisi), noto\'g\'ri yozu
         { from: '2026-13-01', weekdays: TOQ }, { from: '2026-10-01', weekdays: [8] }, { from: '2026-10-02', weekdays: [] }, null, 'x',
         { from: '2026-10-05', weekdays: [1, 4] },
     ]);
-    assert.deepEqual(h.map(e => [e.from, e.days, e.weekdays]), [['2026-10-05', 'custom', [1, 4]], ['2026-11-01', 'toq', TOQ], ['2026-12-01', 'juft', JUFT]]);
-    const g = { weekdays: JUFT, scheduleHistory: h };
+    // weekdays: [] — «hamma kun» davri (kunlari belgilanmagan eski guruh), tashlanmaydi
+    assert.deepEqual(h.map(e => [e.from, e.days, e.weekdays]), [['2026-10-02', '', []], ['2026-10-05', 'custom', [1, 4]], ['2026-11-01', 'toq', TOQ], ['2026-12-01', 'juft', JUFT]]);
+    const g = { weekdays: JUFT, scheduleHistory: h.slice(1) };
     assert.deepEqual(sg.daysOn(g, '2026-01-01'), [1, 4]);
     assert.deepEqual(sg.daysOn(g, '2026-11-30'), TOQ);
     assert.deepEqual(sg.daysOn(g, '2026-12-01'), JUFT);
@@ -159,4 +160,57 @@ test('checkLessonDate: mavjud off-day belgisi — o\'zgartirish/o\'chirishga rux
     assert.throws(() => sg.checkLessonDate(g, '2026-12-01', '2026-12-07'), err(/dars kuni emas/));
     sg.checkLessonDate(g, '2026-12-01', '2026-12-07', { offDayMark: true });
     assert.throws(() => sg.checkLessonDate(g, '2026-12-08', '2026-12-07', { offDayMark: true }), err(/Kelajak/));
+});
+
+test("weekdays bo'sh (hamma kun) guruh: kun belgilansa eski davr «hamma kun» bo'lib qoladi", () => {
+    const c = sg.scheduleChange({ days: '', weekdays: [] }, { days: 'toq', weekdays: TOQ }, { effectiveFrom: '2026-11-16', today: '2026-12-07' });
+    assert.deepEqual(c.history.map(e => [e.from, e.weekdays]), [['', []], ['2026-11-16', TOQ]]);
+    const g = { weekdays: TOQ, startDate: '2026-11-10', scheduleHistory: c.history };
+    assert.deepEqual(sg.lessonDates(g, '2026-11').slice(0, 8), ['2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13', '2026-11-14', '2026-11-15', '2026-11-16', '2026-11-18']);
+    // weekdays umuman yo'q (eski yozuv) — ham hamma kun
+    assert.deepEqual(sg.scheduleChange({ days: 'toq' }, { weekdays: JUFT }, { effectiveFrom: '2026-11-16', today: '2026-12-07' }).history[0].weekdays, []);
+    assert.equal(sg.weekdaysText([]), 'hamma kun');
+});
+
+test('isLessonDate: massiv bo\'lmagan / noto\'g\'ri weekdays xavfsiz', () => {
+    assert.equal(sg.isLessonDate({ weekdays: '1,3,5' }, '2026-12-01'), true, 'massiv emas — hamma kun (eski null xulqi)');
+    assert.equal(sg.isLessonDate({ weekdays: null }, '2026-12-01'), true);
+    assert.equal(sg.isLessonDate({ weekdays: ['1', '3', '5'] }, '2026-12-01'), false, 'satr raqamlar ham ishlaydi');
+    assert.equal(sg.isLessonDate({ weekdays: ['1', '3', '5'] }, '2026-12-02'), true);
+    assert.equal(sg.isLessonDate(null, '2026-12-02'), true);
+    assert.equal(sg.isLessonDate({ weekdays: TOQ }, 'x'), false);
+});
+
+test('firstScheduleDiff va canBackdateSchedule', () => {
+    const old = { weekdays: JUFT };
+    const next = { weekdays: JUFT, scheduleHistory: [{ from: '2026-11-01', weekdays: TOQ }, { from: '2026-12-01', weekdays: JUFT }] };
+    assert.equal(sg.firstScheduleDiff(old, next, '2026-11-30', '2026-11-01'), '2026-11-01');
+    assert.equal(sg.firstScheduleDiff(old, next, '2026-10-31', '2026-11-01'), '', 'tasdiqlangan oy guruh boshlanishidan oldin');
+    assert.equal(sg.firstScheduleDiff(old, next, '', ''), '');
+    assert.equal(sg.firstScheduleDiff(old, { weekdays: JUFT, scheduleHistory: [{ from: '', weekdays: JUFT }, { from: '2026-12-05', weekdays: TOQ }] }, '2026-11-30'), '');
+    assert.equal(sg.canBackdateSchedule({ role: 'admin', realRole: 'admin' }), true);
+    assert.equal(sg.canBackdateSchedule({ role: 'boshliq' }), true);
+    assert.equal(sg.canBackdateSchedule({ role: 'rop' }), false);
+    assert.equal(sg.canBackdateSchedule({ role: 'admin', realRole: 'administrator' }), false);
+});
+
+test("lessonDateOverrides: oy uchun aniq sanalar naqsh o'rniga (A9 noyabr kabi) — barcha iste'molchilar", () => {
+    const A9NOV = ['2026-11-18', '2026-11-20', '2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28', '2026-11-30'];
+    const g = { id: 'a9', weekdays: TOQ, startDate: '2026-11-01', scheduleHistory: [{ from: '', weekdays: JUFT }, { from: '2026-12-01', weekdays: TOQ }],
+        lessonDateOverrides: { '2026-11': [...A9NOV].reverse().concat(['2026-12-02', 'x']) } };
+    assert.deepEqual(sg.lessonDates(g, '2026-11'), A9NOV, 'aynan ro\'yxat (boshqa oy va noto\'g\'ri qiymat tashlanadi)');
+    assert.deepEqual(sg.lessonDates(g, '2026-12').slice(0, 3), ['2026-12-02', '2026-12-04', '2026-12-07'], 'dekabr — naqsh');
+    assert.equal(sg.isLessonDate(g, '2026-11-24'), true);
+    assert.equal(sg.isLessonDate(g, '2026-11-17'), false, 'naqshda bor, ro\'yxatda yo\'q');
+    sg.checkLessonDate(g, '2026-11-18', '2026-12-07');
+    assert.throws(() => sg.checkLessonDate(g, '2026-11-19', '2026-12-07'), err(/dars kuni emas/));
+    const members = [{ groupId: 'a9', studentId: 's1', startDate: '2026-11-01', data: {} }];
+    const facts = sg.groupLessonFacts(g, members, [{ group_id: 'a9', student_id: 's1', date: '2026-11-24' }, { group_id: 'a9', student_id: 's1', date: '2026-11-17' }], '2026-11', '2026-12-07');
+    assert.equal(facts.length, 8);
+    assert.deepEqual(facts.filter(f => f.closed).map(f => f.date), ['2026-11-24']);
+    const { presentCounts } = require('../server/services/salaryPayroll');
+    assert.equal(presentCounts([{ group_id: 'a9', student_id: 's1', date: '2026-11-24' }, { group_id: 'a9', student_id: 's1', date: '2026-11-17' }],
+        new Map([['a9', g]]), members, sg).get('a9|s1|2026-11'), 1);
+    // bo'sh ro'yxat — override yo'q (naqsh)
+    assert.deepEqual(sg.lessonDates({ ...g, lessonDateOverrides: { '2026-11': [] } }, '2026-11')[0], '2026-11-03');
 });

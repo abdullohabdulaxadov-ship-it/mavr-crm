@@ -118,6 +118,8 @@ router.get('/me', studentAuthOptional, async (req, res) => {
                 weekdays: Array.isArray(g.data?.weekdays) ? g.data.weekdays : [], // 1=Du … 7=Ya
                 // Dars kunlari tarixi ([{ from, weekdays }], bo'sh — tarix yo'q): o'tgan oylar kalendari shu bo'yicha
                 scheduleHistory: sg.scheduleHistoryOf(g.data || {}).map(e => ({ from: e.from, weekdays: e.weekdays })),
+                // Oy bo'yicha aniq dars sanalari ({ 'YYYY-MM': [...] }) — shu oylarda naqsh o'rniga
+                lessonDateOverrides: g.data?.lessonDateOverrides && typeof g.data.lessonDateOverrides === 'object' ? g.data.lessonDateOverrides : {},
                 timeStart: g.data?.timeStart || '',
                 duration: Number(g.data?.duration) || 90,
                 startDate: g.data?.startDate || '',

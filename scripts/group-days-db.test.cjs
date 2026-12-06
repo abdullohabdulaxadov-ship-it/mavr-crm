@@ -12,7 +12,8 @@ const { presentCounts } = require('../server/services/salaryPayroll');
 const TOQ = [1, 3, 5], JUFT = [2, 4, 6];
 const tag = `gd${Date.now().toString(36)}`;
 const ADMIN = { id: 'gd-admin', role: 'admin', realRole: 'admin' };
-const created = { groups: [], students: [] };
+const created = { groups: [], students: [], payrolls: [] };
+const ROP = { id: 'gd-rop', role: 'rop', realRole: 'rop' };
 
 async function makeGroup(name, extra = {}) {
     const id = `g_${tag}_${created.groups.length}`;
@@ -37,6 +38,8 @@ const editInput = (row, patch) => ({ ...row.data, ...patch });
 test.before(async () => { await sg.ensureStudyTables(); });
 test.after(async () => {
     await pool.query('DELETE FROM study_attendance WHERE group_id = ANY($1)', [created.groups]);
+    await pool.query('DELETE FROM study_payroll_months WHERE group_id = ANY($1)', [created.groups]).catch(() => {});
+    if (created.payrolls.length) await pool.query('DELETE FROM payrolls WHERE id = ANY($1::uuid[])', [created.payrolls]);
     await pool.query('DELETE FROM study_group_events WHERE group_id = ANY($1)', [created.groups]);
     await pool.query('DELETE FROM study_group_members WHERE group_id = ANY($1)', [created.groups]);
     await pool.query('DELETE FROM study_groups WHERE id = ANY($1)', [created.groups]);
@@ -130,4 +133,102 @@ test('setScheduleHistory: hozirgi kunlarga mos bo\'lmasa 409; dryRun yozmaydi; y
     assert.equal((await sg.setScheduleHistory(gid, entries, 'Boshqa')).changed, false);
     const { rows: ev } = await pool.query(`SELECT count(*)::int n FROM study_group_events WHERE group_id = $1 AND kind = 'schedule-changed'`, [gid]);
     assert.equal(ev[0].n, 1);
+});
+
+test("effectiveFrom: o'tgan sana faqat admin/boshliq; tasdiqlangan maosh oyidan oldin — hech kim (400)", async () => {
+    const gid = await makeGroup(`Sinov lock ${tag}`);
+    const { rows: [row] } = await pool.query('SELECT * FROM study_groups WHERE id = $1', [gid]);
+    const juft = editInput(row, { days: 'juft', weekdays: JUFT });
+    await assert.rejects(sg.saveGroup({ id: gid, input: juft, actor: 'ROP', user: ROP, effectiveFrom: '2026-11-20' }), e => e.status === 403 && /admin yoki boshliq/.test(e.message));
+    // guruh maoshi noyabr uchun tasdiqlangan (study_payroll_months)
+    await pool.query(`CREATE TABLE IF NOT EXISTS study_payroll_months (group_id text NOT NULL, month text NOT NULL, data jsonb NOT NULL, PRIMARY KEY(group_id,month))`);
+    await pool.query(`INSERT INTO study_payroll_months (group_id, month, data) VALUES ($1, '2026-11', '{"versions":[]}')`, [gid]);
+    await assert.rejects(sg.saveGroup({ id: gid, input: juft, actor: 'Admin', user: ADMIN, effectiveFrom: '2026-11-20' }),
+        e => e.status === 400 && e.code === 'SCHEDULE_LOCKED' && /2026-11-30 gacha ustoz maoshi tasdiqlangan — dars kunlarini eng erta 2026-12-01/.test(e.message));
+    const detail = await sg.getGroupDetail(gid, ADMIN);
+    assert.deepEqual(detail.schedule, { lockedUntil: '2026-11-30', canBackdate: true });
+    assert.equal((await sg.getGroupDetail(gid, ROP)).schedule.canBackdate, false);
+    const ok = await sg.saveGroup({ id: gid, input: juft, actor: 'Admin', user: ADMIN, effectiveFrom: '2026-12-01' });
+    assert.equal(ok.scheduleChange.from, '2026-12-01');
+    // ROP — bugungi sanadan mumkin
+    const { rows: [row2] } = await pool.query('SELECT * FROM study_groups WHERE id = $1', [gid]);
+    const r2 = await sg.saveGroup({ id: gid, input: editInput(row2, { days: 'toq', weekdays: TOQ }), actor: 'ROP', user: ROP });
+    assert.equal(r2.scheduleChange.from, sg.todayTashkent());
+});
+
+test('effectiveFrom: ustozning tasdiqlangan payrolls davri ham chegara; setScheduleHistory 409 / dryRun ogohlantirish', async () => {
+    const { rows: [emp] } = await pool.query('SELECT id FROM hr_employees ORDER BY id LIMIT 1');
+    const gid = await makeGroup(`Sinov lock2 ${tag}`, { teacherId: emp.id, days: 'juft', weekdays: JUFT, startDate: '2026-11-01' });
+    const pid = require('node:crypto').randomUUID();
+    await pool.query(`INSERT INTO payrolls (id, employee_id, date_start, date_end, status, basis_hash, fixed_amount, new_kpi_amount, old_kpi_amount,
+        teacher_amount, bonus_amount, penalty_amount, advance_amount, total_amount, approved_by)
+        VALUES ($1, $2, '2026-11-01', '2026-11-15', 'approved', $3, 0,0,0,0,0,0,0,0, 'Sinov')`, [pid, emp.id, 'a'.repeat(64)]);
+    created.payrolls.push(pid);
+    const { rows: [row] } = await pool.query('SELECT * FROM study_groups WHERE id = $1', [gid]);
+    await assert.rejects(sg.saveGroup({ id: gid, input: editInput(row, { days: 'toq', weekdays: TOQ }), actor: 'Admin', user: ADMIN, effectiveFrom: '2026-11-10' }),
+        e => e.code === 'SCHEDULE_LOCKED' && /2026-11-15 gacha/.test(e.message));
+    const entries = [{ from: '2026-11-01', days: 'toq' }, { from: '2026-12-01', days: 'juft' }];
+    const dry = await sg.setScheduleHistory(gid, entries, 'Sinov', { dryRun: true });
+    assert.equal(dry.lockedUntil, '2026-11-15');
+    assert.match(dry.warnings[0], /2026-11-01 sanasidagi dars kunlarini o'zgartiradi, lekin 2026-11-15 gacha/);
+    await assert.rejects(sg.setScheduleHistory(gid, entries, 'Sinov'), e => e.status === 409 && e.code === 'SCHEDULE_LOCKED');
+    // tasdiqlangan davrga tegmaydigan tarix — yoziladi
+    const r = await sg.setScheduleHistory(gid, [{ from: '2026-11-01', days: 'juft' }, { from: '2026-11-20', days: 'toq' }, { from: '2026-12-01', days: 'juft' }], 'Sinov');
+    assert.equal(r.changed, true);
+});
+
+test("off-day belgi: «Kelmadi» — absence-job va risk yo'q; getAlerts/missed30 off-day sanamaydi; a'zolikdan tashqarida faqat o'chirish", async () => {
+    const gid = await makeGroup(`Sinov risk ${tag}`, { startDate: '2026-11-01' }); // toq: Du/Chor/Ju
+    const s1 = await addStudent(gid, 'r1');
+    const off = ['2026-11-10', '2026-11-17', '2026-11-24', '2026-12-01']; // seshanbalar
+    for (const d of off) await mark(gid, s1, d, 'present');
+    for (const d of off) {
+        const r = await sg.markAttendance(gid, { studentId: s1, date: d, status: 'absent' }, ADMIN, 'Sinov');
+        assert.equal(r.missed, 0, 'off-day «Kelmadi» qoldirilgan dars emas');
+        assert.equal(r.atRisk, false);
+    }
+    const { rows: [jobs] } = await pool.query(`SELECT count(*)::int n FROM study_group_events WHERE group_id = $1 AND kind = 'absence-job'`, [gid]);
+    assert.equal(jobs.n, 0, 'ota-onaga xabar navbatga qo\'yilmadi');
+    assert.ok(!(await sg.getAlerts(ADMIN)).alerts.some(a => a.groupId === gid));
+    assert.equal((await sg.getGroupDetail(gid, ADMIN)).members.find(m => m.studentId === s1).missed30, 0);
+    // dars kunlarida 4 ta «Kelmadi» — xavf (taqqoslash)
+    for (const d of ['2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30']) await sg.markAttendance(gid, { studentId: s1, date: d, status: 'absent' }, ADMIN, 'Sinov');
+    const al = (await sg.getAlerts(ADMIN)).alerts.find(a => a.groupId === gid);
+    assert.equal(al.missed, 4);
+    assert.equal(al.lastDate, '2026-11-30');
+    const { rows: [jobs2] } = await pool.query(`SELECT count(*)::int n FROM study_group_events WHERE group_id = $1 AND kind = 'absence-job'`, [gid]);
+    assert.equal(jobs2.n, 4);
+    // a'zolik davri tashqarisidagi off-day belgi: o'zgartirish — 409, o'chirish — mumkin
+    const s2 = await addStudent(gid, 'r2');
+    await pool.query(`UPDATE study_group_members SET start_date = '2026-12-02' WHERE student_id = $1`, [s2]);
+    await mark(gid, s2, '2026-12-01', 'present');
+    await assert.rejects(sg.markAttendance(gid, { studentId: s2, date: '2026-12-01', status: 'absent' }, ADMIN, 'Sinov'), e => e.status === 409 && /faqat o'chirish/.test(e.message));
+    await sg.markAttendance(gid, { studentId: s2, date: '2026-12-01', status: '' }, ADMIN, 'Sinov');
+    assert.equal((await pool.query('SELECT count(*)::int n FROM study_attendance WHERE student_id = $1', [s2])).rows[0].n, 0);
+});
+
+test("setLessonDateOverrides: audit, idempotent, kelajak/boshqa oy 400, tasdiqlangan maosh 409 (dryRun ogohlantirish), [] — o'chirish", async () => {
+    const gid = await makeGroup(`Sinov ov ${tag}`, { days: 'toq', weekdays: TOQ, startDate: '2026-11-01' });
+    const dates = ['2026-11-18', '2026-11-20', '2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28', '2026-11-30'];
+    await assert.rejects(sg.setLessonDateOverrides(gid, '2026-11', ['2026-12-01'], 'Sinov'), e => e.status === 400);
+    await assert.rejects(sg.setLessonDateOverrides(gid, '2026-11', ['2026-11-31'], 'Sinov'), e => e.status === 400);
+    await assert.rejects(sg.setLessonDateOverrides(gid, '2099-01', ['2099-01-02'], 'Sinov'), e => e.status === 400 && /Kelajak/.test(e.message));
+    const r = await sg.setLessonDateOverrides(gid, '2026-11', [...dates].reverse(), 'Sinov');
+    assert.equal(r.changed, true);
+    assert.deepEqual(r.group.lessonDateOverrides, { '2026-11': dates });
+    assert.deepEqual((await sg.getAttendance(gid, '2026-11', ADMIN)).lessons, dates);
+    assert.equal((await sg.setLessonDateOverrides(gid, '2026-11', dates, 'Boshqa')).changed, false);
+    const { rows: ev } = await pool.query(`SELECT text FROM study_group_events WHERE group_id = $1 AND kind = 'schedule-changed'`, [gid]);
+    assert.equal(ev.length, 1);
+    assert.match(ev[0].text, /2026-11 dars sanalari — aniq ro'yxat \(8 ta\): 18, 20, 24/);
+    // maosh tasdiqlangan — o'zgartirish 409, dryRun ogohlantiradi
+    await pool.query(`INSERT INTO study_payroll_months (group_id, month, data) VALUES ($1, '2026-11', '{"versions":[]}')`, [gid]);
+    const dry = await sg.setLessonDateOverrides(gid, '2026-11', [], 'Sinov', { dryRun: true });
+    assert.equal(dry.lockedUntil, '2026-11-30');
+    assert.match(dry.warnings[0], /tasdiqlangan/);
+    await assert.rejects(sg.setLessonDateOverrides(gid, '2026-11', [], 'Sinov'), e => e.status === 409 && e.code === 'SCHEDULE_LOCKED');
+    await pool.query('DELETE FROM study_payroll_months WHERE group_id = $1', [gid]);
+    const off = await sg.setLessonDateOverrides(gid, '2026-11', [], 'Sinov');
+    assert.equal(off.group.lessonDateOverrides, undefined);
+    assert.equal((await sg.getAttendance(gid, '2026-11', ADMIN)).lessons[0], '2026-11-02');
 });

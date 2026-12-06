@@ -38909,11 +38909,24 @@ function groupScheduleEffective(form, existing, data, today) {
     return { changed, from, past: changed && Boolean(from) && from < today };
 }
 
+// detail.schedule { lockedUntil, canBackdate } → { lockedUntil, min, canBackdate }
+function groupScheduleBounds(info, today) {
+    const lockedUntil = info?.lockedUntil || '';
+    let min = '';
+    if (lockedUntil) { const d = new Date(`${lockedUntil}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1); min = d.toISOString().slice(0, 10); }
+    const canBackdate = info ? Boolean(info.canBackdate) : ['admin', 'boshliq'].includes(getCurrentUser()?.role);
+    if (!canBackdate) min = today;
+    return { lockedUntil, min, canBackdate };
+}
+
 // Guruh profili: «Dars kunlari tarixi» (sana → kunlar); tarix bo'lmasa — bo'sh
 function groupScheduleHistoryHtml(group) {
     const list = Array.isArray(group?.scheduleHistory) ? group.scheduleHistory : [];
-    if (!list.length) return '';
-    const rows = list.map(e => `${escapeHtml(e.from ? `${groupFmtDate(e.from)} dan` : 'Boshidan')}: <b>${escapeHtml(groupWeekdaysLabel(e.weekdays) || '—')}</b>${e.timeStart ? ` · ${escapeHtml(e.timeStart)}` : ''}`);
+    // Oy bo'yicha aniq dars sanalari (lessonDateOverrides) — shu oylarda naqsh o'rniga
+    const ov = group?.lessonDateOverrides && typeof group.lessonDateOverrides === 'object' ? Object.entries(group.lessonDateOverrides).filter(([, d]) => Array.isArray(d) && d.length).sort() : [];
+    if (!list.length && !ov.length) return '';
+    const rows = list.map(e => `${escapeHtml(e.from ? `${groupFmtDate(e.from)} dan` : 'Boshidan')}: <b>${escapeHtml(groupWeekdaysLabel(e.weekdays) || 'Hamma kun')}</b>${e.timeStart ? ` · ${escapeHtml(e.timeStart)}` : ''}`)
+        .concat(ov.map(([m, d]) => `<span title="${escapeHtml(d.map(groupFmtDate).join(', '))}">${escapeHtml(`${GROUP_MONTHS_FULL[Number(m.slice(5, 7)) - 1] || m} ${m.slice(0, 4)}`)}: <b>aniq sanalar (${d.length} ta)</b></span>`));
     return `<div><dt>Dars kunlari tarixi</dt><dd>${rows.join('<br>')}</dd></div>`;
 }
 
@@ -39351,6 +39364,8 @@ async function openStudyGroupForm(groupId, preset = {}) {
     };
     const courses = settings.courses.filter(c => !c.archived || c.id === g.courseId);
     const course = courses.find(c => c.id === g.courseId);
+    // «Qaysi sanadan?» chegaralari (guruh profilidan): tasdiqlangan maosh va o'tgan sana huquqi; server baribir tekshiradi
+    const sched = groupScheduleBounds(existing && _groupsView.detail?.group?.id === existing.id ? _groupsView.detail.schedule : null, today);
     const allTags = [...new Set(_groupsData.groups.flatMap(x => x.tags || []))];
     const teacherOpts = (lang, current) => ['<option value="">— Tanlang —</option>', ...groupTeacherOptions(lang, current)
         .map(e => `<option value="${escapeHtml(e.id)}"${e.id === current ? ' selected' : ''}>${escapeHtml(e.name || e.id)}</option>`)].join('');
@@ -39402,8 +39417,8 @@ async function openStudyGroupForm(groupId, preset = {}) {
             ${existing ? `<div class="form-group" data-tgchat-wrap><label>Telegram guruh (bot) <span class="grp-optional">(o'quvchilar ilovada shu guruhga a'zo bo'lishi shart)</span></label><select class="form-select" name="telegramChatId" data-tgchat disabled><option value="${escapeHtml(g.telegramChatId || '')}">Yuklanmoqda…</option></select>
                 <p class="grp-hint" data-tgchat-hint></p><p class="grp-form-warning" data-tgchat-warn hidden></p></div>` : ''}
             <div class="form-group grp-weekdays" data-weekdays${g.days === 'custom' ? '' : ' hidden'}><label>Hafta kunlari</label><div>${GROUP_WEEKDAYS.map(([n, label]) => `<label class="grp-chip-check"><input type="checkbox" name="weekday" value="${n}"${(g.weekdays || []).includes(n) ? ' checked' : ''}> ${label}</label>`).join('')}</div></div>
-            ${existing ? `<div class="form-group" data-effective-wrap hidden><label>Qaysi sanadan? <span class="grp-optional">(yangi dars kunlari shu sanadan amal qiladi)</span></label><input type="date" class="form-control" name="effectiveFrom" value="${escapeHtml(today)}" max="${escapeHtml(today)}">
-                <p class="grp-hint">Shu sanagacha bo'lgan davomat va ustoz maoshi avvalgi kunlar bo'yicha saqlanadi (dars kunlari tarixi).</p><p class="grp-form-warning" data-effective-warn hidden></p></div>` : ''}
+            ${existing ? `<div class="form-group" data-effective-wrap hidden><label>Qaysi sanadan? <span class="grp-optional">(yangi dars kunlari shu sanadan amal qiladi)</span></label><input type="date" class="form-control" name="effectiveFrom" value="${escapeHtml(today)}" max="${escapeHtml(today)}"${sched.min ? ` min="${escapeHtml(sched.min)}"` : ''}${sched.canBackdate ? '' : ' readonly'}>
+                <p class="grp-hint">Shu sanagacha bo'lgan davomat va ustoz maoshi avvalgi kunlar bo'yicha saqlanadi (dars kunlari tarixi).${sched.canBackdate ? '' : " O'tgan sanani faqat admin yoki boshliq tanlay oladi."}${sched.lockedUntil ? ` ${groupFmtDate(sched.lockedUntil)} gacha maosh tasdiqlangan — eng erta ${groupFmtDate(sched.min)}.` : ''}</p><p class="grp-form-warning" data-effective-warn hidden></p></div>` : ''}
             <div class="grp-form-grid">
                 <div class="form-group"><label>Dars davomiyligi</label><select class="form-select" name="duration">${GROUP_DURATIONS.map(n => `<option value="${n}"${n === Number(g.duration || GROUP_DEFAULT_DURATION) ? ' selected' : ''}>${n} daqiqa</option>`).join('')}</select></div>
                 <div class="form-group"><label>Xonani tanlang</label><select class="form-select" name="roomId" data-room-select>${roomOptions({ ...g, id: existing?.id || '' })}</select></div>
@@ -39572,6 +39587,8 @@ async function openStudyGroupForm(groupId, preset = {}) {
         const eff = groupScheduleEffective(form, existing, data, today);
         if (eff.changed && !eff.from) return showMiniToast('«Qaysi sanadan?» sanasini tanlang', 2500);
         if (eff.changed && eff.from > today) return showMiniToast("Kelajak sanani tanlab bo'lmaydi — bugun yoki o'tgan sana", 3000);
+        if (eff.changed && eff.from < today && !sched.canBackdate) return showMiniToast("O'tgan sanani faqat admin yoki boshliq tanlay oladi", 3500);
+        if (eff.changed && sched.min && eff.from < sched.min) return showMiniToast(`${groupFmtDate(sched.lockedUntil)} gacha maosh tasdiqlangan — eng erta ${groupFmtDate(sched.min)}`, 4000);
         if (eff.changed && eff.past && !force && !confirm(`Dars kunlari ${groupFmtDate(eff.from)} dan o'zgaradi (o'tgan sana).\nShu kundan boshlab davomat va ustoz maoshi yangi kunlar bo'yicha qayta hisoblanadi. Davom etilsinmi?`)) return undefined;
         const btn = document.getElementById('grpFormSave');
         btn.disabled = true;
@@ -40378,7 +40395,7 @@ function renderGroupAttendanceHtml(detail) {
     const today = att.today || groupToday();
     const canMark = groupCanMarkAttendance();
     const marks = new Map(att.marks.map(mk => [`${mk.studentId}|${mk.date}`, mk]));
-    const rows = sortGroupMembers(detail.members.filter(m => lessons.some(d => groupMemberCoversDate(m, d))), 'az');
+    const rows = sortGroupMembers(detail.members.filter(m => lessons.some(d => groupMemberCoversDate(m, d)) || (att.offDays || []).some(d => marks.has(`${m.studentId}|${d}`))), 'az');
     const trials = (_groupTrials.groupId === group.id ? _groupTrials.data : []).filter(t => lessons.includes(t.date));
     if (!rows.length && !trials.length) return `${nav}<p class="grp-empty">Bu oyda guruhda o'quvchi bo'lmagan.</p>`;
     const threshold = detail.risk?.threshold ?? 3;
@@ -40399,7 +40416,7 @@ function renderGroupAttendanceHtml(detail) {
                 const mk = marks.get(`${m.studentId}|${d}`);
                 if (!mk) return '<td class="grp-att-off" title="Dars kuni emas">—</td>';
                 const tip = `${GROUP_ATT_LABELS[mk.status]}${mk.markedBy ? ` · ${mk.markedBy}` : ''} · dars kuni emas — hisobga kirmaydi`;
-                return canMark ? `<td><button type="button" class="grp-att-mark grp-att-mark--${mk.status}" data-grp-action="att-cell" data-sid="${escapeHtml(m.studentId)}" data-date="${d}" title="${escapeHtml(tip)}">${escapeHtml(GROUP_ATT_LABELS[mk.status])}</button></td>`
+                return canMark ? `<td><button type="button" class="grp-att-mark grp-att-mark--${mk.status}" data-grp-action="att-cell" data-sid="${escapeHtml(m.studentId)}" data-date="${d}"${groupMemberCoversDate(m, d) ? '' : ' data-clear-only="1"'} title="${escapeHtml(tip)}">${escapeHtml(GROUP_ATT_LABELS[mk.status])}</button></td>`
                     : `<td><span class="grp-att-mark grp-att-mark--${mk.status}" title="${escapeHtml(tip)}">${escapeHtml(GROUP_ATT_LABELS[mk.status])}</span></td>`;
             }
             if (!groupMemberCoversDate(m, d)) return '<td class="grp-att-off" title="Guruhda bo\'lmagan">—</td>';
@@ -40501,7 +40518,7 @@ function renderGroupAttendanceHtmlV2(detail) {
     const head = mFirst === mLast ? GROUP_MONTHS_FULL[mFirst - 1] : `${GROUP_MONTHS_FULL[mFirst - 1]}–${GROUP_MONTHS_FULL[mLast - 1].toLowerCase()}`;
     const canMark = groupCanMarkAttendance();
     const marks = new Map([...(prev.marks || []), ...(att.marks || [])].map(mk => [`${mk.studentId}|${mk.date}`, mk]));
-    const rows = sortGroupMembers(detail.members.filter(m => lessons.some(d => groupMemberCoversDate(m, d))), 'az');
+    const rows = sortGroupMembers(detail.members.filter(m => lessons.some(d => groupMemberCoversDate(m, d)) || [...offDays].some(d => marks.has(`${m.studentId}|${d}`))), 'az');
     const trials = (_groupTrials.groupId === group.id ? _groupTrials.data : []).filter(t => lessons.includes(t.date));
     if (!rows.length && !trials.length) return `${title(head)}<p class="grp-empty">Bu davrda guruhda o'quvchi bo'lmagan.</p>`;
     const threshold = detail.risk?.threshold ?? 3;
@@ -40522,7 +40539,7 @@ function renderGroupAttendanceHtmlV2(detail) {
                 const mk = marks.get(`${m.studentId}|${d}`);
                 if (!mk) return `<td style="${TD}">${dot}</td>`;
                 const tip = `${groupFmtDate(d)} · ${GROUP_ATT_LABELS[mk.status]}${mk.markedBy ? ` · ${mk.markedBy}` : ''} · dars kuni emas — hisobga kirmaydi`;
-                return canMark ? `<td style="${TD}"><button type="button" class="grp-att-mark grp-att-mark--${mk.status}" data-grp-action="att-cell" data-sid="${escapeHtml(m.studentId)}" data-date="${d}" title="${escapeHtml(tip)}">${escapeHtml(GROUP_ATT_LABELS[mk.status])}</button></td>`
+                return canMark ? `<td style="${TD}"><button type="button" class="grp-att-mark grp-att-mark--${mk.status}" data-grp-action="att-cell" data-sid="${escapeHtml(m.studentId)}" data-date="${d}"${groupMemberCoversDate(m, d) ? '' : ' data-clear-only="1"'} title="${escapeHtml(tip)}">${escapeHtml(GROUP_ATT_LABELS[mk.status])}</button></td>`
                     : `<td style="${TD}"><span class="grp-att-mark grp-att-mark--${mk.status}" title="${escapeHtml(tip)}">${escapeHtml(GROUP_ATT_LABELS[mk.status])}</span></td>`;
             }
             if (!groupMemberCoversDate(m, d)) return `<td style="${TD}">${dot}</td>`;
@@ -40639,7 +40656,8 @@ function renderGroupMaterialsCardV2(detail) {
 }
 
 function openGroupAttendanceMenu(el) {
-    const items = GROUP_ATT_STATUSES.map(([id, label, icon]) => [id, `${icon} ${label}`]);
+    // A'zolik davri tashqarisidagi «dars kuni emas» belgisi — faqat o'chirish (server ham faqat shunga ruxsat beradi)
+    const items = el.dataset.clearOnly ? [] : GROUP_ATT_STATUSES.map(([id, label, icon]) => [id, `${icon} ${label}`]);
     if (el.className.includes('grp-att-mark--')) items.push(['clear', '✕ Belgini o\'chirish', true]);
     openGroupPopover(el, items).then(key => {
         if (key) setGroupAttendance(el.dataset.sid, el.dataset.date, key === 'clear' ? '' : key);

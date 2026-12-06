@@ -229,14 +229,24 @@ export async function addMember(g, d) {
 
 // ── J-GroupEdit: guruh qo'shish / tahrirlash ───────────────────────────────
 const addMonths = (d, n) => { const x = new Date(d || iso()); x.setMonth(x.getMonth() + n); return iso(x); };
-async function groupForm(g = {}) {
+// «Qaysi sanadan?» chegaralari: guruh ma'lumotidagi schedule { lockedUntil, canBackdate } (server baribir tekshiradi)
+export function scheduleBounds(info) {
+  const lockedUntil = info?.lockedUntil || '';
+  let min = '';
+  if (lockedUntil) { const x = new Date(`${lockedUntil}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + 1); min = x.toISOString().slice(0, 10); }
+  const canBackdate = info ? !!info.canBackdate : ['admin', 'boshliq'].includes(store.cab);
+  if (!canBackdate) min = iso();
+  return { lockedUntil, min, canBackdate };
+}
+async function groupForm(g = {}, sched = null) {
+  const sb = scheduleBounds(sched);
   const set = (await groupsList()).settings || {};
   const emp = (store.state.hrEmployees || []).filter(e => e.status !== 'inactive');
   const tch = (emp.length ? emp.filter(e => /oqituvchi|teacher|yordamchi|head|ustoz/i.test(e.role || e.position || '')) : store.state.teachers || []).map(e => [e.id, e.name]);
   return `${field('Nomi', 'id="nm" maxlength="40" placeholder="A-4"', g.name || '')}${select('Kurs', (set.courses || []).filter(c => !c.archived || c.id === g.courseId).map(c => [c.id, c.name]), g.courseId || '', 'id="cr"')}
     ${select("O'qituvchi", [['', '—'], ...tch], g.teacherId || '', 'id="tc"')}${select('Ikkinchi ustoz', [['', '—'], ...tch], g.secondTeacherId || '', 'id="t2"')}
     <div class="grid2">${select('Kunlar', [['toq', 'Toq kunlar'], ['juft', 'Juft kunlar'], ['daily', 'Har kuni']], g.days || 'toq', 'id="dy"')}${field('Boshlanish vaqti', `id="tm" type="time" value="${esc(g.timeStart || '14:00')}"`)}</div>
-    ${g.id ? `<div data-eff hidden>${field('Qaysi sanadan?', `id="ef" type="date" value="${iso()}" max="${iso()}"`)}<div style="font-size:12px;color:${C.muted};line-height:1.4;margin-top:4px">Yangi dars kunlari shu sanadan amal qiladi. Shu sanagacha bo'lgan davomat va ustoz maoshi avvalgi kunlar bo'yicha saqlanadi.</div><div data-effw hidden style="font-size:12.5px;color:#9A3412;font-weight:600;line-height:1.4;margin-top:6px"></div></div>` : ''}
+    ${g.id ? `<div data-eff hidden>${field('Qaysi sanadan?', `id="ef" type="date" value="${iso()}" max="${iso()}"${sb.min ? ` min="${sb.min}"` : ''}${sb.canBackdate ? '' : ' readonly'}`)}<div style="font-size:12px;color:${C.muted};line-height:1.4;margin-top:4px">Yangi dars kunlari shu sanadan amal qiladi. Shu sanagacha bo'lgan davomat va ustoz maoshi avvalgi kunlar bo'yicha saqlanadi.${sb.canBackdate ? '' : " O'tgan sanani faqat admin yoki boshliq tanlay oladi."}${sb.lockedUntil ? ` ${dateLabel(sb.lockedUntil)} gacha maosh tasdiqlangan — eng erta ${dateLabel(sb.min)}.` : ''}</div><div data-effw hidden style="font-size:12.5px;color:#9A3412;font-weight:600;line-height:1.4;margin-top:6px"></div></div>` : ''}
     <div class="grid2">${select('Dars davomiyligi', [60, 75, 90, 120, 150, 180].map(n => [String(n), n + ' daqiqa']), String(g.duration || 90), 'id="du"')}${select('Xona', [['', '—'], ...(set.rooms || []).map(r => [r.id, r.name + (r.capacity ? ` (${r.capacity})` : '')])], g.roomId || '', 'id="rm"')}</div>
     ${g.id ? `<input type="hidden" id="tl" value="${esc(g.telegramLink || '')}">` : `<div class="chips" style="flex:none">${['09:00', '10:30', '14:00', '15:30', '17:00'].map(t => `<button type="button" class="chip" data-slot="${t}">${t}</button>`).join('')}</div>
     ${field('Telegram havola (majburiy)', 'id="tl" inputmode="url" placeholder="https://t.me/..."', g.telegramLink || '')}`}
@@ -268,6 +278,9 @@ export function effectiveBody(el, prev, days) {
   const e = effectiveOf(el, prev, days);
   if (!e.changed) return {};
   if (!e.from || e.from > iso()) { toast("«Qaysi sanadan?» — bugun yoki o'tgan sanani tanlang", true); return null; }
+  const sb = scheduleBounds(prev?.schedule);
+  if (e.from < iso() && !sb.canBackdate) { toast("O'tgan sanani faqat admin yoki boshliq tanlay oladi", true); return null; }
+  if (sb.min && e.from < sb.min) { toast(`${dateLabel(sb.lockedUntil)} gacha maosh tasdiqlangan — eng erta ${dateLabel(sb.min)}`, true); return null; }
   if (e.past && !confirm(`Dars kunlari ${dateLabel(e.from)} dan o'zgaradi (o'tgan sana). Shu kundan boshlab davomat va ustoz maoshi yangi kunlar bo'yicha qayta hisoblanadi. Davom etilsinmi?`)) return null;
   return { effectiveFrom: e.from };
 }
@@ -347,8 +360,8 @@ route('/groups/new', async () => {
 });
 route('/group/:id/edit', async ({ id }) => {
   const d = await api(G(id));
-  return { nobar: true, html: `${backhead('Guruh')}<div class="f2">${await groupForm(d.group)}</div>${btn('Saqlash', 'check', 'p', 'data-ok')}${store.cab === 'admin' ? btn("Guruhni o'chirish", 'x', 's', 'data-del') : ''}`,
-    mount(el) { wirePlus(el); wireEffective(el, d.group, () => el.querySelector('#dy').value); el.querySelector('[data-ok]').onclick = () => saveGroup(el, id, d.group);
+  return { nobar: true, html: `${backhead('Guruh')}<div class="f2">${await groupForm(d.group, d.schedule)}</div>${btn('Saqlash', 'check', 'p', 'data-ok')}${store.cab === 'admin' ? btn("Guruhni o'chirish", 'x', 's', 'data-del') : ''}`,
+    mount(el) { wirePlus(el); wireEffective(el, d.group, () => el.querySelector('#dy').value); el.querySelector('[data-ok]').onclick = () => saveGroup(el, id, { ...d.group, schedule: d.schedule });
       el.querySelector('[data-del]') && (el.querySelector('[data-del]').onclick = async () => { if (!confirm(`«${d.group.name}» guruhi o'chirilsinmi?`)) return; try { await api(G(id), { method: 'DELETE' }); dropCache('groups'); toast("O'chirildi"); go('/groups', true); } catch (e) { toast(e.message, true); } }); } };
 });
 

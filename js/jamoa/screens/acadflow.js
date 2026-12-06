@@ -70,6 +70,10 @@ route('/acad/group/:lang/:n', async ({ lang, n }) => {
   const nw = l => (l || []).map(Number).sort((a, b) => a - b).join();
   const daysChanged = () => !!link && !!WDS[v.days] && nw(WDS[v.days]) !== nw(link.weekdays);
   const efPast = () => daysChanged() && v.ef && v.ef < iso();
+  // Chegaralar: tasdiqlangan maosh (lockedUntil) va o'tgan sana huquqi — guruh ma'lumotidan (server baribir tekshiradi)
+  const det = link ? await api(`/api/groups/${encodeURIComponent(link.id)}`).catch(() => null) : null;
+  const lockedUntil = det?.schedule?.lockedUntil || ''; const canBack = det?.schedule ? !!det.schedule.canBackdate : ['admin', 'boshliq'].includes(store.cab);
+  const efMin = !canBack ? iso() : lockedUntil ? (() => { const x = new Date(`${lockedUntil}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); })() : '';
   // To'qnashuv: boshqa faol guruh, hafta kunlari kesishadi va vaqt oralig'i ustma-ust tushadi
   const others = () => all.filter(x => x.id !== link?.id && x.timeStart && (x.weekdays || []).some(d => (WDS[v.days] || []).includes(Number(d))));
   const overlap = (x, t) => toM(x.timeStart) < toM(t) + 90 && toM(t) < toM(x.timeStart) + (Number(x.duration) || 90);
@@ -83,8 +87,8 @@ route('/acad/group/:lang/:n', async ({ lang, n }) => {
     const tOpts = [['', '—'], ...slots.map(t => [t, `${t}${busyRoom(t) ? ' · band' : ''}`, busyRoom(t)]), ...(v.timeStart && !slots.includes(v.timeStart) ? [[v.timeStart, v.timeStart]] : [])];
     const rOpts = [['', '—'], ...(rm.rooms || []).map(r => [r.id, r.name])];
     return R('Dars kunlari', '', pick('data-f="days"', [['', '—'], ...Object.entries(DAYS)], v.days, DAYS[v.days] || '—'))
-      + (daysChanged() ? R('Qaysi sanadan?', efPast() ? `<span style="color:#9A3412;font-weight:600">O'tgan sana: shu kundan davomat va ustoz maoshi yangi kunlar bo'yicha qayta hisoblanadi</span>` : "Shu sanagacha davomat va ustoz maoshi avvalgi kunlar bo'yicha saqlanadi",
-        `<input data-f="ef" type="date" value="${esc(v.ef)}" max="${iso()}" aria-label="Qaysi sanadan" style="border:0;background:transparent;text-align:right;font:inherit;font-weight:700;color:#16233B;outline:none;width:130px">`) : '')
+      + (daysChanged() ? R('Qaysi sanadan?', efPast() ? `<span style="color:#9A3412;font-weight:600">O'tgan sana: shu kundan davomat va ustoz maoshi yangi kunlar bo'yicha qayta hisoblanadi</span>` : `Shu sanagacha davomat va ustoz maoshi avvalgi kunlar bo'yicha saqlanadi${!canBack ? " · o'tgan sana — faqat admin/boshliq" : lockedUntil ? ` · ${dateLabel(lockedUntil)} gacha maosh tasdiqlangan` : ''}`,
+        `<input data-f="ef" type="date" value="${esc(v.ef)}" max="${iso()}"${efMin ? ` min="${efMin}"` : ''}${canBack ? '' : ' readonly'} aria-label="Qaysi sanadan" style="border:0;background:transparent;text-align:right;font:inherit;font-weight:700;color:#16233B;outline:none;width:130px">`) : '')
       + R('Dars soati', `${slots.join(' · ')} (90 daq)`, pick('data-f="timeStart"', tOpts, v.timeStart, v.timeStart || '—'))
       + R('Xona', `${(rm.rooms || []).map(r => String(r.name).replace(/-xona$/, '')).join(', ')} · har biri ${(rm.rooms || [])[0]?.capacity || 16} o'rin`, pick('data-f="roomId"', rOpts, v.roomId, roomName(rm, v.roomId).replace(/-xona$/, '') || '—'))
       + (pmt ? R('Ingliz tili ustozi', '', pick('data-f="t1"', tch('english', v.t1), v.t1, short(ename(v.t1)) || '—')) + R('Matematika ustozi', '', pick('data-f="t2"', tch('math', v.t2), v.t2, short(ename(v.t2)) || '—'))
@@ -110,6 +114,7 @@ route('/acad/group/:lang/:n', async ({ lang, n }) => {
         const tc = v.timeStart && others().find(x => overlap(x, v.timeStart) && [x.teacherId, x.secondTeacherId].some(t => t && tIds.includes(t)));
         if (tc) return toast(`Ustoz shu vaqtda «${tc.name}» guruhida`, true);
         if (daysChanged() && (!v.ef || v.ef > iso())) return toast("«Qaysi sanadan?» — bugun yoki o'tgan sanani tanlang", true);
+        if (daysChanged() && efMin && v.ef < efMin) return toast(!canBack ? "O'tgan sanani faqat admin yoki boshliq tanlay oladi" : `${dateLabel(lockedUntil)} gacha maosh tasdiqlangan — eng erta ${dateLabel(efMin)}`, true);
         if (efPast() && !confirm(`Dars kunlari ${dateLabel(v.ef)} dan o'zgaradi (o'tgan sana). Shu kundan boshlab davomat va ustoz maoshi yangi kunlar bo'yicha qayta hisoblanadi. Davom etilsinmi?`)) return;
         const b = e.currentTarget; b.disabled = true;
         const put = grp => api(`/api/groups/${encodeURIComponent(grp.id)}`, { method: 'PUT', body: { ...(daysChanged() ? { effectiveFrom: v.ef } : {}), group: { name: grp.name, courseId: grp.courseId, teacherId: v.t1, secondTeacherId: pmt ? v.t2 : (grp.secondTeacherId || ''), days: v.days || grp.days, weekdays: WDS[v.days] || grp.weekdays, timeStart: v.timeStart || grp.timeStart, duration: grp.duration || 90, roomId: v.roomId, tags: grp.tags || [], startDate: grp.startDate, endDate: grp.endDate, telegramLink: v.telegram, archived: false } } });

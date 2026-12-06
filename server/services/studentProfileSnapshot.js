@@ -10,7 +10,7 @@ function attendanceSummary(group, members, marks, month, today, billing, lifecyc
         && billing.isDate(group.startDate) && (!group.endDate || billing.isDate(group.endDate) && group.endDate >= group.startDate)
         && members.every(m => billing.isDate(m.startDate) && lifecycleKnown(m, billing));
     if (!valid) return unknown();
-    if (today.startsWith(month) && (billing.daysOn ? billing.daysOn(group, today) : group.weekdays).includes(billing.dateWeekday(today)) && !billing.isTime(group.timeStart)) return unknown();
+    if (today.startsWith(month) && (billing.isLessonDate ? billing.isLessonDate(group, today) : group.weekdays.includes(billing.dateWeekday(today))) && !billing.isTime(group.timeStart)) return unknown();
     const clock = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tashkent', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
     const marked = new Map(marks.map(m => [m.date, m.status]));
     const lessons = billing.lessonDates(group, month).filter(date => members.some(m => billing.memberCoversDate(m, date) && !billing.isFrozenOn(m, date)))
