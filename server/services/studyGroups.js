@@ -639,8 +639,22 @@ const GROUP_FIELD_LABELS = {
     startDate: 'Boshlanish sanasi', endDate: 'Tugash sanasi', archived: 'Holati', telegramChatId: 'Telegram guruh (bot)',
 };
 
-async function saveGroup({ id = null, input, actor, force = false }) {
-    return tx(async client => {
+// Guruhga Telegram chatni bog'lash huquqi: asosiy admin va boshqaruvchi (ROP, qabulxona, boshliq — yo'q)
+function canLinkTelegramChat(user) {
+    const real = String(user?.realRole || user?.role || '');
+    return real === 'admin' || real === 'boshqaruvchi';
+}
+
+async function saveGroup({ id = null, input, actor, force = false, user = null }) {
+    let revokeAfter = null;
+    const result = await saveGroupTx({ id, input, actor, force, user, setRevoke: v => { revokeAfter = v; } });
+    if (revokeAfter) await require('./botRequiredChats').revokeInvite(revokeAfter.chatId, revokeAfter.link);
+    return result;
+}
+
+async function saveGroupTx({ id, input, actor, force, user, setRevoke }) {
+    let revokeAfter = null;
+    const out = await tx(async client => {
         const settings = await getSettings(client);
         const clean = normalizeGroupInput(input, settings, { strict: true, requireLink: !id });
         const course = settings.courses.find(c => c.id === clean.courseId);
@@ -686,12 +700,20 @@ async function saveGroup({ id = null, input, actor, force = false }) {
                 throw badRequest(`${room} bu vaqtda band: «${conflict.name}» guruhi (${conflict.timeStart})`, 409, { code: 'ROOM_BUSY' });
             }
         }
-        if (clean.telegramChatId && (await require('./botRequiredChats').serviceChatIds()).has(clean.telegramChatId)) {
-            throw badRequest("Bu xodimlar/xizmat chati (kanal yoki xodimlar guruhi) — o'quv guruhiga bog'lab bo'lmaydi. O'quvchilar guruhining Telegram chatini tanlang");
-        }
-        if (clean.telegramChatId && clean.telegramChatId !== String(prevRow?.data?.telegramChatId || '')) {
-            const { rows: tgRows } = await client.query('SELECT 1 FROM bot_groups WHERE chat_id = $1 AND active = TRUE', [clean.telegramChatId]);
-            if (!tgRows.length) throw badRequest('Bu Telegram guruhda bot yoʻq — avval @mavriy_bot ni guruhga qoʻshing');
+        // Telegram chat (o'quvchi ilovasida majburiy a'zolik): faqat admin va boshqaruvchi bog'laydi/almashtiradi/uzadi;
+        // allowlist — chat nomida guruh kodi bo'lishi shart; xizmat chatlari (ID) rad etiladi
+        const rc = require('./botRequiredChats');
+        const prevChat = rc.canonChatId(prevRow?.data?.telegramChatId);
+        if (Object.prototype.hasOwnProperty.call(clean, 'telegramChatId') && clean.telegramChatId !== prevChat) {
+            if (!canLinkTelegramChat(user)) throw badRequest("Telegram guruhni faqat admin yoki boshqaruvchi bog'lay oladi", 403);
+            if (clean.telegramChatId) {
+                const problem = await rc.chatLinkProblem(clean.telegramChatId, clean.name);
+                if (problem) throw badRequest(problem.message);
+            }
+            // Eski chat uchun bot yaratgan havola bekor qilinadi (tranzaksiyadan keyin)
+            const oldInvite = prevRow?.data?.telegramBotInvite;
+            if (oldInvite?.link) revokeAfter = { chatId: oldInvite.chatId || prevChat, link: oldInvite.link };
+            delete data.telegramBotInvite;
         }
         const groupId = id || newId('g_');
         let row;
@@ -719,6 +741,8 @@ async function saveGroup({ id = null, input, actor, force = false }) {
         const warnings = clean.telegramLink ? [] : ["Guruhning Telegram havolasi yo'q — qo'shib qo'ying"];
         return { group, salesChanges, warnings };
     });
+    setRevoke(revokeAfter);
+    return out;
 }
 
 async function deleteGroup(id, actor) {
@@ -2581,6 +2605,7 @@ async function setTelegramLinksReport(map, client = pool, opts = {}) {
 }
 
 module.exports = {
+    canLinkTelegramChat,
     setGroupSlot,
     V2_ROOM_NUMBERS, ROOM_CAPACITY, LESSON_SLOTS, TELEGRAM_LINK_RE, migrateRoomsV2, setTelegramLinks, setTelegramLinksReport, telegramNameKey,
     groupsForUser, hrIdsForUser, groupLessonFacts,

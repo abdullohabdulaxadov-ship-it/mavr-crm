@@ -91,20 +91,21 @@ router.post('/members/bulk-transfer', manage, clientVersionRequired,
     handle('POST /api/groups/members/bulk-transfer', req => sg.bulkTransferMembers(req.body || {}, req.user, actorName(req))));
 
 router.post('/', manage, clientVersionRequired,
-    handle('POST /api/groups', async req => ({ ok: true, ...(await sg.saveGroup({ input: req.body?.group, actor: actorName(req), force: Boolean(req.body?.force) })) })));
+    handle('POST /api/groups', async req => ({ ok: true, ...(await sg.saveGroup({ input: req.body?.group, actor: actorName(req), force: Boolean(req.body?.force), user: req.user })) })));
 
-// Guruh oynasi: «Telegram guruh (bot)» tanlovi — bot qo'shilgan guruh/superguruhlar va bot shu yerda adminmi.
-// Kanallar va xodim/xizmat chatlari (Boshqaruv, Sotuv, Mavr School/Students, lid guruhlari …) ro'yxatga kirmaydi. Turi noma'lum eski yozuvlar getChat bilan aniqlanadi va saqlanadi.
-router.get('/telegram-chats', manage, handle('GET /api/groups/telegram-chats', async () => {
+// Guruh oynasi: «Telegram guruh (bot)» tanlovi. Ro'yxatda bot qo'shilgan guruh/superguruhlar (kanallar va ID bo'yicha
+// xizmat chatlari kirmaydi); ?name=<guruh nomi> bo'lsa har biriga `matches` — allowlist: chat nomida guruh kodi.
+// Mos kelmaganlari tanlovda o'chiq (izoh bilan). canLink — faqat admin/boshqaruvchi bog'lay oladi (boshqalarga faqat o'qish).
+router.get('/telegram-chats', manage, handle('GET /api/groups/telegram-chats', async req => {
     const reqChats = require('../services/botRequiredChats');
+    const groupName = String(req.query.name || '').slice(0, 40);
     const { rows } = await pool.query('SELECT chat_id, title, kind FROM bot_groups WHERE active = TRUE ORDER BY title, chat_id');
     const { rows: linked } = await pool.query(`SELECT id, data->>'name' AS name, data->>'telegramChatId' AS chat FROM study_groups
         WHERE deleted_at IS NULL AND COALESCE(data->>'telegramChatId', '') <> ''`);
     const configured = tg.isConfigured();
-    const service = await reqChats.serviceChatIds(); // xodim/xizmat chatlari ro'yxatga kirmaydi
+    const service = await reqChats.serviceChatIds();
     const chats = [];
     for (const r of rows) {
-        if (service.has(String(r.chat_id))) continue;
         let kind = r.kind || '';
         if (!kind && configured) {
             try {
@@ -113,18 +114,20 @@ router.get('/telegram-chats', manage, handle('GET /api/groups/telegram-chats', a
                 if (kind) await pool.query('UPDATE bot_groups SET kind = $2 WHERE chat_id = $1', [r.chat_id, kind]);
             } catch { /* turi noma'lum — guruh deb ko'rsatamiz */ }
         }
-        if (kind === 'channel' || kind === 'private') continue;
-        const st = configured ? await reqChats.botChatStatus(String(r.chat_id)) : { status: 'unknown', admin: false };
-        chats.push({ chatId: String(r.chat_id), title: r.title || String(r.chat_id), kind: kind || 'group', botStatus: st.status, botAdmin: !!st.admin,
+        if (kind === 'channel' || kind === 'private' || service.has(String(r.chat_id))) continue;
+        const st = configured ? await reqChats.botChatStatus(String(r.chat_id)) : { status: 'unknown', admin: false, canInvite: false };
+        const title = st.title || r.title || String(r.chat_id);
+        chats.push({ chatId: String(r.chat_id), title, kind: kind || 'group', botStatus: st.status, botAdmin: !!st.admin, botCanInvite: !!st.canInvite,
+            matches: groupName ? reqChats.chatTitleMatchesGroup(title, groupName) : null,
             linkedGroups: linked.filter(g => String(g.chat) === String(r.chat_id)).map(g => ({ id: g.id, name: g.name || '' })) });
     }
-    return { chats, botConfigured: configured };
+    return { chats, botConfigured: configured, canLink: sg.canLinkTelegramChat(req.user) };
 }));
 
 router.get('/:id', view, handle('GET /api/groups/:id', req => sg.getGroupDetail(req.params.id, req.user)));
 
 router.put('/:id', manage, clientVersionRequired,
-    handle('PUT /api/groups/:id', async req => ({ ok: true, ...(await sg.saveGroup({ id: req.params.id, input: req.body?.group, actor: actorName(req), force: Boolean(req.body?.force) })) })));
+    handle('PUT /api/groups/:id', async req => ({ ok: true, ...(await sg.saveGroup({ id: req.params.id, input: req.body?.group, actor: actorName(req), force: Boolean(req.body?.force), user: req.user })) })));
 
 // J-AcadGroupEdit: xona + Telegram (sotuv raqamli guruhidan yaratilgan guruh uchun ham)
 router.patch('/:id/slot', manage, clientVersionRequired,

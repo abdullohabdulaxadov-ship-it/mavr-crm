@@ -6,14 +6,24 @@ const assert = require('node:assert');
 const path = require('node:path');
 
 const groups = []; // { id, data, member: true }
-const botGroups = [{ chat_id: '-100500000009', title: 'Boshqaruv' }, { chat_id: '-100500000010', title: 'Mavr Updates kanali (yangi)' },
-    { chat_id: '-100500000011', title: '2+6 Leadlar arxiv', kind: 'channel' }, { chat_id: '-100500000012', title: 'Mavr School B1-14', kind: 'supergroup' }];
+const botGroups = [{ chat_id: '-100500000009', title: 'Boshqaruv A3', kind: 'supergroup' }, { chat_id: '-100500000010', title: 'Mavr Updates kanali (yangi)', kind: 'supergroup' },
+    { chat_id: '-100500000011', title: '2+6 Leadlar arxiv', kind: 'channel' }, { chat_id: '-100500000012', title: 'Mavr School B1-14', kind: 'supergroup' },
+    { chat_id: '-100500000003', title: 'B1-14 · A5 · B2 · Mavr', kind: 'supergroup' }, { chat_id: '-100500000004', title: 'PMT-2 · B3 guruh', kind: 'supergroup' },
+    { chat_id: '-100500000013', title: 'Mavr HR jamoasi', kind: 'supergroup' }, { chat_id: '-100500000014', title: 'A2 · Mavr English', kind: 'supergroup' },
+    { chat_id: '-100500000015', title: 'Ustozlar bilan B1', kind: 'supergroup' }, { chat_id: '-100500000016', title: 'Marketing & Target', kind: 'supergroup' }];
+const noInvite = new Set();
 let botUserQueries = 0;
 const updates = [];
 const pool = {
     async query(sql, params = []) {
         if (/FROM json_data/.test(sql)) return { rows: [{ data: { map: { school: '-100500000001', students: '-100500000002' } } }] };
-        if (/FROM bot_groups/.test(sql)) return { rows: botGroups };
+        if (/FROM bot_groups/.test(sql)) {
+            let rows = botGroups;
+            if (/chat_id = \$1/.test(sql)) rows = rows.filter(r => String(r.chat_id) === String(params[0]));
+            if (/kind = 'channel'/.test(sql)) rows = rows.filter(r => r.kind === 'channel');
+            return { rows };
+        }
+        if (/UPDATE bot_groups/.test(sql)) return { rows: [] };
         if (/FROM bot_users/.test(sql)) { botUserQueries++; return { rows: [{ telegram_id: 777, username: '', active: true, blocked: false, linked_at: null }] }; }
         if (/FROM study_group_members/.test(sql)) return { rows: groups.filter(g => g.student === params[0]).map(g => ({ id: g.id, data: g.data })) };
         if (/UPDATE study_groups/.test(sql)) { updates.push(params); return { rows: [] }; }
@@ -31,11 +41,13 @@ tg.getMe = async () => ({ id: 999, username: 'mavriy_bot' });
 tg.call = async (method, p) => {
     calls.push([method, p]);
     if (method === 'getChatMember') {
-        if (p.user_id === 999) return { status: botAdminIn.has(String(p.chat_id)) ? 'administrator' : 'member', can_invite_users: true };
+        if (p.user_id === 999) return { status: botAdminIn.has(String(p.chat_id)) ? 'administrator' : 'member', can_invite_users: !noInvite.has(String(p.chat_id)) };
         if (!botAdminIn.has(String(p.chat_id))) throw new Error('Bad Request: member list is inaccessible');
         return { status: members.has(`${p.chat_id}:${p.user_id}`) ? 'member' : 'left' };
     }
     if (method === 'createChatInviteLink') return { invite_link: `https://t.me/+bot${String(p.chat_id).slice(-1)}` };
+    if (method === 'getChat') { const g = botGroups.find(r => String(r.chat_id) === String(p.chat_id)); if (!g) throw new Error('chat not found'); return { id: p.chat_id, title: g.title, type: g.kind }; }
+    if (method === 'revokeChatInviteLink') return { invite_link: p.invite_link, is_revoked: true };
     throw new Error('kutilmagan Telegram chaqiruvi: ' + method);
 };
 const rc = require('../server/services/botRequiredChats');
@@ -93,20 +105,18 @@ test("xodim uchun o'quvchi guruhlari qo'shilmaydi", async () => {
     assert.ok(!r.required.some(c => String(c.key).startsWith('group:')));
 });
 
-test("BLOKER: xodim/xizmat chati guruhga bog'langan bo'lsa — talab ham, havola ham yo'q", async () => {
+test("BLOKER: xizmat chati (ID: sozlama map) guruhga bog'langan bo'lsa — talab ham, havola ham yo'q", async () => {
     botAdminIn.add('-100500000003'); rc.forgetChat('-100500000003');
-    botAdminIn.add('-100500000009');
     groups.length = 0;
-    groups.push({ id: 'gA', student: 's2', data: { name: 'A3', telegramChatId: '-100500000009' } }); // «Boshqaruv» (nom bo'yicha)
     groups.push({ id: 'gB', student: 's2', data: { name: 'A4', telegramChatId: '-100500000001' } }); // Mavr School kanali (map)
     groups.push({ id: 'gC', student: 's2', data: { name: 'A5', telegramChatId: '-100500000003' } }); // oddiy o'quv guruhi
     const ids = await rc.serviceChatIds();
-    assert.ok(ids.has('-100500000009') && ids.has('-100500000001') && ids.has('-100500000002'));
+    assert.ok(ids.has('-100500000001') && ids.has('-100500000002') && ids.has('-100500000011'));
     assert.ok(!ids.has('-100500000003'));
     calls.length = 0;
     const r = await rc.check({ kind: 'student', role: 'student', studentId: 's2' }, 778, { force: true });
     assert.deepEqual(r.required.filter(c => c.group).map(c => c.key), ['group:gC']);
-    assert.ok(!calls.some(([m, p]) => m === 'createChatInviteLink' && ['-100500000009', '-100500000001'].includes(String(p.chat_id))));
+    assert.ok(!calls.some(([m, p]) => m === 'createChatInviteLink' && String(p.chat_id) === '-100500000001'));
 });
 
 test("bot admin emas → talab yo'q (botChatStatus().admin false)", async () => {
@@ -170,11 +180,64 @@ test('chat ID kanonik: -0100… = -100…; xizmat taqqoslash kanonik', async () 
     assert.ok(!calls.some(([m]) => m === 'createChatInviteLink'));
 });
 
-test('xizmat chatlari: match sinonimlari va 2+6 lid kanallari; «Mavr School B1-14» o\'quv guruhi emas', async () => {
+test("QA-3: nom sinonimlari bo'yicha chetlatish yo'q; kanallar xizmat", async () => {
     const ids = await rc.serviceChatIds();
-    assert.ok(ids.has('-100500000010'), 'updates sinonimi');
-    assert.ok(ids.has('-100500000011'), 'lid kanali');
-    assert.ok(!ids.has('-100500000012'), "o'quv guruhi nomida «Mavr School» bo'lishi mumkin");
+    assert.ok(!ids.has('-100500000010'), "«Mavr Updates kanali» guruhi nom bo'yicha chetlatilmaydi (allowlist himoya qiladi)");
+    assert.ok(!ids.has('-100500000015'), '«Ustozlar bilan B1» chetlatilmaydi');
+    assert.ok(ids.has('-100500000011'), 'kanal');
+});
+
+test('ALLOWLIST: chat nomida guruh kodi', async () => {
+    const m = rc.chatTitleMatchesGroup;
+    assert.equal(m('A2 · Mavr English', 'A2'), true);
+    assert.equal(m('Ustozlar bilan B1', 'B1'), true);
+    assert.equal(m('Family English A9', 'A9'), true);
+    assert.equal(m('Holiday English', 'A9'), false);
+    assert.equal(m('Mavr HR jamoasi', 'A2'), false);
+    assert.equal(m('Marketing & Target', 'A2'), false);
+    assert.equal(m('A21 guruh', 'A2'), false);
+    assert.equal(m('XA2', 'A2'), false);
+    assert.equal(m('pmt-1 matematika', 'PMT 1'), true);
+    assert.equal((await rc.chatLinkProblem('-100500000013', 'A2'))?.code, 'name'); // HR nomli chat
+    assert.match((await rc.chatLinkProblem('-100500000013', 'A2')).message, /nomida “A2” bo'lishi kerak/);
+    assert.equal((await rc.chatLinkProblem('-100500000016', 'A2'))?.code, 'name'); // Marketing & Target
+    assert.equal(await rc.chatLinkProblem('-100500000014', 'A2'), null);
+    assert.equal(await rc.chatLinkProblem('-100500000015', 'B1'), null);
+    assert.equal((await rc.chatLinkProblem('-100500000001', 'A2'))?.code, 'service');
+    assert.equal((await rc.chatLinkProblem('-100500000011', '2'))?.code, 'service');
+    assert.equal((await rc.chatLinkProblem('-100599999999', 'A2'))?.code, 'nobot');
+});
+
+test("ALLOWLIST himoyasi: chat nomi guruhga mos emas (bog'lanib qolgan / nomi o'zgargan) → talab ham havola ham yo'q", async () => {
+    groups.length = 0;
+    groups.push({ id: 'gH', student: 's6', data: { name: 'A2', telegramChatId: '-100500000013' } }); // «Mavr HR jamoasi»
+    botAdminIn.add('-100500000013');
+    calls.length = 0;
+    const r = await rc.check({ kind: 'student', role: 'student', studentId: 's6' }, 782, { force: true });
+    assert.ok(!r.required.some(c => c.group));
+    assert.ok(!calls.some(([mm]) => mm === 'createChatInviteLink'));
+});
+
+test("can_invite_users yo'q → talab yo'q (o'quvchi qulfda qolmasin)", async () => {
+    groups.length = 0;
+    groups.push({ id: 'gI', student: 's7', data: { name: 'A2', telegramChatId: '-100500000014' } });
+    botAdminIn.add('-100500000014'); noInvite.add('-100500000014'); rc.forgetChat('-100500000014');
+    let r = await rc.check({ kind: 'student', role: 'student', studentId: 's7' }, 783, { force: true });
+    assert.ok(!r.required.some(c => c.group));
+    noInvite.delete('-100500000014'); rc.forgetChat('-100500000014');
+    r = await rc.check({ kind: 'student', role: 'student', studentId: 's7' }, 783, { force: true });
+    assert.deepEqual(r.required.filter(c => c.group).map(c => c.key), ['group:gI']);
+});
+
+test('havola 24 soatdan eski → yangisi yaratiladi, eskisi revokeChatInviteLink bilan bekor', async () => {
+    groups.length = 0;
+    const old = new Date(Date.now() - 25 * 3600 * 1000).toISOString();
+    groups.push({ id: 'gJ', student: 's8', data: { name: 'A2', telegramChatId: '-100500000014', telegramBotInvite: { chatId: '-100500000014', link: 'https://t.me/+eski', at: old } } });
+    calls.length = 0;
+    const r = await rc.check({ kind: 'student', role: 'student', studentId: 's8' }, 784, { force: true });
+    assert.equal(r.required.find(c => c.key === 'group:gJ').invite, 'https://t.me/+bot4');
+    assert.ok(calls.some(([mm, p]) => mm === 'revokeChatInviteLink' && p.invite_link === 'https://t.me/+eski'));
+    assert.equal(await rc.revokeInvite('-100500000014', 'https://t.me/+x'), true);
 });
 
 test('force throttle: throttled bayrog\'i va retryAfterMs', async () => {

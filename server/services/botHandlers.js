@@ -1201,6 +1201,12 @@ async function handleMessage(message) {
 
     // Guruhda bot faqat /id ga javob beradi (sozlamalarga guruh ID sini qo'yish uchun)
     if (chat.type !== 'private') {
+        // Guruh nomi o'zgardi — allowlist (chat nomida guruh kodi) shu nom bilan tekshiriladi
+        if (typeof message.new_chat_title === 'string' && ['group', 'supergroup'].includes(chat.type)) {
+            await ident.upsertGroup(chat.id, message.new_chat_title, chat.type);
+            reqChats.forgetChat(chat.id); require('./botGate').invalidate();
+            return null;
+        }
         const text = String(message.text || '');
         if (/^\/id(@\w+)?$/.test(text.trim())) {
             await tg.sendMessage(chat.id, `Bu guruhning ID si: <code>${chat.id}</code>\nUni CRM → «Bot sozlamalari»ga qo'ying.`);

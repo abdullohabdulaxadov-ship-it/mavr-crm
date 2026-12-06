@@ -117,8 +117,6 @@ function canonLink(v) {
 }
 const SERVICE_LINKS = new Set(CHATS.flatMap(c => [c.invite, c.username ? 'https://t.me/' + c.username.replace(/^@/, '') : '']).filter(Boolean).map(canonLink));
 function isServiceLink(link) { return !!link && SERVICE_LINKS.has(canonLink(link)); }
-// 2+6 Meta lid kanali shu nom qoidasi bilan avtomatik topiladi (metaSheetLeads.targets) — mos kelgan hammasi xizmat
-const LEAD_TITLE_RE = /l[ie]+a?d/i;
 async function serviceChatIds() {
     const ids = new Set();
     const add = v => { const id = normId(v); if (id) ids.add(id); };
@@ -131,25 +129,43 @@ async function serviceChatIds() {
     } catch { /* */ }
     add(process.env.TELEGRAM_LEAD_GROUP_CHAT_ID);
     add(process.env.META_LEADS_CHANNEL_ID); add(process.env.META_LEADS_GROUP_ID);
-    try { const t = await require('./metaSheetLeads').targets(); add(t.channelId); add(t.groupId); } catch { /* */ }
-    // Nomi xodim/xizmat chatiga mos bot chatlari (sozlamada hali tanlanmagan bo'lsa ham): CHATS nomi aynan yoki
-    // `match` sinonimlaridan biri nomda bo'lsa; 2+6 lid kanali qoidasiga mos kanallar (va turi noma'lumlar)
+    // 2+6 Meta lid chatlari: sozlamada aniq tanlangani doim xizmat; nom bo'yicha avtomatik topilgani (metaSheetLeads
+    // «lid/lead» qoidasi — «Holiday English» kabi o'quv guruhiga ham mos kelib qolishi mumkin) faqat guruh bo'lmasa
     try {
-        const { rows } = await pool.query('SELECT chat_id, title, kind FROM bot_groups');
-        const titles = new Set(CHATS.map(c => norm(c.title)));
-        // Mavr School/Students sinonimlari faqat aynan nom bo'yicha (o'quv guruhi «Mavr School B1-14» deb atalishi mumkin);
-        // xodim chatlari sinonimlari nom ichida uchrasa ham xizmat deb olinadi
-        const exact = new Set(CHATS.filter(c => ['school', 'students'].includes(c.key)).flatMap(c => c.match || []).map(norm));
-        exact.forEach(t => titles.add(t));
-        const words = [...new Set(CHATS.filter(c => !['school', 'students'].includes(c.key)).flatMap(c => c.match || []).map(norm).filter(Boolean))];
-        rows.filter(r => {
-            const t = norm(r.title);
-            if (!t) return false;
-            if (titles.has(t) || words.some(w => t.includes(w))) return true;
-            return LEAD_TITLE_RE.test(t) && (r.kind === 'channel' || !r.kind);
-        }).forEach(r => add(r.chat_id));
+        const msl = require('./metaSheetLeads');
+        const ms = await msl.settings().catch(() => ({}));
+        add(ms.channelId); add(ms.groupId);
+        const t = await msl.targets();
+        add(t.groupId);
+        const auto = normId(t.channelId);
+        if (auto && !ids.has(auto)) {
+            const { rows } = await pool.query('SELECT kind FROM bot_groups WHERE chat_id = $1', [auto]);
+            if (!['group', 'supergroup'].includes(rows[0]?.kind)) add(auto);
+        }
+    } catch { /* */ }
+    // Kanallar hech qachon o'quv guruhi emas. Nom sinonimlari bo'yicha chetlatish YO'Q (QA-3: false positive) —
+    // asosiy himoya allowlist: chat nomida guruh kodi bo'lishi shart (chatTitleMatchesGroup)
+    try {
+        const { rows } = await pool.query("SELECT chat_id FROM bot_groups WHERE kind = 'channel'");
+        rows.forEach(r => add(r.chat_id));
     } catch { /* */ }
     return ids;
+}
+
+// ALLOWLIST (QA-3): Telegram chat o'quv guruhiga faqat chat nomida guruh kodi (CRM guruh nomi, masalan «A2»,
+// «PMT 1», «B1-14») alohida token sifatida uchrasa bog'lanadi. Katta-kichik harf farqsiz; harf/raqam
+// chegaralari orasidagi «-», «_», «·», «.», bo'sh joy ixtiyoriy («PMT 1» = «PMT-1» = «pmt1»), lekin oldi va
+// orqasida boshqa harf/raqam bo'lmasligi kerak («A2» ≠ «A21», «XA2»).
+function groupCodeTokens(name) {
+    return String(name || '').toLowerCase().normalize('NFKC').match(/\p{L}+|\p{N}+/gu) || [];
+}
+function chatTitleMatchesGroup(title, groupName) {
+    const tokens = groupCodeTokens(groupName);
+    if (!tokens.length) return false;
+    const esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const sep = '[\\s\\-–—_·.:/|]*';
+    const re = new RegExp(`(?<![\\p{L}\\p{N}])${tokens.map(esc).join(sep)}(?![\\p{L}\\p{N}])`, 'iu');
+    return re.test(String(title || '').normalize('NFKC'));
 }
 
 // O'quvchining faol guruhlari → Telegram guruh talablari (kalit group:<id>)
@@ -170,7 +186,16 @@ async function botChatStatus(chatId, { force = false } = {}) {
         if (!id) throw new Error('getMe');
         const m = await tg.call('getChatMember', { chat_id: chatId, user_id: id });
         value = { status: m?.status || '', admin: ['administrator', 'creator'].includes(m?.status),
-            canInvite: m?.status === 'creator' || (m?.status === 'administrator' && m?.can_invite_users !== false) };
+            canInvite: m?.status === 'creator' || (m?.status === 'administrator' && m?.can_invite_users === true) };
+        // Chat nomi o'zgargan bo'lsa (allowlist nomga bog'liq) — bot_groups yangilanadi
+        try {
+            const chat = await tg.call('getChat', { chat_id: chatId });
+            if (chat && typeof chat.title === 'string') {
+                value.title = chat.title;
+                await pool.query('UPDATE bot_groups SET title = $2, kind = COALESCE(NULLIF($3, \'\'), kind), updated_at = NOW() WHERE chat_id = $1 AND (title <> $2 OR kind = \'\')',
+                    [chatId, chat.title, chat.type || '']).catch(() => {});
+            }
+        } catch { /* nom yangilanmadi — eski nom bilan */ }
     } catch (err) {
         value = { status: 'unknown', admin: false, canInvite: false, error: err.message };
     }
@@ -182,12 +207,15 @@ async function botChatStatus(chatId, { force = false } = {}) {
 // Qo'lda yozilgan data.telegramLink ishlatilmaydi (QA bloker: unga xodim chati havolasi qo'yilsa o'quvchilarga ketardi)
 async function botInviteFor(groupId, chatId, data) {
     const cached = data?.telegramBotInvite;
-    if (cached && canonChatId(cached.chatId) === canonChatId(chatId) && cached.link) return cached.link; // chat o'zgarsa — yangisi
+    const fresh = cached && Date.now() - new Date(cached.at || 0).getTime() < INVITE_TTL_MS;
+    // Chat o'zgarsa yoki 24 soat o'tsa — yangisi (qo'lda bekor qilingan havola ham shu bilan tiklanadi)
+    if (fresh && canonChatId(cached.chatId) === canonChatId(chatId) && cached.link) return cached.link;
     const st = await botChatStatus(chatId);
     if (!st.canInvite) return '';
     try {
         const r = await tg.call('createChatInviteLink', { chat_id: chatId, name: 'Mavr ilova' });
         const link = r?.invite_link || '';
+        if (link && cached?.link && cached.chatId) revokeInvite(cached.chatId, cached.link);
         if (link) {
             await pool.query(`UPDATE study_groups SET data = data || jsonb_build_object('telegramBotInvite', $2::jsonb) WHERE id = $1`,
                 [groupId, JSON.stringify({ chatId: String(chatId), link, at: new Date().toISOString() })]).catch(() => {});
@@ -198,6 +226,26 @@ async function botInviteFor(groupId, chatId, data) {
         return '';
     }
 }
+const INVITE_TTL_MS = 24 * 3600 * 1000;
+// Bot yaratgan havolani bekor qilish (chat almashtirilganda/uzilganda, 24 soatlik yangilashda) — xatosi muhim emas
+async function revokeInvite(chatId, link) {
+    if (!chatId || !link || !tg.isConfigured()) return false;
+    try { await tg.call('revokeChatInviteLink', { chat_id: chatId, invite_link: link }, { attempts: 1, timeoutMs: 8000 }); return true; }
+    catch (err) { console.error('[bot-chats] revokeChatInviteLink:', chatId, err.message); return false; }
+}
+// Guruhga chatni bog'lash mumkinmi (saqlash va CRM ro'yxati uchun yagona qoida)
+async function chatLinkProblem(chatId, groupName) {
+    const id = canonChatId(chatId);
+    if (!id) return { code: 'bad', message: "Telegram guruh noto'g'ri tanlangan" };
+    if ((await serviceChatIds()).has(id)) return { code: 'service', message: "Bu xodimlar/xizmat chati (kanal yoki xodimlar guruhi) — o'quv guruhiga bog'lab bo'lmaydi. O'quvchilar guruhining Telegram chatini tanlang" };
+    const { rows } = await pool.query('SELECT title, kind FROM bot_groups WHERE chat_id = $1 AND active = TRUE', [id]);
+    if (!rows[0]) return { code: 'nobot', message: 'Bu Telegram guruhda bot yoʻq — avval @mavriy_bot ni guruhga qoʻshing' };
+    if (!chatTitleMatchesGroup(rows[0].title, groupName)) {
+        return { code: 'name', message: `Telegram guruh nomida “${groupName}” bo'lishi kerak — Telegram'da guruh nomini o'zgartiring` };
+    }
+    return null;
+}
+
 async function studentGroupChats(studentId) {
     if (!studentId) return [];
     const { rows } = await pool.query(`
@@ -216,8 +264,13 @@ async function studentGroupChats(studentId) {
         seen.add(chatId);
         // Himoya qatlami: xodim/xizmat chati bog'lanib qolgan bo'lsa — talab ham, havola ham yo'q
         if (service.has(chatId)) { console.error('[bot-chats] guruhga xizmat chati bog\'langan, e\'tiborsiz:', g.id, chatId); continue; }
-        // Bot admin bo'lmasa a'zolikni tekshira olmaydi — talab qilinmaydi (CRM oynasidagi ogohlantirish bilan bir xil)
-        if (!(await botChatStatus(chatId)).admin) continue;
+        // Bot admin bo'lmasa a'zolikni tekshira olmaydi; taklif havolasi yarata olmasa o'quvchi qulfda qolib ketadi —
+        // ikkala holda ham talab qilinmaydi (CRM oynasidagi ogohlantirish bilan bir xil)
+        const st = await botChatStatus(chatId);
+        if (!st.admin || !st.canInvite) continue;
+        // Allowlist himoyasi: chat nomi (bot bilgan oxirgi nom) guruh kodiga mos kelmasa — talab ham, havola ham yo'q
+        const { rows: bg } = await pool.query('SELECT title FROM bot_groups WHERE chat_id = $1 AND active = TRUE', [chatId]);
+        if (!bg[0] || !chatTitleMatchesGroup(bg[0].title, g.data?.name)) { console.error('[bot-chats] chat nomi guruhga mos emas, e\'tiborsiz:', g.id, chatId); continue; }
         const invite = await botInviteFor(g.id, chatId, g.data);
         out.push({ key: `group:${g.id}`, title: `${g.data?.name || 'Guruh'} guruhi`, invite, chatId, group: true, audience: ['student'] });
     }
@@ -302,4 +355,4 @@ function promptText(missing, isStudent) {
         + `\n\nA'zo bo'lgach «✅ A'zo bo'ldim — tekshirish» ni bosing. ${isStudent ? 'Ilova' : "CRM"} shundan keyin ochiladi.`;
 }
 
-module.exports = { CHATS, audiencesOf, studentGroupChats, botChatStatus, forgetChat, serviceChatIds, chatsWord, canonChatId, isServiceLink, resolvedChats, requiredFor, check, forget, saveMapping, settings, promptMarkup, promptText };
+module.exports = { CHATS, audiencesOf, studentGroupChats, botChatStatus, forgetChat, serviceChatIds, chatsWord, canonChatId, isServiceLink, chatTitleMatchesGroup, chatLinkProblem, revokeInvite, resolvedChats, requiredFor, check, forget, saveMapping, settings, promptMarkup, promptText };

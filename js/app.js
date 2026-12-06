@@ -39252,7 +39252,7 @@ async function openStudyGroupForm(groupId, preset = {}) {
             </div>
             <div class="form-group"><label>Guruh Telegram havolasi <span class="grp-optional">(majburiy)</span></label><input class="form-control" name="telegramLink" required placeholder="https://t.me/..." value="${escapeHtml(g.telegramLink || '')}"></div>
             ${existing ? `<div class="form-group" data-tgchat-wrap><label>Telegram guruh (bot) <span class="grp-optional">(o'quvchilar ilovada shu guruhga a'zo bo'lishi shart)</span></label><select class="form-select" name="telegramChatId" data-tgchat disabled><option value="${escapeHtml(g.telegramChatId || '')}">Yuklanmoqda…</option></select>
-                <p class="grp-hint" data-tgchat-hint>Ro'yxatda @mavriy_bot qo'shilgan o'quvchilar guruhlari (xodim va xizmat chatlari ko'rsatilmaydi). Bog'lanmasa yoki bot admin bo'lmasa — o'quvchidan faqat 2 kanal so'raladi.</p><p class="grp-form-warning" data-tgchat-warn hidden></p></div>` : ''}
+                <p class="grp-hint" data-tgchat-hint></p><p class="grp-form-warning" data-tgchat-warn hidden></p></div>` : ''}
             <div class="form-group grp-weekdays" data-weekdays${g.days === 'custom' ? '' : ' hidden'}><label>Hafta kunlari</label><div>${GROUP_WEEKDAYS.map(([n, label]) => `<label class="grp-chip-check"><input type="checkbox" name="weekday" value="${n}"${(g.weekdays || []).includes(n) ? ' checked' : ''}> ${label}</label>`).join('')}</div></div>
             <div class="grp-form-grid">
                 <div class="form-group"><label>Dars davomiyligi</label><select class="form-select" name="duration">${GROUP_DURATIONS.map(n => `<option value="${n}"${n === Number(g.duration || GROUP_DEFAULT_DURATION) ? ' selected' : ''}>${n} daqiqa</option>`).join('')}</select></div>
@@ -39332,26 +39332,50 @@ async function openStudyGroupForm(groupId, preset = {}) {
     // «Telegram guruh (bot)»: bot qo'shilgan guruh/superguruhlar; bot admin bo'lmasa a'zolikni tekshira olmaydi
     const tgSel = form.querySelector('[data-tgchat]');
     if (tgSel) {
+        // Allowlist (server bilan bir xil qoida): Telegram chat nomida guruh kodi alohida token sifatida bo'lishi shart
+        const tgMatch = (title, name) => {
+            const toks = String(name || '').toLowerCase().normalize('NFKC').match(/\p{L}+|\p{N}+/gu) || [];
+            if (!toks.length) return false;
+            const esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            return new RegExp(`(?<![\\p{L}\\p{N}])${toks.map(esc).join('[\\s\\-–—_·.:/|]*')}(?![\\p{L}\\p{N}])`, 'iu').test(String(title || '').normalize('NFKC'));
+        };
         const warn = form.querySelector('[data-tgchat-warn]');
+        const hint = form.querySelector('[data-tgchat-hint]');
+        const cur = String(g.telegramChatId || '');
         let chats = [];
+        let canLink = false;
+        const gName = () => String(form.elements.name?.value || '').trim();
+        const paint = () => {
+            const name = gName();
+            const opts = [['', '— Bogʻlanmagan —', false], ...chats.map(c => {
+                const ok = tgMatch(c.title, name);
+                const notes = [!ok ? `nomida «${name}» yoʻq` : '', !c.botAdmin ? 'bot admin emas' : !c.botCanInvite ? 'botda «Taklif havolasi» huquqi yoʻq' : ''].filter(Boolean).join(', ');
+                return [c.chatId, `${c.title}${notes ? ` — ${notes}` : ''}`, !ok && c.chatId !== cur];
+            })];
+            if (cur && !chats.some(c => c.chatId === cur)) opts.push([cur, `${cur} — tanlab boʻlmaydi (xizmat chati yoki bot chiqarilgan)`, false]);
+            const sel = tgSel.value || cur;
+            tgSel.innerHTML = opts.map(([v, l, dis]) => `<option value="${escapeHtml(v)}"${v === sel ? ' selected' : ''}${dis ? ' disabled' : ''}>${escapeHtml(l)}</option>`).join('');
+        };
         const tgWarn = () => {
             const c = chats.find(x => x.chatId === tgSel.value);
             const other = c?.linkedGroups?.filter(x => x.id !== existing.id).map(x => x.name).filter(Boolean) || [];
             const msg = [
+                c && !tgMatch(c.title, gName()) ? `Telegram guruh nomida «${gName()}» boʻlishi kerak — Telegram'da guruh nomini oʻzgartiring. Mos kelmaguncha oʻquvchilardan talab qilinmaydi.` : '',
                 c && !c.botAdmin ? `Bot bu guruhda administrator emas — a'zolikni tekshira olmaydi, shuning uchun o'quvchilardan talab qilinmaydi. «${c.title}» guruhida @mavriy_bot ni administrator qiling.` : '',
+                c && c.botAdmin && !c.botCanInvite ? `Botda «Taklif havolasi orqali qoʻshish» huquqi yoʻq — oʻquvchiga havola bera olmaydi, shuning uchun talab qilinmaydi. Bot admin huquqlarida shu bandni yoqing.` : '',
                 other.length ? `Bu Telegram guruh «${other.join('», «')}» guruhiga ham bogʻlangan.` : '',
             ].filter(Boolean).join(' ');
             warn.hidden = !msg; warn.textContent = msg;
         };
-        groupsApi('GET', '/telegram-chats').then(res => {
+        groupsApi('GET', `/telegram-chats?name=${encodeURIComponent(gName())}`).then(res => {
             if (!form.isConnected) return;
-            chats = res.chats || [];
-            const cur = String(g.telegramChatId || '');
-            const opts = [['', '— Bogʻlanmagan —'], ...chats.map(c => [c.chatId, `${c.title}${c.botAdmin ? '' : ' — bot admin emas'}`])];
-            if (cur && !chats.some(c => c.chatId === cur)) opts.push([cur, `${cur} — tanlab boʻlmaydi (xodimlar/xizmat chati yoki bot chiqarilgan)`]);
-            tgSel.innerHTML = opts.map(([v, l]) => `<option value="${escapeHtml(v)}"${v === cur ? ' selected' : ''}>${escapeHtml(l)}</option>`).join('');
-            tgSel.disabled = false; tgSel.dataset.loaded = '1';
-            if (!chats.length) form.querySelector('[data-tgchat-hint]').textContent = "Bot hali birorta guruhga qo'shilmagan. @mavriy_bot ni guruhga qo'shib, administrator qiling — guruh shu ro'yxatda chiqadi.";
+            chats = res.chats || []; canLink = !!res.canLink;
+            paint();
+            if (canLink) { tgSel.disabled = false; tgSel.dataset.loaded = '1'; }
+            hint.textContent = !canLink
+                ? "Telegram guruhni faqat admin yoki boshqaruvchi bogʻlaydi (siz uchun faqat koʻrish)."
+                : !chats.length ? "Bot hali birorta guruhga qo'shilmagan. @mavriy_bot ni guruhga qo'shib, administrator qiling — guruh shu ro'yxatda chiqadi."
+                    : `Faqat nomida «${gName()}» boʻlgan Telegram guruhlarni tanlash mumkin (xodim va xizmat chatlari koʻrsatilmaydi). Bogʻlanmasa — oʻquvchidan faqat 2 kanal soʻraladi.`;
             tgWarn();
         }).catch(err => {
             if (!form.isConnected) return;
@@ -39359,6 +39383,7 @@ async function openStudyGroupForm(groupId, preset = {}) {
             warn.hidden = false; warn.textContent = `Telegram guruhlar ro'yxati yuklanmadi: ${err.message || ''}`;
         });
         tgSel.addEventListener('change', tgWarn);
+        form.elements.name?.addEventListener('input', () => { if (chats.length) { paint(); tgWarn(); } });
     }
     if (g3) {
         form.querySelectorAll('[data-g3-close]').forEach(b => b.addEventListener('click', () => closeModal()));
