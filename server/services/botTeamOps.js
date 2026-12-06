@@ -7,7 +7,7 @@
 //   notify.offboard           — HR'da «ishdan ketgan» (status=inactive) xodim botga ulangan bo'lsa, xodim
 //                               kanal/guruhlaridan chiqariladi (kick: ban + darhol unban — keyin qaytib qo'shilishi mumkin)
 //   notify.salesCoach         — sotuv menejeriga 15:00 da muddati o'tgan lidlar bo'lsa turtki (shaxsiy; ertalabki reja «Ish boshlanishi» xabarida)
-//   notify.ropLive            — ROP'ga 10:00–20:00 har soat lidlar holati (shaxsiy, faqat o'zgarish bo'lsa)
+//   notify.ropLive            — ROP'ga 10:00–20:00 har soat lidlar holati (shaxsiy; yangi lid, menejersiz yoki muddati o'tgan lid bo'lsa)
 // Yakshanba — dam (offboard bundan mustasno). Har xabar bot_sent orqali bir marta.
 
 const tg = require('./telegramApi');
@@ -40,6 +40,15 @@ async function teacherMention(employeeId) {
     if (!name) return '';
     return bu?.telegram_id ? `<a href="tg://user?id=${Number(bu.telegram_id)}">${esc(name)}</a>` : `<b>${esc(name)}</b>`;
 }
+// Ishdan ketgan (HR status=inactive) xodimga lid ma'lumoti bormasin
+async function staffRecipients(roles) {
+    const users = await ident.recipientsByRole(roles);
+    const ids = users.map(u => u.employee_id).filter(Boolean);
+    if (!ids.length) return users;
+    const { rows } = await pool.query("SELECT id FROM hr_employees WHERE id = ANY($1) AND status = 'inactive'", [ids]);
+    const gone = new Set(rows.map(r => r.id));
+    return users.filter(u => !gone.has(u.employee_id));
+}
 async function activeGroups() {
     const { rows } = await pool.query(`SELECT id, data FROM study_groups WHERE deleted_at IS NULL
         AND COALESCE((data->>'archived')::boolean, false) = false`).catch(() => ({ rows: [] }));
@@ -56,7 +65,20 @@ async function newStudents(ctx) {
         WHERE m.status = 'active' AND m.created_at > now() - interval '30 minutes' AND m.created_at < now() - interval '2 minutes'
         ORDER BY m.created_at`);
     let n = 0;
+    // Ommaviy import (bir guruhga 4+ o'quvchi birdaniga) — har biri uchun alohida emas, bitta jamlangan xabar
+    const byGroup = new Map();
+    for (const r of rows) { const k = r.g?.name || ''; if (!byGroup.has(k)) byGroup.set(k, []); byGroup.get(k).push(r); }
+    for (const [name, list] of byGroup) {
+        if (list.length < 4) continue;
+        const fresh = [];
+        for (const r of list) if (await ident.rememberSent('teach-new', String(r.id), chat)) fresh.push(r);
+        if (!fresh.length) continue;
+        const who = await teacherMention(fresh[0].g?.teacherId);
+        try { await tg.sendMessage(chat, `🎓 ${who || 'Ustoz'}, <b>${esc(name)}</b> guruhiga <b>${fresh.length}</b> ta yangi o'quvchi qo'shildi:\n${fresh.slice(0, 20).map(r => '• ' + esc(r.student)).join('\n')}${fresh.length > 20 ? `\n… yana ${fresh.length - 20} ta` : ''}`); n += 1; }
+        catch (err) { console.warn('[bot] teach-new:', err.message); }
+    }
     for (const r of rows) {
+        if ((byGroup.get(r.g?.name || '') || []).length >= 4) continue;
         const who = await teacherMention(r.g?.teacherId);
         const text = `🎓 ${who || 'Ustoz'}, guruhingizga yangi o'quvchi qo'shildi!\n\n👤 <b>${esc(r.student)}</b>\n👥 Guruh: <b>${esc(r.g?.name)}</b>${r.g?.timeStart ? ` · ${esc(r.g.timeStart)}` : ''}\n\nIliq kutib oling — birinchi dars taassuroti eng muhimi 🤝`;
         if (await sendOnce('teach-new', String(r.id), chat, text)) n += 1;
@@ -78,8 +100,10 @@ async function attendanceMissing(ctx) {
         const end = start + (Number(d.duration) || 90);
         if (ctx.now.minutes < end + 30 || ctx.now.minutes > end + 240) continue;
         const { rows: [c] } = await pool.query(`SELECT
-            (SELECT COUNT(*)::int FROM study_group_members WHERE group_id = $1 AND status = 'active') AS total,
+            (SELECT COUNT(*)::int FROM study_group_members WHERE group_id = $1 AND status = 'active'
+               AND (start_date IS NULL OR start_date <= $2::date) AND (end_date IS NULL OR end_date >= $2::date)) AS total,
             (SELECT COUNT(*)::int FROM study_attendance a JOIN study_group_members m ON m.group_id = a.group_id AND m.student_id = a.student_id AND m.status = 'active'
+               AND (m.start_date IS NULL OR m.start_date <= $2::date) AND (m.end_date IS NULL OR m.end_date >= $2::date)
                WHERE a.group_id = $1 AND a.date = $2::date) AS marked`, [g.id, ctx.now.date]);
         if (!c.total || c.marked >= c.total) continue;
         const who = await teacherMention(d.teacherId);
@@ -110,7 +134,7 @@ async function groupWatch(ctx) {
         "Bot guruhda bo'lmasa, o'quvchilarga dars eslatmasi, uy vazifasi va davomat natijasi bormaydi.",
         "👉 @mavriy_bot ni guruhga qo'shing → admin qiling → CRM → Guruhlar → «Telegram guruh (bot)»ni tanlang."].filter(x => x !== null).join('\n');
     let n = 0;
-    for (const u of await ident.recipientsByRole(['rop', 'admin'])) if (await sendOnce('group-watch', `${ctx.now.date}:${u.telegram_id}`, u.chat_id, text)) n += 1;
+    for (const u of await staffRecipients(['rop', 'admin'])) if (await sendOnce('group-watch', `${ctx.now.date}:${u.telegram_id}`, u.chat_id, text)) n += 1;
     return n;
 }
 
@@ -124,21 +148,25 @@ async function offboard(ctx) {
     let n = 0;
     for (const r of rows) {
         if (await ident.wasSent('offboard', String(r.id))) continue;
+        if (await ident.wasSent('offboard-try', `${r.id}:${ctx.now.date}:${Math.floor(ctx.now.minutes / 60)}`)) continue;
         const removed = [];
+        let failed = false;
         for (const c of staffOnly) {
-            let m; try { m = await tg.call('getChatMember', { chat_id: c.chatId, user_id: Number(r.telegram_id) }); } catch { continue; }
+            let m; try { m = await tg.call('getChatMember', { chat_id: c.chatId, user_id: Number(r.telegram_id) }); } catch { failed = true; continue; }
             if (!['member', 'restricted'].includes(m?.status)) continue; // admin/creator'ga tegilmaydi
             try {
                 await tg.call('banChatMember', { chat_id: c.chatId, user_id: Number(r.telegram_id), revoke_messages: false });
                 await tg.call('unbanChatMember', { chat_id: c.chatId, user_id: Number(r.telegram_id), only_if_banned: true });
                 removed.push(c.title);
-            } catch (err) { console.warn('[bot] offboard:', c.title, err.message); }
+            } catch (err) { failed = true; console.warn('[bot] offboard:', c.title, err.message); }
         }
-        await ident.rememberSent('offboard', String(r.id), 0);
+        // Xato bo'lsa (bot hali admin emas va h.k.) — keyingi daqiqalarda qayta uriniladi, lekin soatiga bir marta
+        if (!failed) await ident.rememberSent('offboard', String(r.id), 0);
+        else await ident.rememberSent('offboard-try', `${r.id}:${ctx.now.date}:${Math.floor(ctx.now.minutes / 60)}`, 0);
         if (removed.length) {
             n += 1;
             const text = `🚪 <b>${esc(r.name)}</b> ishdan ketgan deb belgilangani uchun xodim guruhlaridan chiqarildi:\n${removed.map(t => '• ' + esc(t)).join('\n')}`;
-            for (const u of await ident.recipientsByRole(['admin'])) await sendOnce('offboard-note', `${r.id}:${u.telegram_id}`, u.chat_id, text);
+            for (const u of await staffRecipients(['admin'])) await sendOnce('offboard-note', `${r.id}:${u.telegram_id}`, u.chat_id, text);
         }
     }
     return n;
@@ -149,7 +177,7 @@ async function salesCoach(ctx) {
     const t = ctx.now.minutes;
     if (t < 900 || t >= 930) return 0;
     let n = 0;
-    for (const u of await ident.recipientsByRole(['sales'])) {
+    for (const u of await staffRecipients(['sales'])) {
         if (!u.employee_id) continue;
         let tasks; try { tasks = await data.salesTasks(u.employee_id); } catch { continue; }
         // Ertalabki reja allaqachon «Ish boshlanishi» xabarida bor — bu yerda faqat tushdan keyingi turtki
@@ -180,7 +208,7 @@ async function ropLive(ctx) {
     if (overdue.length) lines.push('', "⏰ <b>Muddati o'tgan lidlar:</b>", ...overdue.slice(0, 8).map(x => `• ${esc(x.name)} — ${x.n} ta`));
     const text = lines.join('\n');
     let n = 0;
-    for (const u of await ident.recipientsByRole(['rop'])) if (await sendOnce('rop-live', `${ctx.now.date}:${h}:${u.telegram_id}`, u.chat_id, text)) n += 1;
+    for (const u of await staffRecipients(['rop'])) if (await sendOnce('rop-live', `${ctx.now.date}:${h}:${u.telegram_id}`, u.chat_id, text)) n += 1;
     return n;
 }
 

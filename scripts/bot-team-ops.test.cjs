@@ -26,6 +26,7 @@ const pool = {
         if (/FROM study_group_members m\s+JOIN study_groups/.test(sql)) return { rows: st.newMembers };
         if (/AS total/.test(sql)) return { rows: [st.counts] };
         if (/FROM study_groups/.test(sql)) return { rows: st.groups };
+        if (/SELECT id FROM hr_employees WHERE id = ANY/.test(sql)) return { rows: (st.gone || []).map(id => ({ id })) };
         if (/SELECT name FROM hr_employees/.test(sql)) return { rows: [{ name: 'Ustoz Nodira' }] };
         if (/FROM bot_users b JOIN hr_employees/.test(sql)) return { rows: st.inactive };
         if (/FROM bot_users WHERE employee_id/.test(sql)) return { rows: [{ telegram_id: 77 }] };
@@ -98,4 +99,15 @@ test('sotuv murabbiyi 15:00; yakshanba jim', async () => {
     reset();
     await ops.run({ settings: S({ salesCoach: true }), now: { date: '2026-12-13', minutes: 905 } });
     assert.equal(sent.length, 0);
+});
+
+test('ishdan ketgan menejerga lid ma\'lumoti bormaydi; 4+ o\'quvchi — bitta jamlangan xabar', async () => {
+    reset(); st.gone = ['e9'];
+    await ops.run({ settings: S({ salesCoach: true }), now: { date: SAT, minutes: 905 } });
+    assert.equal(sent.length, 0);
+    st.gone = [];
+    reset();
+    st.newMembers = [1, 2, 3, 4, 5].map(i => ({ id: 'b' + i, student: 'O' + i, g: { name: 'A5', teacherId: 'e1' } }));
+    await ops.run({ settings: S({ teachersNewStudent: true }), now: { date: SAT, minutes: 700 } });
+    assert.equal(sent.length, 1); assert.match(sent[0].text, /5<\/b> ta yangi/);
 });
