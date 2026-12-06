@@ -62,7 +62,7 @@ function ask(st, refresh) {
   const done = () => { document.getElementById('faceAsk')?.remove(); refresh(); };
   const post = async (action, el, okFn) => { try { const r = await flow({ action }); okFn ? okFn(r) : (toast(r.message || 'Qayd etildi'), done()); } catch (e) { toast(e.message, true); } };
   if (st.ask === 'early' || st.ask === 'early_again') {
-    sheet({ pill: `Erta kirildi · ${st.now}`, pillCss: PILL.early, title: st.ask === 'early' ? 'Ertaroq keldingizmi — ofisdamisiz?' : 'Hali ham tashqaridamisiz yoki ofisdamisiz?', text: 'Qisqa savol: javobingiz davomatda ko‘rinadi.', closable: true,
+    sheet({ pill: `Erta kirildi · ${st.now}`, pillCss: PILL.early, title: st.ask === 'early' ? 'Ertaroq keldingizmi — ofisdamisiz?' : 'Hali ham tashqaridamisiz yoki ofisdamisiz?', text: 'Qisqa savol: javobingiz davomatda ko‘rinadi.', closable: false,
       opts: opt('office', C.ok, T.ok, '✓', 'Ofisdaman', 'Face ID — Keldim', true) + opt('out', C.brand, T.brand, '⌂', st.ask === 'early' ? 'Yo‘q, bormasdan turib kiryapman' : 'Hali tashqaridaman', 'Ish vaqtidan oldin qarab chiqyapman') },
     (o, el) => o === 'office' ? (el.remove(), go('/myday')) : post('early_outside', el, r => praiseView(el, r.praise)));
   } else if (st.ask === 'start') {
@@ -86,7 +86,7 @@ function ask(st, refresh) {
     });
   } else if (st.ask === 'after' || st.ask === 'after_again') {
     const again = st.ask === 'after_again';
-    sheet({ pill: `Ish tugadi · ${st.schedule?.end || ''}`, pillCss: PILL.out, title: again ? 'Hali ham ofisdamisiz?' : 'Ish vaqti tugadi. Ketyapsizmi?', text: '«Hali ishdaman» desangiz, 30 daqiqadan keyin yana so‘raymiz.', closable: true,
+    sheet({ pill: `Ish tugadi · ${st.schedule?.end || ''}`, pillCss: PILL.out, title: again ? 'Hali ham ofisdamisiz?' : 'Ish vaqti tugadi. Ketyapsizmi?', text: '«Hali ishdaman» desangiz, 30 daqiqadan keyin yana so‘raymiz.', closable: false,
       opts: opt('leave', C.brand, T.brand, '←', again ? 'Yo‘q, ketyapman' : 'Ketyapman', 'Face ID — Ketdim', true) + opt('stay', C.ok, T.ok, '✓', again ? 'Ha, ofisdaman' : 'Men hali ishdaman', '30 daqiqadan keyin yana so‘raladi') },
     (o, el) => o === 'leave' ? (el.remove(), go('/myday')) : post('after_working', el));
   }

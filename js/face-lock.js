@@ -56,8 +56,7 @@
             el.querySelector('#flMain').onclick = () => remind('in');
             return;
         }
-        // Qulfsiz: fonni bosib yopsa — 30 daqiqa so'ralmaydi (faqat shu kompyuterda)
-        el.onclick = e => { if (e.target === el) { localStorage.setItem(SNOOZE, String(Date.now() + 30 * 60e3)); close(); } };
+        // Abdulloh (2026-12-07): javob tanlash majburiy — fonni bosib yopib bo'lmaydi.
         el.querySelector('#flMain').onclick = () => { el.querySelector('#flQr').style.display = 'block'; remind(s.mode === 'out' ? 'out' : 'in'); };
         el.querySelector('#flAlt').onclick = async () => {
             const btn = el.querySelector('#flAlt'); btn.disabled = true; busy = true;
@@ -72,7 +71,6 @@
         if (busy) return schedule(5000);
         if (isJamoa() || !window.apiFetch || !localStorage.getItem('mv_token') || localStorage.getItem('mv_qa_nolock') === '1') return schedule(60e3);
         let s; try { s = await window.apiFetch('/api/v2/face-lock'); } catch { return schedule(60e3); }
-        if (s && s.mode !== 'in' && Number(localStorage.getItem(SNOOZE) || 0) > Date.now()) s = { mode: 'none' };
         if (!s || s.mode === 'none') { close(); return schedule(60e3); }
         show(s); schedule(s.mode === 'in' ? 3000 : 60e3);
     }
