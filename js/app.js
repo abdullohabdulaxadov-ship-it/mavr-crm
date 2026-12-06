@@ -15827,6 +15827,8 @@ const BOT_NOTIFY_LABELS = {
     studentAbsence: "O'quvchiga davomat ogohlantirishi", leaveRequests: "Ruxsat so'rovlari",
     groupDailySummary: 'Kun yakuni (umumiy guruhga)', groupSalesSummary: "Kunlik sotuv natijasi (sotuv guruhiga)",
     assistantSessions: "Yordamchi ustozga: yangi yozilish, bekor, eslatma",
+    studyLessonReminder: "O'quv guruhiga: dars eslatmasi", studyAttendance: "O'quv guruhiga: davomat natijasi (faqat sonlar)",
+    studyHomework: "O'quv guruhiga: yangi uy vazifasi", studyRating: "O'quv guruhiga: hafta yulduzlari (shanba 18:00, coin)",
 };
 const _bot = { status: null, users: [], groups: [], loading: false };
 
@@ -16042,6 +16044,7 @@ function botRender() {
                     ${botTimeField('Guruhga motivatsiya', 'groupMotivationAt', s.groupMotivationAt)}
                     ${botNumberField('Dars oldi eslatmasi', 'lessonReminderMinutes', s.lessonReminderMinutes, 'daqiqa oldin')}
                     ${botNumberField('Davomat eslatmasi', 'attendanceReminderMinutes', s.attendanceReminderMinutes, 'daqiqadan keyin')}
+                    ${botNumberField("O'quv guruhiga dars eslatmasi", 'studyLessonReminderMinutes', s.studyLessonReminderMinutes, 'daqiqa oldin')}
                     ${botGroupSelect('Umumiy guruh', 'mainGroupChatId', s.mainGroupChatId)}
                     ${botGroupSelect('Sotuv guruhi', 'salesGroupChatId', s.salesGroupChatId)}
                 </div>
