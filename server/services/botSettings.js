@@ -41,6 +41,8 @@ const DEFAULT_BOT_SETTINGS = {
         groupDailySummary: false, groupSalesSummary: false,
         // O'quv guruhlarining Telegram guruhlariga (botStudyGroups.js) — standart holatda o'chiq
         studyLessonReminder: false, studyAttendance: false, studyHomework: false, studyRating: false,
+        // Jamoa guruhlariga (botTeamVibes.js): sotuv guruhi kayfiyati + Family, kun/hafta/oy yetakchilari — o'chiq
+        teamVibes: false, teamAwards: false,
     },
     updatedAt: '',
     updatedBy: '',
