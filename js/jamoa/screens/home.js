@@ -19,10 +19,20 @@ const hhmm = v => { const d = tk(v); return isNaN(d) ? '' : `${String(d.getHours
 const isToday = v => v && iso(new Date(v)) === iso();
 const notifCount = () => allLeads().filter(l => isToday(l.createdAt) && (store.cab !== 'sales' || l.managerId === myManagerId())).length;
 
-// J-HomeFaceCard: hamma kabinetlarda tepada Face ID kartasi (+ so'rovlar, FACE_LOCK_ENABLED bo'lsa)
+// J-HomeFace-C: hamma kabinetlarda Face ID kartasi — sarlavha qatori (salom + ism + qo'ng'iroqcha) DAN KEYIN,
+// asosiy bloklardan oldin (+ so'rovlar, FACE_LOCK_ENABLED bo'lsa)
+function withFace(html) {
+  const slot = `<div data-homeface>${cardHtml(null)}</div>`;
+  const tpl = document.createElement('template'); tpl.innerHTML = html;
+  const bell = tpl.content.querySelector('[aria-label="Bildirishnomalar"]');
+  const headRow = bell?.parentElement;
+  if (!headRow || headRow === tpl.content) return slot + html;
+  headRow.insertAdjacentHTML('afterend', slot);
+  return tpl.innerHTML;
+}
 route('/', async () => {
   const r = await cabHome();
-  const html = `<div data-homeface>${cardHtml(null)}</div>${r?.html || ''}`;
+  const html = withFace(r?.html || '');
   return { ...r, html, mount(el) { r?.mount?.(el); import('./facehome.js').then(m => m.mountHomeFace(el.querySelector('[data-homeface]'))).catch(() => {}); } };
 });
 async function cabHome() {

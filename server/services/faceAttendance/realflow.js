@@ -155,6 +155,7 @@ async function status(pool, user, now = new Date()) {
         linked: true, enabled: enabled(), exempt, phase, date: t.tashkentDate(now), now: t.tashkentClock(now),
         schedule: st != null ? { start: sch.start, end: sch.end } : null,
         in: sm?.firstIn || '', out: sm?.lastOut || '', lateMinutes: sm?.lateMinutes || 0,
+        lunch: lastMark?.status === 'break',
         trip: trip ? { note: trip.note, at: trip.clock, lat: trip.lat, lng: trip.lng } : null,
         claim: claim ? { kind: claim.kind, state: claim.review_state, at: claim.clock } : null,
         card, ask, lock: ask === 'start', canTrip: canTrip(user),
