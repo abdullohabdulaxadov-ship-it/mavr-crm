@@ -178,7 +178,9 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
     const R = { dryRun, committed: false, asOf, actor: actorName,
         changes: { leadsCreated: 0, leadsUpdated: 0, studentsCreated: 0, studentsLinked: 0, membersCreated: 0, charges: 0, payments: 0, paymentSum: 0,
             leadStage: 0, attendanceAdded: 0, attendanceUpdated: 0, paymentsVoided: 0, voidedSum: 0, transfers: 0, attendanceRemoved: 0 },
-        conflicts: [], ambiguous: [], skipped: [], warnings: [], errors: [], students: [] };
+        conflicts: [], ambiguous: [], skipped: [], warnings: [], errors: [], students: [],
+        // jadval ✓ guruhning hozirgi dars kuni bo'lmagan sanada (tarix): CRM davomat oynasi, maosh va 2+6 hisoblari faqat dars kunlarini ko'radi
+        offDayMarks: [], studentIds: {} };
     // ---- Rahbar qarorlari
     const dec = input.decisions || {};
     const importDay = dec.importDay || IMPORT_DAY;
@@ -209,6 +211,7 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
         const { rows: gRows } = await client.query('SELECT id, data FROM study_groups WHERE deleted_at IS NULL');
         const groups = new Map(gRows.filter(r => !r.data?.archived).map(r => [String(r.data?.name || ''), { id: r.id, ...r.data }]));
         const groupById = new Map([...groups.values()].map(g => [g.id, g]));
+        const anyGroupName = new Map(gRows.map(r => [r.id, String(r.data?.name || '')]));
         for (const t of transferRules.values()) for (const gname of [t.from, t.to]) if (!groups.has(gname)) throw bad(`decisions.transfers: ${gname} guruhi CRM'da yo'q`);
         for (const a of dayRules.values()) {
             const g = groups.get(a.group);
@@ -404,7 +407,9 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
             const importLike = liveP.filter(x => x.method === 'yonda' && IMPORT_ACTORS.test(String(x.created_by || '')));
             const exact = importLike.filter(x => x.created_day === importDay && x.note === importNote);
             const unclear = importLike.filter(x => !exact.includes(x));
-            const manual = liveP.filter(x => !fromSheet(x.created_by));
+            // qo'lda to'lov — faqat shu o'quvchining A-guruh / 2+6 a'zoliklaridagi (boshqa kurs to'lovi takror hisoblanmaydi)
+            const m26 = new Set(members.filter(x => x.student_id === student.id && (isGroupName(anyGroupName.get(x.group_id)) || x.data?.program === '2+6')).map(x => x.id));
+            const manual = liveP.filter(x => !fromSheet(x.created_by) && (x.member_id ? m26.has(x.member_id) : isGroupName(anyGroupName.get(x.group_id))));
             const done = pays.filter(x => x.voided && x.void_reason.startsWith(DUP_REASON));
             const P = x => ({ id: x.id, amount: Number(x.amount), date: x.date, method: x.method, by: x.created_by });
             const V = D.voidImportDuplicates;
@@ -431,12 +436,17 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
             if (!manual.length) { V.skipped.push({ name, entry: P(exact[0]), reason: `${voidMonth} oyida qo'lda kiritilgan to'lov yo'q — takror emas, tegilmadi` }); return; }
             const e = exact[0];
             if (!e.group_id) { V.skipped.push({ name, entry: P(e), reason: "yozuvda guruh yo'q — storno mexanizmi (guruh kassasi) bilan bekor qilib bo'lmaydi" }); return; }
+            const { rows: [rt] } = await client.query(`SELECT to_regclass('study_refund_requests') IS NOT NULL AS t`);
+            if (rt.t) {
+                const { rows: refs } = await client.query('SELECT state FROM study_refund_requests WHERE original_payment_id = $1', [e.id]);
+                if (refs.length) { V.skipped.push({ name, entry: P(e), reason: `bu to'lov bo'yicha qaytarish so'rovi bor (${refs.map(x => x.state).join(', ')}) — storno mumkin emas, kassada ko'rib chiqiladi` }); return; }
+            }
             const reason = `${DUP_REASON} — qo'lda kiritilgan: ${manual.map(x => `#${x.id} ${fmt(x.amount)} ${x.method} ${x.date}`).join('; ')}`.slice(0, 300);
             try {
                 await safe(() => sg.voidEntryInTx(client, e.group_id, e.id, reason, actorName,
                     { source: 'sync26', decision: DUP_REASON, importDay, manualIds: manual.map(x => x.id) }));
             } catch (err) {
-                if (err.status && err.status < 500) { V.skipped.push({ name, entry: P(e), reason: `storno rad etildi: ${err.message}` }); return; }
+                if ((err.status && err.status < 500) || err.code === '23514') { V.skipped.push({ name, entry: P(e), reason: `storno rad etildi: ${err.message}` }); return; }
                 fail(name, "import takrorini bekor qilish", err); return;
             }
             const sumMatch = manual.some(x => Number(x.amount) === Number(e.amount));
@@ -473,8 +483,9 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
         const cleanupWrongDays = async (g, month, lessons, student, name, cur, present = new Set()) => {
             for (const ex of cur) {
                 if (lessons.includes(ex.date)) continue;
-                if (fromImport(ex) && present.has(ex.date) && ['present', 'late'].includes(ex.status)) {
-                    D.attendanceDays.keptSheetConfirmed.push({ name, group: g.name, date: ex.date, status: ex.status, note: "jadvalda ham ✓ bor, lekin qaror kunlariga kirmaydi — olib tashlanmadi (rahbarga savol)" });
+                // jadvalda bor narsa hech qachon olib tashlanmaydi (davomat sikli uni jadval bo'yicha yozadi/yangilaydi)
+                if (present.has(ex.date)) {
+                    D.attendanceDays.keptSheetConfirmed.push({ name, group: g.name, date: ex.date, status: ex.status, by: ex.marked_by, note: "jadvalda ✓ bor — saqlandi (qaror kunlariga kirmaydi)" });
                     continue;
                 }
                 if (fromImport(ex)) { await removeImportMark(g, student, name, ex, `rahbar qarori: ${g.name} ${month} dars kunlari jadval bo'yicha`, D.attendanceDays.removed); continue; }
@@ -493,6 +504,13 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                     for (const d of b.d || []) { const x = `${month}-${String(d).padStart(2, '0')}`; if (!best || x < best) best = x; }
                 }
             return best;
+        };
+        const sheetDates = (name, r, gname) => {
+            const out = new Set();
+            for (const [month, blocks] of Object.entries(attendance[name] || attendance[r.n] || {}))
+                for (const b of Array.isArray(blocks) ? blocks : [blocks])
+                    if (groupNameFor(b.group || r.g) === gname) for (const d of b.d || []) out.add(`${month}-${String(d).padStart(2, '0')}`);
+            return out;
         };
         const transferTouched = new Set();
 
@@ -542,6 +560,11 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                 catch (e) { fail(name, 'lid kaliti', e); }
             }
             if (!want) {
+                // Jadvalda guruh ustuni bo'sh, lekin «Darslar» varag'ida ✓ bor — a'zoliksiz yozib bo'lmaydi; jim tashlanmaydi
+                for (const [month, blocks] of Object.entries(attendance[name] || attendance[r.n] || {}))
+                    for (const b of Array.isArray(blocks) ? blocks : [blocks]) if ((b.d || []).length)
+                        R.skipped.push({ name, month, reason: `davomat: jadvalda guruh ko'rsatilmagan (holat «${r.st}»), lekin ${b.group} davomatida ${b.d.length} ta ✓ — a'zolik yo'q, yozilmadi (rahbarga savol)`,
+                            dates: b.d.map(d => `${month}-${String(d).padStart(2, '0')}`) });
                 const live = lead.activeStudentId && members.some(x => x.student_id === lead.activeStudentId && x.status !== 'archived');
                 if (live) conflict(name, 'guruh', { sheet: '(guruhsiz)', crm: "CRM'da guruhda", note: 'tegilmadi' });
                 continue;
@@ -585,7 +608,12 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
             if (member && tr) {
                 const prev = mine.find(x => x.status === 'archived' && x.data?.transferTo === group.id && groupById.get(x.group_id)?.name === tr.from);
                 if (want === tr.to && prev) D.transfers.already.push({ name, from: tr.from, to: tr.to, date: member.start_date });
-                else D.transfers.skipped.push({ name, reason: want !== tr.to ? `jadvalda ${want}, qarorda ${tr.to}` : `${tr.to} guruhida allaqachon faol (o'tkazish izi yo'q) — tegilmadi` });
+                else {
+                    const live = mine.filter(x => x.status !== 'archived' && x.group_id !== group.id && isGroupName(anyGroupName.get(x.group_id))).map(x => anyGroupName.get(x.group_id));
+                    const why = want !== tr.to ? `jadvalda ${want}, qarorda ${tr.to}` : `${tr.to} guruhida allaqachon faol (o'tkazish izi yo'q)${live.length ? `, ${live.join(', ')} da ham faol` : ''} — tegilmadi`;
+                    D.transfers.skipped.push({ name, from: tr.from, to: tr.to, reason: why });
+                    conflict(name, 'guruh', { sheet: want, crm: [anyGroupName.get(member.group_id), ...live].join(', '), note: `rahbar qarori (o'tkazish) bajarilmadi: ${why}` });
+                }
             }
             if (!member) {
                 const otherLive = mine.filter(x => x.group_id !== group.id && x.status !== 'archived' && /^A-?\d+$/.test(groupById.get(x.group_id)?.name || ''));
@@ -639,14 +667,24 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                     const removedOld = [];
                     const { rows: oldMarks } = await client.query(`SELECT date::text AS date, status, marked_by, (marked_at AT TIME ZONE 'Asia/Tashkent')::date::text AS marked_day
                         FROM study_attendance WHERE group_id = $1 AND student_id = $2 AND date >= $3::date ORDER BY date`, [old.group_id, student.id, date]);
+                    // Faqat jadval INKOR qilgan import belgisi olinadi: jadvalda shu kuni eski guruhda ✓ yo'q va yangi guruhda ✓ bor.
+                    // Qolgani (tarix) saqlanadi; o'tkazish sanasidan keyin bo'lgani uchun a'zoliksiz qoladi — ziddiyat + xavfsiz sana taklifi.
+                    const oldSheet = sheetDates(name, r, tr.from), newSheet = sheetDates(name, r, want);
+                    const keptOld = [];
                     for (const ex of oldMarks) {
-                        if (fromImport(ex)) await removeImportMark(oldG, student, name, ex, `rahbar qarori: ${tr.from} → ${tr.to} o'tkazish (${date})`, removedOld);
-                        else conflict(name, 'davomat (eski guruh)', { group: tr.from, date: ex.date, crm: ex.status, by: ex.marked_by, note: "o'tkazishdan keyingi sana, import emas — tegilmadi" });
+                        const denied = !oldSheet.has(ex.date) && newSheet.has(ex.date);
+                        if (denied && fromImport(ex)) { await removeImportMark(oldG, student, name, ex, `rahbar qarori: ${tr.from} → ${tr.to} o'tkazish (${date}); jadvalda shu kuni ${want} da ✓`, removedOld); continue; }
+                        keptOld.push({ date: ex.date, status: ex.status, by: ex.marked_by });
+                        conflict(name, "davomat (o'tkazishdan keyin eski guruhda)", { group: tr.from, date: ex.date, crm: ex.status, by: ex.marked_by,
+                            note: `${denied ? 'jadval inkor qiladi, lekin import belgisi emas' : `jadval inkor qilmaydi (${want} da shu kuni ✓ yo'q)`} — saqlandi (tarix); eski a'zolik ${date} da yopilgani uchun bu belgi a'zoliksiz: davomat oynasi va ustoz maoshida (groupLessonFacts) hisobga olinmaydi` });
                     }
+                    const safeDate = keptOld.length ? sg.shiftDate(keptOld.map(x => x.date).sort().at(-1), 1) : '';
                     R.changes.transfers++;
                     D.transfers.done.push({ name, studentId: student.id, from: tr.from, to: tr.to, date, dateSource: tr.date ? 'qarorda berilgan' : `jadval: ${tr.to} dagi birinchi ✓`,
                         oldMemberId: old.id, oldStart: old.start_date, newMemberId: member.id, credit: moved.credit, voidedCharges: moved.voidedCharges,
-                        discounts: moved.carry.map(d => ({ price: d.price, from: d.from, until: d.until || '', reason: d.reason || '' })), removedOldMarks: removedOld });
+                        discounts: moved.carry.map(d => ({ price: d.price, from: d.from, until: d.until || '', reason: d.reason || '' })), removedOldMarks: removedOld,
+                        keptOldMarks: keptOld, ...(safeDate ? { safeDateSuggestion: safeDate, newGroupMarksBeforeSafeDate: [...newSheet].filter(d => d < safeDate).sort(),
+                            safeNote: `eski guruh belgilari a'zolik ichida qolishi uchun o'tkazish sanasi ${safeDate} bo'lishi kerak edi, lekin unda ${want} dagi ${[...newSheet].filter(d => d < safeDate).sort().join(', ') || '—'} belgilari a'zolikdan oldin qoladi — rahbar tanlagan sana standart qoldirildi` } : {}) });
                     out.actions.push(`${tr.from} → ${tr.to} o'tkazildi (${date})`);
                 }
                 if (tr && !otherLive.length) D.transfers.skipped.push({ name, from: tr.from, to: tr.to, reason: `${tr.from} da faol a'zolik yo'q — o'tkazilmadi (sinxron odatdagidek ishlaydi)` });
@@ -670,6 +708,7 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                 R.changes.studentsCreated++; out.actions.push("o'quvchi yaratildi");
             }
             usedStudent.add(student.id);
+            R.studentIds[name] = student.id;
             if (member) {
                 if (r.start && member.start_date !== dmy(r.start))
                     R.warnings.push(`${name}: boshlanish sanasi jadvalda ${dmy(r.start)}, CRM'da ${member.start_date} — tegilmadi`);
@@ -807,17 +846,17 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                     const rule = dayRules.get(`${g.name}|${month}`);
                     if (rule) ruleDone.add(`${g.name}|${month}`);
                     const lessons = sg.lessonDates(rule ? { ...g, weekdays: rule.weekdays } : g, month);
-                    for (const d of present) if (!lessons.includes(d)) {
-                        R.skipped.push({ name, reason: `davomat: ${d} — ${g.name} uchun dars kuni emas${rule ? ' (rahbar qarori jadvali bo\'yicha ham)' : ''}`, month });
-                        if (rule) D.attendanceDays.notLessonDay.push({ name, group: g.name, date: d });
-                    }
+                    // Jadval belgisi dars kuni tekshiruvidan qat'i nazar yoziladi (tarix); «kelmadi» faqat dars kunlariga
+                    const offDays = [...present].filter(d => !lessons.includes(d));
+                    if (rule) for (const d of offDays) D.attendanceDays.notLessonDay.push({ name, group: g.name, date: d });
                     const covering = d => mem.find(x => (!x.start_date || x.start_date <= d) && (!x.end_date || x.end_date >= d));
                     const sheetStart = dmy(r.start) || '';
                     const cur = await monthMarks(g, student, month);
                     if (rule) await cleanupWrongDays(g, month, lessons, student, name, cur, present);
                     const have = new Map(cur.map(x => [x.date, x]));
-                    for (const d of lessons) {
+                    for (const d of [...lessons, ...offDays].sort()) {
                         if (d > asOf || !lessonOver(g, d)) continue;
+                        const off = !lessons.includes(d);
                         const isP = present.has(d);
                         const cm = covering(d);
                         if (!cm) { if (isP) R.skipped.push({ name, reason: `davomat: ${d} a'zolik boshlanishidan oldin (${g.name})`, month }); continue; }
@@ -831,10 +870,12 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                                 VALUES ($1,$2,$3::date,$4,$5,now()) ON CONFLICT DO NOTHING`, [g.id, student.id, d, st, actorName]);
                             R.changes.attendanceAdded += res.rowCount;
                             if (rule) D.attendanceDays.added += res.rowCount;
+                            if (off) R.offDayMarks.push({ name, group: g.name, date: d, action: 'yozildi' });
                             continue;
                         }
                         const same = ex.status === st || (st === 'present' && ex.status === 'late') || (st === 'absent' && ex.status === 'excused');
-                        if (same) continue;
+                        if (same) { if (off) R.offDayMarks.push({ name, group: g.name, date: d, action: 'bor edi' }); continue; }
+                        if (off) R.offDayMarks.push({ name, group: g.name, date: d, action: fromSheet(ex.marked_by) ? 'yangilandi' : 'ziddiyat' });
                         if (!fromSheet(ex.marked_by)) { conflict(name, 'davomat', { group: g.name, date: d, sheet: st, crm: ex.status, by: ex.marked_by, note: "CRM'da belgilangan — saqlandi" }); continue; }
                         const res = await client.query(`UPDATE study_attendance SET status = $4, marked_by = $5, marked_at = now()
                             WHERE group_id = $1 AND student_id = $2 AND date = $3::date AND marked_by = $6`, [g.id, student.id, d, st, actorName, ex.marked_by]);

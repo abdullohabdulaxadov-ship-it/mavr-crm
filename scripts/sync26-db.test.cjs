@@ -489,8 +489,10 @@ test("Qaror 3: guruh o'tkazish CRM mantiqi bilan (sana — yangi guruhdagi birin
     const a10 = await K.gid('A10');
     await K.mark(T, T.g, '2026-11-17', 'present'); await K.mark(T, T.g, '2026-11-19', 'present');
     await K.mark(T, T.g, '2026-11-21', 'present', 'Ustoz', '2026-11-21T15:00:00+05:00');
+    await K.mark(T, T.g, '2026-11-24', 'absent'); // import, jadval inkor qilmaydi (A10 da 24 ✓ yo'q) — tarix sifatida qoladi
     const rows = [K.row(T, '10-guruh'), K.row(N, '10-guruh')];
-    const attendance = { [T.n]: { '2026-11': [{ group: '10-guruh', d: [18, 20] }] } };
+    // 19 (Pay) — A10 dars kuni emas, lekin jadvalda ✓: A10 ga yoziladi va A8 dagi 19 import belgisini inkor qiladi
+    const attendance = { [T.n]: { '2026-11': [{ group: '10-guruh', d: [18, 19, 20] }] } };
     const decisions = { transfers: [{ name: T.n, from: 'A8', to: 'A10' }, { name: N.n, from: 'A8', to: 'A10' }] };
     const run = (dryRun, dec = decisions) => sync.run({ rows, attendance, decisions: dec, asOf: '2026-11-21', dryRun });
 
@@ -509,9 +511,13 @@ test("Qaror 3: guruh o'tkazish CRM mantiqi bilan (sana — yangi guruhdagi birin
     assert.strictEqual((await K.q(`SELECT count(*)::int n FROM study_group_events WHERE student_id = $1 AND kind = 'member-transferred'`, [T.s]))[0].n, 1);
     const att = await K.q(`SELECT group_id, date::text d, status, marked_by FROM study_attendance WHERE student_id = $1 ORDER BY date`, [T.s]);
     assert.deepStrictEqual(att.map(a => [a.group_id === a10 ? 'A10' : 'A8', a.d, a.status]),
-        [['A8', '2026-11-17', 'present'], ['A10', '2026-11-18', 'present'], ['A10', '2026-11-20', 'present'], ['A8', '2026-11-21', 'present']],
-    "A8 19-noyabr (import, o'tkazishdan keyin) olindi; 21 (ustoz) saqlandi; jadval davomati A10 ga yozildi");
-    assert.ok(r.conflicts.some(c => c.kind === 'davomat (eski guruh)' && c.date === '2026-11-21'));
+        [['A8', '2026-11-17', 'present'], ['A10', '2026-11-18', 'present'], ['A10', '2026-11-19', 'present'], ['A10', '2026-11-20', 'present'],
+            ['A8', '2026-11-21', 'present'], ['A8', '2026-11-24', 'absent']],
+    "A8 19 (import, jadval inkor qiladi) olindi; 21 (ustoz) va 24 (import, jadval inkor qilmaydi) saqlandi; jadval davomati A10 ga (19 — dars kuni bo'lmasa ham) yozildi");
+    assert.ok(r.conflicts.some(c => c.kind === "davomat (o'tkazishdan keyin eski guruhda)" && c.date === '2026-11-21'));
+    assert.ok(r.conflicts.some(c => c.kind === "davomat (o'tkazishdan keyin eski guruhda)" && c.date === '2026-11-24'));
+    assert.strictEqual(D.done[0].safeDateSuggestion, '2026-11-25');
+    assert.ok(r.offDayMarks.some(x => x.name === T.n && x.date === '2026-11-19' && x.action === 'yozildi'));
     assert.strictEqual((await K.q(`SELECT count(*)::int n FROM study_group_events WHERE student_id = $1 AND kind = 'attendance' AND data->>'status' = '' AND data->>'source' = 'sync26'`, [T.s]))[0].n, 1);
     const again = await run(false);
     assert.strictEqual(again.totalChanges, 0, JSON.stringify(again.changes));
@@ -555,4 +561,36 @@ test('Qaror 4: guruh/oy dars kunlari jadval bo\'yicha — noto\'g\'ri kundagi IM
     assert.strictEqual((await run(false)).totalChanges, 0);
     await assert.rejects(sync.run({ rows, decisions: { attendanceDays: [{ group: 'A9', month: '2026-11', weekdays: [0] }] } }), e => e.status === 400);
     await assert.rejects(sync.run({ rows, decisions: { attendanceDays: [{ group: 'A99', month: '2026-11', weekdays: [1] }] } }), e => e.status === 400);
+});
+
+test("QA-9: qaytarish so'rovi bor import — skipped (ROLLBACK yo'q); boshqa kurs to'lovi «qo'lda» hisoblanmaydi; yangi guruhda qo'lda faol — ziddiyat; dars kuni bo'lmagan ✓ yoziladi", async () => {
+    const K = await qarorKit();
+    const R1 = await K.person('Rqaytar', 'A8'), C1 = await K.person('Ckurs', 'A8'), F1 = await K.person('Fikki', 'A8'), O1 = await K.person('Ooffday', 'A8');
+    await K.manualPay(R1, 660000, '2026-11-18'); const ir = await K.importPay(R1, 660000, '2026-11-18');
+    await pool.query(`INSERT INTO study_refund_requests (id, original_payment_id, student_id, group_id, member_id, amount, reason, requested_by)
+        VALUES ($1,$2,$3,$4,$5,1000,'sinov qaytarish','Kassir')`, [require('crypto').randomUUID(), ir, R1.s, R1.g, R1.m]);
+    // C1: qo'lda to'lov boshqa (A-guruh bo'lmagan, 2+6 bo'lmagan) kursda
+    const gR = `g_rus${Date.now()}`;
+    await pool.query(`INSERT INTO study_groups (id, data) VALUES ($1, $2::jsonb)`, [gR, JSON.stringify({ name: `Rus-${Date.now() % 1000}`, weekdays: [1, 3, 5], startDate: '2026-09-01', status: 'active' })]);
+    await pool.query(`INSERT INTO study_group_members (id, group_id, student_id, status, start_date, data) VALUES ($1,$2,$3,'active','2026-09-01','{}'::jsonb)`, [`m_r${C1.s}`, gR, C1.s]);
+    await pool.query(`INSERT INTO study_ledger (student_id, group_id, member_id, kind, amount, date, method, created_by) VALUES ($1,$2,$3,'payment',660000,'2026-11-18','card','Kassir')`, [C1.s, gR, `m_r${C1.s}`]);
+    const ic = await K.importPay(C1, 660000, '2026-11-18');
+    // F1: A8 da faol va A10 ga qo'lda allaqachon qo'shilgan
+    await pool.query(`INSERT INTO study_group_members (id, group_id, student_id, status, start_date, data) VALUES ($1,$2,$3,'active','2026-11-20','{"addedBy":"Admin"}'::jsonb)`, [`m_f10${F1.s}`, await K.gid('A10'), F1.s]);
+    const P = [{ month: '2026-11', amount: 660000, date: '18.11.2026' }];
+    const rows = [K.row(R1, '8-guruh', P), K.row(C1, '8-guruh', P), K.row(F1, '10-guruh'), K.row(O1, '8-guruh')];
+    // O1: A8 (Se/Pay/Sha), jadvalda 16-noyabr (Du) ✓ — dars kuni bo'lmasa ham yoziladi
+    const attendance = { [O1.n]: { '2026-11': [{ group: '8-guruh', d: [16, 17] }] } };
+    const r = await sync.run({ rows, attendance, asOf: '2026-11-21', dryRun: false,
+        decisions: { voidImportDuplicates: { month: '2026-11', names: [R1.n, C1.n] }, transfers: [{ name: F1.n, from: 'A8', to: 'A10' }] } });
+    assert.strictEqual(r.committed, true, JSON.stringify(r.errors));
+    const V = r.decisions.voidImportDuplicates;
+    assert.ok(V.skipped.some(x => x.name === R1.n && /qaytarish so'rovi/.test(x.reason)), JSON.stringify(V.skipped));
+    assert.ok(V.skipped.some(x => x.name === C1.n && /qo'lda kiritilgan to'lov yo'q/.test(x.reason)), JSON.stringify(V.skipped));
+    assert.strictEqual(Number((await K.q(`SELECT count(*) n FROM study_ledger WHERE id = ANY($1::bigint[]) AND voided_at IS NOT NULL`, [[ir, ic]]))[0].n), 0);
+    assert.ok(r.decisions.transfers.skipped.some(x => x.name === F1.n));
+    assert.ok(r.conflicts.some(c => c.name === F1.n && c.kind === 'guruh' && /A8/.test(c.crm)), JSON.stringify(r.conflicts.filter(c => c.name === F1.n)));
+    const om = await K.q(`SELECT date::text d, status FROM study_attendance WHERE student_id = $1 ORDER BY date`, [O1.s]);
+    assert.deepStrictEqual(om.map(x => `${x.d.slice(8)} ${x.status}`), ['16 present', '17 present', '19 absent', '21 absent']);
+    assert.ok(r.offDayMarks.some(x => x.name === O1.n && x.date === '2026-11-16'));
 });
