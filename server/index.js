@@ -240,7 +240,8 @@ app.use(express.json({
 
 // Yangilanish ogohlantirishi: ochiq CRM sahifalari o'z versiyasini shu bilan
 // solishtiradi (js/update-check.js, server/services/clientVersion.js).
-const { getClientVersion } = require('./services/clientVersion');
+const { getClientVersion, setIndexHtmlProvider } = require('./services/clientVersion');
+const { createStaticAssets } = require('./services/staticAssets');
 app.get('/api/version', (req, res) => {
     res.set('Cache-Control', 'no-store');
     let release = null;
@@ -455,12 +456,24 @@ app.use((req, res, next) => {
     next();
 });
 
+// Statik fayllar keshi va production bundle (server/services/staticAssets.js):
+// HTML'dagi .js/.css havolalari ?v=<mazmun xeshi> bilan yuboriladi → shunday so'rovlar
+// `immutable`; HTML, versiyasiz va eskirgan ?v= — `no-cache`. Production'da index.html
+// CSS'i bitta, JS'i ikki bundle'ga yig'iladi (CRM_ASSET_BUNDLE=0 — alohida fayllar).
+const staticAssets = createStaticAssets({ root: ROOT, blocked: YOPIQ_YOLLAR });
+staticAssets.ensureBundle();
+setIndexHtmlProvider(staticAssets.indexHtml);
+
 // Telefondan kirilganda CRM sahifalari o'rniga Jamoa App (/jamoa) ochiladi.
 // Kompyuter versiyasi kerak bo'lsa: ?desktop=1 (cookie bilan eslab qolinadi), qaytarish: ?desktop=0.
 const TELEFON_UA = /iPhone|iPod|Android.*Mobile|Windows Phone|Opera Mini|IEMobile/i;
 const CRM_SAHIFALAR = /^\/(index(\.html)?|login(\.html)?)?$/i;
 app.use((req, res, next) => {
     if (req.method !== 'GET' || !CRM_SAHIFALAR.test(req.path)) return next();
+    // Faqat sahifaga o'tish (navigatsiya) yo'naltiriladi. fetch('/index.html') — masalan Jamoa
+    // App mijoz versiyasini hisoblashi (js/jamoa/core.js) — haqiqiy index.html'ni olishi kerak.
+    const mode = req.headers['sec-fetch-mode'];
+    if (mode && mode !== 'navigate') return next();
     if (req.query.desktop === '1') {
         res.cookie('crm_desktop', '1', { maxAge: 365 * 864e5, sameSite: 'lax' });
         return next();
@@ -476,28 +489,23 @@ app.use((req, res, next) => {
     next();
 });
 
+app.use(staticAssets.htmlMiddleware);
+app.use(staticAssets.bundleMiddleware);
 app.use(express.static(ROOT, {
     index: false,
     extensions: ['html'],
-    setHeaders: (res, filePath) => {
-        // CRM'ning JS/CSS fayllari tez-tez yangilanadi, lekin index.html'dagi
-        // versiya so'rov-satri (?v=...) har safar qo'lda oshirilishi shart emas —
-        // brauzer har doim serverdan tekshirib olsin (ETag orqali tez, keshsiz
-        // "304 o'zgarmagan" javobi kifoya), aks holda foydalanuvchi eski JS'ni
-        // keshdan olib, yangi funksiyalarni ko'ra olmay qoladi.
-        if (/\.(js|css|html)$/.test(filePath)) {
-            res.setHeader('Cache-Control', 'no-cache');
-        }
-    }
+    // JS/CSS: ?v= faylning hozirgi mazmun xeshiga teng bo'lsa — immutable (1 yil), aks holda
+    // no-cache (ETag bilan 304). ?v= qiymatini HTML'ga server o'zi qo'yadi, qo'lda oshirish shart emas.
+    setHeaders: staticAssets.staticHeaders,
 }));
 app.get('/', (req, res) => {
     res.setHeader('Cache-Control', 'no-cache');
-    res.sendFile(path.join(ROOT, 'login.html'));
+    res.type('html').send(staticAssets.renderHtml('login'));
 });
 
 // Public shell contains no student data; the private API authenticates every read.
 app.get('/students/:id', createStudentShell({
-    template: fs.readFileSync(path.join(ROOT, 'student-profile.html'), 'utf8'),
+    template: staticAssets.versionHtml(fs.readFileSync(path.join(ROOT, 'student-profile.html'), 'utf8')),
     getClientVersion,
 }));
 

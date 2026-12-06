@@ -30,17 +30,35 @@ function versionFromAssetUrls(urls) {
     return list.length ? fnv1a32(list.join('|')) : '';
 }
 
+// Server index.html'ni o'zgartirib yuborsa (server/services/staticAssets.js: ?v=<mazmun xeshi>,
+// production'da bundle) — versiya brauzer AYNAN oladigan HTML'dan hisoblanishi shart.
+let indexHtmlProvider = null;
+let providerCache = { html: null, version: '' };
+function setIndexHtmlProvider(fn) { indexHtmlProvider = typeof fn === 'function' ? fn : null; providerCache = { html: null, version: '' }; }
+function versionFromHtml(html) {
+    const urls = [];
+    const re = /\s(?:src|href)="([^"]*\?v=[^"]*)"/g;
+    let m;
+    while ((m = re.exec(html))) urls.push(m[1]);
+    return versionFromAssetUrls(urls);
+}
+
 // index.html o'zgarmagan bo'lsa (mtime va hajm bir xil) — keshdagi qiymat
 function getClientVersion() {
+    if (indexHtmlProvider) {
+        try {
+            const html = indexHtmlProvider();
+            if (typeof html === 'string') {
+                if (html !== providerCache.html) providerCache = { html, version: versionFromHtml(html) };
+                return providerCache.version;
+            }
+        } catch { /* diskdagi fayldan hisoblanadi */ }
+    }
     try {
         const st = fs.statSync(INDEX_HTML);
         if (st.mtimeMs !== cache.mtimeMs || st.size !== cache.size) {
             const html = fs.readFileSync(INDEX_HTML, 'utf8');
-            const urls = [];
-            const re = /\s(?:src|href)="([^"]*\?v=[^"]*)"/g;
-            let m;
-            while ((m = re.exec(html))) urls.push(m[1]);
-            cache = { mtimeMs: st.mtimeMs, size: st.size, version: versionFromAssetUrls(urls) };
+            cache = { mtimeMs: st.mtimeMs, size: st.size, version: versionFromHtml(html) };
         }
         return cache.version;
     } catch {
@@ -59,4 +77,4 @@ function clientVersionRequired(req, res, next) {
     return res.status(409).json({ error: OUTDATED_MESSAGE, code: 'CLIENT_OUTDATED', version: current });
 }
 
-module.exports = { getClientVersion, versionFromAssetUrls, fnv1a32, clientVersionRequired, OUTDATED_MESSAGE };
+module.exports = { getClientVersion, setIndexHtmlProvider, versionFromHtml, versionFromAssetUrls, fnv1a32, clientVersionRequired, OUTDATED_MESSAGE };

@@ -6,7 +6,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --test scripts/leads-v2.test.cjs scripts/twosix-books.test.cjs scripts/salary-rooms.test.cjs scripts/hr-penalties.test.cjs scripts/kommunal-office.test.cjs scripts/expenses-v2.test.cjs scripts/attendance-tz.test.cjs scripts/attendance-days.test.cjs scripts/team-avatar.test.cjs scripts/perf-sync.test.cjs scripts/student-avatar.test.cjs scripts/student-extra-merge.test.cjs scripts/student-login-limit.test.cjs scripts/bot-student-groups.test.cjs scripts/analytics.test.cjs",
+    "test": "node --test scripts/leads-v2.test.cjs scripts/twosix-books.test.cjs scripts/salary-rooms.test.cjs scripts/hr-penalties.test.cjs scripts/kommunal-office.test.cjs scripts/expenses-v2.test.cjs scripts/attendance-tz.test.cjs scripts/attendance-days.test.cjs scripts/team-avatar.test.cjs scripts/perf-sync.test.cjs scripts/student-avatar.test.cjs scripts/student-extra-merge.test.cjs scripts/student-login-limit.test.cjs scripts/bot-student-groups.test.cjs scripts/analytics.test.cjs scripts/static-assets.test.cjs",
     "lint": "node scripts/lint.cjs",
     "test:schools": "node --test scripts/schools.test.cjs",
     "test:school-finance": "node --test scripts/school-finance.test.cjs scripts/school-finance-api.test.cjs scripts/school-finance-projection.test.cjs scripts/school-finance-ui.test.cjs scripts/school-finance-controller.test.cjs",
@@ -20,6 +20,7 @@
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
+    "esbuild": "^0.25.12",
     "express": "^4.22.3",
     "express-rate-limit": "^8.5.2",
     "helmet": "^8.2.0",
