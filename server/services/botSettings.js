@@ -44,6 +44,9 @@ const DEFAULT_BOT_SETTINGS = {
         // Jamoa guruhlariga (botTeamVibes.js): sotuv guruhi kayfiyati + Family, kun/hafta/oy yetakchilari — o'chiq
         teamVibes: false, teamAwards: false,
         // botTeamOps.js: Ustozlar guruhi, guruh nazorati, ishdan ketganlarni chiqarish, sotuv murabbiyi, ROP jonli
+        // botStudentMsgs.js (studentAbsence va studentPayment yuqorida — endi shu modulda ishlaydi)
+        studentHomework: false, studentGrade: false, studentTrial: false, studentMonth: false, parentWeekly: false,
+        groupExamTop: false, groupSchedule: false, groupMonth: false,
         teachersNewStudent: false, teachersAttendance: false, groupWatch: false, offboard: false, salesCoach: false, ropLive: false,
     },
     updatedAt: '',
