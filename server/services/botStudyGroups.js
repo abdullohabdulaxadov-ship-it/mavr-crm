@@ -131,10 +131,10 @@ async function jobAttendance(ctx, groups) {
 async function jobHomework(ctx, groups) {
     if (!groups.length) return 0;
     const byId = new Map(groups.map(g => [g.id, g]));
-    // Faqat yangi vazifalar (3 soat ichida, o'chirib qo'yishga 2 daqiqa vaqt) — sozlama yoqilganda eski arxiv guruhga to'kilmaydi
+    // Faqat yangi vazifalar (30 daqiqa ichida, o'chirib qo'yishga 2 daqiqa vaqt) — sozlama yoqilganda eski arxiv guruhga to'kilmaydi
     const { rows } = await pool.query(`SELECT id, group_id, title, url, description, to_char(due_date, 'YYYY-MM-DD') AS due
         FROM study_materials WHERE kind = 'homework' AND deleted_at IS NULL AND group_id = ANY($1::text[])
-          AND created_at > now() - interval '3 hours' AND created_at < now() - interval '2 minutes' ORDER BY id`, [[...byId.keys()]]);
+          AND created_at > now() - interval '30 minutes' AND created_at < now() - interval '2 minutes' ORDER BY id`, [[...byId.keys()]]);
     let n = 0;
     for (const m of rows) {
         const g = byId.get(m.group_id);
