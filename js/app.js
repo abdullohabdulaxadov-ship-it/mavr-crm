@@ -15829,6 +15829,8 @@ const BOT_NOTIFY_LABELS = {
     assistantSessions: "Yordamchi ustozga: yangi yozilish, bekor, eslatma",
     studyLessonReminder: "O'quv guruhiga: dars eslatmasi", studyAttendance: "O'quv guruhiga: davomat natijasi (faqat sonlar)",
     studyHomework: "O'quv guruhiga: yangi uy vazifasi", studyRating: "O'quv guruhiga: hafta yulduzlari (shanba 18:00, coin)",
+    teamVibes: "Jamoa kayfiyati (sotuv guruhi: tong, latifa, qaynoq soat; Family: juma, yangi xodim)",
+    teamAwards: "Sotuv yetakchilari (20:30 kun, shanba hafta, oy oxiri — faqat ism va bitimlar soni)",
 };
 const _bot = { status: null, users: [], groups: [], loading: false };
 
