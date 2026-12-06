@@ -132,7 +132,7 @@ router.get('/day', async (req, res) => {
         const grouped = groupMarks(await loadMarks(date, date, linked.map(s => s.trackId)));
         const rows = linked.map(s => {
             const summary = daySummary(s, grouped, date, now, settings.dedupeSeconds, dataSince);
-            return { employee: publicEmployee(s), schedule: s.schedule, scheduleText: scheduleText(s.schedule), summary };
+            return { employee: publicEmployee(s), schedule: summary.schedule, scheduleText: scheduleText(summary.schedule), summary };
         }).sort((a, b) => (LIVE_ORDER.indexOf(a.summary.liveStatus) - LIVE_ORDER.indexOf(b.summary.liveStatus)) || a.employee.name.localeCompare(b.employee.name));
         res.json({
             date,
@@ -169,7 +169,7 @@ router.get('/range', async (req, res) => {
                 if (status === 'late' && summary.result !== 'late') continue;
                 if (status === 'absent' && summary.result !== 'absent') continue;
                 const { marks, schedule, ...rest } = summary;
-                rows.push({ employeeId: s.id, scheduleText: scheduleText(s.schedule), ...rest, marksCount: marks.length });
+                rows.push({ employeeId: s.id, scheduleText: scheduleText(schedule), ...rest, marksCount: marks.length });
             }
         }
         res.json({ from, to, today: now.date, dataSince, employees: linked.map(publicEmployee), rows });

@@ -227,13 +227,13 @@ async function jobPreWork(ctx) {
     let count = 0;
     for (const row of board.rows) {
         const s = row.summary;
-        const start = hhmmToMinutes(row.employee.schedule?.start);
+        const start = hhmmToMinutes(s.schedule?.start);
         if (start === null || s.isDayOff || s.onLeave || s.firstIn) continue;
         if (!(ctx.now.minutes >= start - before && ctx.now.minutes < start)) continue;
         if (await penalties.isExcusedDay(row.employee.id, ctx.now.date)) continue;
         const user = await ident.recipientByEmployeeId(row.employee.id);
         if (!user) continue;
-        if (await sendOnce('pre-work', `${ctx.now.date}:${row.employee.id}`, user, preWorkText(before, row.employee.schedule.start))) count += 1;
+        if (await sendOnce('pre-work', `${ctx.now.date}:${row.employee.id}`, user, preWorkText(before, s.schedule.start))) count += 1;
     }
     return count;
 }
@@ -253,7 +253,7 @@ async function jobLateArrivals(ctx) {
         // xabar esa faqat botga ulanganlarga ketadi
         const penalty = await penalties.recordLatePenalty({ employeeId: row.employee.id,
             date: ctx.now.date, minutes: s.lateMinutes, rule: ctx.settings.penalties,
-            note: `Kelgan vaqt ${s.firstIn}, ish boshlanishi ${row.employee.schedule.start}` })
+            note: `Kelgan vaqt ${s.firstIn}, ish boshlanishi ${s.schedule.start}` })
             .catch(error => { console.warn('[late-penalty] yozilmadi:', error.code || error.message); return null; });
         const user = await ident.recipientByEmployeeId(row.employee.id);
         if (!user) continue;
@@ -261,7 +261,7 @@ async function jobLateArrivals(ctx) {
         const lines = [
             `⚠️ <b>Bugun ishga ${s.lateMinutes} daqiqa kechikdingiz</b>`,
             '',
-            `Kelgan vaqt: <b>${s.firstIn}</b> · ish boshlanishi: ${row.employee.schedule.start}`,
+            `Kelgan vaqt: <b>${s.firstIn}</b> · ish boshlanishi: ${s.schedule.start}`,
         ];
         if (amount > 0) {
             const nth = await penalties.employeeMonth(row.employee.id, ctx.now.date.slice(0, 7))
