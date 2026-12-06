@@ -114,7 +114,7 @@ export function appLogin(id, name = '') {
 // ── J-AdminHome2: rahbariyat bosh sahifasining pastki qismi ────────────────
 export function adminHome2() {
   const L = Object.values(store.state.leads || {}).flat();
-  const ST = [['yangi-lidlar', 'Yangi lidlar'], ['boglanishga-urinilmoqda', "Urinilmoqda"], ['malumot-berildi', "Ma'lumot berildi"], ['level-testga-yozildi', 'Level Testga yozildi'], ['kelmadi', 'Kelmadi'], ['test-topshirdi', 'Test topshirdi'], ['sinov-darsida', 'Sinov darsida'], ['tolov-jarayonida', "To'lov jarayonida"], ['tolov-yopildi', "To'lov yopildi"]];
+  const ST = [['yangi-lidlar', 'Yangi lidlar'], ['boglanishga-urinilmoqda', "Urinilmoqda"], ['malumot-berildi', "Bog'lanildi"], ['level-testga-yozildi', 'Tashrifga yozildi'], ['kelmadi', 'Kelmadi'], ['test-topshirdi', 'Test topshirdi'], ['sinov-darsida', 'Sinov darsida'], ['tolov-jarayonida', "To'lov jarayonida"], ['tolov-yopildi', "To'lov yopildi"]];
   const cnt = id => L.filter(l => l.status === id).length; const mx = Math.max(1, ...ST.map(([id]) => cnt(id)));
   const mk = monthKey(); const prev = iso(new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1)).slice(0, 7);
   const won = m => L.filter(l => l.status === 'tolov-yopildi' && String(l.paymentClosedSurvey?.closedDate || l.closedDate || '').slice(0, 7) === m).length;

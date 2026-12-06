@@ -96,8 +96,8 @@ const STATUS_EMOJI = {
 };
 const STAGE_LABELS = {
     'yangi-lidlar': 'Yangi lid', 'boglanishga-urinilmoqda': "Urinilmoqda",
-    boglanildi: "Bog'lanildi", 'malumot-berildi': "Ma'lumot berildi",
-    'level-testga-yozildi': 'Level testga yozildi', 'testga-yozildi': 'Testga yozildi',
+    boglanildi: "Bog'lanildi", 'malumot-berildi': "Bog'lanildi",
+    'level-testga-yozildi': 'Tashrifga yozildi', 'testga-yozildi': 'Testga yozildi',
     kelmadi: 'Kelmadi', 'testga-kelmadi': 'Testga kelmadi', 'test-topshirdi': 'Test topshirdi',
     'yonalish-tanlandi': "Yo'nalish tanlandi", 'sinov-darsida': 'Sinov darsida',
     'qaror-jarayonida': 'Qaror jarayonida', 'tolov-kutilyapti': "To'lov kutilyapti",

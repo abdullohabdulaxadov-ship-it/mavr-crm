@@ -12,8 +12,8 @@
 const LANGUAGE_STAGES = [
     { id: 'yangi-lidlar', label: 'Yangi lidlar' },
     { id: 'boglanishga-urinilmoqda', label: "Urinilmoqda" },
-    { id: 'malumot-berildi', label: "Ma'lumot berildi" },
-    { id: 'level-testga-yozildi', label: 'Level Testga yozildi' },
+    { id: 'malumot-berildi', label: "Bog'lanildi" },
+    { id: 'level-testga-yozildi', label: 'Tashrifga yozildi' },
     { id: 'kelmadi', label: 'Kelmadi' },
     { id: 'test-topshirdi', label: 'Test topshirdi' },
     { id: 'yonalish-tanlandi', label: "Yo'nalish tanlandi" },

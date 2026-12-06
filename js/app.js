@@ -18005,7 +18005,7 @@ function englishInfoStepNeeded(lang, toStatus, lead) {
 // Maktab ma'lumotlari (18-vazifa) qat'iy to'liq bo'lmasa — shu oynaning o'zida so'raladi.
 // Javob lead.englishSurvey ga yoziladi; eski «Bog'lanildi» anketasi (connectedSurvey) va
 // «Ma'lumot berildi» ro'yxati o'zgarishsiz keyin so'raladi.
-const ENGLISH_SURVEY_STAGE_LABEL = "Ma'lumot berildi";
+const ENGLISH_SURVEY_STAGE_LABEL = "Bog'lanildi";
 const ENGLISH_SURVEY_OTHER = 'Boshqa';
 const ENGLISH_SURVEY_ADDRESS_MAX = 200;
 const ENGLISH_SURVEY_WHERE_OTHER_MAX = 120;
@@ -18369,7 +18369,7 @@ function openLeadEnglishSurveyEditor(lang, leadId) {
 // berildimi» — «Yo'q» bo'lsa ustunga o'tkazilmaydi. «Level Testga yozildi» va keyingi
 // bosqichlarda (muvaffaqiyatsiz/sifatsizdan tashqari) test ma'lumoti hali bo'lmasa so'raladi.
 const ENGLISH_TEST_STAGE = 'level-testga-yozildi';
-const ENGLISH_TEST_STAGE_LABEL = 'Level Testga yozildi';
+const ENGLISH_TEST_STAGE_LABEL = 'Tashrifga yozildi';
 const ENGLISH_TEST_VIEW_TITLE = "Level Testga yozildi — test ma'lumotlari";
 const ENGLISH_TEST_ADDRESS_NOT_EXPLAINED_ERROR = "Manzil tushuntirib berilmagan — lidni «Level Testga yozildi» ustuniga o'tkazib bo'lmaydi. Avval manzilni tushuntiring.";
 const ENGLISH_TEST_COMPANIONS = [
@@ -28952,8 +28952,8 @@ const LEAD_COLUMN_SETS = {
     english: [
         ['yangi-lidlar',            'Yangi lidlar'],
         ['boglanishga-urinilmoqda', "Urinilmoqda"],
-        ['malumot-berildi',         "Ma'lumot berildi"],
-        ['level-testga-yozildi',    'Level Testga yozildi'],
+        ['malumot-berildi',         "Bog'lanildi"],
+        ['level-testga-yozildi',    'Tashrifga yozildi'],
         ['kelmadi',                 'Kelmadi'],
         ['test-topshirdi',          'Test topshirdi'],
         ['yonalish-tanlandi',       "Yo'nalish tanlandi"],
@@ -28967,8 +28967,8 @@ const LEAD_COLUMN_SETS = {
     russian: [
         ['yangi-lidlar',            'Yangi lidlar'],
         ['boglanishga-urinilmoqda', "Urinilmoqda"],
-        ['malumot-berildi',         "Ma'lumot berildi"],
-        ['level-testga-yozildi',    'Level Testga yozildi'],
+        ['malumot-berildi',         "Bog'lanildi"],
+        ['level-testga-yozildi',    'Tashrifga yozildi'],
         ['kelmadi',                 'Kelmadi'],
         ['test-topshirdi',          'Test topshirdi'],
         ['yonalish-tanlandi',       "Yo'nalish tanlandi"],

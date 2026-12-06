@@ -78,7 +78,7 @@ function contactFail(l, st = 'boglanishga-urinilmoqda') {
 const INFO_Q = [['platform', 'Platforma tushuntirildimi?'], ['price', 'Narx aytildimi?'], ['format', 'Format aytildimi?'], ['terms', 'Natija, kafolat va muddat, shartnoma haqida aytildimi?'], ['trial', 'Sinov darsi taklif qilindimi?']];
 function infoProvided(l, st = 'malumot-berildi') {
   const sv = l.englishSurvey || l.connectedSurvey || {};
-  open(`${head(l, "Ma'lumot berildi")}
+  open(`${head(l, "Bog'lanildi")}
     <div style="font-size:13px;font-weight:700">Til darajasi</div>${chipRow('lv', [['0 dan', '0 dan'], ["Boshlang'ich", "Boshlang'ich"], ["O'rta", "O'rta"], ['Yuqori', 'Yuqori']], sv.level || '')}
     <div style="font-size:13px;font-weight:700">Arizani kim qoldirgan</div>${chipRow('who', [["O'zi", "O'zi"], ['Ota-onasi', 'Ota-onasi']], sv.who || '')}
     <div class="grid2">${field('Yoshi', `id="age" type="number" min="5" max="80" value="${esc(sv.age || '')}"`)}${select('Jinsi', [['', '—'], ['Qiz', 'Qiz'], ["O'g'il", "O'g'il"]], sv.gender || '', 'id="gen"')}</div>
