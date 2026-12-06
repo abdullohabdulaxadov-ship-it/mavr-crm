@@ -41,7 +41,7 @@ async function home() {
       ${tl ? `<div style="background:rgba(255,255,255,.08);border-radius:14px;padding:10px 12px;color:#fff">${tl}</div>` : ''}
       ${kb('in', true)}<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${kb('break')}${kb('out')}</div></div>
     <div style="text-align:center;font-size:12.5px;color:${C.muted}">Har belgi: yuz + Mavr binosi lokatsiyasi · kechikish (+5 daq): oyda 1-chi 30 000, keyingilari 50 000</div>
-    ${card(row(tile('wallet', C.brand, T.brand, 36), 'Mening maoshim', '', chev(), '#/salary') + row(tile('brief', C.warn, T.warn, 36), "Ruxsat so'rash", '', chev(), '#/leave') + row(tile('alert', C.bad, T.bad, 36), 'Jarimalarim', '', chev(), '#/my-penalties'), 'tight')}`);
+    ${card(row(tile('wallet', C.brand, T.brand, 36), 'Mening maoshim', '', chev(), '#/salary') + row(tile('brief', C.warn, T.warn, 36), "Ruxsat so'rash", 'kelmaslik · kech qolish', chev(), '#/ruxsat') + row(tile('alert', C.bad, T.bad, 36), 'Jarimalarim', '', chev(), '#/my-penalties'), 'tight')}`);
   root.querySelectorAll('[data-k]').forEach(b => b.onclick = () => (me.selfReport && b.dataset.k !== 'break' ? selfTime(b.dataset.k, me) : check(b.dataset.k, me)));
 }
 

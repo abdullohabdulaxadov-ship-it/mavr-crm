@@ -103,6 +103,11 @@ test('Face ID real oqim', async () => {
         assert.equal((await flow.status(pool, sales, at(1, 12, 10))).trip, null);
 
         // C3) javob so'raganman: Face + GPS; jarima yo'q, rahbariyat tasdiqlasa — ta'til kabi
+        // Rahbar qarori: oldindan tasdiqlangan ruxsat bo'lmasa — «Javob so'raganman» yo'q
+        await assert.rejects(act(teacher, 70, at(1, 9, 39), { action: 'leave_claimed', location: SCHOOL }), { code: 'no_permit' });
+        await require('../server/services/ruxsat').initSchema(pool);
+        await pool.query("DELETE FROM staff_permits WHERE employee_id='e-rf-t'");
+        await pool.query("INSERT INTO staff_permits(id,employee_id,kind,dates,reason,status) VALUES('rf-perm','e-rf-t','absent',ARRAY['2026-12-01']::date[],'Kasal','approved')");
         await assert.rejects(act(teacher, 70, at(1, 9, 40), { action: 'leave_claimed', location: null }), { code: 'no_location' });
         const lc = await act(teacher, 70, at(1, 9, 41), { action: 'leave_claimed', location: SCHOOL, note: 'Kasalman' });
         assert.equal(lc.ok, true); assert.match(lc.message, /jarima yozilmaydi/);

@@ -21,6 +21,8 @@ import { impersonationBar } from './screens/hrflow.js';
 import './screens/staff.js';
 import './screens/finance.js';
 import './screens/misc.js';
+import './screens/ruxsat.js';
+window.MavrApi = api; // js/ruxsat-lock.js (majburiy izoh / kun oxiri oynasi) shu orqali so'raydi
 
 // Har kabinet pastki menyusi — yagona konfiguratsiyadan (js/roleMenu.js → JAMOA_TABS)
 export const TABS = Object.fromEntries(Object.entries(CAB_TO_ROLE).map(([cab, key]) => [cab, window.MAVR_ROLE_MENU.JAMOA_TABS[key]]));

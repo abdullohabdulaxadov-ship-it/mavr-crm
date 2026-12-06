@@ -384,6 +384,7 @@ if (task9CashEnabled) {
 app.use('/api/penalties', penaltiesRoutes);
 app.use('/api/salaries', salaryRoutes);
 app.use('/api/leaves', leavesRoutes);
+app.use('/api/ruxsat', require('./routes/ruxsat'));
 app.use('/api/attendance', attendanceRoutes);
 app.use('/api/face-attendance', faceAttendanceRoutes);
 app.use('/api/bot', botWebhookRoutes);

@@ -125,13 +125,15 @@ async function status(pool, user, now = new Date()) {
     const lastMark = sm?.marks?.slice(-1)[0] || null;
     const inside = lastMark && lastMark.status !== 'out';
     const schedText = st != null ? `${sch.start}–${sch.end}` : '';
+    // Rahbar qarori (2026-12-07): «Javob so'raganman» faqat bugunga OLDINDAN tasdiqlangan ruxsat bo'lsa
+    const permitToday = await require('../ruxsat').hasApprovedAbsent(pool, emp.id, t.tashkentDate(now));
 
     let card;
     if (sm?.lastOut && !inside) card = { tone: 'muted', title: `Ish kuni yakunlandi (Ketdim ${sm.lastOut})`, sub: schedText ? `Grafik ${schedText}` : '' };
     else if (trip) card = { tone: 'vio', title: `Ish safarida · ${trip.note}`, sub: `Keldim ${sm?.firstIn || trip.clock} · safar` };
     else if (sm?.firstIn && sm.lateMinutes > 0) card = { tone: 'warn', title: `Bugun kechikdingiz (${sm.lateMinutes} daq)`, sub: `Keldim ${sm.firstIn}${schedText ? ` · grafik ${schedText}` : ''}` };
     else if (sm?.firstIn) card = { tone: 'ok', title: 'Siz hozir ishdasiz — hammasi joyida ✓', sub: `Keldim ${sm.firstIn}${schedText ? ` · grafik ${schedText}` : ''}` };
-    else if (off) card = { tone: 'muted', title: sm?.onLeave ? 'Bugun ta’tildasiz' : 'Bugun dam olish kuni', sub: '' };
+    else if (off) card = { tone: 'muted', title: sm?.onLeave ? (permitToday ? 'Bugun ruxsatdasiz' : 'Bugun ta’tildasiz') : 'Bugun dam olish kuni', sub: '' };
     else if (claim?.kind === 'leave_claimed') card = { tone: 'brand', title: claim.review_state === 'approved' ? 'Bugun javob olingan' : 'Javob so‘ragansiz — rahbariyat ko‘rib chiqadi', sub: `Qayd ${claim.clock}` };
     else if (claim) card = { tone: 'bad', title: 'Bugun ishda emassiz (ruxsatsiz)', sub: `Qayd ${claim.clock}` };
     else if (phase === 'before') card = { tone: 'brand', title: `Ish ${sch.start} da boshlanadi`, sub: `Hozir ${t.tashkentClock(now)}` };
@@ -158,7 +160,7 @@ async function status(pool, user, now = new Date()) {
         lunch: lastMark?.status === 'break',
         trip: trip ? { note: trip.note, at: trip.clock, lat: trip.lat, lng: trip.lng } : null,
         claim: claim ? { kind: claim.kind, state: claim.review_state, at: claim.clock } : null,
-        card, ask, lock: ask === 'start', canTrip: canTrip(user),
+        card, ask, lock: ask === 'start', canTrip: canTrip(user), permitToday,
     };
 }
 
@@ -202,7 +204,7 @@ async function actionLocked(pool, analyzer, user, emp, act, body, meta) {
     const flows = await flowsOf(pool, emp.id, date);
     const count = flows.length;
     if (count >= 60) throw err(429, 'Bugungi javoblar soni tugadi. Rahbariyat bilan bog‘laning');
-    if (st.phase === 'off' && act !== 'after_working') throw err(409, 'Bugun dam olish kuni', 'day_off');
+    if (st.phase === 'off' && act !== 'after_working' && !(act === 'leave_claimed' && st.permitToday)) throw err(409, 'Bugun dam olish kuni', 'day_off');
 
     if (act === 'early_outside') {
         if (st.in) throw err(409, 'Siz allaqachon «Keldim» belgilagansiz', 'wrong_order');
@@ -222,11 +224,12 @@ async function actionLocked(pool, analyzer, user, emp, act, body, meta) {
         if (st.claim) throw err(409, 'Bugungi holat allaqachon qayd etilgan', 'already');
         const id = await addFlow(pool, emp, 'absent_unexcused', now);
         await notifyManagers(`⚠️ <b>${escHtml(emp.name)}</b> bugun ishda emas — ruxsatsiz (${t.tashkentClock(now)}).`);
-        return { ok: true, id, message: 'Holat qayd etildi. Ertaga kutamiz!' };
+        return { ok: true, id, message: 'Holat qayd etildi. Kun oxirida rahbariyat ko‘rib chiqadi — ruxsat bo‘lmasa 100 000 so‘m jarima.' };
     }
     if (act === 'leave_claimed') {
         if (st.in) throw err(409, 'Siz allaqachon «Keldim» belgilagansiz', 'wrong_order');
         if (st.claim) throw err(409, 'Bugungi holat allaqachon qayd etilgan', 'already');
+        if (!st.permitToday) throw err(409, 'Bugunga oldindan tasdiqlangan ruxsat yo‘q — «Ruxsatsiz kelmadim» ni tanlang', 'no_permit');
         const loc = gps(body?.location);
         if (!loc) throw err(400, rules.reasonText('no_location'), 'no_location');
         const r = await faceOrFail(pool, analyzer, emp, body, now);
