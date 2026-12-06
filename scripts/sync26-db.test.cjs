@@ -429,12 +429,13 @@ const qarorKit = async () => {
     const manualPay = (x, amount, date, method = 'card') => pool.query(`INSERT INTO study_ledger (student_id, group_id, member_id, kind, amount, date, method, note, created_by)
         VALUES ($1,$2,$3,'payment',$4,$5,$6,'','Kassir')`, [x.s, x.g, x.m, amount, date, method]);
     // import yozgani: Yonda + kassa operatsiyasi + chek (kassa triggerlari bilan bitta tranzaksiyada)
-    const importPay = async (x, amount, date, at = '2026-12-03T14:32:00+05:00', note = "2+6 — noyabr to'lovi (Yonda orqali)") => {
+    const importPay = async (x, amount, date, at = '2026-12-03T14:32:00+05:00', note = "2+6 — noyabr to'lovi (Yonda orqali)", journal = true) => {
         const c = await pool.connect();
         try {
             await c.query('BEGIN');
             const { rows: [e] } = await c.query(`INSERT INTO study_ledger (student_id, group_id, member_id, kind, amount, date, method, note, created_by, created_at)
                 VALUES ($1,$2,$3,'payment',$4,$5,'yonda',$6,$7,$8::timestamptz) RETURNING id::text`, [x.s, x.g, x.m, amount, date, note, IMPORT, at]);
+            if (!journal) { await c.query('COMMIT'); return e.id; } // kassa jurnalidan tashqari import yozuvi
             await c.query(`INSERT INTO study_cash_operations(ledger_id,kind,actor_id) VALUES($1,'payment','sinov')`, [e.id]);
             const rs = require('../server/services/receiptSnapshot'); const snap = { version: 1, studentId: x.s, amount, paidDate: date, transactionId: e.id };
             await c.query(`INSERT INTO study_receipts(id,payment_ledger_id,snapshot_version,snapshot,snapshot_hash) VALUES($1,$2,1,$3::jsonb,$4)`,
@@ -449,17 +450,23 @@ const qarorKit = async () => {
     return { q, gid, person, manualPay, importPay, mark, row, IMPORT };
 };
 
-test('Qaror 2: 3-dekabr importi yozgan takror «Yonda» storno bilan bekor qilinadi (aniq belgilar, summa farqli, ro\'yxatdan tashqari), qayta ishga 0', async () => {
+test('Qaror 2: 3-dekabr importi yozgan takror «Yonda» — faqat kassa jurnalidan tashqari yozuv storno (task9Cash yoqilgan ham), jurnaldagisi skip; qayta ishga 0', async () => {
     const K = await qarorKit();
-    const X = await K.person('Xteng', 'A8'), Y = await K.person('Yfarq', 'A8'), Z = await K.person('Zkun', 'A8'), V = await K.person('Vqolsiz', 'A8'), W = await K.person('Wroyxatsiz', 'A8');
-    await K.manualPay(X, 660000, '2026-11-18'); const ix = await K.importPay(X, 660000, '2026-11-18');
-    await K.manualPay(Y, 609321, '2026-11-17', 'click'); const iy = await K.importPay(Y, 609231, '2026-11-17');
+    const { rows: [t9] } = await pool.query(`SELECT data FROM json_data WHERE key = 'task9Cash'`);
+    try {
+    const X = await K.person('Xteng', 'A8'), Y = await K.person('Yfarq', 'A8'), Z = await K.person('Zkun', 'A8'), V = await K.person('Vqolsiz', 'A8'), W = await K.person('Wroyxatsiz', 'A8'), C = await K.person('Ckassa', 'A8');
+    const IMP = "2+6 — noyabr to'lovi (Yonda orqali)", AT = '2026-12-03T14:32:00+05:00';
+    await K.manualPay(X, 660000, '2026-11-18'); const ix = await K.importPay(X, 660000, '2026-11-18', AT, IMP, false);
+    await K.manualPay(Y, 609321, '2026-11-17', 'click'); const iy = await K.importPay(Y, 609231, '2026-11-17', AT, IMP, false);
+    await K.manualPay(C, 660000, '2026-11-18'); const ic = await K.importPay(C, 660000, '2026-11-18'); // kassa operatsiyasi + chek — jurnalda
     await K.manualPay(Z, 660000, '2026-11-18'); const iz = await K.importPay(Z, 660000, '2026-11-18', '2026-12-05T10:00:00+05:00');
     const iv = await K.importPay(V, 660000, '2026-11-18');
     await K.manualPay(W, 660000, '2026-11-18'); const iw = await K.importPay(W, 660000, '2026-11-18');
     const P = d => [{ month: '2026-11', amount: d, date: '18.11.2026' }];
-    const rows = [K.row(X, '8-guruh', P(660000)), K.row(Y, '8-guruh', [{ month: '2026-11', amount: 609231, date: '17.11.2026' }]), K.row(Z, '8-guruh', P(660000)), K.row(V, '8-guruh', P(660000)), K.row(W, '8-guruh', P(660000))];
-    const decisions = { voidImportDuplicates: { month: '2026-11', names: [X.n, Y.n, Z.n, V.n] } };
+    const rows = [K.row(X, '8-guruh', P(660000)), K.row(Y, '8-guruh', [{ month: '2026-11', amount: 609231, date: '17.11.2026' }]), K.row(Z, '8-guruh', P(660000)), K.row(V, '8-guruh', P(660000)), K.row(W, '8-guruh', P(660000)), K.row(C, '8-guruh', P(660000))];
+    // jonlidagi kabi: kassa rejimi yozuvlar yaratilgandan keyin yoqilgan (yangi to'lov yozuvi jurnalsiz kiritilmaydi)
+    await pool.query(`INSERT INTO json_data (key, data) VALUES ('task9Cash', '{"enabled":true}'::jsonb) ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data`);
+    const decisions = { voidImportDuplicates: { month: '2026-11', names: [X.n, Y.n, Z.n, V.n, C.n] } };
     const run = dryRun => sync.run({ rows, decisions, asOf: '2026-11-21', dryRun });
     const voided = async () => (await K.q(`SELECT id::text FROM study_ledger WHERE id = ANY($1::bigint[]) AND voided_at IS NOT NULL ORDER BY id`, [[ix, iy, iz, iv, iw]])).map(r => r.id);
 
@@ -474,6 +481,8 @@ test('Qaror 2: 3-dekabr importi yozgan takror «Yonda» storno bilan bekor qilin
     assert.ok(V2.skipped.some(x => x.name === Z.n && /aniqlab bo'lmadi/.test(x.reason)), 'import kuni boshqa — taxmin qilinmaydi');
     assert.ok(V2.skipped.some(x => x.name === V.n && /qo'lda kiritilgan to'lov yo'q/.test(x.reason)));
     assert.ok(V2.notInList.some(x => x.name === W.n), "ro'yxatda yo'q — faqat ko'rsatiladi");
+    assert.deepStrictEqual(V2.cashJournal.map(x => [x.name, x.entry.id, x.cashOperation, Boolean(x.receipt)]), [[C.n, ic, 'payment', true]], 'kassa jurnalidagi import yozuvi — tegilmadi');
+    assert.ok(V2.skipped.some(x => x.name === C.n && /kassa jurnalida/.test(x.reason)));
     assert.strictEqual(r.changes.payments, 0, "bekor qilingan import o'rniga yangi Yonda yozilmaydi");
     assert.ok(!r.conflicts.some(c => [X.n, Y.n].includes(c.name) && (c.kind === "to'lov summasi" || c.kind === "to'lov ikkilangan (ehtimol)")), JSON.stringify(r.conflicts));
     assert.ok(r.conflicts.some(c => c.name === W.n && c.kind === "to'lov ikkilangan (ehtimol)"), "ro'yxatdan tashqari — avvalgidek ogohlantirish");
@@ -481,7 +490,11 @@ test('Qaror 2: 3-dekabr importi yozgan takror «Yonda» storno bilan bekor qilin
     const [e] = await K.q(`SELECT voided_by, void_reason, amount FROM study_ledger WHERE id = $1`, [ix]);
     assert.ok(e.void_reason.startsWith('2+6 import takrori') && /qo'lda kiritilgan: #\d+ 660 000 card 2026-11-18/.test(e.void_reason), e.void_reason);
     assert.strictEqual(e.voided_by, sync.ACTOR);
-    assert.strictEqual(Number((await K.q(`SELECT count(*) n FROM study_receipts WHERE payment_ledger_id = ANY($1::bigint[])`, [[ix, iy]]))[0].n), 2, 'chek va kassa izi saqlanadi');
+    assert.ok(/kassa jurnalidan tashqari yozuv/.test(e.void_reason), e.void_reason);
+    // UI siyosati o'zgarmagan: task9Cash yoqilgan — oddiy voidEntry jurnalsiz to'lovni ham rad etadi
+    const sg = require('../server/services/studyGroups');
+    const { rows: [mp] } = await pool.query(`SELECT id::text, group_id FROM study_ledger WHERE student_id = $1 AND created_by = 'Kassir'`, [X.s]);
+    await assert.rejects(sg.voidEntry(mp.group_id, mp.id, 'sinov', 'Kassir'), e3 => e3.status === 409);
     const ev = await K.q(`SELECT data FROM study_group_events WHERE kind = 'payment-voided' AND student_id = ANY($1)`, [[X.s, Y.s]]);
     assert.strictEqual(ev.length, 2); assert.strictEqual(ev[0].data.source, 'sync26');
 
@@ -489,6 +502,10 @@ test('Qaror 2: 3-dekabr importi yozgan takror «Yonda» storno bilan bekor qilin
     assert.strictEqual(again.totalChanges, 0, JSON.stringify(again.changes));
     assert.deepStrictEqual(again.decisions.voidImportDuplicates.alreadyVoided.map(x => x.name).sort(), [X.n, Y.n].sort());
     await assert.rejects(sync.run({ rows, decisions: { voidImportDuplicates: { month: '2026-11', names: ['Yoq Odam'] } } }), e2 => e2.status === 400);
+    } finally {
+        if (t9) await pool.query(`UPDATE json_data SET data = $1::jsonb WHERE key = 'task9Cash'`, [JSON.stringify(t9.data)]);
+        else await pool.query(`DELETE FROM json_data WHERE key = 'task9Cash'`);
+    }
 });
 
 test("Qaror 3: guruh o'tkazish CRM mantiqi bilan (sana — yangi guruhdagi birinchi ✓), 2+6 tarifi ko'chadi, eski guruhdagi import belgilari olinadi", async () => {
@@ -639,7 +656,13 @@ test("Qaror (01:30): to'lov o'quvchi bilan — import arxivlagan a'zolikdan hozi
     const RP = r.decisions.reattachPayments;
     assert.deepStrictEqual(RP.moved.map(x => [x.name, x.from, x.to, x.amount]), [[M.n, 'A6', 'A8', 660000]]);
     assert.ok(RP.skipped.some(x => x.name === N.n && /✓ yo'q/.test(x.reason) && /A6/.test(x.reason)), JSON.stringify(RP.skipped));
-    assert.ok(RP.skipped.some(x => x.name === Q.n && x.id === iq && /kassa jurnali/.test(x.reason)), JSON.stringify(RP.skipped));
+    assert.deepStrictEqual(RP.attributed.map(x => [x.name, x.id, x.from, x.to]), [[Q.n, iq, 'A6', 'A8']], 'kassa jurnalidagi to\'lov — atribut, yozuv o\'zgarmaydi');
+    const [qa] = await K.q(`SELECT l.group_id, l.member_id, a.group_id AS eff_group, a.member_id AS eff_member, a.reason FROM study_ledger l JOIN study_payment_attribution a ON a.ledger_id = l.id WHERE l.id = $1`, [iq]);
+    assert.deepStrictEqual([qa.group_id === Qa.g, qa.member_id === Qa.m, qa.eff_group === Q.g, qa.eff_member === Q.m], [true, true, true, true]);
+    assert.ok(/atribut/.test(qa.reason));
+    const sgm = require('../server/services/studyGroups');
+    const bal = await sgm.getMemberLedger(Q.g, Q.m, { role: 'admin', id: 'sinov' });
+    assert.ok(bal.entries.some(x => x.id === iq && x.groupId === Q.g && x.memberId === Q.m), "a'zolik ko'rinishida to'lov joriy guruhda");
     const led = await K.q(`SELECT group_id, member_id, amount::int a FROM study_ledger WHERE student_id = $1 AND kind = 'payment' ORDER BY id`, [M.s]);
     assert.deepStrictEqual(led.map(x => [x.group_id === M.g ? 'A8' : 'A6', x.member_id === M.m ? 'joriy' : x.member_id === Ma.m ? 'import-arxiv' : 'boshqa', x.a]),
         [['A8', 'joriy', 660000], ['A6', 'boshqa', 400000]]);
@@ -650,6 +673,7 @@ test("Qaror (01:30): to'lov o'quvchi bilan — import arxivlagan a'zolikdan hozi
     assert.ok(r.conflicts.some(c => c.name === M.n && c.kind === 'davomat (jadvalda tasdiqsiz)' && c.date === '2026-11-18'));
     const again = await run(false);
     assert.strictEqual(again.totalChanges, 0, JSON.stringify(again.changes));
+    assert.ok(again.decisions.reattachPayments.alreadyAttributed.some(x => x.id === iq));
     await assert.rejects(sync.run({ rows, decisions: { reattachPayments: { names: ['Yoq'] } } }), e => e.status === 400);
 });
 

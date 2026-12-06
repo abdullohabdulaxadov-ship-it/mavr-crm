@@ -291,6 +291,17 @@ function ensureStudyTables() {
             CREATE UNIQUE INDEX IF NOT EXISTS study_ledger_charge_live ON study_ledger (member_id, period_index) WHERE kind = 'charge' AND voided_at IS NULL;
             CREATE INDEX IF NOT EXISTS study_ledger_student ON study_ledger (student_id, date);
             ALTER TABLE study_ledger ADD COLUMN IF NOT EXISTS notified_at TIMESTAMPTZ;
+            -- To'lov atributi: kassa jurnali himoyalagan to'lov yozuviga tegmasdan, hisobot/maoshda boshqa (to'g'ri) a'zolikka hisoblash.
+            -- Faqat 2+6 sinxroni yozadi (o'tkazishdek yopilgan import arxivi); bo'sh bo'lsa hamma natija avvalgidek.
+            CREATE TABLE IF NOT EXISTS study_payment_attribution (
+                ledger_id BIGINT PRIMARY KEY REFERENCES study_ledger(id) ON DELETE RESTRICT,
+                student_id TEXT NOT NULL,
+                from_group_id TEXT, from_member_id TEXT,
+                group_id TEXT NOT NULL, member_id TEXT NOT NULL,
+                reason TEXT NOT NULL, created_by TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                data JSONB NOT NULL DEFAULT '{}'::jsonb
+            );
+            CREATE INDEX IF NOT EXISTS study_payment_attribution_group ON study_payment_attribution (group_id);
             CREATE TABLE IF NOT EXISTS study_grades (
                 group_id TEXT NOT NULL,
                 student_id TEXT NOT NULL,
@@ -2006,8 +2017,10 @@ function summarizeLedger(entries) {
 async function balancesFor(client, studentIds = null, groupIds = null) {
     const where = [], params = [];
     if (studentIds) { params.push(studentIds); where.push(`student_id = ANY($${params.length})`); }
-    if (groupIds) { params.push(groupIds); where.push(`group_id = ANY($${params.length})`); }
-    const { rows } = await client.query(`SELECT * FROM study_ledger${where.length ? ' WHERE ' + where.join(' AND ') : ''}`, params);
+    if (groupIds) { params.push(groupIds); where.push(`COALESCE(a.group_id, l.group_id) = ANY($${params.length})`); }
+    // to'lov atributi (study_payment_attribution) bo'lsa — samarali guruh/a'zolik (oxirgi ustun nomi ustun turadi)
+    const { rows } = await client.query(`SELECT l.*, COALESCE(a.group_id, l.group_id) AS group_id, COALESCE(a.member_id, l.member_id) AS member_id
+        FROM study_ledger l LEFT JOIN study_payment_attribution a ON a.ledger_id = l.id${where.length ? ' WHERE ' + where.join(' AND ').replace(/\bstudent_id =/, 'l.student_id =') : ''}`, params);
     const byStudent = new Map();
     rows.map(rowToEntry).forEach(e => {
         if (!byStudent.has(e.studentId)) byStudent.set(e.studentId, []);
@@ -2128,7 +2141,9 @@ async function getMemberLedger(groupId, memberId, user) {
             visibleGroups ? [member.studentId, visibleGroups] : [member.studentId]);
         await accrueCharges(client, studentMembers, groups, settings);
         const { rows: entries } = await client.query(
-            `SELECT * FROM study_ledger WHERE student_id = $1${visibleGroups ? ' AND group_id = ANY($2)' : ''} ORDER BY date DESC, id DESC`,
+            `SELECT l.*, COALESCE(a.group_id, l.group_id) AS group_id, COALESCE(a.member_id, l.member_id) AS member_id
+             FROM study_ledger l LEFT JOIN study_payment_attribution a ON a.ledger_id = l.id
+             WHERE l.student_id = $1${visibleGroups ? ' AND COALESCE(a.group_id, l.group_id) = ANY($2)' : ''} ORDER BY l.date DESC, l.id DESC`,
             visibleGroups ? [member.studentId, visibleGroups] : [member.studentId]
         );
         const list = entries.map(rowToEntry);
@@ -2179,7 +2194,9 @@ async function recordPayment(groupId, memberId, { amount, method, date, note, tw
 // Bekor qilish (storno): yozuv o'chirilmaydi — voided_at/voided_by/void_reason + «payment-voided» audit hodisasi.
 // Kassa jurnali triggerlari (study_cash_ledger_guard) faqat shu maydonlarni o'zgartirishga ruxsat beradi; chek saqlanadi.
 // voidEntryInTx — tashqi tranzaksiya ichida (masalan 2+6 sinxroni) xuddi shu tekshiruvlar bilan.
-async function voidEntryInTx(client, groupId, entryId, reason, actor, data = {}) {
+// opts.syncImportOnly (faqat 2+6 sinxroni): kassa rejimi (task9Cash) yoqilgan bo'lsa ham kassa jurnalidan TASHQARI yozuvni
+// (kassa operatsiyasi, cheki va qaytarish so'rovi yo'q) bekor qilishga ruxsat; UI voidEntry siyosati o'zgarmaydi.
+async function voidEntryInTx(client, groupId, entryId, reason, actor, data = {}, opts = {}) {
     const why = longText(reason, 300);
     if (!why) throw badRequest('Bekor qilish sababini yozing');
     const {rows:[cashMarker]}=await client.query("SELECT data FROM json_data WHERE key='task9Cash' FOR SHARE");
@@ -2191,8 +2208,17 @@ async function voidEntryInTx(client, groupId, entryId, reason, actor, data = {})
     if (!e) throw badRequest('Yozuv topilmadi', 404);
     if (e.voided_at) throw badRequest('Yozuv allaqachon bekor qilingan');
     if (!['payment', 'credit'].includes(e.kind)) throw badRequest("Faqat to'lov yoki kreditni bekor qilish mumkin");
-    if(cashMarker?.data?.enabled===true&&e.kind==='payment')
-        throw badRequest('To‘lovni bekor qilish o‘rniga tekshiriladigan qaytarish jarayonidan foydalaning',409);
+    if(cashMarker?.data?.enabled===true&&e.kind==='payment') {
+        let outside = false;
+        if (opts.syncImportOnly) {
+            const { rows: [j] } = await client.query(`SELECT
+                (to_regclass('study_cash_operations') IS NOT NULL AND EXISTS(SELECT 1 FROM study_cash_operations WHERE ledger_id = $1)) AS op,
+                (to_regclass('study_receipts') IS NOT NULL AND EXISTS(SELECT 1 FROM study_receipts WHERE payment_ledger_id = $1)) AS receipt,
+                (to_regclass('study_refund_requests') IS NOT NULL AND EXISTS(SELECT 1 FROM study_refund_requests WHERE original_payment_id = $1)) AS refund`, [e.id]);
+            outside = !j.op && !j.receipt && !j.refund;
+        }
+        if (!outside) throw badRequest('To‘lovni bekor qilish o‘rniga tekshiriladigan qaytarish jarayonidan foydalaning',409);
+    }
     if (e.kind === 'payment')
         await require('./salaryPaymentVoidGuard').assertCashVoidAllowed(client,e.id);
     await client.query(`UPDATE study_ledger SET voided_at = now(), voided_by = $2, void_reason = $3 WHERE id = $1`, [entryId, actor, why]);

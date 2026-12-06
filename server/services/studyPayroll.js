@@ -177,7 +177,8 @@ function createService({ pool, groups }) {
             const {rows:groupRows}=await client.query('SELECT id,data FROM study_groups WHERE id=ANY($1)',[ids]);
             const {rows:memberRows}=await client.query('SELECT group_id,student_id,start_date::text,end_date::text,data FROM study_group_members WHERE group_id=ANY($1)',[ids]);
             const {rows:marks}=await client.query('SELECT group_id,student_id,date::text,status FROM study_attendance WHERE group_id=ANY($1) AND date BETWEEN $2 AND $3',[ids,start,end]);
-            const {rows:ledger}=await client.query('SELECT group_id,kind,amount,date::text,voided_at FROM study_ledger WHERE group_id=ANY($1) AND date BETWEEN $2 AND $3',[ids,start,end]);
+            const {rows:ledger}=await client.query(`SELECT COALESCE(a.group_id,l.group_id) AS group_id,l.kind,l.amount,l.date::text,l.voided_at FROM study_ledger l
+                LEFT JOIN study_payment_attribution a ON a.ledger_id=l.id WHERE COALESCE(a.group_id,l.group_id)=ANY($1) AND l.date BETWEEN $2 AND $3`,[ids,start,end]);
             const members=memberRows.map(r=>({groupId:r.group_id,studentId:r.student_id,startDate:r.start_date,endDate:r.end_date,data:r.data||{}}));
             const byId=new Map(groupRows.map(r=>[r.id,{...r.data,id:r.id}]));
             let rows=rules.map(rule=>{
@@ -205,7 +206,8 @@ function createService({ pool, groups }) {
         const group={...g.data,id:g.id};
         const {rows:members}=await client.query('SELECT group_id,student_id,start_date::text,end_date::text,data FROM study_group_members WHERE group_id=$1 ORDER BY id',[groupId]);
         const {rows:marks}=await client.query('SELECT group_id,student_id,date::text,status FROM study_attendance WHERE group_id=$1 AND date BETWEEN $2 AND $3 ORDER BY date,student_id',[groupId,start,end]);
-        const {rows:ledger}=await client.query('SELECT id,kind,amount,date::text,voided_at FROM study_ledger WHERE group_id=$1 AND date BETWEEN $2 AND $3 ORDER BY id',[groupId,start,end]);
+        const {rows:ledger}=await client.query(`SELECT l.id,l.kind,l.amount,l.date::text,l.voided_at FROM study_ledger l
+            LEFT JOIN study_payment_attribution a ON a.ledger_id=l.id WHERE COALESCE(a.group_id,l.group_id)=$1 AND l.date BETWEEN $2 AND $3 ORDER BY l.id`,[groupId,start,end]);
         const {rows:[saved]}=await client.query('SELECT data FROM study_payroll_months WHERE group_id=$1 AND month=$2',[groupId,month]);
         const versions=saved?.data?.versions||[],last=versions.at(-1);
         const reviews=await loadCashReviews(client,[groupId],month,true);

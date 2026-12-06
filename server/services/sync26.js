@@ -202,7 +202,7 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
     const lessonOver = (g, d) => d < T || (d === T && (!g.timeStart || (sg.addMinutes(g.timeStart, Number(g.duration) || 90) || '99:99') <= nowHm));
     const R = { dryRun, committed: false, asOf, actor: actorName,
         changes: { leadsCreated: 0, leadsUpdated: 0, studentsCreated: 0, studentsLinked: 0, membersCreated: 0, charges: 0, payments: 0, paymentSum: 0,
-            leadStage: 0, attendanceAdded: 0, attendanceUpdated: 0, paymentsVoided: 0, voidedSum: 0, transfers: 0, attendanceRemoved: 0, paymentsMoved: 0, lessonDateOverrides: 0, archivedClosed: 0, chargesVoided: 0, chargesVoidedSum: 0, historyMembers: 0, startAligned: 0 },
+            leadStage: 0, attendanceAdded: 0, attendanceUpdated: 0, paymentsVoided: 0, voidedSum: 0, transfers: 0, attendanceRemoved: 0, paymentsMoved: 0, paymentsAttributed: 0, lessonDateOverrides: 0, archivedClosed: 0, chargesVoided: 0, chargesVoidedSum: 0, historyMembers: 0, startAligned: 0 },
         conflicts: [], ambiguous: [], skipped: [], warnings: [], errors: [], students: [],
         // jadval ✓ guruhning hozirgi dars kuni bo'lmagan sanada (tarix): CRM davomat oynasi, maosh va 2+6 hisoblari faqat dars kunlarini ko'radi
         offDayMarks: [], studentIds: {} };
@@ -214,10 +214,10 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
     const transferRules = new Map((dec.transfers || []).map(t => [t.name.trim(), t]));
     const D = R.decisions = {
         importDay,
-        voidImportDuplicates: { month: voidMonth, requested: voidNames.size, voided: [], alreadyVoided: [], sumDiffers: [], skipped: [], remainingOverpaid: [], notInList: [] },
+        voidImportDuplicates: { month: voidMonth, requested: voidNames.size, voided: [], alreadyVoided: [], sumDiffers: [], skipped: [], remainingOverpaid: [], notInList: [], cashJournal: [] },
         transfers: { done: [], already: [], skipped: [] },
         lessonDateOverrides: { applied: [], unchanged: [], skipped: [] },
-        reattachPayments: { requested: Boolean(dec.reattachPayments), moved: [], skipped: [], archivedLedger: [] },
+        reattachPayments: { requested: Boolean(dec.reattachPayments), moved: [], attributed: [], alreadyAttributed: [], skipped: [], archivedLedger: [] },
         // umumiy qoida (qarorsiz ham): jadvalda tasdig'i yo'q 3-dekabr import belgilari
         unconfirmedImportMarks: { removed: [], removedSync: [], manualKept: [] },
         // umumiy qoida: a'zolik boshi = jadval «boshlanish» yoki — o'quvchi shu davrda boshqa guruhda ✓ olgan bo'lsa — shu guruhdagi birinchi ✓
@@ -471,10 +471,20 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                 const { rows: refs } = await client.query('SELECT state FROM study_refund_requests WHERE original_payment_id = $1', [e.id]);
                 if (refs.length) { V.skipped.push({ name, entry: P(e), reason: `bu to'lov bo'yicha qaytarish so'rovi bor (${refs.map(x => x.state).join(', ')}) — storno mumkin emas, kassada ko'rib chiqiladi` }); return; }
             }
-            const reason = `${DUP_REASON} — qo'lda kiritilgan: ${manual.map(x => `#${x.id} ${fmt(x.amount)} ${x.method} ${x.date}`).join('; ')}`.slice(0, 300);
+            // Rahbar: faqat kassa jurnalidan TASHQARI import yozuvi (kassa operatsiyasi, cheki, qaytarish so'rovi yo'q) bekor qilinadi
+            const { rows: [cj] } = await client.query(`SELECT
+                (SELECT string_agg(kind, ',') FROM study_cash_operations WHERE ledger_id = $1) AS ops,
+                (SELECT string_agg(id::text, ',') FROM study_receipts WHERE payment_ledger_id = $1) AS receipts`, [e.id]);
+            if (cj.ops || cj.receipts) {
+                const info = { name, entry: P(e), cashOperation: cj.ops || '', receipt: cj.receipts || '' };
+                V.cashJournal.push(info);
+                V.skipped.push({ ...info, reason: `kassa jurnalida (operatsiya: ${cj.ops || "yo'q"}, chek: ${cj.receipts || "yo'q"}) — rahbar qarori bo'yicha faqat kassa jurnalidan tashqari import yozuvi bekor qilinadi, tegilmadi` });
+                return;
+            }
+            const reason = `${DUP_REASON} (kassa jurnalidan tashqari yozuv) — qo'lda kiritilgan: ${manual.map(x => `#${x.id} ${fmt(x.amount)} ${x.method} ${x.date}`).join('; ')}`.slice(0, 300);
             try {
                 await safe(() => sg.voidEntryInTx(client, e.group_id, e.id, reason, actorName,
-                    { source: 'sync26', decision: DUP_REASON, importDay, manualIds: manual.map(x => x.id) }));
+                    { source: 'sync26', decision: DUP_REASON, importDay, manualIds: manual.map(x => x.id), outsideCashJournal: true }, { syncImportOnly: true }));
             } catch (err) {
                 if ((err.status && err.status < 500) || err.code === '23514') { V.skipped.push({ name, entry: P(e), reason: `storno rad etildi: ${err.message}` }); return; }
                 fail(name, "import takrorini bekor qilish", err); return;
@@ -529,6 +539,7 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
         // jonli to'lov o'quvchining hozirgi faol a'zoligiga ko'chiriladi (yozuv o'chirilmaydi: group_id/member_id), faqat jadval bo'yicha
         // o'quvchi o'sha oyda hozirgi guruhda o'qigan bo'lsa. Kassa jurnali (chek/operatsiya), qaytarish so'rovi, tasdiqlangan maosh — skip.
         const REATTACH_REASON = "2+6: to'lov o'quvchi bilan — import arxivi";
+        const ATTR_REASON = "2+6: to'lov o'quvchi bilan — import arxivi (kassa yozuvi o'zgarmaydi, atribut)";
         const reg = async t => (await client.query('SELECT to_regclass($1) IS NOT NULL AS t', [t])).rows[0].t;
         const has = { ops: await reg('study_cash_operations'), refunds: await reg('study_refund_requests'), payrollMonths: await reg('study_payroll_months') };
         const reattach = async (r, student, name, member, group) => {
@@ -543,7 +554,9 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
             const { rows: pays } = await client.query(`SELECT l.id::text, l.group_id, l.member_id, l.amount::numeric AS amount, l.date::text AS date, l.method, l.created_by
                     ${has.ops ? ', EXISTS(SELECT 1 FROM study_cash_operations o WHERE o.ledger_id = l.id) AS managed' : ', false AS managed'}
                     ${has.refunds ? ', EXISTS(SELECT 1 FROM study_refund_requests q WHERE q.original_payment_id = l.id) AS refund' : ', false AS refund'}
-                FROM study_ledger l WHERE l.member_id = ANY($1) AND l.kind = 'payment' AND l.voided_at IS NULL ORDER BY l.date, l.id`, [arch.map(x => x.id)]);
+                    , pa.group_id AS attributed_to
+                FROM study_ledger l LEFT JOIN study_payment_attribution pa ON pa.ledger_id = l.id
+                WHERE l.member_id = ANY($1) AND l.kind = 'payment' AND l.voided_at IS NULL ORDER BY l.date, l.id`, [arch.map(x => x.id)]);
             for (const p of pays) {
                 const from = anyGroupName.get(p.group_id) || p.group_id, month = p.date.slice(0, 7);
                 const base = { name, id: p.id, amount: Number(p.amount), date: p.date, method: p.method, by: p.created_by, from, to: group.name };
@@ -555,7 +568,7 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                             .filter(b => (b.d || []).length).map(b => `${groupNameFor(b.group)} (${b.d.length} ✓)`);
                         skip(`jadval bo'yicha ${month} da ${group.name} da ✓ yo'q${elsewhere.length ? ` — o'sha oy davomati: ${elsewhere.join(', ')}` : ''} — tegilmadi`); continue;
                     }
-                    if (p.managed) { skip("kassa jurnali (operatsiya/chek) bilan himoyalangan to'lov — guruhini o'zgartirib bo'lmaydi"); continue; }
+                    if (p.attributed_to) { R2.alreadyAttributed.push({ ...base, to: anyGroupName.get(p.attributed_to) || p.attributed_to }); continue; }
                     if (p.refund) { skip("qaytarish so'rovi bor — tegilmadi"); continue; }
                     if (has.payrollMonths) {
                         const { rows: lock } = await client.query(`SELECT group_id FROM study_payroll_months WHERE month = $1 AND group_id = ANY($2)`, [month, [p.group_id, group.id]]);
@@ -563,6 +576,27 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                     }
                     try { await require('./salaryPaymentVoidGuard').assertCashVoidAllowed(client, p.id); }
                     catch (e) { if (e.status) { skip(`maosh qulfi: ${e.message}`); continue; } throw e; }
+                    // Kassa jurnali himoyalagan to'lov (operatsiya/chek) — yozuvga tegilmaydi: hisobot/maosh uchun atribut (study_payment_attribution)
+                    if (p.managed) {
+                        try {
+                            await safe(async () => {
+                                const data = { source: 'sync26', decision: 'reattachPayments', reason: ATTR_REASON, ledgerId: p.id, amount: Number(p.amount), date: p.date,
+                                    fromGroupId: p.group_id, fromGroup: from, fromMemberId: p.member_id, toGroupId: group.id, toGroup: group.name, toMemberId: member.id };
+                                await client.query(`INSERT INTO study_payment_attribution (ledger_id, student_id, from_group_id, from_member_id, group_id, member_id, reason, created_by, data)
+                                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)`, [p.id, student.id, p.group_id, p.member_id, group.id, member.id, ATTR_REASON, actorName.slice(0, 120), JSON.stringify(data)]);
+                                for (const gId of [p.group_id, group.id])
+                                    await client.query(`INSERT INTO study_group_events (group_id, student_id, kind, text, data, actor) VALUES ($1,$2,'payment-attributed',$3,$4::jsonb,$5)`,
+                                        [gId, student.id, `${student.name}: ${fmt(p.amount)} so'm (${p.date}) to'lovi hisobot va maoshda «${group.name}» ga hisoblanadi (kassa yozuvi «${from}» da qoladi) — ${ATTR_REASON}`,
+                                            JSON.stringify(data), actorName.slice(0, 120)]);
+                            });
+                        } catch (e) {
+                            if ((e.status && e.status < 500) || e.code === '23514' || e.code === '23505') { skip(`atribut rad etildi: ${e.message}`); continue; }
+                            throw e;
+                        }
+                        R.changes.paymentsAttributed++;
+                        R2.attributed.push(base);
+                        continue;
+                    }
                     try {
                         await safe(async () => {
                             const res = await client.query(`UPDATE study_ledger SET group_id = $2, member_id = $3 WHERE id = $1 AND member_id = $4 AND voided_at IS NULL`, [p.id, group.id, member.id, p.member_id]);

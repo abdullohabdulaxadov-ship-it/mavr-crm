@@ -249,7 +249,7 @@ function createService({ pool, groups = require('./studyGroups'),
         if ((kind === 'sales-manager' || rules.scope.mode === 'own') && !managerId) {
             issues.push('sales-manager-link-missing'); return { items: [], newStudents: 0 };
         }
-        const { rows } = await c.query(`SELECT l.id::text,l.student_id,l.group_id,l.member_id,l.kind,
+        const { rows } = await c.query(`SELECT l.id::text,l.student_id,COALESCE(pa.group_id,l.group_id) AS group_id,COALESCE(pa.member_id,l.member_id) AS member_id,l.kind,
             l.amount::text,l.period_index,l.date::text,l.created_at,l.voided_at,
             op.original_payment_id::text,
             s.extra_data->'leadRef'->>'id' AS lead_id,
@@ -257,6 +257,7 @@ function createService({ pool, groups = require('./studyGroups'),
             lead.extra_data->>'receptionOriginVerifiedAt' AS reception_verified_at
             FROM study_ledger l JOIN students s ON s.id=l.student_id
             LEFT JOIN study_cash_operations op ON op.ledger_id=l.id AND op.kind='refund'
+            LEFT JOIN study_payment_attribution pa ON pa.ledger_id=l.id
             LEFT JOIN leads lead ON lead.id=s.extra_data->'leadRef'->>'id'
                 AND lead.language=s.extra_data->'leadRef'->>'lang'
             WHERE l.date <= $1::date AND l.kind IN ('charge','payment','refund')
@@ -431,11 +432,13 @@ function createService({ pool, groups = require('./studyGroups'),
         }
         if (rules.teacher.mode === 'student-percent'
             || rules.teacher.courseRates.some(rate => rate.mode === 'student-percent')) {
-            const { rows: ledger } = await c.query(`SELECT l.id::text,l.student_id,l.group_id,l.member_id,l.kind,
+            // to'lov atributi (study_payment_attribution, 2+6 sinxroni): kassa yozuviga tegmasdan samarali guruh/a'zolik
+            const { rows: ledger } = await c.query(`SELECT l.id::text,l.student_id,COALESCE(pa.group_id,l.group_id) AS group_id,COALESCE(pa.member_id,l.member_id) AS member_id,l.kind,
                 l.amount::text,l.date::text,l.created_at,l.voided_at,op.original_payment_id::text
                 FROM study_ledger l LEFT JOIN study_cash_operations op
                     ON op.ledger_id=l.id AND op.kind='refund'
-                WHERE l.group_id=ANY($1::text[]) AND l.member_id IS NOT NULL AND l.date <= $2::date
+                LEFT JOIN study_payment_attribution pa ON pa.ledger_id=l.id
+                WHERE COALESCE(pa.group_id,l.group_id)=ANY($1::text[]) AND l.member_id IS NOT NULL AND l.date <= $2::date
                     AND l.kind IN ('charge','payment','refund') ORDER BY l.date,l.id LIMIT 50001`, [ids, end]);
             if (ledger.length > 50000) { issues.push('teacher-ledger-too-large'); return items; }
             const cashRows = effectiveCashEntries(ledger, approvedPeriods, end);
