@@ -496,6 +496,11 @@ function normalizeGroupInput(input, settings, { strict = true, requireLink = tru
         if (!endDate) throw badRequest('Guruh tugash sanasini kiriting');
         if (endDate < startDate) throw badRequest('Tugash sanasi boshlanish sanasidan oldin bo\'lishi mumkin emas');
     }
+    // Guruhning Telegram chat'i (bot qo'shilgan guruh) — o'quvchi ilovasida majburiy a'zolik uchun.
+    // Maydon kelmasa (eski formalar, Jamoa App) — saqlangan qiymat o'zgarmaydi; '' — bog'lanish uziladi.
+    const hasChat = Object.prototype.hasOwnProperty.call(src, 'telegramChatId');
+    const telegramChatId = hasChat ? String(src.telegramChatId ?? '').trim() : '';
+    if (telegramChatId && !/^-\d{5,20}$/.test(telegramChatId)) throw badRequest("Telegram guruh noto'g'ri tanlangan");
     if (roomId && !settings.rooms.some(r => r.id === roomId)) throw badRequest('Xona topilmadi');
     const tags = Array.isArray(src.tags)
         ? [...new Set(src.tags.map(t => text(t, 30)).filter(Boolean))].slice(0, 10)
@@ -514,6 +519,7 @@ function normalizeGroupInput(input, settings, { strict = true, requireLink = tru
         startDate,
         endDate,
         telegramLink,
+        ...(hasChat ? { telegramChatId } : {}),
         archived: Boolean(src.archived),
     };
 }
@@ -620,7 +626,7 @@ async function setGroupSlot(id, input, actor) {
 const GROUP_FIELD_LABELS = {
     name: 'Nomi', courseId: 'Kurs', teacherId: "O'qituvchi", secondTeacherId: 'Ikkinchi ustoz', days: 'Kunlar',
     weekdays: 'Hafta kunlari', timeStart: 'Vaqt', duration: 'Davomiyligi', roomId: 'Xona', tags: 'Teglar',
-    startDate: 'Boshlanish sanasi', endDate: 'Tugash sanasi', archived: 'Holati',
+    startDate: 'Boshlanish sanasi', endDate: 'Tugash sanasi', archived: 'Holati', telegramChatId: 'Telegram guruh (bot)',
 };
 
 async function saveGroup({ id = null, input, actor, force = false }) {
@@ -669,6 +675,10 @@ async function saveGroup({ id = null, input, actor, force = false }) {
                 const room = settings.rooms.find(r => r.id === data.roomId)?.name || '';
                 throw badRequest(`${room} bu vaqtda band: «${conflict.name}» guruhi (${conflict.timeStart})`, 409, { code: 'ROOM_BUSY' });
             }
+        }
+        if (clean.telegramChatId && clean.telegramChatId !== String(prevRow?.data?.telegramChatId || '')) {
+            const { rows: tgRows } = await client.query('SELECT 1 FROM bot_groups WHERE chat_id = $1 AND active = TRUE', [clean.telegramChatId]);
+            if (!tgRows.length) throw badRequest('Bu Telegram guruhda bot yoʻq — avval @mavriy_bot ni guruhga qoʻshing');
         }
         const groupId = id || newId('g_');
         let row;

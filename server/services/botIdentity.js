@@ -322,12 +322,13 @@ async function recipientByStudentId(studentId) {
 }
 
 // ── Guruhlar ────────────────────────────────────────────────────────────────
-async function upsertGroup(chatId, title) {
+async function upsertGroup(chatId, title, kind = '') {
     const { rows } = await pool.query(`
-        INSERT INTO bot_groups (chat_id, title) VALUES ($1, $2)
-        ON CONFLICT (chat_id) DO UPDATE SET title = EXCLUDED.title, active = TRUE, updated_at = NOW()
+        INSERT INTO bot_groups (chat_id, title, kind) VALUES ($1, $2, $3)
+        ON CONFLICT (chat_id) DO UPDATE SET title = EXCLUDED.title, active = TRUE, updated_at = NOW(),
+            kind = COALESCE(NULLIF(EXCLUDED.kind, ''), bot_groups.kind)
         RETURNING *
-    `, [chatId, title || '']);
+    `, [chatId, title || '', kind || '']);
     return rows[0];
 }
 

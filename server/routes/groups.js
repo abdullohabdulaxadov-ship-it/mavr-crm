@@ -93,6 +93,32 @@ router.post('/members/bulk-transfer', manage, clientVersionRequired,
 router.post('/', manage, clientVersionRequired,
     handle('POST /api/groups', async req => ({ ok: true, ...(await sg.saveGroup({ input: req.body?.group, actor: actorName(req), force: Boolean(req.body?.force) })) })));
 
+// Guruh oynasi: «Telegram guruh (bot)» tanlovi — bot qo'shilgan guruh/superguruhlar va bot shu yerda adminmi.
+// Kanallar ro'yxatga kirmaydi. Turi noma'lum eski yozuvlar getChat bilan aniqlanadi va saqlanadi.
+router.get('/telegram-chats', manage, handle('GET /api/groups/telegram-chats', async () => {
+    const reqChats = require('../services/botRequiredChats');
+    const { rows } = await pool.query('SELECT chat_id, title, kind FROM bot_groups WHERE active = TRUE ORDER BY title, chat_id');
+    const { rows: linked } = await pool.query(`SELECT id, data->>'name' AS name, data->>'telegramChatId' AS chat FROM study_groups
+        WHERE deleted_at IS NULL AND COALESCE(data->>'telegramChatId', '') <> ''`);
+    const configured = tg.isConfigured();
+    const chats = [];
+    for (const r of rows) {
+        let kind = r.kind || '';
+        if (!kind && configured) {
+            try {
+                const chat = await tg.call('getChat', { chat_id: r.chat_id }, { attempts: 1, timeoutMs: 5000 });
+                kind = chat?.type || '';
+                if (kind) await pool.query('UPDATE bot_groups SET kind = $2 WHERE chat_id = $1', [r.chat_id, kind]);
+            } catch { /* turi noma'lum — guruh deb ko'rsatamiz */ }
+        }
+        if (kind === 'channel' || kind === 'private') continue;
+        const st = configured ? await reqChats.botChatStatus(String(r.chat_id)) : { status: 'unknown', admin: false };
+        chats.push({ chatId: String(r.chat_id), title: r.title || String(r.chat_id), kind: kind || 'group', botStatus: st.status, botAdmin: !!st.admin,
+            linkedGroups: linked.filter(g => String(g.chat) === String(r.chat_id)).map(g => ({ id: g.id, name: g.name || '' })) });
+    }
+    return { chats, botConfigured: configured };
+}));
+
 router.get('/:id', view, handle('GET /api/groups/:id', req => sg.getGroupDetail(req.params.id, req.user)));
 
 router.put('/:id', manage, clientVersionRequired,

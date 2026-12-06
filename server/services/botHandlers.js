@@ -14,7 +14,7 @@ const reqChats = require('./botRequiredChats');
 // Majburiy kanal/guruhlar uchun shaxs (rol + HR lavozimi)
 async function personOf(botUser) {
     if (!botUser) return null;
-    if (botUser.kind === 'student') return { kind: 'student', role: 'student' };
+    if (botUser.kind === 'student') return { kind: 'student', role: 'student', studentId: botUser.student_id || '' };
     if (botUser.user_id) {
         const p = await ident.findPersonByUserId(botUser.user_id).catch(() => null);
         if (p) return p;
@@ -1145,8 +1145,9 @@ async function handleChatMember(event) {
     }
     if (!['group', 'supergroup', 'channel'].includes(chat.type)) return null;
     const status = event.new_chat_member?.status || '';
+    reqChats.forgetChat(chat.id); // bot huquqi o'zgardi — admin holati keshi yangilansin
     if (['member', 'administrator'].includes(status)) {
-        await ident.upsertGroup(chat.id, chat.title || '');
+        await ident.upsertGroup(chat.id, chat.title || '', chat.type || '');
         console.log(`[bot] guruhga qo'shildi: ${chat.title || ''} (${chat.id})`);
     } else if (['left', 'kicked'].includes(status)) {
         await ident.deactivateGroup(chat.id);
@@ -1171,6 +1172,9 @@ async function handleCallback(query) {
             require('./botGate').invalidate();
             if (missing.length) {
                 await tg.answerCallbackQuery(query.id, "Hali a'zo emassiz: " + missing.map(c => c.title).join(', '), true);
+                // Xabardagi ro'yxat ham yangilanadi (o'quvchi guruhlari bilan birga)
+                if (query.message?.message_id) await tg.editMessageText(query.message.chat.id, query.message.message_id,
+                    reqChats.promptText(missing, botUser.kind === 'student'), { reply_markup: reqChats.promptMarkup(missing) }).catch(() => {});
                 return null;
             }
             await tg.answerCallbackQuery(query.id, "✅ Hammasi joyida!");

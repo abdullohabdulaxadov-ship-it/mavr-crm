@@ -132,7 +132,7 @@ async function statusForStudent(studentId, { force = false } = {}) {
         ORDER BY (active AND NOT blocked) DESC, last_seen_at DESC
     `, [studentId]);
     const base = summarize(rows);
-    const person = base.linked ? { kind: 'student', role: 'student' } : null;
+    const person = base.linked ? { kind: 'student', role: 'student', studentId: String(studentId) } : null;
     return remember(key, await withChats(base, person, force));
 }
 

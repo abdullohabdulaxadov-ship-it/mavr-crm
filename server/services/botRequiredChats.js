@@ -10,8 +10,12 @@
 //   • sotuv menejeri:      Sotuv bo'limi, Exchange
 //   • ustoz:               Ustozlar, Exchange
 //   • yordamchi ustoz:     Yordamchi ustozlar, Ustozlar, Exchange
+//   • o'quvchi qo'shimcha (Abdulloh, 2026-12-06): o'zining HAR BIR faol guruhining Telegram guruhi —
+//     guruhga CRM'da «Telegram guruh (bot)» bog'langan bo'lsa (study_groups.data.telegramChatId).
+//     Bog'lanmagan guruh vaqtincha talab qilinmaydi.
 // A'zolik Telegram getChatMember orqali tekshiriladi — buning uchun bot har bir kanal/guruhda
-// administrator bo'lishi kerak. Bot hali qo'shilmagan (chat ID noma'lum) talab hisobga olinmaydi.
+// administrator bo'lishi kerak. Bot hali qo'shilmagan (chat ID noma'lum) yoki tekshira olmaydigan
+// (admin emas) talab hisobga olinmaydi — fail-open: hech kim asossiz qulflanib qolmasin.
 const { pool } = require('../db');
 const tg = require('./telegramApi');
 
@@ -93,6 +97,73 @@ async function resolvedChats(force = false) {
     return out;
 }
 
+// O'quvchining faol guruhlari → Telegram guruh talablari (kalit group:<id>)
+const CHAT_ID_RE = /^-?\d{5,20}$/;
+let botIdCache = { at: 0, value: 0 };
+async function botId() {
+    if (botIdCache.value && Date.now() - botIdCache.at < 6 * 3600 * 1000) return botIdCache.value;
+    try { const me = await tg.getMe(); if (me?.id) botIdCache = { at: Date.now(), value: Number(me.id) }; } catch { /* */ }
+    return botIdCache.value;
+}
+// Bot shu chatda admin va taklif havolasi yarata oladimi (getChatMember — bot o'zi)
+const botStatusCache = new Map(); // chatId → { at, value }
+async function botChatStatus(chatId, { force = false } = {}) {
+    const hit = botStatusCache.get(String(chatId));
+    if (!force && hit && Date.now() - hit.at < 5 * 60 * 1000) return hit.value;
+    let value;
+    try {
+        const id = await botId();
+        if (!id) throw new Error('getMe');
+        const m = await tg.call('getChatMember', { chat_id: chatId, user_id: id });
+        value = { status: m?.status || '', admin: ['administrator', 'creator'].includes(m?.status),
+            canInvite: m?.status === 'creator' || (m?.status === 'administrator' && m?.can_invite_users !== false) };
+    } catch (err) {
+        value = { status: 'unknown', admin: false, canInvite: false, error: err.message };
+    }
+    botStatusCache.set(String(chatId), { at: Date.now(), value });
+    return value;
+}
+// Guruhda Telegram havola (data.telegramLink) bo'lmasa — bot admin bo'lsa o'zi qo'shimcha taklif havolasi
+// yaratadi (createChatInviteLink: asosiy havola bekor qilinmaydi) va guruh yozuviga keshlaydi
+async function botInviteFor(groupId, chatId, data) {
+    const cached = data?.telegramBotInvite;
+    if (cached && String(cached.chatId) === String(chatId) && cached.link) return cached.link;
+    const st = await botChatStatus(chatId);
+    if (!st.canInvite) return '';
+    try {
+        const r = await tg.call('createChatInviteLink', { chat_id: chatId, name: 'Mavr ilova' });
+        const link = r?.invite_link || '';
+        if (link) {
+            await pool.query(`UPDATE study_groups SET data = data || jsonb_build_object('telegramBotInvite', $2::jsonb) WHERE id = $1`,
+                [groupId, JSON.stringify({ chatId: String(chatId), link, at: new Date().toISOString() })]).catch(() => {});
+        }
+        return link;
+    } catch (err) {
+        console.error('[bot-chats] createChatInviteLink:', chatId, err.message);
+        return '';
+    }
+}
+async function studentGroupChats(studentId) {
+    if (!studentId) return [];
+    const { rows } = await pool.query(`
+        SELECT g.id, g.data FROM study_group_members m JOIN study_groups g ON g.id = m.group_id
+         WHERE m.student_id = $1 AND m.status = 'active' AND g.deleted_at IS NULL
+           AND COALESCE(g.data->>'archived', 'false') <> 'true'
+           AND COALESCE(NULLIF(g.data->>'endDate', ''), '9999-12-31') >= to_char(NOW() AT TIME ZONE 'Asia/Tashkent', 'YYYY-MM-DD')
+           AND (m.end_date IS NULL OR m.end_date >= (NOW() AT TIME ZONE 'Asia/Tashkent')::date)
+         ORDER BY m.created_at`, [String(studentId)]);
+    const seen = new Set();
+    const out = [];
+    for (const g of rows) {
+        const chatId = String(g.data?.telegramChatId || '');
+        if (!CHAT_ID_RE.test(chatId) || seen.has(chatId)) continue; // bog'lanmagan guruh — talab yo'q
+        seen.add(chatId);
+        const invite = g.data?.telegramLink || await botInviteFor(g.id, chatId, g.data);
+        out.push({ key: `group:${g.id}`, title: `${g.data?.name || 'Guruh'} guruhi`, invite, chatId, group: true, audience: ['student'] });
+    }
+    return out;
+}
+
 function requiredFor(person, chats) {
     const aud = audiencesOf(person);
     return chats.filter(c => c.audience.some(a => aud.has(a)));
@@ -119,17 +190,31 @@ async function isMember(chatId, telegramId, force) {
 async function check(person, telegramId, { force = false } = {}) {
     if (!tg.isConfigured() || !telegramId) return { required: [], missing: [], unknown: [] };
     const chats = requiredFor(person, await resolvedChats());
+    if (person?.studentId && audiencesOf(person).has('student')) {
+        try { chats.push(...await studentGroupChats(person.studentId)); }
+        catch (err) { console.error('[bot-chats] o\'quvchi guruhlari:', err.message); }
+    }
     const missing = [], unknown = [];
+    const state = new Map();
     await Promise.all(chats.map(async c => {
         if (!c.chatId) { unknown.push(c); return; }
         const ok = await isMember(c.chatId, telegramId, force);
+        state.set(c.key, ok);
         if (ok === null) unknown.push(c);
         else if (!ok) missing.push(c);
     }));
-    const order = c => CHATS.findIndex(x => x.key === c.key);
+    // Tartib: avval kanallar (CHATS tartibida), keyin o'quvchi guruhlari
+    const order = c => { const i = CHATS.findIndex(x => x.key === c.key); return i < 0 ? CHATS.length + chats.indexOf(c) : i; };
     missing.sort((a, b) => order(a) - order(b));
-    const pub = c => ({ key: c.key, title: c.title, invite: c.invite });
-    return { required: chats.map(pub), missing: missing.map(pub), unknown: unknown.map(pub) };
+    const pub = c => ({ key: c.key, title: c.title, invite: c.invite || '', ...(c.group ? { kind: 'guruh', group: true } : {}) });
+    // Tekshirib bo'lmaydigan (bot admin emas / chat noma'lum) talab ro'yxatda ko'rsatilmaydi — qulflamaydi
+    const required = chats.filter(c => state.get(c.key) !== null && state.has(c.key)).map(c => ({ ...pub(c), member: state.get(c.key) === true }));
+    return { required, missing: missing.map(pub), unknown: unknown.map(pub) };
+}
+
+function forgetChat(chatId) {
+    botStatusCache.delete(String(chatId));
+    for (const k of memberCache.keys()) if (k.startsWith(chatId + ':')) memberCache.delete(k);
 }
 
 function forget(telegramId) {
@@ -139,14 +224,14 @@ function forget(telegramId) {
 // Bot xabari: qo'shilish tugmalari + "Tekshirish"
 function promptMarkup(missing) {
     return tg.inlineKeyboard([
-        ...missing.map(c => [{ text: `➕ ${c.title}`, url: c.invite }]),
+        ...missing.filter(c => c.invite).map(c => [{ text: `➕ ${c.title}`, url: c.invite }]),
         [{ text: "✅ A'zo bo'ldim — tekshirish", callback_data: 'req:check' }],
     ]);
 }
 function promptText(missing, isStudent) {
     return `Oxirgi qadam: to'liq faollashish uchun quyidagi ${missing.length > 1 ? 'kanal va guruhlarga' : 'kanalga'} a'zo bo'ling:\n\n`
-        + missing.map(c => `• ${c.title}`).join('\n')
+        + missing.map(c => `• ${tg.escapeHtml(c.title)}${c.invite ? '' : " — havolani ustozingizdan so'rang"}`).join('\n')
         + `\n\nA'zo bo'lgach «✅ A'zo bo'ldim — tekshirish» ni bosing. ${isStudent ? 'Ilova' : "CRM"} shundan keyin ochiladi.`;
 }
 
-module.exports = { CHATS, audiencesOf, resolvedChats, requiredFor, check, forget, saveMapping, settings, promptMarkup, promptText };
+module.exports = { CHATS, audiencesOf, studentGroupChats, botChatStatus, forgetChat, resolvedChats, requiredFor, check, forget, saveMapping, settings, promptMarkup, promptText };

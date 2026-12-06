@@ -34,7 +34,9 @@ router.get('/bot-link', studentAuthOptional, async (req, res) => {
     const bot = await botGate.statusForStudent(String(req.studentId), { force: req.query.force === '1' }).catch(() => ({ linked: true, blocked: false, complete: true }));
     const botReady = !!(await botGate.botUsername().catch(() => ''));
     res.json({ required: botGate.isEnabled() && botReady, linked: !!bot.linked, blocked: !!bot.blocked,
-        complete: !!bot.linked && bot.complete !== false, missing: bot.missing || [] });
+        complete: !!bot.linked && bot.complete !== false, missing: bot.missing || [],
+        // Har bir majburiy kanal/guruh va a'zolik holati (2-qadam ro'yxati: «✓ a'zo» / «A'zo bo'lish →»)
+        chats: Array.isArray(bot.required) ? bot.required.map(c => ({ key: c.key, title: c.title, invite: c.invite || '', kind: c.kind || '', member: !!c.member })) : [] });
 });
 router.post('/bot-link', studentAuthOptional, async (req, res) => {
     if (!req.studentId) return res.status(401).json({ error: 'Kirish talab qilinadi' });
