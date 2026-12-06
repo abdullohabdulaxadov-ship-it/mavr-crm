@@ -27,30 +27,7 @@ const NEW_GROUPS = {
 const id = p => `${p}${randomBytes(10).toString('hex')}`;
 const p9 = s => String(s || '').replace(/\D/g, '').slice(-9);
 const dmy = s => { const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(String(s || '').trim()); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
-// Ism solishtirish: kichik harf, apostrof/belgi olib tashlanadi, x→h, «yo»→«yu» farqlari yumshatiladi
-const norm = s => String(s || '').toLowerCase().replace(/[ʻʼ'‘’`]/g, '').replace(/x/g, 'h').replace(/yu/g, 'yo')
-    .replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean);
-function lev(a, b) {
-    const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
-    for (let j = 1; j <= b.length; j++) d[0][j] = j;
-    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
-        d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    return d[a.length][b.length];
-}
-const close = (x, y) => x.length >= 3 && y.length >= 3 && lev(x, y) <= Math.max(1, Math.floor(Math.max(x.length, y.length) / 5));
-// Ikki xil so'z juftlashishi kerak (familiya va ism), har biri boshqa so'z bilan
-function sameName(a, b) {
-    const A = norm(a), B = norm(b);
-    if (A.length < 2 || B.length < 2) return false;
-    for (let i = 0; i < A.length; i++) for (let j = 0; j < A.length; j++) {
-        if (i === j) continue;
-        for (let k = 0; k < B.length; k++) for (let l = 0; l < B.length; l++) {
-            if (k === l) continue;
-            if (close(A[i], B[k]) && close(A[j], B[l])) return true;
-        }
-    }
-    return false;
-}
+const { norm, sameName } = require('./twoSixNames');
 const groupNameFor = n => (Number(n) === 7 ? 'A-7' : `A${Number(n)}`);
 const today = () => sg.todayTashkent();
 
