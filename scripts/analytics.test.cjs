@@ -11,7 +11,7 @@ test('analitika: faqat rahbariyat (admin/boshliq/boshqaruvchi) ko‘radi', async
     // Qabulxona administratori admin taxallusi bilan kirsa ham — yo'q
     await assert.rejects(() => an.summary(pool, { role: 'admin', realRole: 'administrator' }, { tab: 'fin' }), e => e.status === 403);
     for (const role of ['admin', 'boshliq', 'boshqaruvchi']) assert.ok(an.canView({ role, realRole: role }), role);
-    await assert.rejects(() => an.summary(pool, { role: 'admin', realRole: 'admin' }, { tab: 'x' }), e => e.status === 400);
+    for (const tab of ['x', 'constructor', '__proto__', 'toString']) await assert.rejects(() => an.summary(pool, { role: 'admin', realRole: 'admin' }, { tab }), e => e.status === 400, tab);
 });
 test('analitika: davr — hafta dushanbadan, oy/chorak boshidan, bugungacha', () => {
     const r = an.range('week'); const d = new Date(r.from + 'T00:00:00Z');

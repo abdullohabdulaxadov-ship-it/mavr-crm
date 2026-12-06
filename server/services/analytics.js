@@ -41,7 +41,29 @@ const arr = v => (Array.isArray(v) ? v : (v && Array.isArray(v.items) ? v.items 
 async function migrate(pool) {
     await pool.query(`CREATE INDEX IF NOT EXISTS leads_created_live_idx ON leads (created_at) WHERE deleted_at IS NULL`);
     await pool.query(`CREATE INDEX IF NOT EXISTS study_attendance_date_idx ON study_attendance (date)`);
+    // LINKED_SQL (funnel, D-S5 ham): «o'quvchi kartasi shu lidga bog'langan» — har lidda o'quvchilarni skanerlamasin
+    await pool.query(`CREATE INDEX IF NOT EXISTS students_leadref_idx ON students ((extra_data->'leadRef'->>'id'))`);
     await pool.query(`CREATE INDEX IF NOT EXISTS study_ledger_kind_date_idx ON study_ledger (kind, date) WHERE voided_at IS NULL`);
+}
+
+// Menejerlar samaradorligi (J-AnSales): lid · yopilgan (to'lov qilgan o'quvchi) · o'quvchi.
+// Lid×o'quvchi skanerlamaslik uchun: o'quvchilarning leadRef id va telefon (9 raqam) to'plamlari BIR MARTA olinadi,
+// keyin «= ANY(...)» (natija LINKED_SQL / funnel closedSum qoidasi bilan bir xil).
+async function managersOf(pool, W, params) {
+    const sets = async paidOnly => {
+        const { rows: [x] } = await pool.query(`SELECT COALESCE(array_agg(DISTINCT s.extra_data->'leadRef'->>'id') FILTER (WHERE s.extra_data->'leadRef'->>'id' IS NOT NULL), '{}') AS ids,
+                COALESCE(array_agg(DISTINCT mavr_phone9(s.phone)) FILTER (WHERE length(mavr_phone9(s.phone)) = 9), '{}') AS phones
+              FROM students s ${paidOnly ? `WHERE EXISTS (SELECT 1 FROM study_ledger x WHERE x.student_id = s.id AND x.kind = 'payment' AND x.voided_at IS NULL)` : ''}`);
+        return x;
+    };
+    const [all, paid] = await Promise.all([sets(false), sets(true)]);
+    const p = [...params, all.ids, all.phones, paid.ids, paid.phones]; const n = params.length;
+    const ph = `(CASE WHEN length(mavr_phone9(leads.phone)) = 9 THEN mavr_phone9(leads.phone) END)`;
+    const { rows } = await pool.query(`SELECT COALESCE(NULLIF(leads.manager_id, ''), '-') AS mid, COUNT(*)::int AS leads,
+            COUNT(*) FILTER (WHERE leads.stage = 'aylandi' OR leads.id = ANY($${n + 1}) OR ${ph} = ANY($${n + 2}))::int AS won,
+            COUNT(*) FILTER (WHERE leads.id = ANY($${n + 3}) OR ${ph} = ANY($${n + 4}))::int AS closed
+          FROM leads WHERE ${W} GROUP BY 1`, p);
+    return rows;
 }
 
 // ── Sotuv va marketing ─────────────────────────────────────────────────────
@@ -53,23 +75,19 @@ async function sales(pool, user, q = {}) {
     const W = where.join(' AND ');
     const [fc, mg] = await Promise.all([
         // Birinchi aloqa tezligi: lid CRM'ga tushgandan «Yangi» bosqichidan birinchi chiqishigacha (lead_audit), eski firstContactAt ham
+        // (audit bir marta guruhlanadi — har lid uchun alohida subso'rov emas; audit lid yaratilgandan keyin, shuning uchun created_at >= from)
         pool.query(`WITH l AS (SELECT id, created_at, extra_data->>'firstContactAt' AS fca FROM leads WHERE ${W}),
-                t AS (SELECT l.id, l.created_at,
-                        COALESCE(CASE WHEN l.fca ~ '^\\d{12,14}$' THEN to_timestamp(l.fca::bigint / 1000.0) END,
-                          (SELECT MIN(a.created_at) FROM lead_audit a WHERE a.lead_id = l.id AND a.action = 'updated'
-                              AND a.snapshot->'before'->>'stage' = 'yangi' AND COALESCE(a.snapshot->'after'->>'stage', 'yangi') <> 'yangi')) AS fc
-                      FROM l)
-              SELECT COUNT(*)::int AS n, AVG(EXTRACT(EPOCH FROM (fc - created_at)) / 60) AS avg FROM t WHERE fc IS NOT NULL AND fc >= created_at`, params),
-        // Menejerlar samaradorligi (J-AnSales): lid · yopilgan (to'lov qilgan o'quvchi) · o'quvchi
-        pool.query(`SELECT COALESCE(NULLIF(leads.manager_id, ''), '-') AS mid, COUNT(*)::int AS leads,
-                    COUNT(*) FILTER (WHERE ${leadBoard.LINKED_SQL})::int AS won,
-                    COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM study_ledger x JOIN students s ON s.id = x.student_id
-                        WHERE x.kind = 'payment' AND x.voided_at IS NULL AND (s.extra_data->'leadRef'->>'id' = leads.id
-                          OR (length(mavr_phone9(leads.phone)) = 9 AND mavr_phone9(s.phone) = mavr_phone9(leads.phone)))))::int AS closed
-                 FROM leads WHERE ${W} GROUP BY 1`, params),
+                a AS (SELECT a.lead_id, MIN(a.created_at) AS fc FROM lead_audit a JOIN l ON l.id = a.lead_id
+                       WHERE a.action = 'updated' AND a.created_at >= $${params.length + 1}::date
+                         AND a.snapshot->'before'->>'stage' = 'yangi' AND COALESCE(a.snapshot->'after'->>'stage', 'yangi') <> 'yangi' GROUP BY 1),
+                t AS (SELECT l.created_at, COALESCE(CASE WHEN l.fca ~ '^\\d{12,14}$' THEN to_timestamp(l.fca::bigint / 1000.0) END, a.fc) AS fc
+                      FROM l LEFT JOIN a ON a.lead_id = l.id)
+              SELECT COUNT(*)::int AS n, AVG(EXTRACT(EPOCH FROM (fc - created_at)) / 60) AS avg FROM t WHERE fc IS NOT NULL AND fc >= created_at`, [...params, r.from]),
+        managersOf(pool, W, params),
     ]);
-    const names = Object.fromEntries((await pool.query('SELECT id, name FROM sales_managers')).rows.map(x => [x.id, x.name]));
-    const managers = mg.rows.filter(x => x.mid !== '-').map(x => ({ id: x.mid, name: names[x.mid] || x.mid, leads: x.leads, closed: x.closed, won: x.won }))
+    const nm = await pool.query(`SELECT id, name FROM hr_employees WHERE COALESCE(name, '') <> '' UNION ALL SELECT id, name FROM sales_managers WHERE COALESCE(name, '') <> ''`);
+    const names = Object.fromEntries(nm.rows.map(x => [x.id, x.name])); // sales_managers ustun (oxirida), bo'lmasa HR xodimi
+    const managers = mg.filter(x => x.mid !== '-').map(x => ({ id: x.mid, name: names[x.mid] || "Noma'lum menejer", leads: x.leads, closed: x.closed, won: x.won }))
         .sort((a, b) => b.won - a.won || b.closed - a.closed || b.leads - a.leads);
     return {
         ...r, course,
@@ -85,6 +103,8 @@ async function sales(pool, user, q = {}) {
 const LEFT_SQL = `(m.status = 'frozen' OR (m.status = 'archived' AND NOT (m.data ? 'transferTo')
     AND COALESCE(m.data->'removal'->>'reason', '') NOT IN ('Guruh o''chirildi', 'Boshqa guruhga o''tkazildi')))`;
 const LEFT_DATE = `COALESCE(CASE WHEN m.status = 'frozen' THEN NULLIF(m.data->'freeze'->>'from', '')::date END, m.end_date, m.updated_at::date)`;
+// O'tkazilgan (transferTo) yoki guruhi o'chirilgan a'zolik — churn ham emas, bazaga ham kirmaydi (o'quvchi boshqa a'zolikda davom etadi)
+const MOVED_SQL = `(m.status = 'archived' AND (m.data ? 'transferTo' OR COALESCE(m.data->'removal'->>'reason', '') IN ('Guruh o''chirildi', 'Boshqa guruhga o''tkazildi')))`;
 const NOT_DEMO = `COALESCE(s.extra_data->>'isStaffDemo', '') <> 'true'`;
 function groupFilter(course, params) {
     if (!course) return 'TRUE';
@@ -104,10 +124,11 @@ async function churn(pool, r, course) {
     const p = [r.from, r.to]; const gf = groupFilter(course, p);
     const { rows: [c] } = await pool.query(`SELECT
             COUNT(*) FILTER (WHERE ${LEFT_SQL} AND ${LEFT_DATE} BETWEEN $1 AND $2)::int AS left,
-            COUNT(*) FILTER (WHERE COALESCE(m.start_date, m.created_at::date) <= $2 AND (m.status = 'active' OR ${LEFT_DATE} >= $1))::int AS base
+            COUNT(*) FILTER (WHERE COALESCE(m.start_date, m.created_at::date) <= $2 AND (m.status = 'active' OR ${LEFT_DATE} >= $1)
+                AND NOT ${MOVED_SQL})::int AS base
         FROM study_group_members m JOIN study_groups g ON g.id = m.group_id JOIN students s ON s.id = m.student_id
         WHERE ${gf} AND ${NOT_DEMO}`, p);
-    return { left: c.left, base: c.base, rate: c.base ? pct1(c.left, c.base) : 0 };
+    return { left: c.left, base: c.base, rate: c.base ? pct1(c.left, c.base) : null };
 }
 async function acad(pool, user, q = {}) {
     const r = range(q.period); const course = courseOf(q);
@@ -194,30 +215,44 @@ async function adSpend(pool, r) {
     Object.values(all && typeof all === 'object' ? all : {}).forEach(m => Object.entries(m && typeof m === 'object' ? m : {}).forEach(([d, v]) => { if (inRange(d, r)) s += Number(v?.budget) || 0; }));
     return Math.round(s * 100) / 100;
 }
+// Pul harakatlari — YAGONA manba (Moliya va ROP hisoboti bir xil): eski yozuvlar (payments, cashFlow) + yangi guruh kassasi (study_ledger)
+const PAYS_SQL = `SELECT student_id, paid::bigint AS amt, left(date, 10)::date AS d FROM payments
+        WHERE COALESCE(student_id, '') <> '' AND COALESCE(paid, 0) > 0 AND date ~ '^\\d{4}-\\d{2}-\\d{2}'
+    UNION ALL SELECT student_id, amount, date FROM study_ledger WHERE kind = 'payment' AND voided_at IS NULL AND amount > 0`;
+async function moneyIn(pool, r) {
+    const [{ rows: [x] }, { rows: [lr] }, cfRaw] = await Promise.all([
+        // Birinchi xarid — o'quvchining eng birinchi to'lovi shu davrga tushgan; takroriy — davrdagi qolgan to'lovlar
+        pool.query(`WITH p AS (${PAYS_SQL}), o AS (SELECT amt, d, ROW_NUMBER() OVER (PARTITION BY student_id ORDER BY d) AS rn FROM p)
+            SELECT COALESCE(SUM(amt) FILTER (WHERE rn = 1), 0)::bigint AS first, COALESCE(SUM(amt) FILTER (WHERE rn > 1), 0)::bigint AS repeat,
+                   COUNT(*)::int AS n FROM o WHERE d BETWEEN $1 AND $2`, [r.from, r.to]),
+        pool.query(`SELECT COUNT(*)::int AS n, COALESCE(SUM(amount), 0)::bigint AS s FROM study_ledger
+            WHERE kind = 'refund' AND voided_at IS NULL AND date BETWEEN $1 AND $2`, [r.from, r.to]),
+        getJson(pool, 'cashFlow', []),
+    ]);
+    const cf = arr(cfRaw);
+    const cfRef = cf.filter(t => t?.type === 'chiqim' && t.purpose === REFUND && inRange(t.date, r));
+    const cfSales = cf.filter(t => t?.type === 'kirim' && ['sotuv', 'ichki-sotuv'].includes(t.category) && inRange(t.date, r)).length;
+    const refund = { count: lr.n + cfRef.length, sum: Number(lr.s) + cfRef.reduce((a, t) => a + (Number(t.amount) || 0), 0) };
+    const sales = x.n + cfSales;
+    return { first: Number(x.first), repeat: Number(x.repeat), refund, refundRate: sales ? pct1(refund.count, sales) : null };
+}
 async function fin(pool, user, q = {}) {
     const r = range(q.period);
-    const [pays, cfRaw, spend, tw] = await Promise.all([
-        pool.query(`SELECT student_id, COALESCE(paid, 0)::bigint AS paid, date FROM payments WHERE COALESCE(student_id, '') <> ''`),
-        getJson(pool, 'cashFlow', []),
+    const [ltv, m, spend, tw] = await Promise.all([
+        // LTV (eski): eski to'lovlar jadvali bo'yicha o'quvchi boshiga jami (kanvas yorlig'i)
+        pool.query(`SELECT AVG(t)::bigint AS v FROM (SELECT SUM(paid) AS t FROM payments WHERE COALESCE(student_id, '') <> '' GROUP BY student_id HAVING SUM(paid) > 0) z`),
+        moneyIn(pool, r),
         adSpend(pool, r),
         leadBoard.funnel(pool, user, { course: '', from: r.from, to: r.to, kind: 'target' }).catch(() => null),
     ]);
-    const by = {};
-    pays.rows.forEach(x => (by[x.student_id] ||= []).push(x));
-    const tots = Object.values(by).map(l => l.reduce((a, x) => a + Number(x.paid), 0)).filter(v => v > 0);
-    let first = 0, repeat = 0;
-    Object.values(by).forEach(l => l.slice().sort((a, b) => String(a.date).localeCompare(String(b.date))).forEach((x, i) => { if (i) repeat += Number(x.paid); else first += Number(x.paid); }));
-    const cf = arr(cfRaw);
-    const refunds = cf.filter(t => t?.type === 'chiqim' && t.purpose === REFUND && inRange(t.date, r));
-    const sales = cf.filter(t => t?.type === 'kirim' && ['sotuv', 'ichki-sotuv'].includes(t.category) && inRange(t.date, r)).length;
     return {
         ...r,
-        ltv: tots.length ? Math.round(tots.reduce((a, b) => a + b, 0) / tots.length) : 0,
+        ltv: Number(ltv.rows[0].v) || 0,
         cac: spend && tw?.won ? Math.round(spend / tw.won * 100) / 100 : null, cacCurrency: 'USD', adSpend: spend,
         romi: null,
-        refundRate: sales ? pct1(refunds.length, sales) : null,
-        firstPurchase: first, repeatPurchase: repeat,
-        refund: { count: refunds.length, sum: refunds.reduce((a, t) => a + (Number(t.amount) || 0), 0) },
+        refundRate: m.refundRate,
+        firstPurchase: m.first, repeatPurchase: m.repeat,
+        refund: m.refund,
     };
 }
 
@@ -248,9 +283,9 @@ async function reports(pool, user, q = {}) {
             for (let i = 1; i < s.steps.length; i++) if (s.steps[i - 1].count > 0) { const x = s.steps[i].count / s.steps[i - 1].count * 100; if (x < worst) { worst = x; bn = s.steps[i].label; } }
             out.items = [M('Voronkadagi tiqilib qolgan bosqich', bn ? `${bn} (${worst.toFixed(0)}%)` : null, 't')];
         } else {
-            const { rows: [rf] } = await pool.query(`SELECT COALESCE(SUM(amount), 0)::bigint AS s FROM study_ledger WHERE kind = 'refund' AND voided_at IS NULL AND date BETWEEN $1 AND $2`, [r.from, r.to]);
+            const { refund: rf } = await moneyIn(pool, r);
             const day = Number(r.to.slice(8)); const [y, m] = r.to.split('-').map(Number); const dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
-            out.items = [M('Oylik reja yakuni', plan ? Math.round(s.closedSum / plan * 100) : null, 'pct0'), M('Refund summasi', Number(rf.s), 'som'), M('Kelgusi oy uchun prognoz', Math.round(s.closedSum / Math.max(1, day) * dim), 'som')];
+            out.items = [M('Oylik reja yakuni', plan ? Math.round(s.closedSum / plan * 100) : null, 'pct0'), M('Refund summasi', rf.sum, 'som'), M('Kelgusi oy uchun prognoz', Math.round(s.closedSum / Math.max(1, day) * dim), 'som')];
         }
     } else if (role === 'marketolog') {
         const [s, spend] = await Promise.all([sales(pool, user, { period }), adSpend(pool, r)]);
@@ -261,16 +296,16 @@ async function reports(pool, user, q = {}) {
         } else { const f = await fin(pool, user, { period }); out.items = [M('CAC', f.cac, 'usd'), M('ROMI', f.romi, 'pct')]; }
     } else if (role === 'oqituvchi') {
         const a = await attendance(pool, r, '');
-        if (period === 'day') out.items = [M("O'tilgan (belgilangan) darslar soni", a.lessons), M('Davomat (Attendance Rate)', a.rate ?? 0, 'pct'), M("O'quvchilar bergan kunlik reyting", null)];
-        else if (period === 'week') out.items = [M('Umumiy faollik koeffitsiyenti', a.rate ?? 0, 'pct'), M("Syllabus bo'yicha ketish", null), M('Oraliq nazorat (Quiz) natijasi', null)];
-        else { const c = await churn(pool, r, ''); out.items = [M("O'quvchilarni saqlab qolish (Retention)", Math.round((100 - c.rate) * 10) / 10, 'pct'), M("Maosh uchun o'tilgan darslar soni", a.lessons)]; }
+        if (period === 'day') out.items = [M("O'tilgan (belgilangan) darslar soni", a.lessons), M('Davomat (Attendance Rate)', a.rate, 'pct'), M("O'quvchilar bergan kunlik reyting", null)];
+        else if (period === 'week') out.items = [M('Umumiy faollik koeffitsiyenti', a.rate, 'pct'), M("Syllabus bo'yicha ketish", null), M('Oraliq nazorat (Quiz) natijasi', null)];
+        else { const c = await churn(pool, r, ''); out.items = [M("O'quvchilarni saqlab qolish (Retention)", c.rate == null ? null : Math.round((100 - c.rate) * 10) / 10, 'pct'), M("Maosh uchun o'tilgan darslar soni", a.lessons)]; }
     } else if (role === 'yordamchi') {
         out.items = (period === 'day' ? ['Tekshirilgan uy vazifalari soni', 'Tekshirish tezligi (SLA)', 'Chatlardagi faollik'] : period === 'week' ? ['"Xavfli guruh" o\'quvchilari soni', 'Haftalik vazifa topshirish foizi'] : ["Oylik o'rtacha topshirish koeffitsiyenti", 'Kurator CSAT']).map(l => M(l, null));
     } else if (role === 'akademik-rahbar') {
         const a = await attendance(pool, r, '');
-        if (period === 'day') out.items = [M('Umumiy davomat', a.rate ?? 0, 'pct'), M('Qolib ketgan darslar', a.absent), M('Kechikayotgan uy vazifalari', null)];
-        else if (period === 'week') out.items = [M('Umumiy faollik koeffitsiyenti', a.rate ?? 0, 'pct'), M('Akademik muammoli keyslar', null)];
-        else { const c = await churn(pool, r, ''); out.items = [M('Churn Rate', c.rate, 'pct'), M('Level Up qilgan talabalar', null), M('Akademik tarkib KPI (davomat asosida)', a.rate ?? 0, 'pct')]; }
+        if (period === 'day') out.items = [M('Umumiy davomat', a.rate, 'pct'), M('Qolib ketgan darslar', a.absent), M('Kechikayotgan uy vazifalari', null)];
+        else if (period === 'week') out.items = [M('Umumiy faollik koeffitsiyenti', a.rate, 'pct'), M('Akademik muammoli keyslar', null)];
+        else { const c = await churn(pool, r, ''); out.items = [M('Churn Rate', c.rate, 'pct'), M('Level Up qilgan talabalar', null), M('Akademik tarkib KPI (davomat asosida)', a.rate, 'pct')]; }
     } else if (role === 'bosh-nazoratchi') {
         out.items = (period === 'day' ? ["Eshitilgan audio-qo'ng'iroqlar", 'Kuratorlar fikrlarining sifati', 'Tizim xatolari'] : period === 'week' ? ['Qoidabuzarliklar', 'Sifat Indeksi (Quality Score)'] : ["Xizmat ko'rsatish sifati", "Jarima/rag'batlantirish soni"]).map(l => M(l, null));
     } else if (role === 'hr-menejer') {
@@ -283,14 +318,28 @@ async function reports(pool, user, q = {}) {
 }
 
 const TABS = { sales, acad, staff, fin };
+// Sessiya vaqt zonasi doim Toshkent: «$from::date», «created_at::date», LEFT_DATE va funnel filtrlari server/baza TZ'iga
+// (Railway — UTC) bog'liq bo'lmasin. Asosiy pool sozlamasi bilan alohida kichik pool (ulanish parametri TimeZone) —
+// so'rovlar parallel qoladi (bitta ulanishda navbatga tushmaydi), asosiy pool sessiyalariga tegilmaydi.
+let tkPool = null;
+function tashkentPool(pool) {
+    if (!pool?.options?.connectionString || typeof pool.query !== 'function') return pool; // testdagi soxta pool
+    if (!tkPool) {
+        const { Pool } = require('pg');
+        tkPool = new Pool({ ...pool.options, max: 6, options: '-c TimeZone=Asia/Tashkent' });
+        tkPool.on('error', e => console.error('[analytics] pool:', e.message));
+    }
+    return tkPool;
+}
+const inTashkent = (pool, fn) => fn(tashkentPool(pool));
 async function summary(pool, user, q = {}) {
     if (!canView(user)) throw err(403, "Analitikaga ruxsat yo'q", 'ANALYTICS_FORBIDDEN');
-    const fn = TABS[q.tab]; if (!fn) throw err(400, "Bo'lim noto'g'ri");
-    return fn(pool, user, q);
+    if (!Object.hasOwn(TABS, String(q.tab))) throw err(400, "Bo'lim noto'g'ri");
+    return inTashkent(pool, p => TABS[q.tab](p, user, q));
 }
 async function report(pool, user, q = {}) {
     if (!canView(user)) throw err(403, "Analitikaga ruxsat yo'q", 'ANALYTICS_FORBIDDEN');
-    return reports(pool, user, q);
+    return inTashkent(pool, p => reports(p, user, q));
 }
 
 module.exports = { migrate, summary, report, canView, range, deptOf, REPORT_ROLES };

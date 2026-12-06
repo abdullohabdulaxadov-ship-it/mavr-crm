@@ -672,7 +672,7 @@
             bars(secs[0], (d.sources || []).map(x => [x.source, x.conversion, `${x.conversion}% (${x.won}/${x.count})`]), "Bu davrda lid yo'q");
             bars(secs[1], (d.reasons || []).slice(0, 6).map(x => [x.reason, x.count, `${x.count} ta`]), "Bu davrda bekor qilingan lid yo'q");
         } else if (AN.tab === 'acad') {
-            kpis(el, [['Kiritilmagan'], [pctTxt(d.attendance?.rate ?? 0)], ['Kiritilmagan'], [pctTxt(d.churn?.rate ?? 0)], ['Kiritilmagan']]);
+            kpis(el, [['Kiritilmagan'], [pctTxt(d.attendance?.rate)], ['Kiritilmagan'], [pctTxt(d.churn?.rate)], ['Kiritilmagan']]); // ma'lumot yo'q → «—»
             bars(secs[0], (d.atRisk || []).map(x => [x.name, Math.max(4, x.rate), `${x.rate}% (${x.present}/${x.total})`, AN_RED]), "Hozircha xavf ostidagi o'quvchi yo'q");
             const w = d.churnWeeks || [];
             bars(secs[1], w.some(x => x.count) ? w.map(x => [x.label, x.count, `${x.count} ta`]) : [], "Muzlatilgan o'quvchi yo'q");

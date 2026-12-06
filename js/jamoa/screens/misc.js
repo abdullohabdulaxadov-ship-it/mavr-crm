@@ -169,7 +169,7 @@ route('/analytics', async ({ q }) => {
       ${card(sect('Menejerlar samaradorligi') + `<div style="${th};font-weight:700;color:${C.muted};text-transform:uppercase;font-size:11px"><span>Menejer</span><span>Lid</span><span>Yop.</span><span>O'quvchi</span></div>` + (mp.length ? mp.map(m => `<div style="${th};border-top:1px solid rgba(22,35,59,.07)"><b style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(m.name)}</b><span>${m.leads}</span><span>${m.closed}</span><span>${m.won}</span></div>`).join('') : `<div style="${th};border-top:1px solid rgba(22,35,59,.07);color:${C.muted}"><span>—</span><span>—</span><span>—</span><span>—</span></div>`), '', 'gap:2px')}`;
   } else if (tab === 'acad') {
     title = 'Akademik analitika'; sub = 'Student Success';
-    body = fail ? `${seg(PER, p, 'p')}${fail}` : `${seg(PER, p, 'p')}${boxes([box('Vazifa topshirish', 'Kiritilmagan'), box('Jonli dars davomati', esc(pct(d.attendance.rate ?? 0))), box('Video retention', 'Kiritilmagan'), box('Churn rate', esc(pct(d.churn.rate ?? 0))), box('Level up foizi', 'Kiritilmagan')])}
+    body = fail ? `${seg(PER, p, 'p')}${fail}` : `${seg(PER, p, 'p')}${boxes([box('Vazifa topshirish', 'Kiritilmagan'), box('Jonli dars davomati', d.attendance.rate == null ? '—' : esc(pct(d.attendance.rate))), box('Video retention', 'Kiritilmagan'), box('Churn rate', d.churn.rate == null ? '—' : esc(pct(d.churn.rate))), box('Level up foizi', 'Kiritilmagan')])}
       ${card(sect('Surunkali dars qoldirayotganlar') + bars(d.atRisk.map(s => [s.name, Math.max(4, s.rate), `${s.rate}% (${s.present}/${s.total})`, C.bad]), "Hozircha xavf ostidagi o'quvchi yo'q"), '', 'gap:8px')}
       ${card(sect('Churn — qaysi haftada tashlab ketishmoqda') + (d.churnWeeks.some(w => w.count) ? bars(d.churnWeeks.map(w => [w.label, w.count / Math.max(1, ...d.churnWeeks.map(x => x.count)) * 100, w.count + ' ta']), '') : `<div style="font-size:13px;color:${C.muted}">Muzlatilgan o'quvchi yo'q</div>`), '', 'gap:8px')}`;
   } else if (tab === 'staff') {
@@ -181,7 +181,7 @@ route('/analytics', async ({ q }) => {
     title = "Moliyaviy ko'rsatkichlar"; sub = "Eski to'lov va Cash Flow yozuvlari asosida";
     body = fail ? `${seg(PER, p, 'p')}${fail}` : `${seg(PER, p, 'p')}${boxes([box('LTV (eski)', som(d.ltv)), box('CAC', d.cac == null ? NA : esc('$' + d.cac)), box('ROMI', d.romi == null ? NA : esc((d.romi >= 0 ? '+' : '') + Math.round(d.romi) + '%'), d.romi != null && d.romi < 0 ? C.bad : ''), box('Qaytarim nisbati', d.refundRate == null ? NA : esc(pct(d.refundRate)))])}
       ${card(sect('Birinchi vs takroriy xarid') + kv('Birinchi xarid', fmt(d.firstPurchase) + " so'm") + kv('Takroriy (Up-sell)', fmt(d.repeatPurchase) + " so'm"), '', 'gap:8px')}
-      ${card(sect('Pul qaytarish (Refund)') + kv('Operatsiyalar', d.refund.count + ' ta') + kv('Summa', fmt(d.refund.sum) + " so'm", C.bad), '', 'gap:8px')}`;
+      ${card(sect('Pul qaytarish (Refund)') + kv('Operatsiyalar', d.refund.count + ' ta') + kv('Summa', fmt(d.refund.sum) + " so'm", d.refund.sum ? C.bad : ''), '', 'gap:8px')}`;
   }
   const bell = iconbtn('bell', 'Bildirishnomalar', '#/notif');
   const html = `${tab === 'rep' ? `<style>.scr{gap:12px}</style>${wirehead(title, sub, bell)}` : tophead(title, sub, bell)}${chips([['rep', 'Hisobotlar'], ['sales', 'Sotuv va Marketing'], ['acad', 'Akademik'], ['staff', 'Xodimlar analitikasi'], ['fin', "Moliyaviy ko'rsatkichlar"]], tab, 't')}${body}`;
