@@ -302,6 +302,8 @@
         // Excel eksport (CSV, Excel ochadi)
         onBtn(el, 'Excel', () => csv(`davomat-${date}.csv`, ['Xodim', "Bo'lim", 'Grafik', 'Keldi', 'Tushlik', 'Ketdi', 'Kechikish (daq)', 'Holat'], sorted.map(x => [x.e.name, ROLE(x.e.role), x.sc ? `${x.sc.start}-${x.sc.end}` : '', x.inn?.time || '', x.brk?.time || '', x.out?.time || '', x.late ? x.sc.lateMinutes : 0, x.out ? 'Ketdi' : x.lunch ? 'Tushlikda' : x.late ? 'Kechikdi' : x.inn ? 'Ishda' : 'Kelmadi'])));
         onBtn(el, 'Bino va radius', () => old('hr', { hrSection: 'davomat' }));
+        // D-H2c: «Tashqarida / javob so'raganlar» (ish safari, javob so'ragan, ruxsatsiz) — js/face-outside.js
+        window.MavrFaceOutside?.render(el, date);
     }
 
     // ── D-H4: HR · Ruxsatlar ─────────────────────────────────────────────────
