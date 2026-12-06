@@ -124,7 +124,7 @@ function validate(input) {
 function validateDecisions(dec, rows) {
     if (dec == null) return;
     if (typeof dec !== 'object' || Array.isArray(dec)) throw bad("decisions noto'g'ri");
-    const extra = Object.keys(dec).filter(k => !['importDay', 'voidImportDuplicates', 'transfers', 'attendanceDays', 'reattachPayments'].includes(k));
+    const extra = Object.keys(dec).filter(k => !['importDay', 'voidImportDuplicates', 'transfers', 'attendanceDays', 'reattachPayments', 'voidArchivedCharges', 'historyMemberships'].includes(k));
     if (extra.length) throw bad(`decisions: noma'lum kalit — ${extra.join(', ')}`);
     const names = new Set(rows.map(r => String(r?.n || '').trim()));
     const isMonth = v => typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(v);
@@ -157,6 +157,13 @@ function validateDecisions(dec, rows) {
         if (ra.names != null && (!Array.isArray(ra.names) || !ra.names.length || ra.names.some(n => typeof n !== 'string' || !names.has(n.trim()))))
             throw bad("decisions.reattachPayments.names: jadval qatorlaridagi ismlar kerak");
     }
+    for (const key of ['voidArchivedCharges', 'historyMemberships']) {
+        const v2 = dec[key];
+        if (v2 == null) continue;
+        if (typeof v2 !== 'object' || Array.isArray(v2) || Object.keys(v2).some(k => k !== 'names')) throw bad(`decisions.${key}: {} yoki { names: [...] } kerak`);
+        if ((key === 'historyMemberships' && !Array.isArray(v2.names)) || (v2.names != null && (!Array.isArray(v2.names) || !v2.names.length || v2.names.some(n => typeof n !== 'string' || !names.has(n.trim())))))
+            throw bad(`decisions.${key}.names: jadval qatorlaridagi ismlar kerak`);
+    }
     if (dec.attendanceDays != null) {
         if (!Array.isArray(dec.attendanceDays) || dec.attendanceDays.length > 50) throw bad("decisions.attendanceDays noto'g'ri");
         const seen = new Set();
@@ -183,7 +190,7 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
     const lessonOver = (g, d) => d < T || (d === T && (!g.timeStart || (sg.addMinutes(g.timeStart, Number(g.duration) || 90) || '99:99') <= nowHm));
     const R = { dryRun, committed: false, asOf, actor: actorName,
         changes: { leadsCreated: 0, leadsUpdated: 0, studentsCreated: 0, studentsLinked: 0, membersCreated: 0, charges: 0, payments: 0, paymentSum: 0,
-            leadStage: 0, attendanceAdded: 0, attendanceUpdated: 0, paymentsVoided: 0, voidedSum: 0, transfers: 0, attendanceRemoved: 0, paymentsMoved: 0 },
+            leadStage: 0, attendanceAdded: 0, attendanceUpdated: 0, paymentsVoided: 0, voidedSum: 0, transfers: 0, attendanceRemoved: 0, paymentsMoved: 0, archivedClosed: 0, chargesVoided: 0, chargesVoidedSum: 0, historyMembers: 0 },
         conflicts: [], ambiguous: [], skipped: [], warnings: [], errors: [], students: [],
         // jadval ✓ guruhning hozirgi dars kuni bo'lmagan sanada (tarix): CRM davomat oynasi, maosh va 2+6 hisoblari faqat dars kunlarini ko'radi
         offDayMarks: [], studentIds: {} };
@@ -201,8 +208,12 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
         attendanceDays: { rules: [], removed: [], added: 0, updated: 0, notLessonDay: [], keptSheetConfirmed: [], conflicts: [] },
         reattachPayments: { requested: Boolean(dec.reattachPayments), moved: [], skipped: [], archivedLedger: [] },
         // umumiy qoida (qarorsiz ham): jadvalda tasdig'i yo'q 3-dekabr import belgilari
-        unconfirmedImportMarks: { removed: [], manualKept: [] },
+        unconfirmedImportMarks: { removed: [], removedSync: [], manualKept: [] },
+        voidArchivedCharges: { requested: Boolean(dec.voidArchivedCharges), done: [], already: [], skipped: [] },
+        historyMemberships: { requested: (dec.historyMemberships?.names || []).length, created: [], already: [], skipped: [] },
     };
+    const histNames = new Set((dec.historyMemberships?.names || []).map(n => n.trim()));
+    const vacNames = dec.voidArchivedCharges?.names ? new Set(dec.voidArchivedCharges.names.map(n => n.trim())) : null;
     const reattachNames = dec.reattachPayments?.names ? new Set(dec.reattachPayments.names.map(n => n.trim())) : null;
     const conflict = (name, kind, detail) => R.conflicts.push({ name, kind, ...detail });
     await sg.ensureStudyTables();
@@ -580,6 +591,96 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                 }
             }
         };
+        // ---- Qaror (01:45-1): import arxivlagan a'zolikdagi takror hisob (charge) — jadval bo'yicha hozirgi guruhda o'qigan davr.
+        // CRM mantiqi: arxiv a'zolik «o'tkazish» kabi yopiladi (end_date = W, transferTo) — keyingi hisob yig'ish (accrueCharges) shu
+        // davrni qayta yozmaydi; W dan boshlangan hisoblar bekor (storno, sabab bilan), qisman davr — transferCredit (ishlatilmagan kunlar krediti).
+        // W = jadvalda hozirgi guruhdagi birinchi ✓ (arxiv a'zolik boshlanishidan oldin bo'lsa — boshlanish). Eski guruhda W dan keyin
+        // davomat belgisi bo'lsa (tarix) yoki maosh tasdiqlangan bo'lsa — skip.
+        const VAC_REASON = "2+6: import arxividagi takror hisob";
+        const voidArchivedCharges = async (r, student, name, member, group) => {
+            const VA = D.voidArchivedCharges;
+            if (vacNames && !vacNames.has(name)) return;
+            const arch = members.filter(x => x.student_id === student.id && x.status === 'archived' && x.id !== member.id
+                && x.data?.removalReason === 'jadval-boyicha-boshqa-guruh' && isGroupName(anyGroupName.get(x.group_id)));
+            for (const a of arch) {
+                const from = anyGroupName.get(a.group_id), prevEnd = a.end_date || '';
+                if (a.data?.retroTransfer) { VA.already.push({ name, from, to: group.name, date: a.end_date }); continue; }
+                const ticks = [...sheetDates(name, r, group.name)].sort();
+                const skip = reason => VA.skipped.push({ name, memberId: a.id, from, to: group.name, reason });
+                if (!ticks.length) { skip(`jadvalda ${group.name} da ✓ yo'q — o'quvchi shu davrda boshqa guruhda o'qigan bo'lishi mumkin, tegilmadi`); continue; }
+                const W = ticks[0] > (a.start_date || '') ? ticks[0] : a.start_date;
+                const firstMonthTicks = Object.entries(attendance[name] || attendance[r.n] || {}).filter(([m]) => m === ticks[0].slice(0, 7))
+                    .flatMap(([, bs]) => (Array.isArray(bs) ? bs : [bs])).filter(b => (b.d || []).length && groupNameFor(b.group) === from);
+                if (firstMonthTicks.length) { skip(`jadvalda ${ticks[0].slice(0, 7)} da ${from} da ham ✓ bor — davr aniq emas, tegilmadi`); continue; }
+                if (a.end_date && W > a.end_date) { skip(`arxiv a'zolik ${a.end_date} da tugagan, ${group.name} dagi birinchi ✓ ${W} — takror davr yo'q`); continue; }
+                const { rows: later } = await client.query(`SELECT date::text AS date, status, marked_by FROM study_attendance WHERE group_id = $1 AND student_id = $2 AND date >= $3::date ORDER BY date`, [a.group_id, student.id, W]);
+                if (later.length) { skip(`${from} da ${W} dan keyin davomat belgilari bor (${later.map(x => `${x.date} ${x.status} ${x.marked_by}`).join('; ')}) — tarix, tegilmadi (rahbarga savol)`); continue; }
+                if (has.payrollMonths) {
+                    const { rows: lock } = await client.query(`SELECT month FROM study_payroll_months WHERE group_id = $1 AND month >= $2`, [a.group_id, W.slice(0, 7)]);
+                    if (lock.length) { skip(`${from} maoshi tasdiqlangan (${lock.map(x => x.month).join(', ')}) — tegilmadi`); continue; }
+                }
+                const { rows: charges } = await client.query(`SELECT id::text, amount::numeric AS amount, date::text AS date, period_index FROM study_ledger
+                    WHERE member_id = $1 AND kind = 'charge' AND voided_at IS NULL ORDER BY period_index`, [a.id]);
+                const toVoid = charges.filter(c => c.date >= W);
+                let credit = null;
+                try {
+                    credit = await safe(async () => {
+                        for (const c of toVoid) await client.query(`UPDATE study_ledger SET voided_at = now(), voided_by = $2, void_reason = $3 WHERE id = $1 AND voided_at IS NULL`,
+                            [c.id, actorName.slice(0, 120), `${VAC_REASON} (${from} → ${group.name}, ${W} dan)`]);
+                        const audit = { by: actorName, at: new Date().toISOString(), reason: VAC_REASON, previousEnd: a.end_date || '', newEnd: W, toGroupId: group.id, voidedChargeIds: toVoid.map(c => c.id) };
+                        await client.query(`UPDATE study_group_members SET end_date = $2::date, data = data || $3::jsonb, updated_at = now() WHERE id = $1`,
+                            [a.id, W, JSON.stringify({ transferTo: group.id, retroTransfer: audit })]);
+                        const memberObj = { id: a.id, groupId: a.group_id, studentId: student.id, status: 'archived', startDate: a.start_date, endDate: W, data: { ...(a.data || {}), transferTo: group.id } };
+                        const cr = await sg.transferCredit(client, memberObj, groupById.get(a.group_id) || { id: a.group_id, name: from }, await settings(), W, group.name, actorName.slice(0, 120));
+                        await client.query(`INSERT INTO study_group_events (group_id, student_id, kind, text, data, actor) VALUES ($1,$2,'charges-voided',$3,$4::jsonb,$5)`,
+                            [a.group_id, student.id, `${student.name}: «${from}» a'zoligi ${W} dan yopildi (jadval bo'yicha ${group.name} da) — ${toVoid.length} ta hisob bekor${cr ? `, ${fmt(cr.amount)} so'm kredit` : ''} — ${VAC_REASON}`,
+                                JSON.stringify({ source: 'sync26', decision: 'voidArchivedCharges', ...audit, creditId: cr?.id || null, creditAmount: cr?.amount || 0 }), actorName.slice(0, 120)]);
+                        const { rows: keptRows } = await client.query(`SELECT id::text, amount::numeric AS amount, date::text AS date FROM study_ledger WHERE member_id = $1 AND kind = 'charge' AND voided_at IS NULL ORDER BY date`, [a.id]);
+                        return { cr, keptRows };
+                    });
+                } catch (e) {
+                    if ((e.status && e.status < 500) || e.code === '23514') { skip(`rad etildi: ${e.message}`); continue; }
+                    throw e;
+                }
+                Object.assign(a, { end_date: W, data: { ...(a.data || {}), transferTo: group.id, retroTransfer: true } });
+                R.changes.archivedClosed++;
+                R.changes.chargesVoided += toVoid.length; R.changes.chargesVoidedSum += toVoid.reduce((s2, c) => s2 + Number(c.amount), 0);
+                VA.done.push({ name, memberId: a.id, from, to: group.name, start: a.start_date, oldEnd: prevEnd, newEnd: W,
+                    voided: toVoid.map(c => ({ id: c.id, period: c.period_index + 1, date: c.date, amount: Number(c.amount) })),
+                    kept: credit.keptRows.map(c => ({ id: c.id, date: c.date, amount: Number(c.amount) })),
+                    credit: credit.cr ? Number(credit.cr.amount) : 0, creditId: credit.cr?.id || null });
+            }
+        };
+        // ---- Qaror (01:45-2): tarix a'zoligi — jadvalda ✓ bor, lekin CRM'da shu guruhda a'zolik yo'q (ro'yxatdagi ismlar).
+        // Davri: shu guruh/oydagi birinchi–oxirgi ✓; arxivlangan, billFrom = tugashdan keyingi kun — hisob (charge) hech qachon yozilmaydi.
+        const historyMembers = async (r, student, name) => {
+            if (!histNames.has(name)) return;
+            const H = D.historyMemberships;
+            for (const [month, blocks] of Object.entries(attendance[name] || attendance[r.n] || {}))
+                for (const b of Array.isArray(blocks) ? blocks : [blocks]) {
+                    const g = groups.get(groupNameFor(b.group || r.g));
+                    const ticks = (b.d || []).map(d => `${month}-${String(d).padStart(2, '0')}`).filter(d => d <= asOf).sort();
+                    if (!g || !ticks.length) continue;
+                    const mem = members.filter(x => x.student_id === student.id && x.group_id === g.id);
+                    const cover = mem.find(x => ticks.every(d => (!x.start_date || x.start_date <= d) && (!x.end_date || x.end_date >= d)));
+                    if (cover) {
+                        if (cover.status === 'archived') H.already.push({ name, group: g.name, month, member: `${cover.status} ${cover.start_date}…${cover.end_date || ''}`, note: cover.data?.historyOnly ? "tarix a'zoligi" : "mavjud a'zolik qamraydi — ochilmadi" });
+                        continue;
+                    }
+                    if (mem.length) { H.skipped.push({ name, group: g.name, month, reason: `${g.name} da boshqa davrli a'zolik bor (${mem.map(x => `${x.status} ${x.start_date}…${x.end_date || ''}`).join('; ')}) — ustma-ust a'zolik ochilmadi` }); continue; }
+                    const start = ticks[0], end = ticks.at(-1), mid = id('m_');
+                    const data = { historyOnly: true, program: '2+6', addedBy: actorName, billFrom: sg.shiftDate(end, 1), fromLeadId: null,
+                        removal: { reason: "Tarix (2+6 jadvali)", note: `jadvalda ${g.name} ${month}: ${ticks.length} ta ✓ — faqat davomat tarixi, hisob yozilmaydi`, by: actorName, at: new Date().toISOString() },
+                        removalReason: 'tarix-2+6-jadval', removedBy: actorName };
+                    await client.query(`INSERT INTO study_group_members (id, group_id, student_id, status, start_date, end_date, data) VALUES ($1,$2,$3,'archived',$4::date,$5::date,$6::jsonb)`,
+                        [mid, g.id, student.id, start, end, JSON.stringify(data)]);
+                    await client.query(`INSERT INTO study_group_events (group_id, student_id, kind, text, data, actor) VALUES ($1,$2,'member-added',$3,$4::jsonb,$5)`,
+                        [g.id, student.id, `${student.name}: tarix a'zoligi ${start}…${end} (2+6 jadvali bo'yicha, hisobsiz)`, JSON.stringify({ source: 'sync26', decision: 'historyMemberships' }), actorName.slice(0, 120)]);
+                    members.push({ id: mid, group_id: g.id, student_id: student.id, status: 'archived', start_date: start, end_date: end, data, student_name: student.name });
+                    R.changes.historyMembers++;
+                    H.created.push({ name, group: g.name, month, start, end, ticks: ticks.length });
+                }
+        };
         const sheetMonths = new Set(Object.values(attendance || {}).flatMap(m => Object.keys(m || {})));
 
         for (const r of rows) {
@@ -676,7 +777,11 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
             let transferCheck = null;
             if (member && tr) {
                 const prev = mine.find(x => x.status === 'archived' && x.data?.transferTo === group.id && groupById.get(x.group_id)?.name === tr.from);
-                if (want === tr.to && prev) D.transfers.already.push({ name, from: tr.from, to: tr.to, date: member.start_date });
+                if (want === tr.to && prev) {
+                    D.transfers.already.push({ name, from: tr.from, to: tr.to, date: member.start_date, keptOldMarks: [] });
+                    // qayta ishga ham eski guruhdagi a'zoliksiz belgilar ziddiyati ko'rinsin
+                    transferCheck = { oldGroupId: prev.group_id, from: tr.from, date: prev.end_date || member.start_date, newSheet: sheetDates(name, r, want), item: D.transfers.already.at(-1) };
+                }
                 else {
                     const live = mine.filter(x => x.status !== 'archived' && x.group_id !== group.id && isGroupName(anyGroupName.get(x.group_id))).map(x => anyGroupName.get(x.group_id));
                     const why = want !== tr.to ? `jadvalda ${want}, qarorda ${tr.to}` : `${tr.to} guruhida allaqachon faol (o'tkazish izi yo'q)${live.length ? `, ${live.join(', ')} da ham faol` : ''} — tegilmadi`;
@@ -709,9 +814,10 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                             // 2+6 tarifi (chegirma) yangi a'zolikka ko'chiriladi — aks holda yangi guruh kurs narxida hisoblaydi
                             const carry = (Array.isArray(old.data?.discounts) ? old.data.discounts : []).filter(d => d && !d.removedAt && (!d.until || d.until >= date))
                                 .map(d => ({ ...d, id: id('d_'), from: d.from > date ? d.from : date, by: actorName, at: new Date().toISOString(), carriedFrom: old.id }));
+                            // 2+6 dasturi har doim yangi a'zolikda (chegirma bo'lmasa ham)
+                            await client.query(`UPDATE study_group_members SET data = data || $2::jsonb, updated_at = now() WHERE id = $1`,
+                                [res.member.id, JSON.stringify({ program: '2+6', fromLeadId: lead.id, ...(carry.length ? { discounts: carry } : {}) })]);
                             if (carry.length) {
-                                await client.query(`UPDATE study_group_members SET data = data || $2::jsonb, updated_at = now() WHERE id = $1`,
-                                    [res.member.id, JSON.stringify({ discounts: carry, ...(old.data?.program ? { program: old.data.program } : {}), fromLeadId: lead.id })]);
                                 await client.query(`INSERT INTO study_group_events (group_id, student_id, kind, text, data, actor) VALUES ($1,$2,'discount',$3,$4::jsonb,$5)`,
                                     [group.id, student.id, `${student.name}: chegirmali narx ${carry.map(d => `${fmt(d.price)} so'm (${d.from} dan${d.until ? ` ${d.until} gacha` : ''}) — ${d.reason || ''}`).join('; ')} — o'tkazishda ${tr.from} dan ko'chirildi`,
                                         JSON.stringify({ source: 'sync26', decision: 'transfer', fromMemberId: old.id }), actorName.slice(0, 120)]);
@@ -729,7 +835,7 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                     }
                     Object.assign(old, { status: 'archived', end_date: date, data: { ...(old.data || {}), transferTo: group.id } });
                     member = { id: moved.res.member.id, group_id: group.id, student_id: student.id, status: 'active', start_date: date, end_date: '',
-                        data: { transferFrom: old.group_id, addedBy: actorName, discounts: moved.carry, ...(old.data?.program ? { program: old.data.program } : {}) }, student_name: student.name };
+                        data: { transferFrom: old.group_id, addedBy: actorName, discounts: moved.carry, program: '2+6' }, student_name: student.name };
                     members.push(member);
                     // eski guruhda o'tkazish kunidan keyingi IMPORT belgilari (o'quvchi u yerda bo'lmagan) — audit bilan olib tashlanadi
                     const oldG = groupById.get(old.group_id);
@@ -822,6 +928,10 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
             if (dec.reattachPayments && member && member.status !== 'archived') {
                 try { await reattach(r, student, name, member, group); } catch (e) { fail(name, "to'lovni ko'chirish", e); }
             }
+            if (dec.voidArchivedCharges && member && member.status !== 'archived') {
+                try { await voidArchivedCharges(r, student, name, member, group); } catch (e) { fail(name, 'arxiv hisoblari', e); }
+            }
+            if (histNames.size) { try { await historyMembers(r, student, name); } catch (e) { fail(name, "tarix a'zoligi", e); } }
             // ---- To'lovlar: jadvaldagi har oy summasi CRM'dagi biror jonli to'lov (istalgan usul) bilan moslashsa — tegilmaydi
             const { rows: live } = await client.query(`SELECT id::text, amount::numeric AS amount, date::text AS date, method, created_by, member_id FROM study_ledger
                 WHERE student_id = $1 AND kind = 'payment' AND voided_at IS NULL ORDER BY date, id`, [student.id]);
@@ -972,6 +1082,8 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                     if (!isGroupName(gname) || !sheetMonths.has(ex.date.slice(0, 7))) continue;
                     if (confirmed.has(`${ex.group_id}|${ex.date}`) || sheetDates(name, r, gname).has(ex.date)) continue;
                     if (fromImport(ex)) await removeImportMark({ id: ex.group_id, name: gname }, student, name, ex, "jadvalda tasdig'i yo'q (rahbar: faqat jadval to'g'ri)", D.unconfirmedImportMarks.removed);
+                    // sinxronning o'zi avval jadval bo'yicha yozgan, endi jadvalda yo'q (✓ olib tashlangan) — jadval eng to'g'ri
+                    else if (/^2\+6 jadvalidan/.test(String(ex.marked_by || ''))) await removeImportMark({ id: ex.group_id, name: gname }, student, name, ex, "jadvalda endi yo'q (sinxron avval yozgan)", D.unconfirmedImportMarks.removedSync);
                     else if (!fromSheet(ex.marked_by)) {
                         D.unconfirmedImportMarks.manualKept.push({ name, group: gname, date: ex.date, status: ex.status, by: ex.marked_by });
                         conflict(name, 'davomat (jadvalda tasdiqsiz)', { group: gname, date: ex.date, crm: ex.status, by: ex.marked_by, note: "jadvalda bu kuni bu guruhda belgi yo'q, CRM'da qo'lda qo'yilgan — tegilmadi" });
@@ -997,7 +1109,7 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
         // Qarorda bor, lekin qatori shu bosqichga yetmagan (noaniq, guruh yo'q, ziddiyat) — alohida ro'yxat
         for (const n of voidNames) if (!voidTouched.has(n)) D.voidImportDuplicates.skipped.push({ name: n, reason: "qator qo'llanmadi (lid/o'quvchi noaniq, guruh yo'q yoki ziddiyat) — tegilmadi" });
         for (const n of transferRules.keys()) if (!transferTouched.has(n)) D.transfers.skipped.push({ name: n, reason: "qator qo'llanmadi (lid/o'quvchi noaniq, guruh yo'q yoki ziddiyat) — tegilmadi" });
-        const total = Object.entries(R.changes).filter(([k]) => k !== 'paymentSum' && k !== 'voidedSum').reduce((a, [, v]) => a + v, 0);
+        const total = Object.entries(R.changes).filter(([k]) => !['paymentSum', 'voidedSum', 'chargesVoidedSum'].includes(k)).reduce((a, [, v]) => a + v, 0);
         R.totalChanges = total;
         // Audit: har haqiqiy ishga tushirish json_data'da iz qoldiradi (sinovda ROLLBACK bilan yo'qoladi)
         if (total) {

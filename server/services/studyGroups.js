@@ -2629,7 +2629,7 @@ module.exports = {
     getGrades, setGrade, listExams, createExam, saveExamResults, deleteExam, listMaterials, addMaterial, deleteMaterial,
     setParentContact, notifyParents, runAbsenceJobs, deliveryQueue, resolveDelivery, runDailyJobs, startStudyScheduler, teachersReport, importFromModme,
     PAYMENT_METHODS, PAYMENT_METHOD_LABELS, BILLING_PERIOD_DAYS, PAYMENT_MIN, PAYMENT_MAX,
-    effectivePrice, activeDiscount, billingWindow, chargeSchedule, activeDaysBetween, summarizeLedger,
+    effectivePrice, activeDiscount, billingWindow, chargeSchedule, activeDaysBetween, summarizeLedger, transferCredit,
     dailySummary,
     getBalances, getMemberLedger, recordPayment, voidEntry, voidEntryInTx, setDiscount, removeDiscount,
     ATTENDANCE_STATUSES, ATTENDANCE_MISSED, RISK_WINDOW_DAYS, RISK_THRESHOLD, MARK_ROLES,

@@ -509,6 +509,7 @@ test("Qaror 3: guruh o'tkazish CRM mantiqi bilan (sana — yangi guruhdagi birin
     assert.strictEqual(old.data.removal.reason, "Boshqa guruhga o'tkazildi");
     assert.strictEqual(neu.status, 'active'); assert.strictEqual(neu.s, '2026-11-18'); assert.strictEqual(neu.data.transferFrom, T.g);
     assert.deepStrictEqual(neu.data.discounts.map(d => [d.price, d.from, d.reason]), [[660000, '2026-11-18', '2+6 tarifi']]);
+    assert.strictEqual(neu.data.program, '2+6');
     assert.strictEqual((await K.q(`SELECT count(*)::int n FROM study_group_events WHERE student_id = $1 AND kind = 'member-transferred'`, [T.s]))[0].n, 1);
     const att = await K.q(`SELECT group_id, date::text d, status, marked_by FROM study_attendance WHERE student_id = $1 ORDER BY date`, [T.s]);
     assert.deepStrictEqual(att.map(a => [a.group_id === a10 ? 'A10' : 'A8', a.d, a.status]),
@@ -523,6 +524,7 @@ test("Qaror 3: guruh o'tkazish CRM mantiqi bilan (sana — yangi guruhdagi birin
     const again = await run(false);
     assert.strictEqual(again.totalChanges, 0, JSON.stringify(again.changes));
     assert.ok(again.decisions.transfers.already.some(x => x.name === T.n));
+    assert.ok(again.conflicts.some(c => c.name === T.n && c.kind === "davomat (o'tkazishdan keyin eski guruhda)" && c.date === '2026-11-21'), "qayta ishga ham ko'rinadi");
     // sana qarorda berilsa — o'tkaziladi (dry-run)
     const dated = await run(true, { transfers: [{ name: N.n, from: 'A8', to: 'A10', date: '2026-11-20' }] });
     assert.strictEqual(dated.changes.transfers, 1); assert.strictEqual(dated.decisions.transfers.done[0].dateSource, 'qarorda berilgan');
@@ -633,4 +635,62 @@ test("Qaror (01:30): to'lov o'quvchi bilan — import arxivlagan a'zolikdan hozi
     const again = await run(false);
     assert.strictEqual(again.totalChanges, 0, JSON.stringify(again.changes));
     await assert.rejects(sync.run({ rows, decisions: { reattachPayments: { names: ['Yoq'] } } }), e => e.status === 400);
+});
+
+test("Qaror (01:45): import arxividagi takror hisob bekor + kredit, tarix a'zoligi (hisobsiz), olib tashlangan ✓ — sinxron yozgan off-day ham olinadi", async () => {
+    const K = await qarorKit();
+    const sg = require('../server/services/studyGroups');
+    const { rows: [st] } = await pool.query(`SELECT data FROM json_data WHERE key = 'studySettings'`);
+    await pool.query(`UPDATE json_data SET data = jsonb_set(data, '{billing}', '{"startDate":"2026-09-01"}'::jsonb) WHERE key = 'studySettings'`);
+    try {
+        const a6 = await K.gid('A6'), a9 = await K.gid('A9');
+        const V = await K.person('Vhisob', 'A8'), X = await K.person('Xbelgi', 'A8'), Hh = await K.person('Htarix', 'A8'), O = await K.person('Ooff', 'A8');
+        const arch = async (x, start) => { const mid = `m_a6${x.s}`; await pool.query(`INSERT INTO study_group_members (id, group_id, student_id, status, start_date, end_date, data)
+            VALUES ($1,$2,$3,'archived',$4,'2026-12-03',$5::jsonb)`, [mid, a6, x.s, start, JSON.stringify({ removalReason: 'jadval-boyicha-boshqa-guruh', removedBy: K.IMPORT })]); return mid; };
+        const charge = (x, mid, idx, date) => pool.query(`INSERT INTO study_ledger (student_id, group_id, member_id, kind, amount, period_index, date, note, created_by)
+            VALUES ($1,$2,$3,'charge',400000,$4,$5,'A6','Tizim')`, [x.s, a6, mid, idx, date]);
+        const vm = await arch(V, '2026-10-20'); await charge(V, vm, 0, '2026-10-20'); await charge(V, vm, 1, '2026-11-19');
+        const xm = await arch(X, '2026-10-20'); await charge(X, xm, 0, '2026-10-20'); await charge(X, xm, 1, '2026-11-19');
+        await K.mark(X, a6, '2026-11-18', 'present', 'Ustoz', '2026-11-18T15:00:00+05:00');
+        const rows = [K.row(V, '8-guruh'), K.row(X, '8-guruh'), K.row(Hh, '8-guruh'), K.row(O, '8-guruh')];
+        const att = (o = [16]) => ({ [V.n]: { '2026-11': [{ group: '8-guruh', d: [17, 19] }] }, [X.n]: { '2026-11': [{ group: '8-guruh', d: [17] }] },
+            [Hh.n]: { '2026-11': [{ group: '9-guruh', d: [24, 26] }, { group: '8-guruh', d: [17] }] }, [O.n]: { '2026-11': [{ group: '8-guruh', d: o }] } });
+        const decisions = { voidArchivedCharges: {}, historyMemberships: { names: [Hh.n] } };
+        const run = (dryRun, o) => sync.run({ rows, attendance: att(o), decisions, asOf: '2026-11-28', dryRun });
+        const dry = await run(true);
+        assert.strictEqual(dry.changes.chargesVoided, 1); assert.strictEqual(dry.changes.historyMembers, 1);
+        const r = await run(false);
+        const VA = r.decisions.voidArchivedCharges;
+        const d = VA.done.find(x => x.name === V.n);
+        assert.ok(d, JSON.stringify(VA));
+        assert.strictEqual(d.newEnd, '2026-11-17');
+        assert.deepStrictEqual(d.voided.map(c => [c.period, c.date, c.amount]), [[2, '2026-11-19', 400000]]);
+        assert.deepStrictEqual(d.kept.map(c => c.date), ['2026-10-20']);
+        assert.strictEqual(d.credit, 26667, '10-20…11-16 = 28 kun ishlatilgan, 2 kun kredit');
+        assert.ok(VA.skipped.some(x => x.name === X.n && /davomat belgilari bor/.test(x.reason)), JSON.stringify(VA.skipped));
+        const [vmRow] = await K.q(`SELECT end_date::text e, data FROM study_group_members WHERE id = $1`, [vm]);
+        assert.strictEqual(vmRow.e, '2026-11-17'); assert.strictEqual(vmRow.data.transferTo, V.g); assert.strictEqual(vmRow.data.retroTransfer.reason, "2+6: import arxividagi takror hisob");
+        const [vc] = await K.q(`SELECT void_reason, voided_by FROM study_ledger WHERE member_id = $1 AND period_index = 1`, [vm]);
+        assert.ok(vc.void_reason.startsWith("2+6: import arxividagi takror hisob"));
+        // tarix a'zoligi: A9 24…26, arxiv, hisobsiz; ✓ lar va oradagi dars kuni (25, Chor) ✗ yozildi
+        const H = r.decisions.historyMemberships;
+        assert.deepStrictEqual(H.created.map(x => [x.group, x.start, x.end]), [['A9', '2026-11-24', '2026-11-26']]);
+        const ha = await K.q(`SELECT date::text dd, status FROM study_attendance WHERE student_id = $1 AND group_id = $2 ORDER BY date`, [Hh.s, a9]);
+        assert.deepStrictEqual(ha.map(x => `${x.dd.slice(8)} ${x.status}`), ['24 present', '25 absent', '26 present']);
+        // hisob yig'ish (accrueCharges) bekor qilingan davrni qayta yozmaydi, tarix a'zoligiga hisob yozmaydi
+        await sg.getBalances({ role: 'admin', id: 'sinov' });
+        const live = await K.q(`SELECT member_id, period_index, date::text dd FROM study_ledger WHERE kind = 'charge' AND voided_at IS NULL AND (member_id = $1 OR student_id = $2 AND group_id = $3)`, [vm, Hh.s, a9]);
+        assert.deepStrictEqual(live.map(x => [x.member_id === vm ? 'V-A6' : 'H-A9', x.period_index]), [['V-A6', 0]]);
+        const again = await run(false);
+        assert.strictEqual(again.totalChanges, 0, JSON.stringify(again.changes));
+        assert.ok(again.decisions.voidArchivedCharges.already.some(x => x.name === V.n));
+        // #3: jadvalda 16 ✓ olib tashlandi — sinxron avval yozgan off-day «keldi» ham olinadi
+        const r3 = await run(false, []);
+        assert.ok(r3.decisions.unconfirmedImportMarks.removedSync.some(x => x.name === O.n && x.date === '2026-11-16'), JSON.stringify(r3.decisions.unconfirmedImportMarks));
+        assert.strictEqual((await K.q(`SELECT count(*)::int n FROM study_attendance WHERE student_id = $1 AND date = '2026-11-16'`, [O.s]))[0].n, 0);
+        assert.strictEqual((await run(false, [])).totalChanges, 0);
+        await assert.rejects(sync.run({ rows, decisions: { historyMemberships: {} } }), e => e.status === 400);
+    } finally {
+        await pool.query(`UPDATE json_data SET data = $1::jsonb WHERE key = 'studySettings'`, [JSON.stringify(st.data)]);
+    }
 });
