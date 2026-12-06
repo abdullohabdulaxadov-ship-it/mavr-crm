@@ -645,14 +645,14 @@ function canLinkTelegramChat(user) {
     return real === 'admin' || real === 'boshqaruvchi';
 }
 
-async function saveGroup({ id = null, input, actor, force = false, user = null }) {
+async function saveGroup({ id = null, input, actor, force = false, user = null, effectiveFrom = null }) {
     let revokeAfter = null;
-    const result = await saveGroupTx({ id, input, actor, force, user, setRevoke: v => { revokeAfter = v; } });
+    const result = await saveGroupTx({ id, input, actor, force, user, effectiveFrom, setRevoke: v => { revokeAfter = v; } });
     if (revokeAfter) await require('./botRequiredChats').revokeForGroup(revokeAfter.groupId, [revokeAfter]);
     return result;
 }
 
-async function saveGroupTx({ id, input, actor, force, user, setRevoke }) {
+async function saveGroupTx({ id, input, actor, force, user, effectiveFrom, setRevoke }) {
     let revokeAfter = null;
     const out = await tx(async client => {
         const settings = await getSettings(client);
@@ -672,6 +672,9 @@ async function saveGroupTx({ id, input, actor, force, user, setRevoke }) {
             updatedBy: actor,
             ...(prevRow ? {} : { createdAt: now, createdBy: actor, pinnedBy: [] }),
         };
+        // Dars kunlari tarixi: kunlar o'zgarsa eski grafik saqlanadi, yangisi «Qaysi sanadan» (standart — bugun) amal qiladi
+        const schedule = prevRow ? scheduleChange(prevRow.data || {}, data, { effectiveFrom, actor, today: todayTashkent(), at: now }) : null;
+        if (schedule) data.scheduleHistory = schedule.history;
         // Retain every known assignee so a former teacher's draft can be
         // flagged for manual reconciliation after a handover.
         data.payrollTeacherIds = [...new Set([
@@ -740,14 +743,68 @@ async function saveGroupTx({ id, input, actor, force, user, setRevoke }) {
                 .filter(key => JSON.stringify(prev[key] ?? '') !== JSON.stringify(group[key] ?? ''))
                 .map(key => GROUP_FIELD_LABELS[key]);
             if (changed.length) await logEvent(client, { groupId, kind: 'group-updated', text: `O'zgartirildi: ${changed.join(', ')}`, actor });
+            if (schedule) await logEvent(client, { groupId, kind: 'schedule-changed', actor,
+                text: `Dars kunlari: ${weekdaysText(schedule.previous)} → ${weekdaysText(schedule.next)} (${schedule.from} dan)`,
+                data: { from: schedule.from, previous: schedule.previous, next: schedule.next } });
         } else {
             await logEvent(client, { groupId, kind: 'group-created', text: `Guruh ochildi: ${group.name}`, actor });
         }
         const warnings = clean.telegramLink ? [] : ["Guruhning Telegram havolasi yo'q — qo'shib qo'ying"];
-        return { group, salesChanges, warnings };
+        if (schedule) warnings.push(...await scheduleChangeWarnings(client, group, schedule));
+        return { group, salesChanges, warnings, ...(schedule ? { scheduleChange: { from: schedule.from, previous: schedule.previous, next: schedule.next } } : {}) };
     });
     setRevoke(revokeAfter);
     return out;
+}
+
+// O'tgan sanadan o'zgartirilganda ogohlantirishlar (tranzaksiya ichida: jadval bo'lmasa so'rov yuborilmaydi)
+async function scheduleChangeWarnings(client, group, schedule, today = todayTashkent()) {
+    if (schedule.from >= today) return [];
+    const out = [`Dars kunlari o'tgan sanadan (${schedule.from}) o'zgartirildi — shu kundan boshlab davomat va ustoz maoshi yangi kunlar bo'yicha hisoblanadi`];
+    const { rows } = await client.query(`SELECT date::text AS date, COUNT(*)::int AS n FROM study_attendance
+        WHERE group_id = $1 AND date BETWEEN $2::date AND $3::date GROUP BY date`, [group.id, schedule.from, today]);
+    const history = scheduleHistoryOf(group);
+    const off = rows.filter(r => !isLessonWeekday(group, r.date, history));
+    if (off.length) out.push(`${off.reduce((n, r) => n + r.n, 0)} ta davomat belgisi (${off.map(r => r.date).sort().join(', ')}) endi dars kuni bo'lmagan sanalarda — o'chirilmadi, lekin hisobga kirmaydi`);
+    const { rows: [t] } = await client.query("SELECT to_regclass('study_payroll_months') IS NOT NULL AS present");
+    if (t?.present) {
+        const { rows: months } = await client.query('SELECT month FROM study_payroll_months WHERE group_id = $1 AND month >= $2 ORDER BY month',
+            [group.id, schedule.from.slice(0, 7)]);
+        if (months.length) out.push(`Tasdiqlangan maosh (${months.map(r => r.month).join(', ')}) o'zgarmaydi — kerak bo'lsa qayta tasdiqlang`);
+    }
+    return out;
+}
+
+// Ma'lumot to'g'rilash (UI'siz): guruhning dars kunlari tarixini to'liq yozish. entries — [{ from, days?|weekdays, timeStart?, duration? }].
+// Bugun amaldagi yozuv guruhning hozirgi kunlariga mos bo'lishi shart (hozirgi grafik bu funksiya bilan o'zgarmaydi).
+// opts.client — chaqiruvchining tranzaksiyasi (masalan 2+6 sinxroni); bo'lmasa o'z tranzaksiyasi. opts.dryRun — yozmaydi.
+async function setScheduleHistory(groupId, entries, actor, { client = null, dryRun = false, today = todayTashkent() } = {}) {
+    if (!Array.isArray(entries) || !entries.length) throw badRequest("Dars kunlari tarixi bo'sh");
+    if (entries.length > SCHEDULE_HISTORY_MAX) throw badRequest('Dars kunlari tarixi juda uzun');
+    const at = new Date().toISOString();
+    const history = normalizeScheduleHistory(entries.map(e => ({ ...e, by: e?.by || actor, at: e?.at || at })));
+    if (history.length !== entries.length) throw badRequest("Dars kunlari tarixida noto'g'ri yoki takror sana/kunlar bor");
+    if (history.some(e => e.from > today)) throw badRequest("Dars kunlari tarixida kelajak sana bo'lishi mumkin emas");
+    await ensureStudyTables();
+    const run = async c => {
+        const row = await lockGroup(c, groupId);
+        const data = row.data || {};
+        const current = scheduleOn({ scheduleHistory: history }, today).weekdays;
+        if (!sameWeekdays(current, data.weekdays)) {
+            throw badRequest(`Tarixning bugungi yozuvi (${weekdaysText(current)}) guruhning hozirgi kunlariga (${weekdaysText(data.weekdays)}) mos emas`, 409);
+        }
+        const previous = scheduleHistoryOf(data);
+        const strip = list => JSON.stringify(list.map(({ by, at: a, ...e }) => e));
+        if (strip(previous) === strip(history)) return { group: rowToGroup(row), history: previous, previous, changed: false };
+        if (dryRun) return { group: rowToGroup(row), history, previous, changed: true, dryRun: true };
+        const next = { ...data, scheduleHistory: history };
+        const { rows: [saved] } = await c.query('UPDATE study_groups SET data = $2, updated_at = now() WHERE id = $1 RETURNING *', [groupId, JSON.stringify(next)]);
+        await logEvent(c, { groupId, kind: 'schedule-changed', actor,
+            text: `Dars kunlari tarixi yozildi: ${history.map(e => `${e.from || 'boshidan'} — ${weekdaysText(e.weekdays)}`).join('; ')}`,
+            data: { source: 'setScheduleHistory', previous, next: history } });
+        return { group: rowToGroup(saved), history, previous, changed: true };
+    };
+    return client ? run(client) : tx(run);
 }
 
 async function deleteGroup(id, actor) {
@@ -1361,17 +1418,112 @@ function monthBounds(month) {
     return { start: `${month}-01`, end: `${month}-${String(last).padStart(2, '0')}` };
 }
 
-// Oyning dars kunlari (guruh grafigi va boshlanish/tugash sanalari ichida)
+// ── Dars kunlari tarixi (data.scheduleHistory) ──
+// Rahbar qoidasi: guruh kunlari o'zgarsa ham eski davomat tarixi (va ustoz maoshi) o'z kuchida qoladi.
+// [{ from: '' | 'YYYY-MM-DD', days, weekdays: [1..7], timeStart, duration, by, at }] — from bo'yicha o'sish tartibida;
+// har yozuv o'z `from` kunidan keyingi yozuvning `from` kunigacha amal qiladi ('' — boshidan).
+// Tarixi yo'q guruh — hozirgi `weekdays` bilan (orqaga moslik). Birinchi yozuvdan oldingi sanalar — birinchi yozuv bo'yicha.
+// Kelajak sanadan rejalashtirish yo'q: `from` ≤ bugun, ya'ni bugun amaldagi yozuv = guruhning hozirgi kunlari.
+const SCHEDULE_HISTORY_MAX = 60;
+const WEEKDAY_SHORT = ['', 'Du', 'Se', 'Chor', 'Pay', 'Ju', 'Sha', 'Ya'];
+const weekdaysText = list => (list || []).map(d => WEEKDAY_SHORT[d] || d).join('-') || "belgilanmagan";
+const sameWeekdays = (a, b) => (a || []).map(Number).sort((x, y) => x - y).join() === (b || []).map(Number).sort((x, y) => x - y).join();
+
+function normalizeScheduleEntry(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const from = raw.from === '' || raw.from === null || raw.from === undefined ? '' : (isDate(raw.from) ? raw.from : null);
+    if (from === null) return null;
+    const preset = GROUP_DAYS.includes(raw.days) ? raw.days : '';
+    const weekdays = Array.isArray(raw.weekdays) && raw.weekdays.length ? weekdaysFor('custom', raw.weekdays) : weekdaysFor(preset);
+    if (!weekdays.length || (Array.isArray(raw.weekdays) && raw.weekdays.length !== weekdays.length)) return null;
+    const days = Object.entries(DAYS_WEEKDAYS).find(([, w]) => sameWeekdays(w, weekdays))?.[0] || 'custom';
+    const entry = { from, days, weekdays };
+    if (isTime(raw.timeStart)) entry.timeStart = raw.timeStart;
+    const duration = int(Number(raw.duration), 15, 360, null);
+    if (duration) entry.duration = duration;
+    if (text(raw.by, 120)) entry.by = text(raw.by, 120);
+    if (text(raw.at, 40)) entry.at = text(raw.at, 40);
+    return entry;
+}
+
+// Bir xil `from` — oxirgisi qoladi; tartiblanadi
+function normalizeScheduleHistory(list) {
+    const byFrom = new Map();
+    for (const raw of Array.isArray(list) ? list : []) {
+        const e = normalizeScheduleEntry(raw);
+        if (e) byFrom.set(e.from, e);
+    }
+    return [...byFrom.values()].sort((a, b) => a.from.localeCompare(b.from)).slice(-SCHEDULE_HISTORY_MAX);
+}
+
+function scheduleHistoryOf(group) {
+    return Array.isArray(group?.scheduleHistory) && group.scheduleHistory.length ? normalizeScheduleHistory(group.scheduleHistory) : [];
+}
+
+// Sanada amalda bo'lgan grafik: { from, days, weekdays, timeStart?, duration? }
+function scheduleOn(group, date, history = scheduleHistoryOf(group)) {
+    if (!history.length) {
+        return { from: '', days: group?.days || '', weekdays: Array.isArray(group?.weekdays) ? group.weekdays : [],
+            timeStart: group?.timeStart || '', duration: group?.duration || DEFAULT_DURATION };
+    }
+    let hit = history[0];
+    for (const e of history) { if (e.from <= date) hit = e; else break; }
+    return hit;
+}
+
+// Sanadagi dars kunlari (hafta kunlari 1=Du … 7=Ya) — barcha tarixiy hisoblar shu orqali
+function daysOn(group, date, history) {
+    return scheduleOn(group, date, history).weekdays;
+}
+
+function isLessonWeekday(group, date, history) {
+    const wd = daysOn(group, date, history);
+    return !wd.length || wd.includes(dateWeekday(date));
+}
+
+// Sana guruhning dars kunimi (boshlanish/tugash va sanadagi grafik) — lessonDates bilan bir xil qoida
+function isLessonDate(group, date, history) {
+    if (!isDate(date)) return false;
+    if (group?.startDate && date < group.startDate) return false;
+    if (group?.endDate && date > group.endDate) return false;
+    return isLessonWeekday(group, date, history);
+}
+
+// Oyning dars kunlari (sanadagi grafik va guruh boshlanish/tugash sanalari ichida)
 function lessonDates(group, month) {
     const { start, end } = monthBounds(month);
+    const history = scheduleHistoryOf(group);
     const out = [];
     for (let d = start; d <= end; d = shiftDate(d, 1)) {
         if (group.startDate && d < group.startDate) continue;
         if (group.endDate && d > group.endDate) continue;
-        if ((group.weekdays || []).length && !group.weekdays.includes(dateWeekday(d))) continue;
+        if (!isLessonWeekday(group, d, history)) continue;
         out.push(d);
     }
     return out;
+}
+
+// Guruh kunlari o'zgarganda tarixga yozish. Eski grafik (tarix bo'sh bo'lsa — from '' bilan) saqlanadi,
+// `from` va undan keyingi yozuvlar yangi grafik bilan almashtiriladi. Kunlar o'zgarmagan bo'lsa — null.
+function scheduleChange(prevData, nextData, { effectiveFrom, actor = '', today = todayTashkent(), at = new Date().toISOString() } = {}) {
+    if (sameWeekdays(prevData?.weekdays, nextData?.weekdays)) return null;
+    const from = effectiveFrom === undefined || effectiveFrom === null || effectiveFrom === '' ? today : String(effectiveFrom);
+    if (!isDate(from)) throw badRequest("«Qaysi sanadan» sanasi noto'g'ri");
+    if (from > today) throw badRequest("Dars kunlarini kelajak sanadan o'zgartirib bo'lmaydi — bugun yoki o'tgan sanani tanlang");
+    let history = scheduleHistoryOf(prevData);
+    if (!history.length) {
+        const seed = normalizeScheduleEntry({ from: '', days: prevData?.days, weekdays: prevData?.weekdays,
+            timeStart: prevData?.timeStart, duration: prevData?.duration });
+        if (seed) history = [seed];
+    }
+    const previous = scheduleOn(prevData, from, history).weekdays;
+    history = history.filter(e => e.from < from);
+    const entry = normalizeScheduleEntry({ from, days: nextData.days, weekdays: nextData.weekdays,
+        timeStart: nextData.timeStart, duration: nextData.duration, by: actor, at });
+    if (!entry) throw badRequest('Dars kunlarini tanlang');
+    const last = history[history.length - 1];
+    if (!last || !sameWeekdays(last.weekdays, entry.weekdays)) history.push(entry);
+    return { from, previous, next: entry.weekdays, history: history.slice(-SCHEDULE_HISTORY_MAX) };
 }
 
 // O'quvchi shu sanada muzlatilganmi (hozirgi va o'tgan muzlatishlar)
@@ -1410,7 +1562,11 @@ async function getAttendance(groupId, month, user) {
             face = fr.map(r => ({ studentId: r.student_id, date: r.date, source: r.source }));
         } catch (e) { if (e.code !== '42P01') throw e; }
     }
-    return { month, lessons: lessonDates(group, month), marks: rows.map(rowToMark), today: todayTashkent(),
+    const lessons = lessonDates(group, month);
+    const marks = rows.map(rowToMark);
+    // Dars kuni bo'lmagan sanadagi MAVJUD belgilar (masalan kunlar o'zgarishidan yoki sinxrondan) — oynada alohida, o'chirish/o'zgartirish uchun
+    const offDays = [...new Set(marks.map(m => m.date).filter(d => !lessons.includes(d)))].sort();
+    return { month, lessons, offDays, marks, today: todayTashkent(),
         twoSix: { groupTag: isTwoSixGroup(group), studentIds: twoSixIds, face, faceLocked: twoSixFaceLockedFor(user), locked: false } };
 }
 
@@ -1432,12 +1588,15 @@ async function loadMembersOfStudent(client, groupId, studentId) {
     return rows.map(rowToMember);
 }
 
-function checkLessonDate(group, date, today) {
+// offDayMark — shu sanada MAVJUD belgi bor: dars kuni bo'lmasa ham uni o'zgartirish/o'chirish mumkin (yangi off-day belgi — yo'q)
+function checkLessonDate(group, date, today, { offDayMark = false } = {}) {
     if (!isDate(date)) throw badRequest("Sana noto'g'ri");
     if (date > today) throw badRequest("Kelajakdagi darsga davomat qo'yib bo'lmaydi");
+    if (offDayMark) return;
     if (group.startDate && date < group.startDate) throw badRequest('Guruh bu sanada hali boshlanmagan');
     if (group.endDate && date > group.endDate) throw badRequest('Guruh bu sanada tugagan');
-    if ((group.weekdays || []).length && !group.weekdays.includes(dateWeekday(date))) throw badRequest('Bu kun guruhning dars kuni emas');
+    // Sanadagi grafik bo'yicha (dars kunlari tarixi): eski davrdagi dars kuniga ham belgi qo'yiladi/o'zgartiriladi
+    if (!isLessonWeekday(group, date)) throw badRequest('Bu kun guruhning dars kuni emas');
 }
 
 async function auditAttendance(client, groupId, member, date, previous, next, actor, bulk = false) {
@@ -1452,23 +1611,28 @@ async function auditAttendance(client, groupId, member, date, previous, next, ac
 }
 
 async function markAttendance(groupId, { studentId, date, status, note }, user, actor) {
-    const group = await groupAccessForUser(groupId, user);
+    await groupAccessForUser(groupId, user);
     const today = todayTashkent();
-    checkLessonDate(group, date, today);
+    checkLessonDate({}, date, today, { offDayMark: true }); // sana/kelajak; dars kuni — tranzaksiyada (mavjud belgi bilan)
     const clear = !status;
     if (!clear && !ATTENDANCE_STATUSES.includes(status)) throw badRequest("Davomat holati noto'g'ri");
     const result = await tx(async client => {
         // Serialize a day's single/bulk edits, including the initially absent row.
         await lockGroup(client, groupId);
-        checkLessonDate(await groupAccessForUser(groupId, user, client), date, today);
-        const members = await loadMembersOfStudent(client, groupId, text(studentId, 100));
-        const member = members.find(m => memberCoversDate(m, date));
-        if (!member) throw badRequest("O'quvchi bu sanada guruhda bo'lmagan", 404);
-        if (!clear && isFrozenOn(member, date)) throw badRequest("O'quvchi bu sanada muzlatilgan");
+        const group = await groupAccessForUser(groupId, user, client);
+        const sid = text(studentId, 100);
         const { rows: prevRows } = await client.query(
-            `SELECT * FROM study_attendance WHERE group_id = $1 AND student_id = $2 AND date = $3`, [groupId, member.studentId, date]
+            `SELECT * FROM study_attendance WHERE group_id = $1 AND student_id = $2 AND date = $3`, [groupId, sid, date]
         );
         const prev = prevRows[0] ? rowToMark(prevRows[0]) : null;
+        // Dars kuni bo'lmagan sanada faqat mavjud belgini o'zgartirish/o'chirish mumkin
+        const offDay = !isLessonDate(group, date);
+        checkLessonDate(group, date, today, { offDayMark: offDay && Boolean(prev) });
+        const members = await loadMembersOfStudent(client, groupId, sid);
+        let member = members.find(m => memberCoversDate(m, date));
+        if (!member && offDay && prev && clear) member = members[0] || { studentId: sid, name: '' };
+        if (!member) throw badRequest("O'quvchi bu sanada guruhda bo'lmagan", 404);
+        if (!clear && !offDay && isFrozenOn(member, date)) throw badRequest("O'quvchi bu sanada muzlatilgan");
         let mark = null;
         if (clear) {
             await client.query(`DELETE FROM study_attendance WHERE group_id = $1 AND student_id = $2 AND date = $3`, [groupId, member.studentId, date]);
@@ -1770,7 +1934,7 @@ async function dailySummary(date = todayTashkent()) {
     ]);
     const groups = groupsRes.rows.map(r => rowToGroup(r));
     const lessonOn = day => groups.filter(g => g.status === 'active'
-        && (g.weekdays || []).includes(dateWeekday(day))
+        && daysOn(g, day).includes(dateWeekday(day))
         && (!g.startDate || g.startDate <= day)
         && (!g.endDate || g.endDate >= day));
     const todayGroups = lessonOn(date);
@@ -2634,6 +2798,7 @@ module.exports = {
     getBalances, getMemberLedger, recordPayment, voidEntry, voidEntryInTx, setDiscount, removeDiscount,
     ATTENDANCE_STATUSES, ATTENDANCE_MISSED, RISK_WINDOW_DAYS, RISK_THRESHOLD, MARK_ROLES,
     dateWeekday, shiftDate, monthBounds, lessonDates, isFrozenOn, memberCoversDate, checkLessonDate,
+    normalizeScheduleHistory, scheduleHistoryOf, scheduleOn, daysOn, isLessonWeekday, isLessonDate, scheduleChange, setScheduleHistory, weekdaysText,
     getAttendance, markAttendance, markAllPresent, getAlerts,
     LEAD_LANGS, SALES_PREFIXES, GROUP_DAYS, DAYS_WEEKDAYS, MEMBER_STATUSES, REMOVAL_REASONS, DEFAULT_COURSES, DEFAULT_ROOMS,
     todayTashkent, isDate, isTime, addMinutes, normalizeSettings, normalizeGroupInput, groupStatus, salesSlotFromName,

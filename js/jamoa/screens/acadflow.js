@@ -65,7 +65,11 @@ route('/acad/group/:lang/:n', async ({ lang, n }) => {
   const link = all.find(x => x.salesLang === lang && Number(x.salesNumber) === n) || null;
   const toM = t => { const [h, m] = String(t || '').split(':').map(Number); return h * 60 + (m || 0); };
   const plus90 = t => { const m = toM(t) + 90; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
-  const v = { days: link?.days || g.days || '', timeStart: link?.timeStart || g.timeStart || '', roomId: link?.roomId || '', t1: link ? link.teacherId || '' : (pmt ? g.englishTeacherId : g.teacherId) || '', t2: link ? link.secondTeacherId || '' : g.mathTeacherId || '', telegram: link?.telegramLink || '' };
+  const v = { days: link?.days || g.days || '', timeStart: link?.timeStart || g.timeStart || '', roomId: link?.roomId || '', t1: link ? link.teacherId || '' : (pmt ? g.englishTeacherId : g.teacherId) || '', t2: link ? link.secondTeacherId || '' : g.mathTeacherId || '', telegram: link?.telegramLink || '', ef: iso() };
+  // Dars kunlari tarixi: bog'langan guruh kunlari o'zgarsa — «Qaysi sanadan?» (standart: bugun; o'tgan sana — ogohlantirish)
+  const nw = l => (l || []).map(Number).sort((a, b) => a - b).join();
+  const daysChanged = () => !!link && !!WDS[v.days] && nw(WDS[v.days]) !== nw(link.weekdays);
+  const efPast = () => daysChanged() && v.ef && v.ef < iso();
   // To'qnashuv: boshqa faol guruh, hafta kunlari kesishadi va vaqt oralig'i ustma-ust tushadi
   const others = () => all.filter(x => x.id !== link?.id && x.timeStart && (x.weekdays || []).some(d => (WDS[v.days] || []).includes(Number(d))));
   const overlap = (x, t) => toM(x.timeStart) < toM(t) + 90 && toM(t) < toM(x.timeStart) + (Number(x.duration) || 90);
@@ -79,6 +83,8 @@ route('/acad/group/:lang/:n', async ({ lang, n }) => {
     const tOpts = [['', '—'], ...slots.map(t => [t, `${t}${busyRoom(t) ? ' · band' : ''}`, busyRoom(t)]), ...(v.timeStart && !slots.includes(v.timeStart) ? [[v.timeStart, v.timeStart]] : [])];
     const rOpts = [['', '—'], ...(rm.rooms || []).map(r => [r.id, r.name])];
     return R('Dars kunlari', '', pick('data-f="days"', [['', '—'], ...Object.entries(DAYS)], v.days, DAYS[v.days] || '—'))
+      + (daysChanged() ? R('Qaysi sanadan?', efPast() ? `<span style="color:#9A3412;font-weight:600">O'tgan sana: shu kundan davomat va ustoz maoshi yangi kunlar bo'yicha qayta hisoblanadi</span>` : "Shu sanagacha davomat va ustoz maoshi avvalgi kunlar bo'yicha saqlanadi",
+        `<input data-f="ef" type="date" value="${esc(v.ef)}" max="${iso()}" aria-label="Qaysi sanadan" style="border:0;background:transparent;text-align:right;font:inherit;font-weight:700;color:#16233B;outline:none;width:130px">`) : '')
       + R('Dars soati', `${slots.join(' · ')} (90 daq)`, pick('data-f="timeStart"', tOpts, v.timeStart, v.timeStart || '—'))
       + R('Xona', `${(rm.rooms || []).map(r => String(r.name).replace(/-xona$/, '')).join(', ')} · har biri ${(rm.rooms || [])[0]?.capacity || 16} o'rin`, pick('data-f="roomId"', rOpts, v.roomId, roomName(rm, v.roomId).replace(/-xona$/, '') || '—'))
       + (pmt ? R('Ingliz tili ustozi', '', pick('data-f="t1"', tch('english', v.t1), v.t1, short(ename(v.t1)) || '—')) + R('Matematika ustozi', '', pick('data-f="t2"', tch('math', v.t2), v.t2, short(ename(v.t2)) || '—'))
@@ -93,7 +99,7 @@ route('/acad/group/:lang/:n', async ({ lang, n }) => {
       const home = pmt ? '/acad/pmt' : '/acad/groups?lang=' + lang;
       if (!canEdit()) el.querySelector('[data-ok]').disabled = true;
       const box = el.querySelector('[data-body]');
-      const wire = () => box.querySelectorAll('[data-f]').forEach(i => { i.onchange = () => { v[i.dataset.f] = i.value.trim(); if (i.tagName === 'SELECT') { box.innerHTML = body(); wire(); } }; if (i.tagName === 'INPUT') i.oninput = i.onchange; });
+      const wire = () => box.querySelectorAll('[data-f]').forEach(i => { i.onchange = () => { v[i.dataset.f] = i.value.trim(); if (i.tagName === 'SELECT' || i.dataset.f === 'ef') { box.innerHTML = body(); wire(); } }; if (i.tagName === 'INPUT' && i.dataset.f !== 'ef') i.oninput = i.onchange; });
       wire();
       el.querySelector('[data-x]').onclick = () => back(home);
       el.querySelector('[data-ok]').onclick = async e => {
@@ -103,8 +109,10 @@ route('/acad/group/:lang/:n', async ({ lang, n }) => {
         const tIds = [v.t1, pmt ? v.t2 : ''].filter(Boolean);
         const tc = v.timeStart && others().find(x => overlap(x, v.timeStart) && [x.teacherId, x.secondTeacherId].some(t => t && tIds.includes(t)));
         if (tc) return toast(`Ustoz shu vaqtda «${tc.name}» guruhida`, true);
+        if (daysChanged() && (!v.ef || v.ef > iso())) return toast("«Qaysi sanadan?» — bugun yoki o'tgan sanani tanlang", true);
+        if (efPast() && !confirm(`Dars kunlari ${dateLabel(v.ef)} dan o'zgaradi (o'tgan sana). Shu kundan boshlab davomat va ustoz maoshi yangi kunlar bo'yicha qayta hisoblanadi. Davom etilsinmi?`)) return;
         const b = e.currentTarget; b.disabled = true;
-        const put = grp => api(`/api/groups/${encodeURIComponent(grp.id)}`, { method: 'PUT', body: { group: { name: grp.name, courseId: grp.courseId, teacherId: v.t1, secondTeacherId: pmt ? v.t2 : (grp.secondTeacherId || ''), days: v.days || grp.days, weekdays: WDS[v.days] || grp.weekdays, timeStart: v.timeStart || grp.timeStart, duration: grp.duration || 90, roomId: v.roomId, tags: grp.tags || [], startDate: grp.startDate, endDate: grp.endDate, telegramLink: v.telegram, archived: false } } });
+        const put = grp => api(`/api/groups/${encodeURIComponent(grp.id)}`, { method: 'PUT', body: { ...(daysChanged() ? { effectiveFrom: v.ef } : {}), group: { name: grp.name, courseId: grp.courseId, teacherId: v.t1, secondTeacherId: pmt ? v.t2 : (grp.secondTeacherId || ''), days: v.days || grp.days, weekdays: WDS[v.days] || grp.weekdays, timeStart: v.timeStart || grp.timeStart, duration: grp.duration || 90, roomId: v.roomId, tags: grp.tags || [], startDate: grp.startDate, endDate: grp.endDate, telegramLink: v.telegram, archived: false } } });
         try {
           if (link) await put(link);
           else {

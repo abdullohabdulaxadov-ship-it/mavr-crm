@@ -98,6 +98,11 @@ router.get('/me', studentAuthOptional, async (req, res) => {
         const { rows: held } = groupIds.length ? await pool.query(
             `SELECT group_id, to_char(date, 'YYYY-MM-DD') AS date FROM study_attendance
               WHERE group_id = ANY($1) GROUP BY group_id, date ORDER BY date`, [groupIds]) : { rows: [] };
+        // Faqat dars kunlari (sanadagi grafik — dars kunlari tarixi): dars kuni bo'lmagan sanadagi belgi (masalan sinxron yozgan off-day ✓)
+        // o'tilgan dars hisoblanmaydi — aks holda ilovadagi darslik darslari raqami siljiydi
+        const sg = require('../services/studyGroups');
+        const gById = new Map(groups.map(g => [g.id, g.data || {}]));
+        const lessonDay = r => gById.has(r.group_id) && sg.isLessonDate(gById.get(r.group_id), r.date);
         const botGate = require('../services/botGate');
         const bot = await botGate.statusForStudent(sid).catch(() => ({ linked: true, blocked: false }));
         const botReady = !!(await botGate.botUsername().catch(() => ''));
@@ -111,14 +116,16 @@ router.get('/me', studentAuthOptional, async (req, res) => {
                 teacherName: tName(g.data?.teacherId),
                 secondTeacherName: tName(g.data?.secondTeacherId),
                 weekdays: Array.isArray(g.data?.weekdays) ? g.data.weekdays : [], // 1=Du … 7=Ya
+                // Dars kunlari tarixi ([{ from, weekdays }], bo'sh — tarix yo'q): o'tgan oylar kalendari shu bo'yicha
+                scheduleHistory: sg.scheduleHistoryOf(g.data || {}).map(e => ({ from: e.from, weekdays: e.weekdays })),
                 timeStart: g.data?.timeStart || '',
                 duration: Number(g.data?.duration) || 90,
                 startDate: g.data?.startDate || '',
                 archived: !!g.data?.archived,
                 memberStatus: g.member_status,
             })),
-            attendance: att.map(a => ({ groupId: a.group_id, date: a.date, status: a.status })),
-            heldDates: held.map(h => ({ groupId: h.group_id, date: h.date })),
+            attendance: att.filter(lessonDay).map(a => ({ groupId: a.group_id, date: a.date, status: a.status })),
+            heldDates: held.filter(lessonDay).map(h => ({ groupId: h.group_id, date: h.date })),
         });
     } catch (err) {
         console.error('GET /api/student-app/me', err);
