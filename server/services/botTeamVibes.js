@@ -3,7 +3,7 @@
 // Chatlar: «Sotuv bo'limi» va «Mavr Family» (botRequiredChats.resolvedChats; sotuv uchun bo'lmasa salesGroupChatId).
 // Ikki kalit, standart holatda O'CHIQ:
 //   notify.teamVibes  — sotuv guruhi: dushanba 09:30 hafta starti (o'tgan hafta bitimlari + yetakchi), boshqa kunlar
-//                       10:00 tong, 13:30 latifa, 18:00 «qaynoq soat», oyning oxirgi 3 kunida 11:00 sanoq;
+//                       10:00 tong, 13:30 latifa (oylik fayl), 14:00 «qaynoq soat», oyning oxirgi 3 kunida 11:00 sanoq;
 //                       Family: juma 09:00 tabrik, ish boshlagan kuni (start_date = bugun) 09:30 yangi xodimni kutib olish.
 //   notify.teamAwards — sotuv guruhi: har kuni 20:30 kun yetakchisi, shanba 20:30 hafta yetakchisi,
 //                       oyning oxirgi kuni 20:30 oy yetakchisi. Faqat ism va bitimlar soni — summa va reja foizi
@@ -36,19 +36,27 @@ const MORNING = [
     "Kichik maqsad qo'ying: tushgacha 2 ta sinov darsi. Qolgani o'zi keladi 🎯",
     "Tabassum telefon orqali ham eshitiladi. Yaxshi kayfiyat bilan boshlaymiz 😊",
 ];
-const JOKES = [
-    "Mijoz: «Narxi qimmat ekan». Menejer: «To'g'ri, bilim arzon bo'lsa, hamma professor bo'lardi-da!» 😄",
-    "Menejer kechqurun uyda ham telefon jiringlasa «Assalomu alaykum, Mavr o'quv markazi!» deb javob beradi. Bu kasb kasalligi 😅",
-    "— Nega ingliz tilini o'rganyapsan? — Sotuv menejeri qo'ng'iroq qildi, rad etishga inglizchasi yetmadi 😂",
-    "Eng qisqa ertak: «Mijoz birinchi qo'ng'iroqdayoq to'lov qildi». Oxiri 🙃",
-    "Sotuvchining 3 holati: qo'ng'iroq qilyapti, qo'ng'iroq kutyapti, qo'ng'iroq haqida gapiryapti 📱",
-    "«Keyinroq qo'ng'iroq qiling» — bu «hozir emas», «hech qachon» emas. Shunday ekan, keyinroq qo'ng'iroq qilamiz 😉",
-    "Mijoz: «O'ylab ko'raman». Menejer: «Zo'r, o'ylash ham dars — birinchisi bepul!» 🤓",
-];
+// Latifalar — sotuvga bog'liq emas, kayfiyat uchun (Abdulloh, 2026-12-07). Har oy yangi ro'yxat:
+// server/data/jokes/YYYY-MM.json (31 ta, oy kuni bo'yicha — oy ichida takrorlanmaydi). Fayl bo'lmasa — eng so'nggisi.
+const path = require('path');
+const fs = require('fs');
+const JOKES_DIR = path.join(__dirname, '..', 'data', 'jokes');
+function jokeOf(dayKey) {
+    let files = [];
+    try { files = fs.readdirSync(JOKES_DIR).filter(f => /^\d{4}-\d{2}\.json$/.test(f)).sort(); } catch { return ''; }
+    const want = dayKey.slice(0, 7) + '.json';
+    const file = files.includes(want) ? want : files.filter(f => f <= want).pop() || files[files.length - 1];
+    if (!file) return '';
+    let list = [];
+    try { list = JSON.parse(fs.readFileSync(path.join(JOKES_DIR, file), 'utf8')); } catch { return ''; }
+    if (!Array.isArray(list) || !list.length) return '';
+    return String(list[(Number(dayKey.slice(8, 10)) - 1) % list.length]);
+}
+// Qaynoq soat 14:00 — maktablarda dars tugaydi, o'quvchilar kursga borishga eng qulay vaqt (Abdulloh, 2026-12-07)
 const EVENING = [
-    "🔥 <b>Qaynoq soat!</b>\n\nKunning eng samarali vaqti boshlandi — odamlar ishdan bo'shadi va telefonni ko'tarishadi. Ochiq lidlarni hozir qo'ng'iroq qilamiz! 📞",
-    "🔥 <b>18:00 — qaynoq soat</b>\n\nBugun gaplashilmagan har bir lidga bitta qo'ng'iroq. Kun hali tugamadi 💪",
-    "🔥 <b>Kechki finish!</b>\n\nBugungi natijani bir bitim bilan yopsak-chi? Eng iliq lidingizni eslang va qo'ng'iroq qiling 🎯",
+    "🔥 <b>Qaynoq soat boshlandi!</b>\n\nMaktablarda darslar tugadi — o'quvchilar hozir eng bo'sh va qaror qiladigan vaqtda. Hoziroq uchrashuv belgilang, markazga chaqiring, bugun kelishi kerak bo'lganlarga eslating! 📞",
+    "🔥 <b>14:00 — qaynoq soat</b>\n\nO'quvchilar maktabdan chiqdi. Har bir iliq lidga qo'ng'iroq: «Bugun markazga kelib ko'ring». Onlayn lidlar bilan — faqat telefonda gaplashib, ishonch qozonamiz 🤝",
+    "🔥 <b>Qaynoq soat!</b>\n\nKunning eng samarali vaqti: maktab tugadi, ota-onalar ham telefonni ko'taradi. Uchrashuvlarni belgilang, kelganlarni iliq kutib oling, kelmaganlarga eslating 🎯",
 ];
 const FRIDAY = [
     "🌿 <b>Juma muborak, Mavr oilasi!</b>\n\nHaftaning eng barakali kuni. Bir-birimizga yaxshi tilaklar tilaymiz — hammangizga rahmat! 🤲",
@@ -91,7 +99,7 @@ async function vibes(ctx, chats) {
         const { rows } = await pool.query(`SELECT id, name FROM hr_employees WHERE COALESCE(status,'active') <> 'inactive'
             AND (start_date = $1 OR join_date = $1)`, [date]);
         for (const e of rows) {
-            const text = `👋 <b>Jamoamizga yangi a'zo!</b>\n\n<b>${esc(e.name)}</b> bugundan biz bilan. Xush kelibsiz! 🎉\n\nKeling, birga zo'r natijalarga erishamiz 🤝`;
+            const text = `👋 <b>Jamoamizga yangi a'zo!</b>\n\n<b>${esc(e.name)}</b> bugundan biz bilan. Xush kelibsiz! 🎉\n\nKeling, birga zo'r natijalarga erishamiz 🤝\n\nBarchangiz yangi jamoa a'zosini tabriklashingiz mumkin 💐`;
             if (await sendOnce('vibe-welcome', `${date}:${e.id}`, chats.family, text)) n += 1;
         }
     }
@@ -99,22 +107,28 @@ async function vibes(ctx, chats) {
         const prevSat = shiftDay(date, -2);
         const top = await leaders('haftalik', prevSat);
         const deals = top.reduce((s, x) => s + x.deals, 0);
+        top.sort((a, b) => b.sum - a.sum); // yetakchi — eng ko'p summa undirgan (summa yozilmaydi)
         await send('vibe-monday', chats.sales, `☀️ <b>Yangi hafta — yangi imkoniyatlar!</b>\n\n📊 O'tgan hafta: <b>${deals} ta yangi bitim</b>`
-            + (top[0] ? `\n🏆 Hafta yetakchisi: <b>${esc(firstName(top[0].name))}</b> — qoyil!` : '')
+            + (top[0] ? `\n🏆 Hafta yetakchisi: <b>${esc(firstName(top[0].name))}</b> — eng ko'p sotuv! Qoyil!` : '')
             + "\n\nBu hafta o'tganidan kuchliroq bo'ladi. Har kim o'ziga bitta maqsad qo'ysin 🎯\nOmad, jamoa! 💪");
     }
     if (day !== 1 && at(10, 0)) await send('vibe-morning', chats.sales, `☀️ <b>Xayrli tong, jamoa!</b>\n\n${esc(rotate(MORNING, date))}`);
-    if (at(13, 30)) await send('vibe-joke', chats.sales, `😄 <b>Kayfiyat uchun bir latifa</b>\n\n${esc(rotate(JOKES, date))}`);
+    const joke = jokeOf(date);
+    if (joke && at(13, 30)) await send('vibe-joke', chats.sales, `😄 <b>Kayfiyat uchun bir latifa</b>\n\n${esc(joke)}`);
     const left = daysLeftInMonth(date);
     if (left <= 2 && at(11, 0)) await send('vibe-monthend', chats.sales, `⏳ <b>${left === 0 ? 'Bugun oyning oxirgi kuni!' : 'Oy tugashiga ' + left + ' kun qoldi!'}</b>\n\n`
         + (left === 0 ? "Oxirgi kun — oxirgi imkoniyat. Hamma «o'ylab ko'raman»larga bugun qo'ng'iroq! 📞🔥" : "Har bir to'lov hisobda. «Keyinroq»larni hozir eslaymiz 📞"));
-    if (at(18, 0)) await send('vibe-evening', chats.sales, rotate(EVENING, date));
+    if (at(14, 0)) await send('vibe-evening', chats.sales, rotate(EVENING, date));
     return n;
 }
 
+// Ikki nominatsiya (Abdulloh, 2026-12-07): bitimlar soni va undirilgan summa bo'yicha (summa yozilmaydi)
 function awardText(title, top) {
     const medal = ['🥇', '🥈', '🥉'];
-    return [`🏆 <b>${title}</b>`, '', ...top.slice(0, 3).map((x, i) => `${medal[i]} <b>${esc(firstName(x.name))}</b> — ${x.deals} ta bitim`),
+    const byDeals = [...top].sort((a, b) => b.deals - a.deals || b.sum - a.sum).slice(0, 3);
+    const bySum = [...top].sort((a, b) => b.sum - a.sum || b.deals - a.deals).slice(0, 3);
+    return [`🏆 <b>${title}</b>`, '', '🤝 <b>Eng ko\'p bitim:</b>', ...byDeals.map((x, i) => `${medal[i]} ${esc(firstName(x.name))} — ${x.deals} ta bitim`),
+        '', '💰 <b>Eng ko\'p sotuv (summa):</b>', ...bySum.map((x, i) => `${medal[i]} ${esc(firstName(x.name))}`),
         '', 'Tabriklaymiz! Qarsaklar 👏👏👏'].join('\n');
 }
 async function awards(ctx, chats) {
@@ -143,4 +157,4 @@ async function run(ctx) {
     return n;
 }
 
-module.exports = { run, leaders, MORNING, JOKES, EVENING, FRIDAY };
+module.exports = { run, leaders, jokeOf, MORNING, EVENING, FRIDAY };

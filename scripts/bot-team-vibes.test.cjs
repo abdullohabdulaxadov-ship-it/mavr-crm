@@ -56,8 +56,19 @@ test('yetakchilar: 20:30, faqat ism va bitimlar, summa yo\'q; shanba hafta ham',
     leadsList = [lead('m1', '2026-12-12'), lead('m1', '2026-12-12'), lead('m2', '2026-12-12'), lead('m2', '2026-12-08')];
     await vibes.run({ settings: S({ teamAwards: true }), now: { date: '2026-12-12', minutes: 20 * 60 + 31 } });
     assert.equal(sent.length, 2, 'kun + hafta');
-    assert.match(sent[0].text, /🥇 <b>Dilnoza<\/b> — 2 ta bitim/);
+    assert.match(sent[0].text, /Eng ko'p bitim:<\/b>\n🥇 Dilnoza — 2 ta bitim/);
+    assert.match(sent[0].text, /Eng ko'p sotuv \(summa\):<\/b>\n🥇 /);
     assert.doesNotMatch(sent.map(s => s.text).join(), /Karimova|so'm|000/);
     await vibes.run({ settings: S({ teamAwards: true }), now: { date: '2026-12-12', minutes: 20 * 60 + 40 } });
     assert.equal(sent.length, 2);
+});
+
+test('latifa: oy kuni bo\'yicha, oy ichida takrorlanmaydi; qaynoq soat 14:00', async () => {
+    const seen = new Set();
+    for (let d = 1; d <= 31; d++) seen.add(vibes.jokeOf('2026-12-' + String(d).padStart(2, '0')));
+    assert.equal(seen.size, 31);
+    assert.ok(vibes.jokeOf('2027-03-05'), 'fayl yo\'q oyda ham eng so\'nggisi');
+    reset();
+    await vibes.run({ settings: S({ teamVibes: true }), now: { date: '2026-12-10', minutes: 14 * 60 + 2 } });
+    assert.ok(sent.some(s => /Qaynoq soat|qaynoq soat/.test(s.text) && /maktab/i.test(s.text)));
 });

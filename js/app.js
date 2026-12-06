@@ -15829,9 +15829,9 @@ const BOT_NOTIFY_LABELS = {
     assistantSessions: "Yordamchi ustozga: yangi yozilish, bekor, eslatma",
     studyLessonReminder: "O'quv guruhiga: dars eslatmasi", studyAttendance: "O'quv guruhiga: davomat natijasi (faqat sonlar)",
     studyHomework: "O'quv guruhiga: yangi uy vazifasi", studyRating: "O'quv guruhiga: hafta yulduzlari (shanba 18:00, coin)",
-    teamVibes: "Jamoa kayfiyati (sotuv guruhi: tong, latifa, qaynoq soat; Family: juma, yangi xodim)",
-    teamAwards: "Sotuv yetakchilari (20:30 kun, shanba hafta, oy oxiri — faqat ism va bitimlar soni)",
-    teachersNewStudent: "Ustozlar guruhiga: yangi o'quvchi qo'shildi", teachersAttendance: "Ustozlar guruhiga: davomat belgilanmagan (dars tugagach 30 daq)",
+    teamVibes: "Jamoa kayfiyati (sotuv guruhi: tong, latifa, 14:00 qaynoq soat; Family: juma, yangi xodim)",
+    teamAwards: "Sotuv yetakchilari (20:30; bitimlar va summa bo'yicha 2 nominatsiya, summa yozilmaydi)",
+    teachersNewStudent: "Exchange guruhiga: yangi o'quvchi va sinov darsi (ustoz belgilanadi)", teachersAttendance: "Exchange: davomat eslatmasi har 2 daq; 10 daqiqada Boshqaruv va Qabulxonaga",
     groupWatch: "ROP/rahbariyatga: botsiz o'quv guruhlari (10:00)", offboard: "Ishdan ketgan xodimni xodim guruhlaridan chiqarish",
     salesCoach: "Sotuv menejeriga: 15:00 muddati o'tgan lidlar turtkisi", ropLive: "ROP'ga: har soat lidlar holati (10:00–20:00)",
 };

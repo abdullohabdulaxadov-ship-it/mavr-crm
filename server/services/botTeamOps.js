@@ -1,8 +1,9 @@
 'use strict';
 // Jamoa ishiga oid bot xabarlari (Abdulloh, 2026-12-07 — Domwork events/scheduler/groupWatch/offboard/salesCoach/live asosida).
 // Har bir tur Bot sozlamalarida alohida kalit (standart O'CHIQ):
-//   notify.teachersNewStudent — guruhga yangi o'quvchi qo'shilsa → «Ustozlar» guruhiga (ustoz ismi bilan)
-//   notify.teachersAttendance — guruh darsi tugagach 30 daq ichida davomat to'liq belgilanmasa → «Ustozlar» guruhiga
+//   notify.teachersNewStudent — yangi o'quvchi / sinov darsi → «Exchange» guruhiga (ustoz belgilanadi, menejer ismi bilan)
+//   notify.teachersAttendance — dars boshlangandan har 2 daq «Exchange»da ustozni belgilab; belgilangach o'chiriladi;
+//                               10-daqiqada Boshqaruv va Qabulxona (qabulxona xodimlari belgilanadi) guruhlariga
 //   notify.groupWatch         — har kuni 10:00: botsiz/bog'lanmagan o'quv guruhlari → ROP va rahbariyatga shaxsiy xabar
 //   notify.offboard           — HR'da «ishdan ketgan» (status=inactive) xodim botga ulangan bo'lsa, xodim
 //                               kanal/guruhlaridan chiqariladi (kick: ban + darhol unban — keyin qaytib qo'shilishi mumkin)
@@ -55,40 +56,85 @@ async function activeGroups() {
     return rows.map(r => ({ id: r.id, data: r.data || {} }));
 }
 
-// ── 4. Ustozlar guruhi ───────────────────────────────────────────────────
+// ── 4. Exchange guruhi: yangi o'quvchi / sinov darsi va davomat (Abdulloh, 2026-12-07) ──
+async function managerName(leadId) {
+    if (!leadId) return '';
+    const { rows } = await pool.query(`SELECT h.name FROM leads l JOIN hr_employees h ON h.id = l.manager_id WHERE l.id = $1`, [leadId]);
+    return rows[0]?.name || '';
+}
+function studentLine(name, g, manager) {
+    return `👤 <b>${esc(name)}</b>\n👥 Guruh: <b>${esc(g?.name)}</b>${g?.timeStart ? ` · ${esc(g.timeStart)}` : ''}`
+        + (manager ? `\n💼 Biriktirdi: <b>${esc(manager)}</b>` : '');
+}
 async function newStudents(ctx) {
-    const chat = await staffChat('ustozlar');
+    const chat = await staffChat('exchange');
     if (!chat) return 0;
-    // Faqat yangi a'zolar (2–30 daqiqa oldin) — kalit yoqilganda eski ro'yxat to'kilmaydi
-    const { rows } = await pool.query(`SELECT m.id, s.name AS student, g.data AS g FROM study_group_members m
-        JOIN study_groups g ON g.id = m.group_id AND g.deleted_at IS NULL JOIN students s ON s.id = m.student_id
-        WHERE m.status = 'active' AND m.created_at > now() - interval '30 minutes' AND m.created_at < now() - interval '2 minutes'
-        ORDER BY m.created_at`);
     let n = 0;
-    // Ommaviy import (bir guruhga 4+ o'quvchi birdaniga) — har biri uchun alohida emas, bitta jamlangan xabar
+    // Faqat yangi yozuvlar (2–30 daqiqa oldin) — kalit yoqilganda eski ro'yxat to'kilmaydi
+    const { rows } = await pool.query(`SELECT m.id, s.name AS student, s.extra_data->'leadRef'->>'id' AS lead_id, g.data AS g
+        FROM study_group_members m JOIN study_groups g ON g.id = m.group_id AND g.deleted_at IS NULL JOIN students s ON s.id = m.student_id
+        WHERE m.status = 'active' AND m.created_at > now() - interval '30 minutes' AND m.created_at < now() - interval '2 minutes'
+          AND NOT EXISTS (SELECT 1 FROM study_trial_slots t WHERE t.student_id = m.student_id AND t.group_id = m.group_id AND t.status = 'scheduled')
+        ORDER BY m.created_at`);
     const byGroup = new Map();
     for (const r of rows) { const k = r.g?.name || ''; if (!byGroup.has(k)) byGroup.set(k, []); byGroup.get(k).push(r); }
     for (const [name, list] of byGroup) {
-        if (list.length < 4) continue;
-        const fresh = [];
-        for (const r of list) if (await ident.rememberSent('teach-new', String(r.id), chat)) fresh.push(r);
-        if (!fresh.length) continue;
-        const who = await teacherMention(fresh[0].g?.teacherId);
-        try { await tg.sendMessage(chat, `🎓 ${who || 'Ustoz'}, <b>${esc(name)}</b> guruhiga <b>${fresh.length}</b> ta yangi o'quvchi qo'shildi:\n${fresh.slice(0, 20).map(r => '• ' + esc(r.student)).join('\n')}${fresh.length > 20 ? `\n… yana ${fresh.length - 20} ta` : ''}`); n += 1; }
-        catch (err) { console.warn('[bot] teach-new:', err.message); }
+        const who = await teacherMention(list[0].g?.teacherId);
+        if (list.length >= 4) { // ommaviy import — bitta jamlangan xabar
+            const fresh = [];
+            for (const r of list) if (await ident.rememberSent('teach-new', String(r.id), chat)) fresh.push(r);
+            if (!fresh.length) continue;
+            try { await tg.sendMessage(chat, `🎓 ${who || 'Ustoz'}, <b>${esc(name)}</b> guruhingizga <b>${fresh.length}</b> ta yangi o'quvchi qo'shildi:\n${fresh.slice(0, 20).map(r => '• ' + esc(r.student)).join('\n')}${fresh.length > 20 ? `\n… yana ${fresh.length - 20} ta` : ''}`); n += 1; }
+            catch (err) { console.warn('[bot] teach-new:', err.message); }
+            continue;
+        }
+        for (const r of list) {
+            const text = `🎓 ${who || 'Ustoz'}, guruhingizga yangi o'quvchi qo'shildi!\n\n${studentLine(r.student, r.g, await managerName(r.lead_id))}\n\nIliq kutib oling — birinchi dars taassuroti eng muhimi 🤝`;
+            if (await sendOnce('teach-new', String(r.id), chat, text)) n += 1;
+        }
     }
-    for (const r of rows) {
-        if ((byGroup.get(r.g?.name || '') || []).length >= 4) continue;
+    // Sinov darsiga yozilganlar
+    const { rows: trials } = await pool.query(`SELECT t.lead_id, t.trial_date::text AS d, t.time_start, s.name AS student, g.data AS g
+        FROM study_trial_slots t JOIN study_groups g ON g.id = t.group_id JOIN students s ON s.id = t.student_id
+        WHERE t.status = 'scheduled' AND t.created_at > now() - interval '30 minutes' AND t.created_at < now() - interval '2 minutes'`)
+        .catch(() => ({ rows: [] }));
+    for (const r of trials) {
         const who = await teacherMention(r.g?.teacherId);
-        const text = `🎓 ${who || 'Ustoz'}, guruhingizga yangi o'quvchi qo'shildi!\n\n👤 <b>${esc(r.student)}</b>\n👥 Guruh: <b>${esc(r.g?.name)}</b>${r.g?.timeStart ? ` · ${esc(r.g.timeStart)}` : ''}\n\nIliq kutib oling — birinchi dars taassuroti eng muhimi 🤝`;
-        if (await sendOnce('teach-new', String(r.id), chat, text)) n += 1;
+        const text = `🧪 ${who || 'Ustoz'}, guruhingizga sinov darsi uchun o'quvchi biriktirildi!\n\n${studentLine(r.student, r.g, await managerName(r.lead_id))}\n📅 Birinchi sinov darsi: <b>${esc(r.d)}</b>${r.time_start ? ' · ' + esc(r.time_start) : ''}\n\nO'quvchi 2–3 dars kelib ko'radi. Iliq kutib oling — qaror shu darslarda qilinadi 🤝`;
+        if (await sendOnce('teach-trial', String(r.lead_id), chat, text)) n += 1;
     }
     return n;
 }
 
+// Davomat: dars boshlangandan to'liq belgilanmaguncha har 2 daqiqada Exchange'da ustozni belgilab eslatadi;
+// belgilangach eslatmalar o'chiriladi. 10-daqiqada belgilanmagan bo'lsa — Boshqaruv va Qabulxona guruhlariga.
+let msgTable = null;
+function initMsgTable() {
+    if (!msgTable) msgTable = pool.query(`CREATE TABLE IF NOT EXISTS bot_reminder_msgs (key TEXT NOT NULL, chat_id TEXT NOT NULL,
+        message_id BIGINT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (chat_id, message_id))`).catch(e => { msgTable = null; throw e; });
+    return msgTable;
+}
+async function sendTracked(kind, key, chatId, text, trackKey) {
+    if (!chatId || !await ident.rememberSent(kind, key, chatId)) return false;
+    try {
+        const m = await tg.sendMessage(chatId, text);
+        if (m?.message_id && trackKey) await pool.query('INSERT INTO bot_reminder_msgs (key, chat_id, message_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [trackKey, String(chatId), m.message_id]);
+        return true;
+    } catch (err) { console.warn(`[bot] (${kind}) yuborilmadi:`, err.message); if (!err.unreachable) await ident.forgetSent(kind, key); return false; }
+}
+async function clearTracked(trackKey) {
+    const { rows } = await pool.query('DELETE FROM bot_reminder_msgs WHERE key = $1 RETURNING chat_id, message_id', [trackKey]);
+    for (const r of rows) { try { await tg.call('deleteMessage', { chat_id: r.chat_id, message_id: Number(r.message_id) }, { attempts: 1 }); } catch { /* allaqachon o'chgan */ } }
+    return rows.length;
+}
+async function receptionMentions() {
+    const users = await staffRecipients(['reception']);
+    return users.map(u => `<a href="tg://user?id=${Number(u.telegram_id)}">${esc(firstName(u.name))}</a>`).join(', ');
+}
 async function attendanceMissing(ctx) {
-    const chat = await staffChat('ustozlar');
-    if (!chat) return 0;
+    const exchange = await staffChat('exchange');
+    if (!exchange) return 0;
+    await initMsgTable();
     const dow = weekdayOf(ctx.now.date);
     let n = 0;
     for (const g of await activeGroups()) {
@@ -98,17 +144,30 @@ async function attendanceMissing(ctx) {
         const start = toMinutes(d.timeStart);
         if (start === null) continue;
         const end = start + (Number(d.duration) || 90);
-        if (ctx.now.minutes < end + 30 || ctx.now.minutes > end + 240) continue;
+        const trackKey = `att:${ctx.now.date}:${g.id}`;
+        if (ctx.now.minutes < start || ctx.now.minutes > end + 30) continue;
         const { rows: [c] } = await pool.query(`SELECT
             (SELECT COUNT(*)::int FROM study_group_members WHERE group_id = $1 AND status = 'active'
                AND (start_date IS NULL OR start_date <= $2::date) AND (end_date IS NULL OR end_date >= $2::date)) AS total,
             (SELECT COUNT(*)::int FROM study_attendance a JOIN study_group_members m ON m.group_id = a.group_id AND m.student_id = a.student_id AND m.status = 'active'
                AND (m.start_date IS NULL OR m.start_date <= $2::date) AND (m.end_date IS NULL OR m.end_date >= $2::date)
                WHERE a.group_id = $1 AND a.date = $2::date) AS marked`, [g.id, ctx.now.date]);
-        if (!c.total || c.marked >= c.total) continue;
+        if (!c.total) continue;
+        if (c.marked >= c.total) { await clearTracked(trackKey); continue; }
+        if (ctx.now.minutes > end) continue; // dars tugagach eslatma to'xtaydi (xabarlar belgilanguncha turadi)
+        const since = ctx.now.minutes - start;
         const who = await teacherMention(d.teacherId);
-        const text = `⏰ ${who || 'Ustoz'}, <b>${esc(d.name)}</b> guruhining ${esc(d.timeStart)} dagi darsi davomati hali to'liq belgilanmagan (${c.marked}/${c.total}).\n\nBelgilanmagan dars hisobotga va maoshga tushmaydi — 1 daqiqa ajrating 🙏`;
-        if (await sendOnce('teach-att', `${ctx.now.date}:${g.id}`, chat, text)) n += 1;
+        const text = `⏰ ${who || 'Ustoz'}, <b>${esc(d.name)}</b> guruhining ${esc(d.timeStart)} dagi darsi boshlandi — davomatni belgilang! (${c.marked}/${c.total})\n\nBelgilanmagan dars hisobotga va maoshga tushmaydi 🙏`;
+        if (await sendTracked('att-remind', `${ctx.now.date}:${g.id}:${Math.floor(since / 2)}`, exchange, text, trackKey)) n += 1;
+        if (since >= 10) {
+            const boshqaruv = await staffChat('boshqaruv');
+            const alert = `🚨 <b>${esc(d.name)}</b> guruhi darsi ${esc(d.timeStart)} da boshlangan, ${since} daqiqa o'tdi — ${who || 'ustoz'} davomatni hali belgilamadi (${c.marked}/${c.total}). Zudlik bilan ogohlantirilsin!`;
+            if (await sendTracked('att-boss', `${ctx.now.date}:${g.id}`, boshqaruv, alert, null)) n += 1;
+            const qabul = await staffChat('qabulxona');
+            const rec = await receptionMentions();
+            const qtext = `🚨 ${rec || 'Qabulxona'}, <b>${esc(d.name)}</b> guruhi (${esc(d.timeStart)}) darsida davomat ${since} daqiqadan beri belgilanmagan. ${who || 'Ustoz'}ga dars xonasiga kirib, tezroq davomat qilishini ogohlantiring!`;
+            if (await sendTracked('att-recep', `${ctx.now.date}:${g.id}`, qabul, qtext, null)) n += 1;
+        }
     }
     return n;
 }
