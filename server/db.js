@@ -1545,7 +1545,12 @@ async function upsertLeadWithClient(client, lead, language, options = {}) {
     }
 
     // PATCH qisman obyekt yuborsa ham mavjud maydonlar bo'shab ketmasin.
-    const merged = existingRow ? { ...before, ...lead, id: existingRow.id } : lead;
+    const merged = existingRow ? { ...before, ...lead, id: existingRow.id } : { ...lead };
+    // twoSixSheetKey — server-owned (2+6 sinxron kaliti): klient (PATCH/upsert/bulk) yoza olmaydi, bazadagisi saqlanadi
+    if (!options.sheetKeyWriter) {
+        if (before?.twoSixSheetKey) merged.twoSixSheetKey = before.twoSixSheetKey;
+        else delete merged.twoSixSheetKey;
+    }
     verifyLeadConversionTransition(before, merged, options);
     await checkLeadAgainstStudentLinks(client,lead.id,before,merged);
 

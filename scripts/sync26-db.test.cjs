@@ -182,3 +182,46 @@ test("QA-2: boshqa guruhdagi qo'lda arxiv, links 'new' idempotent, bitta lidni i
     assert.strictEqual((await call({ role: 'admin', realRole: 'administrator' })).c, 403);
     assert.strictEqual((await call({ role: 'admin', realRole: 'admin' })).c, 410);
 });
+
+test("QA-3: takror qator 400, A-guruh arxivi + boshqa (T26) guruhda faol, kalit soxtalashtirish, kalit/links to'qnashuvi, qat'iy links", async () => {
+    const db = require('../server/db');
+    const sfx = String(Date.now()).slice(-5).replace(/\d/g, d => 'klmnoprstu'[d]);
+    const ph = `97${String(Date.now()).slice(-7)}`;
+    const mk = (n, extra = {}) => ({ n, p: ph, src: 'Sinov', mg: '', reg: '10.11.2026', conf: '11.11.2026', st: "To'lov qildi",
+        pays: [{ month: '2026-11', amount: 660000, date: '18.11.2026' }], start: '16.11.2026', g: '8-guruh', ...extra });
+    // 1) bir xil qator ikki marta — 400 (links 'new' bilan ham)
+    const D = `Takrorova Nilufar${sfx}`;
+    await assert.rejects(sync.run({ rows: [mk(D), mk(` ${D}`, { p: `+998 ${ph}` })] }), e => e.status === 400 && /Takrorlangan/.test(e.message));
+    await assert.rejects(sync.run({ rows: [mk(D), mk(D)], links: { [D]: 'new' } }), e => e.status === 400);
+    assert.strictEqual((await pool.query('SELECT count(*)::int n FROM leads WHERE name = $1', [D])).rows[0].n, 0);
+    // 2) A8 dan qo'lda chiqarilgan, lekin T26 (boshqa yo'nalish) guruhida faol — baribir ziddiyat, A9 ga qo'shilmaydi
+    const A = `Ikkiyoqlama Kamola${sfx}`;
+    await sync.run({ rows: [mk(A)], dryRun: false });
+    const sid = (await pool.query('SELECT id FROM students WHERE name = $1', [A])).rows[0].id;
+    await pool.query(`UPDATE study_group_members SET status = 'archived', end_date = '2026-11-25', data = data || '{"removalReason":"kochdi","removedBy":"Admin"}'::jsonb WHERE student_id = $1`, [sid]);
+    const t26 = (await pool.query(`SELECT id FROM study_groups WHERE data->>'name' = 'T26' AND deleted_at IS NULL`)).rows[0].id;
+    await pool.query(`INSERT INTO study_group_members (id, group_id, student_id, status, start_date, data) VALUES ($1,$2,$3,'active','2026-11-26','{}'::jsonb)`, [`m_t26${sfx}`, t26, sid]);
+    const r2 = await sync.run({ rows: [mk(A, { g: '9-guruh' })], dryRun: false });
+    assert.strictEqual(r2.changes.membersCreated, 0);
+    assert.ok(r2.conflicts.some(c => c.kind === "a'zolik arxivda"), JSON.stringify(r2.conflicts));
+    // 3) twoSixSheetKey klientdan yozilmaydi (yangi lid ham, mavjud lid PATCH ham)
+    const fake = `l_fake${sfx}`;
+    await db.upsertLead({ id: fake, name: 'Soxta Kalit', phone: '', status: 'yangi-lidlar', twoSixSheetKey: 'x'.repeat(24), comments: [], attachments: [] }, 'english', { name: 'Klient' });
+    assert.strictEqual((await pool.query(`SELECT extra_data->>'twoSixSheetKey' k FROM leads WHERE id = $1`, [fake])).rows[0].k, null);
+    const leadA = (await pool.query(`SELECT id, updated_at FROM leads WHERE name = $1`, [A])).rows[0];
+    const keyA = (await pool.query(`SELECT extra_data->>'twoSixSheetKey' k FROM leads WHERE id = $1`, [leadA.id])).rows[0].k;
+    await db.upsertLead({ id: leadA.id, updatedAt: leadA.updated_at, twoSixSheetKey: 'boshqa' }, 'english', { name: 'Klient' });
+    assert.strictEqual((await pool.query(`SELECT extra_data->>'twoSixSheetKey' k FROM leads WHERE id = $1`, [leadA.id])).rows[0].k, keyA, 'bazadagi kalit saqlandi');
+    // 4) kalit mos, lekin CRM'da telefon o'zgargan — noaniq; kalit ↔ links to'qnashuvi — 400
+    const B = `Kalitova Shahzoda${sfx}`;
+    const phB = `98${String(Date.now()).slice(-7)}`;
+    await sync.run({ rows: [mk(B, { p: phB, g: '' })], dryRun: false });
+    const leadB = (await pool.query(`SELECT id FROM leads WHERE name = $1`, [B])).rows[0].id;
+    await assert.rejects(sync.run({ rows: [mk(B, { p: phB, g: '' })], links: { [B]: leadA.id } }), e => e.status === 400 && /jadval kaliti/.test(e.message));
+    await pool.query(`UPDATE leads SET phone = '+998900000001' WHERE id = $1`, [leadB]);
+    const r4 = await sync.run({ rows: [mk(B, { p: phB, g: '' })], dryRun: true });
+    assert.ok(r4.ambiguous.some(x => x.name === B && /kaliti/.test(x.candidates.join())), JSON.stringify(r4.ambiguous));
+    // 5) links: telefon mos emas, faqat familiya o'xshash — 400
+    const C = `Ikkiyoqlama Mohira${sfx}`;
+    await assert.rejects(sync.run({ rows: [mk(C, { p: '901234560', g: '' })], links: { [C]: leadA.id } }), e => e.status === 400 && /to'liq mos emas/.test(e.message));
+});

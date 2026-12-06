@@ -14,7 +14,7 @@ const { pool } = require('../db');
 const db = require('../db');
 const sg = require('./studyGroups');
 const receiptSnapshot = require('./receiptSnapshot');
-const { norm, sameNameStrict: sameName, nameRelated, p9, groupNameFor } = require('./twoSixNames');
+const { norm, sameNameStrict: sameName, p9, groupNameFor } = require('./twoSixNames');
 
 const PRICE = 660000;
 const ACTOR = '2+6 jadvalidan sinxron';
@@ -74,6 +74,10 @@ function validate(input) {
             if (p.month != null && !/^\d{4}-\d{2}$/.test(String(p.month))) throw bad(`${at} (${r.n}): oy noto'g'ri — ${p.month}`);
         }
     });
+    const seen = new Map();
+    rows.forEach((r, i) => { const k = sheetKey(r); seen.set(k, [...(seen.get(k) || []), `${i + 1}-qator (${String(r.n).trim()})`]); });
+    const dups = [...seen.values()].filter(v => v.length > 1);
+    if (dups.length) throw bad(`Takrorlangan qatorlar (ism + telefon bir xil): ${dups.map(v => v.join(' = ')).join('; ')}`);
     for (const [n, months] of Object.entries(attendance || {})) for (const [m, blocks] of Object.entries(months || {})) {
         if (!/^\d{4}-\d{2}$/.test(m)) throw bad(`Davomat: ${n} — oy noto'g'ri (${m})`);
         for (const b of Array.isArray(blocks) ? blocks : [blocks])
@@ -129,11 +133,18 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
         const matchLead = r => {
             const name = String(r.n).trim();
             const key = sheetKey(r);
+            const k = p9(r.p);
             const keyed = leads.filter(l => l.twoSixSheetKey === key);
-            if (keyed.length === 1) return { lead: keyed[0], via: 'jadval kaliti' };
+            if (keyed.length === 1) {
+                const l = keyed[0];
+                const phoneOk = k.length === 9 ? [l.phone, l.phone2].some(x => p9(x) === k) : !p9(l.phone);
+                if (!phoneOk || !sameName(l.name, name)) return { ambiguous: [`${l.name} (jadval kaliti mos, lekin telefon/ism CRM'da o'zgargan)`] };
+                if (links[name] && links[name] !== 'new' && links[name] !== l.id) return { ambiguous: [`links ${links[name]} ↔ jadval kaliti ${l.id} — to'qnashuv`] };
+                return { lead: l, via: 'jadval kaliti' };
+            }
+            if (keyed.length > 1) return { ambiguous: keyed.map(l => `${l.name} (bir xil jadval kaliti)`) };
             if (links[name] === 'new') return { create: true };
             if (links[name]) return { lead: leads.find(x => x.id === links[name]), via: "qo'lda bog'lash" };
-            const k = p9(r.p);
             const byPhone = k.length === 9 ? leads.filter(l => [l.phone, l.phone2].some(x => p9(x) === k)) : [];
             if (byPhone.length) {
                 const ok = byPhone.filter(l => sameName(l.name, name));
@@ -161,10 +172,12 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
             if (!l) { linkErrors.push(`«${nm}» → ${v}: lid topilmadi (yoki ingliz tili lidi emas)`); continue; }
             if (!is26(l)) linkErrors.push(`«${nm}» → ${l.name}: 2+6 lidi emas`);
             const k = p9(r.p);
-            if (!((k.length === 9 && [l.phone, l.phone2].some(x => p9(x) === k)) || nameRelated(l.name, nm))) linkErrors.push(`«${nm}» → ${l.name}: telefon ham, ism ham mos emas`);
+            if (!((k.length === 9 && [l.phone, l.phone2].some(x => p9(x) === k)) || sameName(l.name, nm))) linkErrors.push(`«${nm}» → ${l.name}: telefon mos emas va ism to'liq mos emas`);
+            const keyed = leads.find(x => x.twoSixSheetKey === sheetKey(r));
+            if (keyed && keyed.id !== v) linkErrors.push(`«${nm}» → ${v}: bu qator jadval kaliti bilan boshqa lidga (${keyed.id}) bog'langan`);
             if (l.activeStudentId) {
                 const st = students.find(x => x.id === l.activeStudentId);
-                if (st && !(nameRelated(st.name, nm) || (k.length === 9 && p9(st.phone) === k))) linkErrors.push(`«${nm}» → ${l.name}: lid boshqa o'quvchiga (${st.name}) biriktirilgan`);
+                if (st && !(sameName(st.name, nm) || (k.length === 9 && p9(st.phone) === k))) linkErrors.push(`«${nm}» → ${l.name}: lid boshqa o'quvchiga (${st.name}) biriktirilgan`);
             }
             linkUse.set(v, [...(linkUse.get(v) || []), nm]);
         }
@@ -226,7 +239,7 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                     const saved = await safe(() => db.upsertLeadWithClient(client, { id: lid, name, phone: k.length === 9 ? `+998${k}` : '', phone2: '', email: '',
                         managerId: managerId(r.mg), source: r.src || '2+6', date: dmy(r.reg) || T, status: STATUS_MAP[r.st] || 'qaror-jarayonida',
                         leadType: '', comments: [], attachments: [], program: '2+6', twoSixStatus: r.st || '', twoSixConfirmedAt: conf, twoSixSheetKey: sheetKey(r) },
-                    'english', { actor: { name: actorName }, canonicalPromotion: true }));
+                    'english', { actor: { name: actorName }, canonicalPromotion: true, sheetKeyWriter: true }));
                     lead = { id: saved.id, name, phone: k ? `+998${k}` : '', program: '2+6', twoSixStatus: r.st, twoSixSheetKey: sheetKey(r), status: STATUS_MAP[r.st] || 'qaror-jarayonida' };
                 } catch (e) { fail(name, 'lid yaratish', e); continue; }
                 leads.push(lead);
@@ -275,7 +288,8 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                 conflict(name, "a'zolik arxivda", { sheet: want, crm: a.join('; '), note: "CRM'da guruhdan chiqarilgan — qayta qo'shilmadi" });
                 continue;
             }
-            if (!member && !mine.some(x => x.status !== 'archived')) {
+            const isA = x => /^A-?\d+$/.test(groupById.get(x.group_id)?.name || '');
+            if (!member && !mine.some(x => x.status !== 'archived' && isA(x))) {
                 // Faol a'zolik yo'q, lekin boshqa A-guruhda qo'lda arxivlangan a'zolik bor — o'quvchi markazdan chiqarilgan bo'lishi mumkin
                 const manualArch = mine.filter(x => x.status === 'archived' && /^A-?\d+$/.test(groupById.get(x.group_id)?.name || '')
                     && !fromSheet(x.data?.removedBy || x.data?.removal?.by || ''));
