@@ -4442,9 +4442,28 @@ async function init() {
         await pool.query('SELECT 1');
         console.log('[DB] PostgreSQL ulanish muvaffaqiyatli');
     } catch (err) {
-        console.error('[DB] PostgreSQL ulanmadi:', err.message);
-        process.exit(1);
+        // Pooler (eski PgBouncer) «options» startup parametrini rad etsa — CRM yiqilmasin: parametrsiz qayta ulanamiz
+        if (/startup parameter|options/i.test(String(err.message)) && pool.options && pool.options.options) {
+            console.error('[DB] OGOHLANTIRISH: TimeZone ulanish parametri rad etildi (' + err.message + ') — parametrsiz ulanamiz; sana hisoblari UTC bo\'lib qolishi mumkin!');
+            delete pool.options.options;
+            try {
+                await pool.query('SELECT 1');
+                console.log('[DB] PostgreSQL ulanish muvaffaqiyatli (TimeZone parametrisiz)');
+            } catch (err2) {
+                console.error('[DB] PostgreSQL ulanmadi:', err2.message);
+                process.exit(1);
+            }
+        } else {
+            console.error('[DB] PostgreSQL ulanmadi:', err.message);
+            process.exit(1);
+        }
     }
+    try {
+        const r0 = (await pool.query('SHOW TimeZone')).rows[0] || {};
+        const tz = r0.TimeZone || r0.timezone;
+        if (String(tz) !== DB_TIMEZONE) console.error(`[DB] OGOHLANTIRISH: sessiya vaqt zonasi ${tz} (kutilgan ${DB_TIMEZONE}) — sana hisoblari Toshkent bo'yicha bo'lmaydi`);
+        else console.log(`[DB] Sessiya vaqt zonasi: ${tz}`);
+    } catch (_) { /* faqat log */ }
     await initSchema();
     // Lidlar V2: yangi bosqich ustuni (stage) — eski status saqlanadi, faqat map qilinadi
     await require('./services/leadBoard').migrate(pool);
