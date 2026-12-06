@@ -6,6 +6,7 @@ const assert = require('node:assert');
 if (!process.env.SYNC26_TEST_DB || !process.env.DATABASE_URL) { test('sync26 DB sinovi (SYNC26_TEST_DB yo\'q — o\'tkazildi)', { skip: true }, () => {}); return; }
 const { pool } = require('../server/db');
 const sync = require('../server/services/sync26');
+test.after(() => setImmediate(() => process.exit(process.exitCode || 0)));
 
 const phone = `90${String(Date.now()).slice(-7)}`;
 const name = `Sinovov Testbek${String(Date.now()).slice(-4).replace(/\d/g, d => 'abcdefghij'[d])}`;
@@ -119,6 +120,65 @@ test("bugungi hali tugamagan darsga «kelmadi» qo'yilmaydi", async () => {
         assert.strictEqual(r0.asOf, sg.shiftDate(T, -1), 'standart asOf — kecha');
     } finally {
         await pool.query(`UPDATE study_groups SET data = $2::jsonb WHERE id = $1`, [g.id, JSON.stringify(g.data)]);
-        setImmediate(() => process.exit(0));
     }
+});
+
+test("QA-2: boshqa guruhdagi qo'lda arxiv, links 'new' idempotent, bitta lidni ikki qator, noto'g'ri links 400, eski import 410/403", async () => {
+    const sfx = String(Date.now()).slice(-5).replace(/\d/g, d => 'klmnoprstu'[d]);
+    const ph = `95${String(Date.now()).slice(-7)}`;
+    const mk = (n, extra = {}) => ({ n, p: ph, src: 'Sinov', mg: '', reg: '10.11.2026', conf: '11.11.2026', st: "To'lov qildi",
+        pays: [{ month: '2026-11', amount: 660000, date: '18.11.2026' }], start: '16.11.2026', g: '8-guruh', ...extra });
+    // 1) A8 da yaratilib, qo'lda arxivlangan; jadval endi 9-guruh deydi → yangi a'zolik/hisob yo'q
+    const A = `Arxivova Sevara${sfx}`;
+    await sync.run({ rows: [mk(A)], dryRun: false });
+    const sid = (await pool.query('SELECT id FROM students WHERE name = $1', [A])).rows[0].id;
+    await pool.query(`UPDATE study_group_members SET status = 'archived', end_date = '2026-11-25', data = data || '{"removalReason":"kochdi","removedBy":"Admin"}'::jsonb WHERE student_id = $1`, [sid]);
+    const ledBefore = (await pool.query('SELECT count(*)::int n FROM study_ledger WHERE student_id = $1', [sid])).rows[0].n;
+    const r1 = await sync.run({ rows: [mk(A, { g: '9-guruh' })], dryRun: false });
+    assert.strictEqual(r1.changes.membersCreated, 0);
+    assert.ok(r1.conflicts.some(c => c.kind === "a'zolik arxivda"), JSON.stringify(r1.conflicts));
+    assert.strictEqual((await pool.query('SELECT count(*)::int n FROM study_ledger WHERE student_id = $1', [sid])).rows[0].n, ledBefore);
+    // 2) links 'new' — 3 marta: 1-si yaratadi, keyingilari 0 (jadval kaliti bilan topiladi)
+    const B = `Yangiyeva Zuhra${sfx}`;
+    const rowsB = [mk(B, { g: '' })];
+    const n1 = await sync.run({ rows: rowsB, links: { [B]: 'new' }, dryRun: false });
+    assert.strictEqual(n1.changes.leadsCreated, 1);
+    for (let i = 0; i < 2; i++) assert.strictEqual((await sync.run({ rows: rowsB, links: { [B]: 'new' }, dryRun: false })).totalChanges, 0);
+    assert.strictEqual((await pool.query(`SELECT count(*)::int n FROM leads WHERE name = $1 AND deleted_at IS NULL`, [B])).rows[0].n, 1);
+    // 3) Munira/Munisa: bitta lidni ikki qator da'vo qiladi — tartibdan qat'i nazar ikkalasi ham noaniq
+    const M = `Sinovova Munira${sfx}`, M2 = `Sinovova Munisa${sfx}`;
+    const ph2 = `96${String(Date.now()).slice(-7)}`;
+    await sync.run({ rows: [mk(M, { p: ph2, g: '' })], dryRun: false });
+    const both = [[mk(M, { p: ph2, g: '' }), mk(M2, { p: ph2, g: '' })], [mk(M2, { p: ph2, g: '' }), mk(M, { p: ph2, g: '' })]];
+    // sinxron yaratgan lid jadval kaliti bilan aniq o'z qatoriga; ikkinchi da'vogar — noaniq (tartibdan qat'i nazar)
+    for (const rows of both) {
+        const r = await sync.run({ rows, dryRun: true });
+        assert.ok(r.ambiguous.some(x => x.name === M2) && !r.ambiguous.some(x => x.name === M), JSON.stringify(r.ambiguous));
+        assert.strictEqual(r.totalChanges, 0);
+    }
+    // jadval kaliti yo'q (qo'lda/eski import lidi) — ikkala qator ham noaniq
+    await pool.query(`UPDATE leads SET extra_data = extra_data - 'twoSixSheetKey' WHERE name = $1`, [M]);
+    for (const rows of both) {
+        const r = await sync.run({ rows, dryRun: true });
+        assert.ok([M, M2].every(n => r.ambiguous.some(x => x.name === n)), JSON.stringify(r.ambiguous));
+        assert.strictEqual(r.totalChanges, 0);
+    }
+    // 4) links tekshiruvi — 400
+    const leadM = (await pool.query(`SELECT id FROM leads WHERE name = $1`, [M])).rows[0].id;
+    await assert.rejects(sync.run({ rows: [mk(M, { p: ph2 })], links: { [M]: 'l-yoq' } }), e => e.status === 400 && /topilmadi/.test(e.message));
+    await assert.rejects(sync.run({ rows: [mk('Begona Odam', { p: '901112233' })], links: { 'Begona Odam': leadM } }), e => e.status === 400 && /mos emas/.test(e.message));
+    await assert.rejects(sync.run({ rows: [mk(M, { p: ph2 }), mk(M2, { p: ph2 })], links: { [M]: leadM, [M2]: leadM } }), e => e.status === 400 && /bir nechta/.test(e.message));
+    await assert.rejects(sync.run({ rows: [mk(M)], links: { 'Yo\'q Qator': leadM } }), e => e.status === 400);
+    await assert.rejects(sync.run({ rows: [mk(M)], asOf: '2026-02-31' }), e => e.status === 400);
+    // 5) 2+6 bosqichi qo'lda «bekor» — twoSixStatus ham yangilanmaydi
+    await pool.query(`UPDATE leads SET extra_data = extra_data || '{"twoSixStage":"bekor"}'::jsonb WHERE id = $1`, [leadM]);
+    const rb = await sync.run({ rows: [mk(M, { p: ph2, g: '', st: 'Tasdiqlandi' })], dryRun: true });
+    assert.strictEqual(rb.changes.leadsUpdated, 0);
+    assert.ok(rb.conflicts.some(c => c.kind === 'lid yopilgan'));
+    // 6) eski import marshruti: 410 (rahbar), 403 (qabulxona)
+    const router = require('../server/routes/importTwoSix');
+    const layer = router.stack.find(l => l.route?.path === '/two-six' && l.route.methods.post);
+    const call = user => new Promise(res => { const out = { status(c) { this.c = c; return this; }, json(b) { res({ c: this.c, b }); } }; layer.route.stack.slice(-1)[0].handle({ user }, out); });
+    assert.strictEqual((await call({ role: 'admin', realRole: 'administrator' })).c, 403);
+    assert.strictEqual((await call({ role: 'admin', realRole: 'admin' })).c, 410);
 });

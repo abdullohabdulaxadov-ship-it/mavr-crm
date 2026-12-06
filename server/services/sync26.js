@@ -9,12 +9,12 @@
 //   attendance: { [ism]: { '2026-11': [{ group:'7-guruh', d:[11,13,...] }], ... } }  — jadvaldagi ✓ kunlar
 //   asOf: jadval holati sanasi (YYYY-MM-DD, standart — kecha) — undan keyingi va hali tugamagan darslarga belgi qo'yilmaydi
 //   links: { [ism]: leadId | 'new' } — noaniq juftliklarni rahbar qo'lda hal qiladi
-const { randomBytes, randomUUID } = require('crypto');
+const { randomBytes, randomUUID, createHash } = require('crypto');
 const { pool } = require('../db');
 const db = require('../db');
 const sg = require('./studyGroups');
 const receiptSnapshot = require('./receiptSnapshot');
-const { norm, sameNameStrict: sameName, p9, groupNameFor } = require('./twoSixNames');
+const { norm, sameNameStrict: sameName, nameRelated, p9, groupNameFor } = require('./twoSixNames');
 
 const PRICE = 660000;
 const ACTOR = '2+6 jadvalidan sinxron';
@@ -27,6 +27,9 @@ const STATUS_MAP = {
 const SHEET_STAGE = { "Ro'yxatdan o'tish kk": 'kutilmoqda', "Ro'yxatdan o'tdi": 'otdi', 'Tasdiqlandi': 'tasdiqlandi', "To'lov qildi": 'tolov', 'Atkaz qildi': 'bekor', 'K-Kasblar': 'bekor' };
 const PAYSTAGE = ['tolov-jarayonida', 'tolov-yopildi'];
 const LOST = ['muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar'];
+const SHEET_LOST = ['Atkaz qildi', 'K-Kasblar'];
+// CRM'da yopilgan lid: «muvaffaqiyatsiz» holati jadvaldan kelmagan (twoSixStatus «Atkaz» emas) yoki 2+6 bosqichi qo'lda «bekor»
+const isClosed = l => l.twoSixStage === 'bekor' || (LOST.includes(l.status) && !SHEET_LOST.includes(l.twoSixStatus));
 const AMOUNT_MAX = sg.PAYMENT_MAX || 100000000;
 
 const id = p => `${p}${randomBytes(10).toString('hex')}`;
@@ -40,6 +43,9 @@ function dmy(s) {
     const d = new Date(Date.UTC(+m[3], +m[2] - 1, +m[1]));
     return d.getUTCFullYear() === +m[3] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[1] ? `${m[3]}-${m[2]}-${m[1]}` : null;
 }
+// Jadval qatorining barqaror kaliti (ism + telefon) — sinxron yaratgan lid keyingi ishga shu bilan topiladi
+const sheetKey = r => createHash('sha256').update(`${norm(r.n).join(' ')}|${p9(r.p)}`).digest('hex').slice(0, 24);
+const isDay = s => { if (!/^\d{4}-\d{2}-\d{2}$/.test(String(s))) return false; const d = new Date(`${s}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; };
 const ymd = v => (v instanceof Date ? `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}` : (v ? String(v).slice(0, 10) : ''));
 const fromSheet = by => SHEET_ACTORS.test(String(by || ''));
 const is26 = l => l.program === '2+6' || Boolean(l.twoSixStatus) || Boolean(l.twoSixCategory);
@@ -49,7 +55,11 @@ const nowHmTashkent = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/T
 function validate(input) {
     const { rows, attendance, asOf, links } = input || {};
     if (!Array.isArray(rows) || !rows.length || rows.length > 1000) throw bad("Qatorlar noto'g'ri");
-    if (asOf != null && asOf !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(String(asOf))) throw bad("asOf sanasi noto'g'ri (YYYY-MM-DD)");
+    if (asOf != null && asOf !== '' && !isDay(asOf)) throw bad("asOf sanasi noto'g'ri (YYYY-MM-DD)");
+    if (links) for (const [k, v] of Object.entries(links)) {
+        if (typeof v !== 'string' || !v.trim()) throw bad(`links: «${k}» — qiymat noto'g'ri`);
+        if (!rows.some(r => String(r?.n || '').trim() === k)) throw bad(`links: «${k}» jadval qatorlarida yo'q`);
+    }
     if (links != null && (typeof links !== 'object' || Array.isArray(links))) throw bad("links noto'g'ri");
     if (attendance != null && (typeof attendance !== 'object' || Array.isArray(attendance))) throw bad("Davomat noto'g'ri");
     rows.forEach((r, i) => {
@@ -114,24 +124,25 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
         const usedLead = new Set(), usedStudent = new Set();
 
         // Lid: telefon (oxirgi 9 raqam) + sameName majburiy; telefon mos, ism boshqa — noaniq (aka-uka/ota-ona telefoni)
-        const findLead = r => {
+        // Lid moslash qator tartibiga bog'liq emas: avval har qator mustaqil moslanadi, keyin bitta lidni bir nechta qator
+        // da'vo qilsa — hammasi noaniq. Ustuvorlik: links → sheetKey (sinxron yaratgan) → telefon + to'liq ism → ism.
+        const matchLead = r => {
             const name = String(r.n).trim();
+            const key = sheetKey(r);
+            const keyed = leads.filter(l => l.twoSixSheetKey === key);
+            if (keyed.length === 1) return { lead: keyed[0], via: 'jadval kaliti' };
             if (links[name] === 'new') return { create: true };
-            if (links[name]) {
-                const l = leads.find(x => x.id === links[name]);
-                return l && !usedLead.has(l.id) ? { lead: l, via: "qo'lda bog'lash" } : { ambiguous: [`links: ${links[name]} topilmadi yoki band`] };
-            }
+            if (links[name]) return { lead: leads.find(x => x.id === links[name]), via: "qo'lda bog'lash" };
             const k = p9(r.p);
-            // Qator tartibiga bog'liq bo'lmasin: band (usedLead) lidlar ham telefon nomzodi sifatida hisoblanadi
             const byPhone = k.length === 9 ? leads.filter(l => [l.phone, l.phone2].some(x => p9(x) === k)) : [];
             if (byPhone.length) {
                 const ok = byPhone.filter(l => sameName(l.name, name));
                 const ok26 = ok.filter(is26);
                 const pick = ok26.length === 1 ? ok26[0] : ok.length === 1 ? ok[0] : null;
-                if (pick && !usedLead.has(pick.id)) return { lead: pick, via: 'telefon+ism' };
-                return { ambiguous: byPhone.map(l => `${l.name}${sameName(l.name, name) ? (usedLead.has(l.id) ? ' (boshqa qatorga biriktirilgan)' : '') : ' (telefon mos, ism boshqa)'}`) };
+                if (pick) return { lead: pick, via: 'telefon+ism' };
+                return { ambiguous: byPhone.map(l => `${l.name}${sameName(l.name, name) ? '' : ' (telefon mos, ism boshqa)'}`) };
             }
-            const byName = leads.filter(l => !usedLead.has(l.id) && is26(l) && sameName(l.name, name));
+            const byName = leads.filter(l => is26(l) && sameName(l.name, name));
             if (byName.length === 1) {
                 const other = p9(byName[0].phone);
                 if (k.length === 9 && other.length === 9 && other !== k) return { ambiguous: [`${byName[0].name} (telefon boshqa: …${other.slice(-4)})`] };
@@ -140,6 +151,31 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
             if (byName.length > 1) return { ambiguous: byName.map(l => l.name) };
             return {};
         };
+        // links tekshiruvi (400): lid bor, ingliz/2+6, telefon yoki ism mos, biriktirilgan o'quvchisi shu odam, bitta lid — bitta qator
+        const linkErrors = [];
+        const linkUse = new Map();
+        for (const [nm, v] of Object.entries(links)) {
+            if (v === 'new') continue;
+            const r = rows.find(x => String(x.n).trim() === nm);
+            const l = leads.find(x => x.id === v);
+            if (!l) { linkErrors.push(`«${nm}» → ${v}: lid topilmadi (yoki ingliz tili lidi emas)`); continue; }
+            if (!is26(l)) linkErrors.push(`«${nm}» → ${l.name}: 2+6 lidi emas`);
+            const k = p9(r.p);
+            if (!((k.length === 9 && [l.phone, l.phone2].some(x => p9(x) === k)) || nameRelated(l.name, nm))) linkErrors.push(`«${nm}» → ${l.name}: telefon ham, ism ham mos emas`);
+            if (l.activeStudentId) {
+                const st = students.find(x => x.id === l.activeStudentId);
+                if (st && !(nameRelated(st.name, nm) || (k.length === 9 && p9(st.phone) === k))) linkErrors.push(`«${nm}» → ${l.name}: lid boshqa o'quvchiga (${st.name}) biriktirilgan`);
+            }
+            linkUse.set(v, [...(linkUse.get(v) || []), nm]);
+        }
+        for (const [v, names] of linkUse) if (names.length > 1) linkErrors.push(`${v}: bitta lid bir nechta qatorga — ${names.join(', ')}`);
+        if (linkErrors.length) throw bad(`links noto'g'ri: ${linkErrors.join('; ')}`);
+        const matches = new Map(rows.map(r => [r, matchLead(r)]));
+        const claims = new Map();
+        for (const [r, m] of matches) if (m.lead) claims.set(m.lead.id, [...(claims.get(m.lead.id) || []), String(r.n).trim()]);
+        for (const [r, m] of matches) if (m.lead && claims.get(m.lead.id).length > 1 && m.via !== 'jadval kaliti' && m.via !== "qo'lda bog'lash")
+            matches.set(r, { ambiguous: [`${m.lead.name} (bir nechta qator da'vo qiladi: ${claims.get(m.lead.id).join(', ')})`] });
+        const findLead = r => matches.get(r);
         const findStudent = (r, lead, group) => {
             const ok = s => s && !usedStudent.has(s.id);
             if (lead?.activeStudentId) { const s = students.find(x => x.id === lead.activeStudentId); if (ok(s)) return s; }
@@ -189,12 +225,14 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                 try {
                     const saved = await safe(() => db.upsertLeadWithClient(client, { id: lid, name, phone: k.length === 9 ? `+998${k}` : '', phone2: '', email: '',
                         managerId: managerId(r.mg), source: r.src || '2+6', date: dmy(r.reg) || T, status: STATUS_MAP[r.st] || 'qaror-jarayonida',
-                        leadType: '', comments: [], attachments: [], program: '2+6', twoSixStatus: r.st || '', twoSixConfirmedAt: conf },
+                        leadType: '', comments: [], attachments: [], program: '2+6', twoSixStatus: r.st || '', twoSixConfirmedAt: conf, twoSixSheetKey: sheetKey(r) },
                     'english', { actor: { name: actorName }, canonicalPromotion: true }));
-                    lead = { id: saved.id, name, phone: k ? `+998${k}` : '', program: '2+6', twoSixStatus: r.st, status: STATUS_MAP[r.st] || 'qaror-jarayonida' };
+                    lead = { id: saved.id, name, phone: k ? `+998${k}` : '', program: '2+6', twoSixStatus: r.st, twoSixSheetKey: sheetKey(r), status: STATUS_MAP[r.st] || 'qaror-jarayonida' };
                 } catch (e) { fail(name, 'lid yaratish', e); continue; }
                 leads.push(lead);
                 R.changes.leadsCreated++; out.actions.push('lid yaratildi');
+            } else if (isClosed(lead)) {
+                if (!SHEET_LOST.includes(r.st)) conflict(name, 'lid yopilgan', { sheet: r.st, crm: lead.twoSixStage === 'bekor' ? "2+6 bosqichi «bekor»" : lead.status, note: "CRM'da yopilgan — lid yangilanmadi" });
             } else {
                 const patch = {};
                 if ((lead.twoSixStatus || '') !== (r.st || '')) patch.twoSixStatus = r.st || '';
@@ -224,8 +262,8 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
             if (student?.ambiguous) { out.actions.push("o'quvchi noaniq — tegilmadi"); continue; }
             const linkedStudent = student && members.some(x => x.student_id === student.id && x.group_id === group.id);
             // Qo'lda «muvaffaqiyatsiz»ga o'tkazilgan lid qayta ochilmaydi (o'quvchi/a'zolik/to'lov yaratilmaydi)
-            if (LOST.includes(lead.status) && !linkedStudent) {
-                conflict(name, 'lid yopilgan', { sheet: `${r.st}, ${want}`, crm: lead.status, note: "CRM'da lid muvaffaqiyatsiz deb yopilgan — qayta ochilmadi" });
+            if (isClosed(lead) && !linkedStudent) {
+                conflict(name, 'lid yopilgan', { sheet: `${r.st}, ${want}`, crm: lead.twoSixStage === 'bekor' ? "2+6 bosqichi «bekor»" : lead.status, note: "CRM'da yopilgan — o'quvchi/a'zolik yaratilmadi" });
                 continue;
             }
             const start = dmy(r.start) || group.startDate || T;
@@ -236,6 +274,16 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                 const a = mine.filter(x => x.group_id === group.id).map(x => `${x.start_date}…${x.end_date || ''} ${x.data?.removalReason || x.data?.removal?.reason || ''}`.trim());
                 conflict(name, "a'zolik arxivda", { sheet: want, crm: a.join('; '), note: "CRM'da guruhdan chiqarilgan — qayta qo'shilmadi" });
                 continue;
+            }
+            if (!member && !mine.some(x => x.status !== 'archived')) {
+                // Faol a'zolik yo'q, lekin boshqa A-guruhda qo'lda arxivlangan a'zolik bor — o'quvchi markazdan chiqarilgan bo'lishi mumkin
+                const manualArch = mine.filter(x => x.status === 'archived' && /^A-?\d+$/.test(groupById.get(x.group_id)?.name || '')
+                    && !fromSheet(x.data?.removedBy || x.data?.removal?.by || ''));
+                if (manualArch.length) {
+                    conflict(name, "a'zolik arxivda", { sheet: want, crm: manualArch.map(x => `${groupById.get(x.group_id)?.name} ${x.start_date}…${x.end_date || ''} ${x.data?.removalReason || x.data?.removal?.reason || ''}`.trim()).join('; '),
+                        note: "boshqa guruhdan qo'lda chiqarilgan — yangi a'zolik yaratilmadi" });
+                    continue;
+                }
             }
             if (!member) {
                 const otherLive = mine.filter(x => x.group_id !== group.id && x.status !== 'archived' && /^A-?\d+$/.test(groupById.get(x.group_id)?.name || ''));
@@ -407,7 +455,12 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
         await client.query('SET CONSTRAINTS ALL IMMEDIATE');
         // Birorta xato bo'lsa (masalan, SAVEPOINT'da ushlangan lid xatosi) — qisman yozilmasin: butun sinxron ROLLBACK
         if (dryRun || R.errors.length) await client.query('ROLLBACK'); else { await client.query('COMMIT'); R.committed = true; }
-        if (R.errors.length && !dryRun) R.aborted = "Xatolar bor — hech narsa saqlanmadi";
+        if (R.errors.length && !dryRun) {
+            R.aborted = "Xatolar bor — hech narsa saqlanmadi";
+            R.rolledBackChanges = R.changes;
+            R.changes = Object.fromEntries(Object.keys(R.changes).map(k => [k, 0]));
+            R.totalChanges = 0;
+        }
         R.students = R.students.filter(s => s.actions.length);
         return R;
     } catch (err) {
