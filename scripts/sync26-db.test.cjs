@@ -226,7 +226,7 @@ test("QA-3: takror qator 400, A-guruh arxivi + boshqa (T26) guruhda faol, kalit 
     // rahbar links bilan aynan shu lidni ko'rsatdi — tasdiq: lid topiladi, noaniq emas
     const r4b = await sync.run({ rows: [mk(B, { p: phB, g: '', st: 'Tasdiqlandi' })], links: { [B]: leadB }, dryRun: true });
     assert.ok(!r4b.ambiguous.some(x => x.name === B), JSON.stringify(r4b.ambiguous));
-    assert.strictEqual(r4b.changes.leadsUpdated, 1);
+    assert.strictEqual(r4b.changes.leadsUpdated, 2, 'twoSixStatus + qayta tasdiqlangan lid izi');
     // 6) bir telefon + mos ism (boshqacha yozilgan) — noaniq, 400 emas
     const r6 = await sync.run({ rows: [mk(`Takrorova Nilufar${sfx}`), mk(`Taqrorova Nilufar${sfx}`)], dryRun: true });
     assert.strictEqual(r6.ambiguous.filter(x => /egizak/.test(x.candidates.join())).length, 2);
@@ -260,4 +260,59 @@ test("QA-3: takror qator 400, A-guruh arxivi + boshqa (T26) guruhda faol, kalit 
     // 5) links: telefon mos emas, faqat familiya o'xshash — 400
     const C = `Ikkiyoqlama Mohira${sfx}`;
     await assert.rejects(sync.run({ rows: [mk(C, { p: '901234560', g: '' })], links: { [C]: leadA.id } }), e => e.status === 400 && /to'liq mos emas/.test(e.message));
+});
+
+test("QA-6: o'quvchi faqat lid bog'lanishi yoki studentLinks orqali (S4, S5, S7, S3b, S8e)", async () => {
+    const db = require('../server/db');
+    const sfx = String(Date.now()).slice(-5).replace(/\d/g, d => 'klmnoprstu'[d]);
+    const ph = () => `9${String(Date.now() + Math.floor(Math.random() * 1e6)).slice(-8)}`;
+    const mk = (n, p, extra = {}) => ({ n, p, src: 'Sinov', mg: '', reg: '10.11.2026', conf: '11.11.2026', st: "To'lov qildi",
+        pays: [{ month: '2026-11', amount: 660000, date: '18.11.2026' }], start: '16.11.2026', g: '8-guruh', ...extra });
+    const a8 = (await pool.query(`SELECT id FROM study_groups WHERE data->>'name' = 'A8' AND deleted_at IS NULL`)).rows[0].id;
+    const count = async (sql, args) => (await pool.query(sql, args)).rows[0].n;
+    // S4: lidsiz, lekin ism + telefon mos o'quvchi bor (lidga bog'lanmagan) — avtomatik bog'lanmaydi, noaniq; studentLinks bilan tasdiq
+    const n4 = `Lidsizova Kamola${sfx}`, p4 = ph(), s4 = `s_s4${sfx}`;
+    await pool.query(`INSERT INTO students (id, name, phone, extra_data) VALUES ($1,$2,$3,'{}'::jsonb)`, [s4, n4, `+998${p4}`]);
+    const r4 = await sync.run({ rows: [mk(n4, p4)], dryRun: true });
+    assert.ok(r4.ambiguous.some(x => x.name === n4 && x.candidates.join().includes(s4)), JSON.stringify(r4.ambiguous));
+    assert.strictEqual(r4.changes.payments + r4.changes.studentsCreated, 0);
+    const r4b = await sync.run({ rows: [mk(n4, p4)], studentLinks: { [n4]: s4 }, dryRun: false });
+    assert.strictEqual(r4b.changes.studentsCreated, 0); assert.strictEqual(r4b.changes.membersCreated, 1);
+    assert.strictEqual(await count(`SELECT count(*)::int n FROM study_ledger WHERE student_id = $1 AND kind = 'payment'`, [s4]), 1);
+    assert.strictEqual((await sync.run({ rows: [mk(n4, p4)], dryRun: false })).totalChanges, 0, 'keyingi ishga studentLinks shart emas');
+    // S5: guruhda bir xil ismli (boshqa telefon) lidga bog'lanmagan o'quvchi — noaniq, unga to'lov yozilmaydi
+    const n5 = `Guruhdosh Aziza${sfx}`, s5 = `s_s5${sfx}`;
+    await pool.query(`INSERT INTO students (id, name, phone, extra_data) VALUES ($1,$2,'+998901234567','{}'::jsonb)`, [s5, n5]);
+    await pool.query(`INSERT INTO study_group_members (id, group_id, student_id, status, start_date, data) VALUES ($1,$2,$3,'active','2026-11-16','{}'::jsonb)`, [`m_s5${sfx}`, a8, s5]);
+    const r5 = await sync.run({ rows: [mk(n5, ph())], dryRun: true });
+    assert.ok(r5.ambiguous.some(x => x.name === n5 && x.candidates.join().includes(s5)), JSON.stringify(r5.ambiguous));
+    assert.strictEqual(r5.changes.payments, 0);
+    // studentLinks noto'g'ri — 400 (boshqa ism / boshqa lidga bog'langan)
+    await assert.rejects(sync.run({ rows: [mk(`Boshqa Odamjon${sfx}`, ph())], studentLinks: { [`Boshqa Odamjon${sfx}`]: s5 } }), e => e.status === 400);
+    await assert.rejects(sync.run({ rows: [mk(`Lidsizova Kamola${sfx}x`, ph())], studentLinks: { [`Lidsizova Kamola${sfx}x`]: s4 } }), e => e.status === 400 && /boshqa lidga/.test(e.message));
+    // S7: egizaklar links bilan — ikkinchisiga birinchining o'quvchisi tanlanmaydi, alohida o'quvchi yaratiladi
+    const t1 = `Egizakova Munira${sfx}`, t2 = `Egizakova Munisa${sfx}`, p7 = ph();
+    await sync.run({ rows: [mk(t1, p7)], dryRun: false });
+    const l1 = (await pool.query(`SELECT id, extra_data->>'activeStudentId' sid FROM leads WHERE name = $1`, [t1])).rows[0];
+    const r7 = await sync.run({ rows: [mk(t1, p7), mk(t2, p7)], links: { [t1]: l1.id, [t2]: 'new' }, dryRun: false });
+    assert.strictEqual(r7.changes.studentsCreated, 1, JSON.stringify(r7.ambiguous));
+    const sid2 = (await pool.query(`SELECT id FROM students WHERE name = $1`, [t2])).rows[0].id;
+    assert.notStrictEqual(sid2, l1.sid);
+    assert.strictEqual(await count(`SELECT count(*)::int n FROM study_ledger WHERE student_id = $1 AND kind = 'payment'`, [l1.sid]), 1, "birinchi egizakka ikkinchi to'lov yozilmadi");
+    // S3b: aka-uka bitta telefonda — lidga biriktirilgan o'quvchi «Karimov Sardor», qator «Karimov Jasur»: mos emas
+    const p3 = ph(), sA = `s_s3${sfx}`, lA = `l_s3${sfx}`;
+    await pool.query(`INSERT INTO students (id, name, phone, extra_data) VALUES ($1,$2,$3,$4::jsonb)`, [sA, `Karimov Sardor${sfx}`, `+998${p3}`, JSON.stringify({ leadRef: { id: lA, lang: 'english' } })]);
+    await db.upsertLead({ id: lA, name: `Karimov Jasur${sfx}`, phone: `+998${p3}`, status: 'qaror-jarayonida', program: '2+6', twoSixStatus: 'Tasdiqlandi', comments: [], attachments: [] }, 'english', { name: 'Menejer' });
+    const r3 = await sync.run({ rows: [mk(`Karimov Jasur${sfx}`, p3)], dryRun: true });
+    assert.ok(r3.ambiguous.some(x => /Karimov Sardor/.test(x.candidates.join())), JSON.stringify(r3.ambiguous));
+    assert.strictEqual(r3.changes.payments, 0);
+    // S8e: kalitli lid CRM'da o'zgardi → links bilan qayta tasdiq → iz yangilanadi → keyingi ishga links shart emas
+    const n8 = `Izli Shahnoza${sfx}`, p8 = ph();
+    await sync.run({ rows: [mk(n8, p8, { g: '' })], dryRun: false });
+    const l8 = (await pool.query(`SELECT id FROM leads WHERE name = $1`, [n8])).rows[0].id;
+    await pool.query(`UPDATE leads SET name = $2 WHERE id = $1`, [l8, 'Shahnoza']);
+    assert.ok((await sync.run({ rows: [mk(n8, p8, { g: '' })], dryRun: true })).ambiguous.some(x => x.name === n8));
+    await sync.run({ rows: [mk(n8, p8, { g: '' })], links: { [n8]: l8 }, dryRun: false });
+    const r8 = await sync.run({ rows: [mk(n8, p8, { g: '' })], dryRun: false });
+    assert.strictEqual(r8.ambiguous.length, 0, JSON.stringify(r8.ambiguous)); assert.strictEqual(r8.totalChanges, 0);
 });
