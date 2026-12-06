@@ -37,7 +37,7 @@ function ensureSchema() {
                 taken_by_name  TEXT NOT NULL DEFAULT '',
                 taken_at       TIMESTAMPTZ,
                 created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
-            )`).catch(err => { ready = null; throw err; });
+            )`).then(() => pool.query('ALTER TABLE meta_sheet_leads ADD COLUMN IF NOT EXISTS remind_msg_id BIGINT')).catch(err => { ready = null; throw err; });
     }
     return ready;
 }
@@ -216,6 +216,7 @@ async function handleTake(query, botUser) {
     const tag = `\n\n✅ <b>${esc(who)}</b> oldi · ${time}`;
     if (rec.group_id && rec.group_msg_id) await tg.editMessageText(rec.group_id, rec.group_msg_id, `🔥 <b>2+6 lid</b>\n${card(rec, tag)}`).catch(() => {});
     if (rec.channel_id && rec.channel_msg_id) await tg.editMessageText(rec.channel_id, rec.channel_msg_id, card(rec, `\n\n→ <b>${esc(who)}</b> · ${time}`)).catch(() => {});
+    if (rec.group_id && rec.remind_msg_id) await tg.deleteMessage(rec.group_id, rec.remind_msg_id).catch(() => {});
     await tg.answerCallbackQuery(query.id, '✅ Lid sizga biriktirildi. CRM\'da ko\'rinadi.');
     return null;
 }
@@ -230,7 +231,12 @@ async function remindUntaken() {
            AND EXTRACT(HOUR FROM created_at AT TIME ZONE 'Asia/Tashkent') BETWEEN 9 AND 20
          RETURNING seq, group_id, group_msg_id`);
     for (const r of rows) {
-        await tg.sendMessage(r.group_id, `⏰ <b>#${r.seq}</b> lidni 10 daqiqadan beri hech kim olmadi!`, { reply_to_message_id: Number(r.group_msg_id) }).catch(() => {});
+        const m = await tg.sendMessage(r.group_id, `⏰ <b>#${r.seq}</b> lidni 10 daqiqadan beri hech kim olmadi!`, { reply_to_message_id: Number(r.group_msg_id) }).catch(() => null);
+        const mid = m?.message_id || m?.result?.message_id;
+        if (mid) {
+            const { rows: t } = await pool.query('UPDATE meta_sheet_leads SET remind_msg_id = $1 WHERE seq = $2 RETURNING taken_by_tg', [mid, r.seq]);
+            if (t[0]?.taken_by_tg) await tg.deleteMessage(r.group_id, mid).catch(() => {});
+        }
     }
 }
 
