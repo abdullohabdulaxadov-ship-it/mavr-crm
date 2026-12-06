@@ -470,6 +470,13 @@ function weekdaysFor(days, custom) {
 
 // Formadan kelgan guruh. strict — yangi guruh / tahrirlashda majburiy maydonlar tekshiriladi
 // requireLink — Telegram havola majburiymi (yangi guruh: ha; mavjud guruhni tahrirlash: yo'q, faqat ogohlantirish)
+// Guruh havolasiga xodim/xizmat chatlarining ma'lum havolalari (Boshqaruv, Sotuv, Mavr School/Students …) qo'yilmaydi
+function assertNotServiceLink(link) {
+    if (link && require('./botRequiredChats').isServiceLink(link)) {
+        throw badRequest("Bu xodimlar/xizmat kanali yoki guruhi havolasi — o'quv guruhiga qo'yib bo'lmaydi. O'quvchilar guruhining havolasini kiriting");
+    }
+}
+
 function normalizeGroupInput(input, settings, { strict = true, requireLink = true } = {}) {
     const src = input && typeof input === 'object' ? input : {};
     const name = text(src.name, 40);
@@ -484,6 +491,7 @@ function normalizeGroupInput(input, settings, { strict = true, requireLink = tru
     const endDate = isDate(src.endDate) ? src.endDate : '';
     const telegramLink = text(src.telegramLink, 200);
     if (telegramLink && !TELEGRAM_LINK_RE.test(telegramLink)) throw badRequest("Telegram havola https://t.me/... ko'rinishida bo'lishi kerak");
+    assertNotServiceLink(telegramLink);
     if (strict) {
         if (!telegramLink && requireLink) throw badRequest('Guruhning Telegram havolasini kiriting (majburiy)');
         if (!name) throw badRequest('Guruh nomini kiriting');
@@ -500,7 +508,8 @@ function normalizeGroupInput(input, settings, { strict = true, requireLink = tru
     // Maydon kelmasa (eski formalar, Jamoa App) — saqlangan qiymat o'zgarmaydi; '' — bog'lanish uziladi.
     const hasChat = Object.prototype.hasOwnProperty.call(src, 'telegramChatId');
     const telegramChatId = hasChat ? String(src.telegramChatId ?? '').trim() : '';
-    if (telegramChatId && !/^-\d{5,20}$/.test(telegramChatId)) throw badRequest("Telegram guruh noto'g'ri tanlangan");
+    // Faqat kanonik manfiy ID (bot_groups.chat_id ko'rinishi): «-0100…», «+…», bo'sh joy rad etiladi
+    if (telegramChatId && !/^-[1-9]\d{4,19}$/.test(telegramChatId)) throw badRequest("Telegram guruh noto'g'ri tanlangan");
     if (roomId && !settings.rooms.some(r => r.id === roomId)) throw badRequest('Xona topilmadi');
     const tags = Array.isArray(src.tags)
         ? [...new Set(src.tags.map(t => text(t, 30)).filter(Boolean))].slice(0, 10)
@@ -601,6 +610,7 @@ async function setGroupSlot(id, input, actor) {
         if (has('telegramLink')) {
             const telegramLink = text(input.telegramLink, 200);
             if (!telegramLink || !TELEGRAM_LINK_RE.test(telegramLink)) throw badRequest("Telegram havola https://t.me/... ko'rinishida bo'lishi kerak");
+            assertNotServiceLink(telegramLink);
             patch.telegramLink = telegramLink;
         }
         const changed = Object.keys(patch).filter(k => String(prev[k] || '') !== String(patch[k] || ''));
@@ -2449,7 +2459,9 @@ async function importFromModme(rows, actor) {
                     }
                 }
                 const courseId = settings.courses.some(c => c.id === g.courseId) ? g.courseId : 'c-english';
-                const clean = normalizeGroupInput({ ...g, name: groupName, courseId, roomId }, settings, { strict: false });
+                // Importda Telegram chat bog'lanmaydi (bot_groups / xizmat chati tekshiruvi faqat guruh oynasida)
+                const { telegramChatId: _skipChat, telegramBotInvite: _skipInvite, ...gIn } = g;
+                const clean = normalizeGroupInput({ ...gIn, name: groupName, courseId, roomId }, settings, { strict: false });
                 const course = settings.courses.find(c => c.id === clean.courseId);
                 let slot = salesSlotFromName(clean.name, course?.lang || '');
                 if (slot) {

@@ -6,7 +6,8 @@ const assert = require('node:assert');
 const path = require('node:path');
 
 const groups = []; // { id, data, member: true }
-const botGroups = [{ chat_id: '-100500000009', title: 'Boshqaruv' }];
+const botGroups = [{ chat_id: '-100500000009', title: 'Boshqaruv' }, { chat_id: '-100500000010', title: 'Mavr Updates kanali (yangi)' },
+    { chat_id: '-100500000011', title: '2+6 Leadlar arxiv', kind: 'channel' }, { chat_id: '-100500000012', title: 'Mavr School B1-14', kind: 'supergroup' }];
 let botUserQueries = 0;
 const updates = [];
 const pool = {
@@ -54,11 +55,12 @@ test("ikki guruh: ikkalasi ham talab, a'zolik holati bilan", async () => {
     const r = await rc.check(student, 777, { force: true });
     assert.deepEqual(r.required.map(c => [c.key, c.member]), [['school', true], ['students', false], ['group:g1', false], ['group:g2', false]]);
     assert.deepEqual(r.missing.map(c => c.title), ['Mavr Students', 'B1-14 guruhi', 'PMT-2 guruhi']);
-    assert.equal(r.missing[1].invite, 'https://t.me/+b114');
+    // Qo'lda yozilgan telegramLink ishlatilmaydi — havola DOIM bog'langan chatdan (bot yaratadi)
+    assert.equal(r.missing[1].invite, 'https://t.me/+bot3');
     assert.equal(r.missing[2].invite, 'https://t.me/+bot4');
     assert.ok(calls.some(([m]) => m === 'createChatInviteLink'));
     assert.ok(!calls.some(([m]) => m === 'exportChatInviteLink'), 'asosiy havola bekor qilinmasin');
-    assert.equal(updates.length, 1); // keshlandi
+    assert.equal(updates.length, 2); // chatId bilan keshlandi
     // Bot matni: guruhlar bor, nomlar HTML-escape
     const text = rc.promptText(r.missing, true);
     assert.match(text, /B1-14 guruhi/);
@@ -134,4 +136,53 @@ test('force=1 throttle: o\'quvchi bo\'yicha 5 s ichida 1 ta haqiqiy tekshiruv', 
     gate.invalidate(); // chat_member yangilanishi — keyingi force darhol tekshiradi
     await gate.statusForStudent('s9', { force: true });
     assert.equal(botUserQueries - before, 2);
+});
+
+test("BLOKER-2: telegramLink'ga xodim chati havolasi qo'yilsa ham o'quvchiga ketmaydi", async () => {
+    groups.length = 0;
+    groups.push({ id: 'gL', student: 's3', data: { name: 'B2', telegramChatId: '-100500000003', telegramLink: 'https://t.me/+jKh_al9vINRlZmI1' } });
+    const r = await rc.check({ kind: 'student', role: 'student', studentId: 's3' }, 779, { force: true });
+    const g = r.required.find(c => c.key === 'group:gL');
+    assert.ok(g && g.invite !== 'https://t.me/+jKh_al9vINRlZmI1' && /^https:\/\/t\.me\/\+bot/.test(g.invite));
+    assert.ok(!JSON.stringify(r).includes('jKh_al9vINRlZmI1'));
+    // Chat o'zgarsa — keshlangan havola emas, yangi chatniki
+    const g2 = { id: 'gM', student: 's4', data: { name: 'B3', telegramChatId: '-100500000004', telegramBotInvite: { chatId: '-100500000003', link: 'https://t.me/+old' } } };
+    groups.push(g2);
+    const r2 = await rc.check({ kind: 'student', role: 'student', studentId: 's4' }, 780, { force: true });
+    assert.equal(r2.required.find(c => c.key === 'group:gM').invite, 'https://t.me/+bot4');
+});
+
+test('xizmat havolalari: CHATS invite/username variantlari aniqlanadi', () => {
+    for (const l of ['https://t.me/+jKh_al9vINRlZmI1', 'https://t.me/joinchat/jKh_al9vINRlZmI1', 'https://telegram.me/+jKh_al9vINRlZmI1/', 'https://t.me/MavrSchool', 'https://t.me/mavrschool?x=1', 'https://t.me/+m7xP6TcNbOZjZTZl'])
+        assert.equal(rc.isServiceLink(l), true, l);
+    assert.equal(rc.isServiceLink('https://t.me/+studentGroupX1'), false);
+});
+
+test('chat ID kanonik: -0100… = -100…; xizmat taqqoslash kanonik', async () => {
+    assert.equal(rc.canonChatId('-0100500000009'), '-100500000009');
+    assert.equal(rc.canonChatId(' -100500000009 '), '-100500000009');
+    assert.equal(rc.canonChatId('abc'), '');
+    groups.length = 0;
+    groups.push({ id: 'gZ', student: 's5', data: { name: 'Z', telegramChatId: '-0100500000009' } }); // «Boshqaruv» nol bilan
+    calls.length = 0;
+    const r = await rc.check({ kind: 'student', role: 'student', studentId: 's5' }, 781, { force: true });
+    assert.ok(!r.required.some(c => c.group));
+    assert.ok(!calls.some(([m]) => m === 'createChatInviteLink'));
+});
+
+test('xizmat chatlari: match sinonimlari va 2+6 lid kanallari; «Mavr School B1-14» o\'quv guruhi emas', async () => {
+    const ids = await rc.serviceChatIds();
+    assert.ok(ids.has('-100500000010'), 'updates sinonimi');
+    assert.ok(ids.has('-100500000011'), 'lid kanali');
+    assert.ok(!ids.has('-100500000012'), "o'quv guruhi nomida «Mavr School» bo'lishi mumkin");
+});
+
+test('force throttle: throttled bayrog\'i va retryAfterMs', async () => {
+    const gate = require('../server/services/botGate');
+    gate.invalidate();
+    const a = await gate.statusForStudent('s10', { force: true });
+    const b = await gate.statusForStudent('s10', { force: true });
+    assert.ok(!a.throttled);
+    assert.equal(b.throttled, true);
+    assert.ok(b.retryAfterMs > 0 && b.retryAfterMs <= 5000);
 });

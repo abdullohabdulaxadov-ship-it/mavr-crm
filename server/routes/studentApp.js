@@ -35,6 +35,7 @@ router.get('/bot-link', studentAuthOptional, async (req, res) => {
     const botReady = !!(await botGate.botUsername().catch(() => ''));
     res.json({ required: botGate.isEnabled() && botReady, linked: !!bot.linked, blocked: !!bot.blocked,
         complete: !!bot.linked && bot.complete !== false, missing: bot.missing || [],
+        ...(bot.throttled ? { throttled: true, retryAfterMs: Math.max(0, Math.ceil(bot.retryAfterMs || 0)) } : {}),
         // Har bir majburiy kanal/guruh va a'zolik holati (2-qadam ro'yxati: «✓ a'zo» / «A'zo bo'lish →»)
         chats: Array.isArray(bot.required) ? bot.required.map(c => ({ key: c.key, title: c.title, invite: c.invite || '', kind: c.kind || '', member: !!c.member })) : [] });
 });

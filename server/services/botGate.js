@@ -129,7 +129,8 @@ async function statusForStudent(studentId, { force = false } = {}) {
     // ?force=1 (ilovadagi «tekshirish») — o'quvchi bo'yicha 5 s'da ko'pi bilan 1 ta haqiqiy Telegram tekshiruvi
     if (force) {
         const last = forcedAt.get(key) || 0;
-        if (Date.now() - last < FORCE_GAP_MS && cache.has(key)) return cache.get(key).value;
+        // Throttle paytida eski natija «tekshirildi» deb ko'rsatilmasin: throttled + qancha kutish kerakligi
+        if (Date.now() - last < FORCE_GAP_MS && cache.has(key)) return { ...cache.get(key).value, throttled: true, retryAfterMs: FORCE_GAP_MS - (Date.now() - last) };
         forcedAt.set(key, Date.now());
         if (forcedAt.size > 5000) for (const [k, t] of forcedAt) if (Date.now() - t > FORCE_GAP_MS) forcedAt.delete(k);
     }
