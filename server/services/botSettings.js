@@ -15,6 +15,8 @@ const DEFAULT_BOT_SETTINGS = {
     lessonReminderMinutes: 15,
     attendanceReminderMinutes: 10,
     preWorkReminderMinutes: 10,
+    // O'quv guruhlariga dars eslatmasi — dars boshlanishidan necha daqiqa oldin
+    studyLessonReminderMinutes: 60,
     mainGroupChatId: '',
     salesGroupChatId: '',
     // Kechikish jarimasi: chegaradan keyingi har daqiqa uchun `perMinute`, ustiga `fixed`,
@@ -37,6 +39,12 @@ const DEFAULT_BOT_SETTINGS = {
         assistantSessions: true,
         // Kun yakunida guruhlarga xabar — standart holatda o'chiq
         groupDailySummary: false, groupSalesSummary: false,
+        // O'quv guruhlarining Telegram guruhlariga (botStudyGroups.js) — standart holatda o'chiq
+        studyLessonReminder: false, studyAttendance: false, studyHomework: false, studyRating: false,
+        // Jamoa guruhlariga (botTeamVibes.js): sotuv guruhi kayfiyati + Family, kun/hafta/oy yetakchilari — o'chiq
+        teamVibes: false, teamAwards: false,
+        // botTeamOps.js: Ustozlar guruhi, guruh nazorati, ishdan ketganlarni chiqarish, sotuv murabbiyi, ROP jonli
+        teachersNewStudent: false, teachersAttendance: false, groupWatch: false, offboard: false, salesCoach: false, ropLive: false,
     },
     updatedAt: '',
     updatedBy: '',
@@ -83,6 +91,7 @@ function normalizeBotSettings(raw) {
         lessonReminderMinutes: clampInt(s.lessonReminderMinutes, d.lessonReminderMinutes, 0, 120),
         attendanceReminderMinutes: clampInt(s.attendanceReminderMinutes, d.attendanceReminderMinutes, 0, 240),
         preWorkReminderMinutes: clampInt(s.preWorkReminderMinutes, d.preWorkReminderMinutes, 1, 120),
+        studyLessonReminderMinutes: clampInt(s.studyLessonReminderMinutes, d.studyLessonReminderMinutes, 10, 240),
         mainGroupChatId: chatIdValue(s.mainGroupChatId),
         salesGroupChatId: chatIdValue(s.salesGroupChatId),
         penalties: {

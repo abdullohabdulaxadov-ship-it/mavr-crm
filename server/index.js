@@ -15,6 +15,7 @@ const { pool: callMediaPool, DATA_DIR: callMediaDataDir } = require('./db');
 const telephonyRoutes = require('./routes/telephony');
 const smsRoutes = require('./routes/sms');
 const marketingRoutes = require('./routes/marketing');
+const analyticsRoutes = require('./routes/analytics');
 const metaRoutes = require('./routes/meta');
 const telegramRoutes = require('./routes/telegram');
 const publicSalesApiRoutes = require('./routes/publicSalesApi');
@@ -43,6 +44,12 @@ const faceAttendanceRoutes = require('./routes/faceAttendance');
 const { router: botRoutes, webhookRouter: botWebhookRoutes } = require('./routes/telegramBot');
 
 const app = express();
+// Yo'l xavfsizligi: boshqa hamma middleware'dan oldin (xavfliYol pastda, YOPIQ_YOLLAR yonida).
+app.use((req, res, next) => {
+    const raw = (req.originalUrl || req.url || '').split('?')[0];
+    if (xavfliYol(req.path) || xavfliYol(raw)) return res.status(404).send('Sahifa topilmadi');
+    next();
+});
 const PORT = process.env.PORT || 3000;
 const BIND_HOST = process.env.BIND_HOST || '0.0.0.0';
 const ROOT = path.join(__dirname, '..');
@@ -239,7 +246,8 @@ app.use(express.json({
 
 // Yangilanish ogohlantirishi: ochiq CRM sahifalari o'z versiyasini shu bilan
 // solishtiradi (js/update-check.js, server/services/clientVersion.js).
-const { getClientVersion } = require('./services/clientVersion');
+const { getClientVersion, setIndexHtmlProvider } = require('./services/clientVersion');
+const { createStaticAssets } = require('./services/staticAssets');
 app.get('/api/version', (req, res) => {
     res.set('Cache-Control', 'no-store');
     let release = null;
@@ -297,6 +305,7 @@ app.use('/api/upload', uploadsRouter);
 app.use('/api/telephony', telephonyRoutes);
 app.use('/api/sms', smsRoutes);
 app.use('/api/marketing', marketingRoutes);
+app.use('/api/analytics', analyticsRoutes);
 app.use('/api/meta', metaRoutes);
 app.use('/api/telegram', telegramRoutes);
 app.use('/api/public/sales', publicSalesApiRoutes);
@@ -447,11 +456,38 @@ app.get('/.well-known/assetlinks.json', (req, res) => {
     }]);
 });
 
+// Repo ildizidagi xizmat fayllari (bog'liqlik versiyalari, deploy, README) tashqariga berilmaydi.
+const YOPIQ_FAYLLAR = /^\/(readme\.md|package(-lock)?\.json|deploy\.sh|render\.yaml|eslint\.config\.mjs|railway\.(json|toml)|nixpacks\.toml|procfile|dockerfile)$/i;
 const YOPIQ_YOLLAR = /^\/(server|data|scripts|integrations|mavr-kids|hr-bot|arizalar|node_modules|vendor)(\/|$)/i;
-app.use((req, res, next) => {
-    if (YOPIQ_YOLLAR.test(req.path)) return res.status(404).send('Sahifa topilmadi');
-    next();
-});
+// Yo'l tekshiruvi normalizatsiyadan KEYIN bo'ladi: aks holda `/js/%2e%2e/server/index.js`
+// yoki `/js/../server/db.js` YOPIQ_YOLLAR'dan o'tib ketadi, express.static esa `..` ni
+// o'zi hal qilib, server manba kodini beradi. Kodlangan (bir necha marta ham) `..`,
+// teskari chiziq va NUL bo'lgan har qanday yo'l rad etiladi.
+function xavfliYol(rawPath) {
+    let p = String(rawPath || '');
+    for (let i = 0; i < 4; i++) {
+        let next;
+        // Birinchi dekodlash xato bersa — buzuq URL, rad. Keyingilari xato bersa, nomda
+        // oddiy `%` bor (masalan `100%.txt`) — express.static faqat bir marta dekodlaydi.
+        try { next = decodeURIComponent(p); } catch { if (i === 0) return true; break; }
+        if (next === p) break;
+        p = next;
+        if (i === 3) return true; // haddan ortiq qavat kodlash — shubhali
+    }
+    if (/[\\\0]/.test(p)) return true;
+    if (p.split('/').some((seg) => seg === '..' || seg === '.')) return true;
+    const norm = path.posix.normalize('/' + p);
+    return YOPIQ_YOLLAR.test(norm) || YOPIQ_YOLLAR.test(p) || YOPIQ_FAYLLAR.test(norm);
+}
+// (Middleware fayl boshida — `const app = express()` dan keyin — ulangan.)
+
+// Statik fayllar keshi va production bundle (server/services/staticAssets.js):
+// HTML'dagi .js/.css havolalari ?v=<mazmun xeshi> bilan yuboriladi → shunday so'rovlar
+// `immutable`; HTML, versiyasiz va eskirgan ?v= — `no-cache`. Production'da index.html
+// CSS'i bitta, JS'i ikki bundle'ga yig'iladi (CRM_ASSET_BUNDLE=0 — alohida fayllar).
+const staticAssets = createStaticAssets({ root: ROOT, blocked: YOPIQ_YOLLAR });
+staticAssets.ensureBundle();
+setIndexHtmlProvider(staticAssets.indexHtml);
 
 // Telefondan kirilganda CRM sahifalari o'rniga Jamoa App (/jamoa) ochiladi.
 // Kompyuter versiyasi kerak bo'lsa: ?desktop=1 (cookie bilan eslab qolinadi), qaytarish: ?desktop=0.
@@ -459,6 +495,10 @@ const TELEFON_UA = /iPhone|iPod|Android.*Mobile|Windows Phone|Opera Mini|IEMobil
 const CRM_SAHIFALAR = /^\/(index(\.html)?|login(\.html)?)?$/i;
 app.use((req, res, next) => {
     if (req.method !== 'GET' || !CRM_SAHIFALAR.test(req.path)) return next();
+    // Faqat sahifaga o'tish (navigatsiya) yo'naltiriladi. fetch('/index.html') — masalan Jamoa
+    // App mijoz versiyasini hisoblashi (js/jamoa/core.js) — haqiqiy index.html'ni olishi kerak.
+    const mode = req.headers['sec-fetch-mode'];
+    if (mode && mode !== 'navigate') return next();
     if (req.query.desktop === '1') {
         res.cookie('crm_desktop', '1', { maxAge: 365 * 864e5, sameSite: 'lax' });
         return next();
@@ -474,28 +514,23 @@ app.use((req, res, next) => {
     next();
 });
 
+app.use(staticAssets.htmlMiddleware);
+app.use(staticAssets.bundleMiddleware);
 app.use(express.static(ROOT, {
     index: false,
     extensions: ['html'],
-    setHeaders: (res, filePath) => {
-        // CRM'ning JS/CSS fayllari tez-tez yangilanadi, lekin index.html'dagi
-        // versiya so'rov-satri (?v=...) har safar qo'lda oshirilishi shart emas —
-        // brauzer har doim serverdan tekshirib olsin (ETag orqali tez, keshsiz
-        // "304 o'zgarmagan" javobi kifoya), aks holda foydalanuvchi eski JS'ni
-        // keshdan olib, yangi funksiyalarni ko'ra olmay qoladi.
-        if (/\.(js|css|html)$/.test(filePath)) {
-            res.setHeader('Cache-Control', 'no-cache');
-        }
-    }
+    // JS/CSS: ?v= faylning hozirgi mazmun xeshiga teng bo'lsa — immutable (1 yil), aks holda
+    // no-cache (ETag bilan 304). ?v= qiymatini HTML'ga server o'zi qo'yadi, qo'lda oshirish shart emas.
+    setHeaders: staticAssets.staticHeaders,
 }));
 app.get('/', (req, res) => {
     res.setHeader('Cache-Control', 'no-cache');
-    res.sendFile(path.join(ROOT, 'login.html'));
+    res.type('html').send(staticAssets.renderHtml('login'));
 });
 
 // Public shell contains no student data; the private API authenticates every read.
 app.get('/students/:id', createStudentShell({
-    template: fs.readFileSync(path.join(ROOT, 'student-profile.html'), 'utf8'),
+    template: staticAssets.versionHtml(fs.readFileSync(path.join(ROOT, 'student-profile.html'), 'utf8')),
     getClientVersion,
 }));
 

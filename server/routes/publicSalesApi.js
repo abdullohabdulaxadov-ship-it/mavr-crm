@@ -10,6 +10,9 @@ const router = express.Router();
 
 const { getLeads, getHrEmployeesData, LEAD_LANGUAGES } = require('../db');
 const { publicApiKeyRequired } = require('../middleware/publicApiKey');
+const { tashkentDate } = require('../services/faceAttendance/time');
+// ISO vaqt (Z/offset bilan) → Toshkent kuni; faqat sana yoki zonasiz qiymat — birinchi 10 belgi
+const tkDay = v => { const s = String(v || ''); if (/^\d{4}-\d{2}-\d{2}$/.test(s) || !/(Z|[+-]\d{2}:?\d{2})$/.test(s)) return s.slice(0, 10); const d = new Date(s); return Number.isNaN(d.getTime()) ? s.slice(0, 10) : tashkentDate(d); };
 const { FUNNEL_STAGES, EXTRA_STAGES, normalizeLeadStatus, STAGE_LABEL_BY_ID } = require('../services/leadStages');
 
 router.use(publicApiKeyRequired);
@@ -47,7 +50,7 @@ function applyLeadFilters(leads, filters) {
     if (filters.assignedRange) {
         filtered = filtered.filter(l => {
             if (!l.managerAssignedAt) return false;
-            const d = String(l.managerAssignedAt).slice(0, 10);
+            const d = tkDay(l.managerAssignedAt);
             return d >= filters.assignedRange.from && d <= filters.assignedRange.to;
         });
     }
@@ -57,7 +60,7 @@ function applyLeadFilters(leads, filters) {
             if (!raw) return false;
             const d = new Date(raw);
             if (Number.isNaN(d.getTime())) return false;
-            const createdDate = d.toISOString().slice(0, 10);
+            const createdDate = tashkentDate(d); // Toshkent kuni
             return createdDate >= filters.createdRange.from && createdDate <= filters.createdRange.to;
         });
     }

@@ -134,17 +134,8 @@ export function targetPlan(mk = monthKey()) {
   });
 }
 
-// ── J-ManualMetric ─────────────────────────────────────────────────────────
-const METRICS = { 'sotuv-menejeri': ['Sotuv menejerlari', [['calls', "Bajarilgan qo'ng'iroqlar soni"], ['call-minutes', 'Gaplashilgan daqiqalar']]], oqituvchi: ["O'qituvchilar", [['student-rating', "O'quvchilar bergan kunlik reyting"], ['syllabus-progress', "Syllabus bo'yicha ketish (%)"], ['quiz-score', 'Oraliq nazorat natijasi (%)']]], yordamchi: ['Yordamchi ustozlar', [['hw-checked', 'Tekshirilgan uy vazifalari soni'], ['hw-sla', 'Tekshirish tezligi (soat)'], ['chat-activity', 'Chatlardagi faollik'], ['risky-students', '"Xavfli guruh" o\'quvchilari soni'], ['hw-completion', 'Haftalik vazifa topshirish foizi'], ['csat', 'Kurator CSAT']]] };
-export function manualMetric() {
-  open(`<h3>Ko'rsatkichni kiritish</h3>${select('Rol', Object.entries(METRICS).map(([k, v]) => [k, v[0]]), 'sotuv-menejeri', 'id="rl"')}<div data-mt></div>${field('Sana', `id="dt" type="date" value="${iso()}"`)}${field('Qiymat', 'id="vl" type="number" step="0.1"')}${field('Izoh (ixtiyoriy)', 'id="nt"')}${foot()}`, (s, close) => {
-    const paint = () => { s.querySelector('[data-mt]').innerHTML = select("Ko'rsatkich", METRICS[s.querySelector('#rl').value][1], '', 'id="mk"'); };
-    s.querySelector('#rl').onchange = paint; paint();
-    s.querySelector('[data-ok]').onclick = ev => { const value = Number(s.querySelector('#vl').value); if (s.querySelector('#vl').value === '') return toast('Qiymatni kiriting', true);
-      const item = { id: 'mm_' + Date.now(), roleKey: s.querySelector('#rl').value, metricKey: s.querySelector('#mk').value, employeeId: null, date: s.querySelector('#dt').value, value, note: s.querySelector('#nt').value.trim(), createdAt: Date.now() };
-      saveBtn(ev, () => patchState('manualMetrics', [...(store.state.manualMetrics || []), item]), 'Saqlandi', close); };
-  });
-}
+// ── J-ManualMetric: qo'lda kiritish olib tashlangan — «Ko'rsatkichlar manbasi» ekrani (misc.js /analytics/sources)
+export function manualMetric() { go('/analytics/sources'); }
 
 // ── J-TeacherSchedule: ustoz ish jadvali (teachers[].workHours) ────────────
 const WD = [['1', 'Du'], ['2', 'Se'], ['3', 'Ch'], ['4', 'Pa'], ['5', 'Ju'], ['6', 'Sh']];

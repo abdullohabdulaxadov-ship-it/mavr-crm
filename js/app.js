@@ -223,7 +223,8 @@ const ROLE_TABS = {
     // Monitoringi/Kontent reja/Raqobatchilar tahlili/Statistika hamon
     // yopiq), avvalgi tor ruxsat saqlanib qoladi.
     // 7-vazifa: «Guruhlar» — sotuv menejeri ko'radi (o'zgartirmaydi), ustoz faqat o'z guruhlarini
-    sales_manager: ['dashboard', 'sales', 'students', 'timetable', 'analitika', 'student-app', 'guides', 'marketing', 'guruhlar'],
+    // Analitika — faqat rahbariyat (kanvas «ROLLAR», roleMenu MENUS.sotuv, server /api/analytics 403)
+    sales_manager: ['dashboard', 'sales', 'students', 'timetable', 'student-app', 'guides', 'marketing', 'guruhlar'],
     // 8-vazifa: Targetolog - Marketing bo'limi xodimi, alohida kabinetga
     // ega. Faqat shu 3 ta bo'lim ko'rinadi; Sotuv bo'limida esa
     // renderLeadCard/initLeadDragDrop/openLeadCommentsModal/openLeadNotifyModal/
@@ -15826,6 +15827,13 @@ const BOT_NOTIFY_LABELS = {
     studentAbsence: "O'quvchiga davomat ogohlantirishi", leaveRequests: "Ruxsat so'rovlari",
     groupDailySummary: 'Kun yakuni (umumiy guruhga)', groupSalesSummary: "Kunlik sotuv natijasi (sotuv guruhiga)",
     assistantSessions: "Yordamchi ustozga: yangi yozilish, bekor, eslatma",
+    studyLessonReminder: "O'quv guruhiga: dars eslatmasi", studyAttendance: "O'quv guruhiga: davomat natijasi (faqat sonlar)",
+    studyHomework: "O'quv guruhiga: yangi uy vazifasi", studyRating: "O'quv guruhiga: hafta yulduzlari (shanba 18:00, coin)",
+    teamVibes: "Jamoa kayfiyati (sotuv guruhi: tong, latifa, qaynoq soat; Family: juma, yangi xodim)",
+    teamAwards: "Sotuv yetakchilari (20:30 kun, shanba hafta, oy oxiri — faqat ism va bitimlar soni)",
+    teachersNewStudent: "Ustozlar guruhiga: yangi o'quvchi qo'shildi", teachersAttendance: "Ustozlar guruhiga: davomat belgilanmagan (dars tugagach 30 daq)",
+    groupWatch: "ROP/rahbariyatga: botsiz o'quv guruhlari (10:00)", offboard: "Ishdan ketgan xodimni xodim guruhlaridan chiqarish",
+    salesCoach: "Sotuv menejeriga: 15:00 muddati o'tgan lidlar turtkisi", ropLive: "ROP'ga: har soat lidlar holati (10:00–20:00)",
 };
 const _bot = { status: null, users: [], groups: [], loading: false };
 
@@ -16041,6 +16049,7 @@ function botRender() {
                     ${botTimeField('Guruhga motivatsiya', 'groupMotivationAt', s.groupMotivationAt)}
                     ${botNumberField('Dars oldi eslatmasi', 'lessonReminderMinutes', s.lessonReminderMinutes, 'daqiqa oldin')}
                     ${botNumberField('Davomat eslatmasi', 'attendanceReminderMinutes', s.attendanceReminderMinutes, 'daqiqadan keyin')}
+                    ${botNumberField("O'quv guruhiga dars eslatmasi", 'studyLessonReminderMinutes', s.studyLessonReminderMinutes, 'daqiqa oldin')}
                     ${botGroupSelect('Umumiy guruh', 'mainGroupChatId', s.mainGroupChatId)}
                     ${botGroupSelect('Sotuv guruhi', 'salesGroupChatId', s.salesGroupChatId)}
                 </div>

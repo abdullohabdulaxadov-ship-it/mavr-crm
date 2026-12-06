@@ -616,25 +616,78 @@
     }
 
     // ── D-N1: Analitika ──────────────────────────────────────────────────────
-    const AN = { p: 'Oy', course: '' };
-    // Jami lid, konversiya, kanallar, rad sabablari — D-S5 Statistika bilan BITTA hisob (/api/leads/funnel → leadBoard.funnel)
+    // Bitta sahifa: Sotuv va marketing · Ta'lim · Moliya · Xodimlar. Raqamlar — YAGONA server hisobi /api/analytics/summary
+    // (Jamoa J-AnSales / J-AnAcad / J-AnFin / J-AnStaff bilan bir xil). Sotuv — D-S5 Statistika bilan bitta funnel.
+    // Davr: Hafta = dushanbadan bugungacha, Oy = oy boshidan, Chorak = chorak boshidan (Toshkent).
+    const AN = { tab: 'sales', p: 'Oy', course: '' };
+    const AN_TABS = { 'Sotuv va marketing': 'sales', "Ta'lim": 'acad', 'Moliya': 'fin', 'Xodimlar': 'staff' };
+    const AN_P = { Hafta: 'week', Oy: 'month', Chorak: 'quarter' };
+    const AN_RED = '#DC2626'; // kanvas J-AnStaff / J-AnFin qizili (Jamoa C.bad) — ikkala ilovada bir xil
+    const pctTxt = (v, d = 1) => v == null ? '—' : `${Number(v).toFixed(d)}%`; // Jamoa bilan bir xil: 1 xona (0.0%)
     async function analytics() {
+        const t0 = performance.now();
         const el = mount('tab-analitika', 'N1'); if (!el) return;
-        tabs(el, { "Ta'lim": () => old('analitika', { analitikaSection: 'akademik' }), 'Moliya': () => old('analitika', { analitikaSection: 'moliyaviy' }), 'Xodimlar': () => old('analitika', { analitikaSection: 'xodimlar' }) });
-        const seg = el.querySelectorAll('[role=tablist]')[1];
-        seg?.querySelectorAll('[role=tab]').forEach(a => { setTab(a, a.textContent.trim() === AN.p); a.onclick = e => { e.preventDefault(); AN.p = a.textContent.trim(); analytics(); }; });
-        const days = AN.p === 'Hafta' ? 7 : AN.p === 'Chorak' ? 92 : 31;
-        const from = tz(Date.now() - (days - 1) * 864e5).slice(0, 10);
-        const p = new URLSearchParams({ course: AN.course, from, sourcesLimit: '6' });
-        const f = await api('/api/leads/funnel?' + p).catch(() => null);
-        if (!el.isConnected) return;
-        const sumWon = f ? f.closedSum : null; // shu davr lidlaridan o'quvchi bo'lganlarning to'lovlari
-        kpis(el, [[f ? String(f.total) : '—'], [f && f.total ? `${Math.round(f.conversion)}%` : '—'], [som(sumWon)], ['—']]);
+        const [tabList, segList] = el.querySelectorAll('[role=tablist]');
+        tabList?.querySelectorAll('[role=tab]').forEach(a => { const k = AN_TABS[a.textContent.trim()]; setTab(a, k === AN.tab); a.onclick = e => { e.preventDefault(); if (k && k !== AN.tab) { AN.tab = k; analytics(); } }; });
+        segList?.querySelectorAll('[role=tab]').forEach(a => { setTab(a, a.textContent.trim() === AN.p); a.onclick = e => { e.preventDefault(); AN.p = a.textContent.trim(); analytics(); }; });
+        const dirBtn = byText(el, 'button', "Yo'nalish");
+        // Yo'nalish filtri faqat lid va guruh kursi bor bo'limlarda (Moliya, Xodimlar — kursga bo'linmaydi)
+        if (AN.tab === 'sales' || AN.tab === 'acad') dropdown(dirBtn, "Yo'nalish", [['english', 'Ingliz tili'], ['german', 'Nemis tili'], ['korean', 'Koreys tili']], AN.course, v => { AN.course = v; analytics(); });
+        else if (dirBtn) dirBtn.style.display = 'none';
+        // KPI kartochkalari: kanvas kartasi (D-N1) — Sotuvda 3D ikonkali birinchi ikkitasi, boshqa bo'limlarda ikonkasiz
+        const grid = el.querySelector('.rise')?.parentElement;
+        const cardTpl = grid?.querySelectorAll('.rise')[2]?.cloneNode(true);
+        const setCards = labels => {
+            if (!grid || !cardTpl) return;
+            if (AN.tab !== 'sales') {
+                grid.innerHTML = labels.map(() => cardTpl.outerHTML).join('');
+                grid.style.gridTemplateColumns = `repeat(${Math.max(4, labels.length)},1fr)`;
+                grid.querySelectorAll('.rise > span:first-of-type').forEach(x => { x.style.paddingRight = '0'; }); // ikonka yo'q — joy kerak emas
+            }
+            [...grid.querySelectorAll('.rise')].forEach((c, i) => { const sp = c.querySelectorAll(':scope > span'); if (sp[0] && labels[i]) sp[0].textContent = labels[i]; });
+        };
         const secs = el.querySelectorAll('section');
-        const bars = (sec, pairs) => { if (!sec) return; const body = [...sec.children].slice(1); body.forEach(b => b.remove()); const mx = Math.max(1, ...pairs.map(p => p[1])); sec.insertAdjacentHTML('beforeend', pairs.length ? pairs.map(([l, v, sub]) => `<div style="display: grid; grid-template-columns: 150px 1fr 70px; gap: 10px; align-items: center; padding: 7px 0; font-size: 13px"><span>${esc(l)}</span><div style="height: 10px; border-radius: 5px; background: rgba(22,35,59,0.06)"><div style="height: 10px; border-radius: 5px; width: ${Math.round(v / mx * 100)}%; background: #27519F"></div></div><b style="text-align: right">${esc(sub)}</b></div>`).join('') : '<div style="font-size: 13.5px; color: #4A5873">—</div>'); };
-        bars(secs[0], (f?.sources || []).map(x => [x.source, x.conversion, `${x.conversion}%`]));
-        bars(secs[1], (f?.dropped.reasons || []).slice(0, 6).map(x => [x.reason, x.count, String(x.count)]));
-        dropdown(byText(el, 'button', "Yo'nalish"), "Yo'nalish", [['english', 'Ingliz tili'], ['german', 'Nemis tili'], ['korean', 'Koreys tili']], AN.course, v => { AN.course = v; analytics(); });
+        const head = (sec, title) => { const h = sec?.querySelector('h2'); if (h) h.textContent = title; };
+        const clear = sec => { [...sec.children].slice(1).forEach(b => b.remove()); };
+        const emptyRow = txt => `<div style="font-size: 13.5px; color: #4A5873">${esc(txt)}</div>`;
+        const bars = (sec, pairs, empty, color = '#27519F') => { if (!sec) return; clear(sec); const mx = Math.max(1, ...pairs.map(p => p[1])); sec.insertAdjacentHTML('beforeend', '<div style="min-height: 260px">' + (pairs.length ? pairs.map(([l, v, sub, c]) => `<div style="display: grid; grid-template-columns: 180px 1fr 110px; gap: 10px; align-items: center; padding: 7px 0; font-size: 13px"><span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap" title="${esc(l)}">${esc(l)}</span><div style="height: 10px; border-radius: 5px; background: rgba(22,35,59,0.06)"><div style="height: 10px; border-radius: 5px; width: ${Math.round(v / mx * 100)}%; background: ${c || color}"></div></div><b style="text-align: right; white-space: nowrap">${esc(sub)}</b></div>`).join('') : emptyRow(empty || '—')) + '</div>'); };
+        const kvs = (sec, pairs) => { if (!sec) return; clear(sec); sec.insertAdjacentHTML('beforeend', '<div style="min-height: 260px">' + pairs.map(([k, v, c]) => `<div style="display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; font-size: 13.5px; border-top: 1px solid rgba(22,35,59,0.07)"><span style="color: #33415C">${esc(k)}</span><b style="color: ${c || '#16233B'}">${esc(v)}</b></div>`).join('') + '</div>'); };
+        const LBL = {
+            sales: ['Jami lidlar', 'Konversiya', 'Yopilgan summa', 'Birinchi aloqa tezligi'],
+            acad: ['Vazifa topshirish', 'Jonli dars davomati', 'Video retention', 'Churn rate', 'Level up foizi'],
+            fin: ['LTV (eski)', 'CAC', 'ROMI', 'Qaytarim nisbati'],
+            staff: ['Turnover', "O'rtacha ish staji"],
+        }[AN.tab];
+        setCards(LBL);
+        const SEC = { sales: ["Kanal bo'yicha konversiya", 'Rad etish sabablari'], acad: ['Surunkali dars qoldirayotganlar', 'Churn — qaysi haftada tashlab ketishmoqda'], fin: ['Birinchi vs takroriy xarid', 'Pul qaytarish (Refund)'], staff: ["Turnover — bo'limlar", 'Teacher Retention Rate'] }[AN.tab];
+        head(secs[0], SEC[0]); head(secs[1], SEC[1]);
+        // Ma'lumot kelguncha kanvas o'rinbosarlari «—»
+        fill(el, []);
+        const q = new URLSearchParams({ tab: AN.tab, period: AN_P[AN.p] || 'month', course: AN.course });
+        let d = null, er = null;
+        try { d = await api('/api/analytics/summary?' + q); } catch (e) { er = e; }
+        if (!el.isConnected) return;
+        if (!d) { [secs[0], secs[1]].forEach(s => { if (s) { clear(s); s.insertAdjacentHTML('beforeend', emptyRow(er?.message || '—')); } }); return; }
+        const NA = "Ma'lumot yo'q";
+        if (AN.tab === 'sales') {
+            kpis(el, [[String(d.total ?? '—')], [pctTxt(d.conversion ?? 0)], [som(d.closedSum)], [d.firstContactMin == null ? '—' : `${fmt(d.firstContactMin)} daq`]]);
+            bars(secs[0], (d.sources || []).map(x => [x.source, x.conversion, `${x.conversion}% (${x.won}/${x.count})`]), "Bu davrda lid yo'q");
+            bars(secs[1], (d.reasons || []).slice(0, 6).map(x => [x.reason, x.count, `${x.count} ta`]), "Bu davrda bekor qilingan lid yo'q");
+        } else if (AN.tab === 'acad') {
+            kpis(el, [['Kiritilmagan'], [pctTxt(d.attendance?.rate)], ['Kiritilmagan'], [pctTxt(d.churn?.rate)], ['Kiritilmagan']]); // ma'lumot yo'q → «—»
+            bars(secs[0], (d.atRisk || []).map(x => [x.name, Math.max(4, x.rate), `${x.rate}% (${x.present}/${x.total})`, AN_RED]), "Hozircha xavf ostidagi o'quvchi yo'q");
+            const w = d.churnWeeks || [];
+            bars(secs[1], w.some(x => x.count) ? w.map(x => [x.label, x.count, `${x.count} ta`]) : [], "Muzlatilgan o'quvchi yo'q");
+        } else if (AN.tab === 'fin') {
+            kpis(el, [[som(d.ltv)], [d.cac == null ? NA : `$${d.cac}`], [d.romi == null ? NA : `${d.romi >= 0 ? '+' : ''}${Math.round(d.romi)}%`], [d.refundRate == null ? NA : pctTxt(d.refundRate)]]);
+            kvs(secs[0], [['Birinchi xarid', som(d.firstPurchase)], ['Takroriy (Up-sell)', som(d.repeatPurchase)]]);
+            kvs(secs[1], [['Operatsiyalar', `${d.refund?.count ?? 0} ta`], ['Summa', som(d.refund?.sum ?? 0), d.refund?.sum ? AN_RED : '']]);
+        } else {
+            kpis(el, [[pctTxt(d.turnover ?? 0)], [d.tenureMonths == null ? NA : `${d.tenureMonths} oy`]]);
+            bars(secs[0], (d.departments || []).map(x => [x.name, Math.max(2, x.rate || 0), `${pctTxt(x.rate ?? 0, 0)} (${x.inactive}/${x.total})`, AN_RED]), 'Xodim topilmadi');
+            bars(secs[1], (d.teachers || []).map(x => [x.name, x.rate || 0, `${pctTxt(x.rate ?? 0, 0)} (${x.active}/${x.total})`]), "Biriktirilgan o'quvchisi bor ustoz topilmadi");
+        }
+        el.dataset.anMs = String(Math.round(performance.now() - t0));
     }
 
     // ── D-Z1: Sozlamalar ─────────────────────────────────────────────────────

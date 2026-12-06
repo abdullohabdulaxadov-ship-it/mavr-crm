@@ -197,7 +197,11 @@ function buildFilters(query, scope) {
     const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
     if (query.basis === 'assigned') {
         // «Biriktirilgan kun» — menejerga biriktirilgan sana (bo'lmasa CRM'ga tushgan kun)
-        const d = `left(COALESCE(NULLIF(extra_data->>'managerAssignedAt',''), NULLIF(extra_data->>'assignedAt',''), to_char(created_at,'YYYY-MM-DD')),10)`;
+        // managerAssignedAt — JS toISOString() (UTC, «Z»): kun Toshkent bo'yicha olinadi (sessiya TZ = Asia/Tashkent, server/db.js);
+        // vaqt zonasi ko'rsatilmagan / faqat sana bo'lgan eski qiymatlar — avvalgidek birinchi 10 belgi
+        const a = `COALESCE(NULLIF(extra_data->>'managerAssignedAt',''), NULLIF(extra_data->>'assignedAt',''))`;
+        const d = `(CASE WHEN ${a} ~ '^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])[T ]([01]\\d|2[0-3]):[0-5]\\d(:[0-5]\\d(\\.\\d+)?)?(Z|[+-]\\d{2}(:?\\d{2})?)$'
+            THEN to_char((${a})::timestamptz, 'YYYY-MM-DD') ELSE left(COALESCE(${a}, to_char(created_at, 'YYYY-MM-DD')), 10) END)`;
         if (isDate(query.from)) { params.push(query.from); where.push(`${d} >= $${params.length}`); }
         if (isDate(query.to)) { params.push(query.to); where.push(`${d} <= $${params.length}`); }
     } else {

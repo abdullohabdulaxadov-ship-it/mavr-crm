@@ -528,7 +528,7 @@ router.get('/demo-book-delivery', studentAuthOptional, async (req, res) => {
 router.post('/contracts/next-number', authRequired, async (req, res) => {
     try {
         const number = await getNextContractNumber();
-        res.json({ number, date: new Date().toISOString().slice(0, 10) });
+        res.json({ number, date: require('../services/faceAttendance/time').tashkentDate() }); // Toshkent kuni
     } catch (err) {
         console.error('POST /api/state/contracts/next-number', err);
         res.status(500).json({ error: 'Xatolik' });

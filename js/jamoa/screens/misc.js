@@ -1,7 +1,7 @@
 // Marketing, SMS, analitika, mobil ilova, Telegram bot sozlamasi, yo'riqnomalar, arxiv,
 // akademik, muloqot, qabulxona (tashrif, yordamchi ustoz), "tez orada" sahifalari
 import { route, store, api, esc, toast, sheet, go, fmt, money, dateLabel, phoneMask, iso, monthKey, monthName, debounce, cached, confirmSheet, loadState, tk } from '../core.js';
-import { tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, iconbtn, bar, soon, STU_G, IMG, statBox, wirehead, wrow, wsec } from '../ui.js';
+import { subhead, tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, iconbtn, bar, soon, STU_G, IMG, statBox, wirehead, wrow, wsec } from '../ui.js';
 import { allLeads, closedAmount, inMonth, mgrStats, LANGS, saveLead, COLS, stLabel, managers } from './sales.js';
 import { groupsList, staffName, todayWd, endTime, daysLabel } from './teach.js';
 import { emps, roleL } from './staff.js';
@@ -125,161 +125,78 @@ route('/sms', async ({ q }) => {
   } };
 });
 
-// ── Analitika (CRM renderAnalitika* mantiqi bilan bir xil) ──────────────────
-const PER = [['kunlik', 'Kunlik'], ['haftalik', 'Haftalik'], ['oylik', 'Oylik']];
-const inPer = (ds, p) => { if (!ds) return false; const d = new Date(ds); if (isNaN(d)) return false; const now = new Date();
-  if (p === 'kunlik') return d.toDateString() === now.toDateString();
-  if (p === 'haftalik') { const day = now.getDay() || 7; const ws = new Date(now); ws.setDate(now.getDate() - day + 1); ws.setHours(0, 0, 0, 0); return d >= ws && d <= now; }
-  return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth(); };
-const anRev = l => Number(l.paymentClosedSurvey?.actualAmount || l.paymentClosedSurvey?.totalAmount || 0);
-const anLeads = p => allLeads().filter(l => l.date && inPer(l.date, p));
-const closedIn = p => allLeads().filter(l => l.status === 'tolov-yopildi' && inPer(l.paymentClosedSurvey?.closedDate || l.closedDate || l.createdAt, p));
-const salesMgrs = () => (store.state.hrEmployees || []).filter(e => ['Sotuv menejeri', 'sotuv-menejeri', 'sotuv_menejeri'].includes(e.role));
-const TARGET = { kunlik: 1375000, haftalik: 1375000 * 5, oylik: 33000000 }; // CRM DAILY/WEEKLY/MONTHLY_TARGET
-const cfTx = () => store.state.cashFlow || [];
-const REFUND = 'Pul qaytarish (Refund)';
-const mkSpend = p => cfTx().filter(t => t.type === 'chiqim' && t.purpose === 'Marketing' && inPer(t.date, p)).reduce((s, t) => s + (Number(t.amount) || 0), 0);
+// ── Analitika — YAGONA server hisobi (/api/analytics), Desktop D-N1 bilan bir xil raqamlar ─────────
+// Kanvas J-Analytics / J-AnSales / J-AnAcad / J-AnStaff / J-AnFin. Qo'lda ko'rsatkich kiritish olib tashlangan (J-ManualMetric):
+// manbasi yo'q ko'rsatkich «—» (Hisobotlar) yoki «Kiritilmagan» (Akademik) / «Ma'lumot yo'q» (Moliya).
+const PER = [['day', 'Kunlik'], ['week', 'Haftalik'], ['month', 'Oylik']];
 const som = v => esc(fmt(v)) + " so'm";
 const pct = (v, d = 1) => Number(v).toFixed(d) + '%';
 const NA = "Ma'lumot yo'q";
-function mmAgg(roleKey, def, p, empId) {
-  const e = (store.state.manualMetrics || []).filter(m => m.roleKey === roleKey && m.metricKey === def.key && m.date && inPer(m.date, p) && (empId === undefined || m.employeeId === empId));
-  if (!e.length) return null; const s = e.reduce((a, x) => a + (Number(x.value) || 0), 0); return def.agg === 'avg' ? +(s / e.length).toFixed(1) : s;
-}
 const box = (label, value, color) => statBox(label, value, color);
-const mbox = (roleKey, def, p) => { const a = mmAgg(roleKey, def, p); const canAdd = ['admin', 'rop'].includes(store.cab);
-  return `<div style="background:rgba(255,255,255,.75);border-radius:16px;padding:11px 12px;position:relative"><div style="font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:${C.muted};padding-right:${canAdd ? 26 : 0}px">${esc(def.label)}</div><div style="font-size:${a === null ? 15 : 19}px;font-weight:800;margin-top:3px;color:${a === null ? C.muted : C.navy}">${a === null ? 'Kiritilmagan' : esc(a + ' ' + def.unit)}</div>${canAdd ? `<button type="button" aria-label="Qo'lda kiritish" data-mm-add='${esc(JSON.stringify({ r: roleKey, ...def }))}' style="position:absolute;top:8px;right:8px;width:24px;height:24px;border-radius:12px;border:0;background:${T.brand};color:${C.brand};font-weight:800">+</button>` : ''}</div>`; };
 // Hisobotlar (kanvas J-Analytics): bitta ustunli ikonkali qatorlar
-const RIC = [['summa|tushum|budjet|refund|prognoz|reja|plan|fakt', 'coin', C.warn, T.warn], ["qo'ng'iroq", 'phone', C.warn, T.warn], ['daqiqa|tezlig|vaqt', 'clock', C.warn, T.warn]];
+const RIC = [['summa|tushum|budjet|refund|prognoz|reja|plan|fakt', 'coin', C.warn, T.warn], ["qo'ng'iroq", 'phone', C.warn, T.warn], ['daqiqa|vaqt', 'clock', C.warn, T.warn]];
 const ricOf = l => RIC.find(([re]) => new RegExp(re, 'i').test(l)) || ['', 'flag', C.warn, T.warn];
 const rbox = (label, value) => { const [, ic, c, t] = ricOf(label); return `<div style="background:rgba(255,255,255,.75);border-radius:16px;padding:11px 12px;display:flex;align-items:center;gap:10px">${tile(ic, c, t, 34)}<div style="min-width:0"><div style="font-size:12px;color:${C.muted}">${esc(label)}</div><div style="font-size:15px;font-weight:800">${value}</div></div></div>`; };
-const rmbox = (roleKey, def, p) => { const a = mmAgg(roleKey, def, p); const canAdd = ['admin', 'rop'].includes(store.cab); const [, ic, c, t] = ricOf(def.label);
-  return `<div style="background:rgba(255,255,255,.75);border-radius:16px;padding:11px 12px;display:flex;align-items:center;gap:10px">${tile(ic, c, t, 34)}<div style="flex:1;min-width:0"><div style="font-size:12px;color:${C.muted}">${esc(def.label)}</div><div style="font-size:15px;font-weight:800">${a === null ? '—' : esc(a + ' ' + def.unit)}</div></div>${canAdd ? `<button type="button" aria-label="Qo'lda kiritish" data-mm-add='${esc(JSON.stringify({ r: roleKey, ...def }))}' style="width:24px;height:24px;border-radius:12px;background:${T.brand};color:${C.brand};font-weight:800">+</button>` : ''}</div>`; };
 const boxes = arr => `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${arr.join('')}</div>`;
 const bars = (rows, emptyTxt, color = C.brand) => rows.length ? rows.map(r => `<div style="display:flex;align-items:center;gap:10px;font-size:13px"><span style="flex:0 0 38%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600">${esc(r[0])}</span><div style="flex:1">${bar(r[1], r[3] || color, 8)}</div><b style="white-space:nowrap;font-size:12px">${esc(r[2])}</b></div>`).join('') : `<div style="font-size:13px;color:${C.muted}">${esc(emptyTxt)}</div>`;
-function attStats(p) {
-  const now = new Date(); const mv = monthKey(); const all = { ...(store.state.mainAttendance || {}), ...(store.state.assistantAttendance || {}) };
-  let days; if (p === 'kunlik') days = [now.getDate()]; else if (p === 'haftalik') { const dow = now.getDay() || 7; days = []; for (let i = 0; i < dow; i++) { const d = now.getDate() - i; if (d >= 1) days.push(d); } } else days = Array.from({ length: now.getDate() }, (_, i) => i + 1);
-  let pr = 0, tot = 0; Object.entries(all).forEach(([k, st]) => { if (!k.startsWith(mv + '_')) return; Object.values(st || {}).forEach(ds => days.forEach(d => { if (ds?.[d] !== undefined) { tot++; if (ds[d]) pr++; } })); });
-  return { pr, tot, rate: tot ? pr / tot * 100 : 0 };
+// Server ko'rsatkichi → matn (null → «—»)
+const mval = m => { const v = m.value; if (v == null) return '—';
+  return { som: som(v), pct: esc(pct(v)), pct0: esc(pct(v, 0)), min: esc(fmt(v) + ' daq'), usd: esc('$' + v), t: esc(v) }[m.kind] ?? esc(String(v)); };
+const HB_ROLES = [['sotuv-menejeri', 'Sotuv menejerlari'], ['rop', 'ROP'], ['marketolog', 'Marketolog'], ['oqituvchi', 'Ustozlar'], ['yordamchi', 'Kuratorlar'], ['akademik-rahbar', 'Akademik rahbar'], ['bosh-nazoratchi', 'Bosh nazoratchi'], ['hr-menejer', 'HR menejer'], ['boshqaruvchi', 'Boshqaruvchi'], ['qabulxona', 'Qabulxona'], ['tozalovchi', 'Tozalovchi']];
+function hbBody(d) {
+  const it = d.items || [];
+  let h = it.length ? `<div style="display:grid;gap:10px">${it.map(m => rbox(m.label, mval(m))).join('')}</div>` : (d.leaderboard ? '' : `<div style="font-size:13px;color:${C.muted};padding:0 4px">${NA}</div>`);
+  if (d.leaderboard) { const mx = Math.max(1, ...d.leaderboard.map(x => x.value)); h = `${card(sect('Menejerlar Liderboard') + bars(d.leaderboard.map((m, i) => [`${i + 1}. ${m.name}`, m.value / mx * 100, m.value + ' ta']), NA), '', 'gap:8px')}${h}`; }
+  if (d.roles) h += card(sect('Shtat jadvali') + (d.roles.length ? d.roles.map(x => kv(x.name, x.count + ' ta')).join('') : `<div style="font-size:13px;color:${C.muted}">Xodimlar topilmadi</div>`), '', 'gap:8px');
+  return h;
 }
-const studs = () => (store.state.students || []).filter(s => !s.isStaffDemo);
-const retention = () => { const s = studs(); return s.length ? s.filter(x => !x.frozen).length / s.length * 100 : 0; };
-const turnover = () => { const e = store.state.hrEmployees || []; return e.length ? e.filter(x => x.status === 'inactive').length / e.length * 100 : 0; };
-const MM = (key, label, unit, agg) => ({ key, label, unit, agg });
-function hbRole(role, p) {
-  const L = anLeads(p), cl = L.filter(l => l.status === 'tolov-yopildi'), rev = cl.reduce((s, l) => s + anRev(l), 0), mg = salesMgrs(), target = TARGET[p] * (mg.length || 1);
-  const o = [];
-  if (role === 'sotuv-menejeri') {
-    if (p === 'kunlik') { const sp = L.filter(l => l.firstContactAt && l.date).map(l => (l.firstContactAt - new Date(l.date).getTime()) / 36e5).filter(h => h >= 0);
-      o.push(rbox('Kunlik yopilgan sotuv summasi', som(rev)), rmbox(role, MM('calls', "Bajarilgan qo'ng'iroqlar soni", 'ta', 'sum'), p), rmbox(role, MM('call-minutes', 'Gaplashilgan daqiqalar', 'daqiqa', 'sum'), p), rbox("Yangi lidlar bilan bog'lanish tezligi", sp.length ? (sp.reduce((a, b) => a + b, 0) / sp.length).toFixed(1) + ' soat' : "To'planmoqda")); }
-    else if (p === 'haftalik') o.push(rbox('Shaxsiy rejaning bajarilishi', pct(target ? rev / target * 100 : 0, 0)), rbox('Voronka konversiyasi', pct(L.length ? cl.length / L.length * 100 : 0)));
-    else o.push(rbox('Jami olib kelingan sof tushum', som(rev)), rbox('Oylik shaxsiy KPI yakuni', pct(target ? rev / target * 100 : 0, 0)));
-  } else if (role === 'rop') {
-    if (p === 'kunlik') { const per = mg.map(m => L.filter(l => l.managerId === m.id).length); const rc = {}; L.filter(l => l.status === 'muvaffaqiyatsiz-sotuv' && l.failedSaleReason?.label).forEach(l => rc[l.failedSaleReason.label] = (rc[l.failedSaleReason.label] || 0) + 1); const top = Object.entries(rc).sort((a, b) => b[1] - a[1])[0];
-      o.push(rbox('Jami sotuv summasi (Fakt)', som(rev)), rbox('Kunlik reja (Plan)', som(target)), rbox('Lidlar taqsimlanishi (max/min)', per.length ? `${Math.max(...per)} / ${Math.min(...per)}` : '0 / 0'), rbox("Eng ko'p uchragan rad sababi", top ? esc(`${top[0]} (${top[1]})`) : "Yo'q")); }
-    else if (p === 'haftalik') { const perf = mg.map(m => ({ n: m.name, r: L.filter(l => l.managerId === m.id && l.status === 'tolov-yopildi').reduce((s, l) => s + anRev(l), 0) })).sort((a, b) => b.r - a.r); const mx = perf[0]?.r || 0;
-      const st = COLS('english').map(([id, lb]) => ({ lb, c: L.filter(l => l.status === id).length })); const cum = []; let run = 0; for (let i = st.length - 1; i >= 0; i--) { run += st[i].c; cum[i] = run; } let bn = null, worst = 101; for (let i = 1; i < st.length; i++) if (cum[i - 1] > 0) { const r = cum[i] / cum[i - 1] * 100; if (r < worst) { worst = r; bn = st[i].lb; } }
-      return `${card(sect('Menejerlar Liderboard') + bars(perf.map((m, i) => [`${i + 1}. ${m.n}`, mx ? m.r / mx * 100 : 0, fmt(m.r)]), "Ma'lumot yo'q"), '', 'gap:8px')}${boxes([rbox('Voronkadagi tiqilib qolgan bosqich', bn ? esc(`${bn} (${worst.toFixed(0)}%)`) : NA)])}`; }
-    else { const ref = cfTx().filter(t => t.type === 'chiqim' && t.purpose === REFUND && inPer(t.date, p)).reduce((s, t) => s + (Number(t.amount) || 0), 0); const now = new Date(); const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-      o.push(rbox('Oylik reja yakuni', pct(target ? rev / target * 100 : 0, 0)), rbox('Refund summasi', som(ref)), rbox('Kelgusi oy uchun prognoz', som(Math.round(rev / Math.max(1, now.getDate()) * dim)))); }
-  } else if (role === 'marketolog') {
-    const sp = mkSpend(p);
-    if (p === 'kunlik') o.push(rbox('Sarflangan reklama budjeti', som(sp)), rbox('Jami lidlar soni', L.length), rbox('Bitta lidning tannarxi (CPL)', L.length ? som(Math.round(sp / L.length)) : NA));
-    else if (p === 'haftalik') { const tl = L.filter(l => (l.source || 'Organik') === 'Target').length; o.push(rbox('Jami lidlar (davr fakti)', L.length), rbox('"Maqsadli" arizalar foizi', pct(L.length ? tl / L.length * 100 : 0))); }
-    else { const nc = closedIn(p); const tr = nc.filter(l => (l.source || 'Organik') === 'Target').reduce((s, l) => s + anRev(l), 0); const romi = sp > 0 ? (tr - sp) / sp * 100 : null;
-      o.push(rbox('CAC', nc.length ? som(Math.round(sp / nc.length)) : NA), rbox('ROMI', romi !== null ? (romi >= 0 ? '+' : '') + romi.toFixed(0) + '%' : NA)); }
-  } else if (role === 'oqituvchi') {
-    if (p === 'kunlik') { const s = attStats(p); o.push(rbox("O'tilgan (belgilangan) darslar soni", s.tot), rbox('Davomat (Attendance Rate)', pct(s.rate)), rmbox(role, MM('student-rating', "O'quvchilar bergan kunlik reyting", 'ball (1-5)', 'avg'), p)); }
-    else if (p === 'haftalik') o.push(rbox('Umumiy faollik koeffitsiyenti', pct(attStats(p).rate)), rmbox(role, MM('syllabus-progress', "Syllabus bo'yicha ketish", '%', 'avg'), p), rmbox(role, MM('quiz-score', 'Oraliq nazorat (Quiz) natijasi', '%', 'avg'), p));
-    else o.push(rbox("O'quvchilarni saqlab qolish (Retention)", pct(retention())), rbox("Maosh uchun o'tilgan darslar soni", attStats('oylik').tot));
-  } else if (role === 'yordamchi') {
-    const d = p === 'kunlik' ? [MM('hw-checked', 'Tekshirilgan uy vazifalari soni', 'ta', 'sum'), MM('hw-sla', 'Tekshirish tezligi (SLA)', 'soat', 'avg'), MM('chat-activity', 'Chatlardagi faollik', 'xabar', 'sum')]
-      : p === 'haftalik' ? [MM('risky-students', '"Xavfli guruh" o\'quvchilari soni', 'ta', 'sum'), MM('hw-completion', 'Haftalik vazifa topshirish foizi', '%', 'avg')] : [MM('hw-completion-month', "Oylik o'rtacha topshirish koeffitsiyenti", '%', 'avg'), MM('csat', 'Kurator CSAT', 'ball (1-5)', 'avg')];
-    d.forEach(x => o.push(rmbox(role, x, p)));
-  } else if (role === 'akademik-rahbar') {
-    if (p === 'kunlik') { const s = attStats(p); o.push(rbox('Umumiy davomat', pct(s.rate)), rbox('Qolib ketgan darslar', Math.max(0, s.tot - s.pr)), rmbox(role, MM('late-hw', 'Kechikayotgan uy vazifalari', 'ta', 'sum'), p)); }
-    else if (p === 'haftalik') o.push(rbox('Umumiy faollik koeffitsiyenti', pct(attStats(p).rate)), rmbox(role, MM('problem-cases', 'Akademik muammoli keyslar', 'ta', 'sum'), p));
-    else o.push(rbox('Churn Rate', pct(100 - retention())), rmbox(role, MM('level-up', 'Level Up qilgan talabalar', 'ta', 'sum'), p), rbox('Akademik tarkib KPI (davomat asosida)', pct(attStats('oylik').rate)));
-  } else if (role === 'bosh-nazoratchi') {
-    const d = p === 'kunlik' ? [MM('audio-reviewed', "Eshitilgan audio-qo'ng'iroqlar", 'ta', 'sum'), MM('feedback-quality', 'Kuratorlar fikrlarining sifati', 'ball (1-5)', 'avg'), MM('system-errors', 'Tizim xatolari', 'ta', 'sum')]
-      : p === 'haftalik' ? [MM('violations', 'Qoidabuzarliklar', 'ta', 'sum'), MM('quality-score', 'Sifat Indeksi (Quality Score)', '%', 'avg')] : [MM('service-quality', "Xizmat ko'rsatish sifati", '%', 'avg'), MM('penalty-bonus', "Jarima/rag'batlantirish soni", 'ta', 'sum')];
-    d.forEach(x => o.push(rmbox(role, x, p)));
-  } else if (role === 'hr-menejer') {
-    if (p === 'kunlik') o.push(rmbox(role, MM('resumes', "Ko'rib chiqilgan rezyumelar", 'ta', 'sum'), p), rmbox(role, MM('interviews', 'Suhbatlar soni', 'ta', 'sum'), p));
-    else if (p === 'haftalik') o.push(rmbox(role, MM('open-vacancies', 'Ochiq vakansiyalar', 'ta', 'avg'), p), rmbox(role, MM('onboarding', 'Yangi xodimlar adaptatsiyasi', '%', 'avg'), p));
-    else { const by = {}; (store.state.hrEmployees || []).filter(e => e.status !== 'inactive').forEach(e => { const k = roleL(e.role) || e.role || 'Boshqa'; by[k] = (by[k] || 0) + 1; });
-      return `${boxes([rbox("Xodimlar qo'nimdorligi (Turnover)", pct(turnover())), rmbox(role, MM('recruiting-plan', 'Kelgusi oy rekruting rejasi', 'ta', 'sum'), p)])}${card(sect('Shtat jadvali') + (Object.keys(by).length ? Object.entries(by).map(([k, v]) => kv(k, v + ' ta')).join('') : `<div style="font-size:13px;color:${C.muted}">Xodimlar topilmadi</div>`), '', 'gap:8px')}`; }
-  }
-  return `<div style="display:grid;gap:10px">${o.join('')}</div>`;
-}
-const HB_ROLES = [['sotuv-menejeri', 'Sotuv menejerlari'], ['rop', 'ROP'], ['marketolog', 'Marketolog'], ['oqituvchi', 'Ustozlar'], ['yordamchi', 'Kuratorlar'], ['akademik-rahbar', 'Akademik rahbar'], ['bosh-nazoratchi', 'Bosh nazoratchi'], ['hr-menejer', 'HR menejer']];
 route('/analytics', async ({ q }) => {
-  const tab = q.t || 'rep', p = PER.some(x => x[0] === q.p) ? q.p : (tab === 'rep' ? 'kunlik' : 'oylik'), role = q.r || 'sotuv-menejeri';
-  let body = '', title = 'Hisobotlar', sub = "Har bir xodim va rahbar uchun davr kesimidagi hisobot";
-  if (tab === 'rep') body = `${chips(HB_ROLES, role, 'hr')}${seg(PER, p, 'p')}${hbRole(role, p)}`;
+  const tab = ['rep', 'sales', 'acad', 'staff', 'fin'].includes(q.t) ? q.t : 'rep';
+  const p = PER.some(x => x[0] === q.p) ? q.p : (tab === 'rep' ? 'day' : 'month'), role = HB_ROLES.some(x => x[0] === q.r) ? q.r : 'sotuv-menejeri';
+  const url = tab === 'rep' ? '/api/analytics/reports?' + new URLSearchParams({ role, period: p }) : '/api/analytics/summary?' + new URLSearchParams({ tab, period: p });
+  let d = null, er = null;
+  try { d = await api(url); } catch (e) { if (e.status === 403) return { html: `${tophead('Analitika')}${empty(e.message || "Ruxsat yo'q", 'lock')}` }; er = e; }
+  let body = '', title = 'Analitika', sub = 'Hisobotlar';
+  const fail = er ? `<div style="font-size:13px;color:${C.bad}">${esc(er.message)}</div>` : '';
+  if (tab === 'rep') body = `${chips(HB_ROLES, role, 'hr')}${seg(PER, p, 'p')}${fail || hbBody(d)}`;
   else if (tab === 'sales') {
     title = 'Sotuv va Marketing'; sub = 'Lidlar, konversiya, menejerlar';
-    const L = anLeads(p), cl = L.filter(l => l.status === 'tolov-yopildi'), rev = cl.reduce((s, l) => s + anRev(l), 0);
-    const sp = L.filter(l => l.firstContactAt && l.date).map(l => (l.firstContactAt - new Date(l.date).getTime()) / 36e5).filter(h => h >= 0);
-    const src = ['Organik', 'Target', 'Promo'].map(s => { const a = L.filter(l => (l.source || 'Organik') === s), c = a.filter(l => l.status === 'tolov-yopildi').length; return { s, t: a.length, c, r: a.length ? c / a.length * 100 : 0 }; });
-    const rc = {}; L.filter(l => l.status === 'muvaffaqiyatsiz-sotuv' && l.failedSaleReason?.label).forEach(l => rc[l.failedSaleReason.label] = (rc[l.failedSaleReason.label] || 0) + 1); const rr = Object.entries(rc).sort((a, b) => b[1] - a[1]);
-    const mp = salesMgrs().map(m => { const a = L.filter(l => l.managerId === m.id), c = a.filter(l => l.status === 'tolov-yopildi'); return { n: m.name, t: a.length, c: c.length, r: a.length ? c.length / a.length * 100 : 0, rev: c.reduce((s, l) => s + anRev(l), 0) }; }).filter(m => m.t > 0).sort((a, b) => b.rev - a.rev);
     const th = `display:grid;grid-template-columns:1.6fr .6fr .6fr .8fr;gap:6px;font-size:12.5px;padding:8px 2px`;
-    body = `${seg(PER, p, 'p')}${boxes([box('Jami lidlar', L.length), box('Konversiya', pct(L.length ? cl.length / L.length * 100 : 0)), box('Yopilgan savdo', som(rev)), box('Aloqaga chiqish', sp.length ? (sp.reduce((a, b) => a + b, 0) / sp.length).toFixed(1) + ' soat' : "To'planmoqda")])}
-      ${card(sect("Kanal bo'yicha konversiya") + (src.some(s => s.t) ? bars(src.map(s => [s.s, s.r, `${s.r.toFixed(1)}% (${s.c}/${s.t})`]), '') : `<div style="font-size:13px;color:${C.muted}">Bu davrda lid yo'q</div>`), '', 'gap:8px')}
-      ${card(sect('Bekor sabablari') + bars(rr.map(([k, v]) => [k, v / rr[0][1] * 100, v + ' ta', C.bad]), "Bu davrda bekor qilingan lid yo'q"), '', 'gap:8px')}
-      ${card(sect('Menejerlar samaradorligi') + `<div style="${th};font-weight:700;color:${C.muted};text-transform:uppercase;font-size:11px"><span>Menejer</span><span>Lid</span><span>Yop.</span><span>Close</span></div>` + (mp.length ? mp.map(m => `<div style="${th};border-top:1px solid rgba(22,35,59,.07)"><b style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(m.n)}</b><span>${m.t}</span><span>${m.c}</span><span>${m.r.toFixed(1)}%</span></div>`).join('') : `<div style="${th};border-top:1px solid rgba(22,35,59,.07);color:${C.muted}"><span>—</span><span>—</span><span>—</span><span>—</span></div>`), '', 'gap:2px')}`;
+    const mp = (d?.managers || []);
+    body = fail ? `${seg(PER, p, 'p')}${fail}` : `${seg(PER, p, 'p')}${boxes([box('Jami lidlar', esc(d.total)), box('Konversiya', esc(pct(d.conversion ?? 0))), box('Yopilgan savdo', som(d.closedSum)), box('Aloqaga chiqish', d.firstContactMin == null ? '—' : esc(fmt(d.firstContactMin) + ' daq'))])}
+      ${card(sect("Kanal bo'yicha konversiya") + bars(d.sources.map(s => [s.source, s.conversion, `${s.conversion}% (${s.won}/${s.count})`]), "Bu davrda lid yo'q"), '', 'gap:8px')}
+      ${card(sect('Bekor sabablari') + bars(d.reasons.map(r => [r.reason, r.count / d.reasons[0].count * 100, r.count + ' ta', C.bad]), "Bu davrda bekor qilingan lid yo'q"), '', 'gap:8px')}
+      ${card(sect('Menejerlar samaradorligi') + `<div style="${th};font-weight:700;color:${C.muted};text-transform:uppercase;font-size:11px"><span>Menejer</span><span>Lid</span><span>Yop.</span><span>O'quvchi</span></div>` + (mp.length ? mp.map(m => `<div style="${th};border-top:1px solid rgba(22,35,59,.07)"><b style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(m.name)}</b><span>${m.leads}</span><span>${m.closed}</span><span>${m.won}</span></div>`).join('') : `<div style="${th};border-top:1px solid rgba(22,35,59,.07);color:${C.muted}"><span>—</span><span>—</span><span>—</span><span>—</span></div>`), '', 'gap:2px')}`;
   } else if (tab === 'acad') {
-    title = 'Akademik analitika'; sub = 'Student Success'; const R = 'akademik-analitika';
-    const now = new Date(), mv = monthKey(), all = { ...(store.state.mainAttendance || {}), ...(store.state.assistantAttendance || {}) }, byId = Object.fromEntries((store.state.students || []).map(s => [s.id, s])), per = {};
-    Object.entries(all).forEach(([k, m]) => { if (!k.startsWith(mv + '_')) return; Object.entries(m || {}).forEach(([sid, ds]) => { const rec = Object.entries(ds || {}).map(([d, v]) => [Number(d), v]).sort((a, b) => b[0] - a[0]).slice(0, 3); per[sid] ||= { p: 0, t: 0 }; rec.forEach(([, v]) => { per[sid].t++; if (v) per[sid].p++; }); }); });
-    const risk = Object.entries(per).filter(([, s]) => s.t >= 3 && s.p / s.t * 100 < 50).map(([id, s]) => ({ n: byId[id]?.name || "Noma'lum o'quvchi", r: s.p / s.t * 100 })).sort((a, b) => a.r - b.r);
-    const wk = [['1-2 hafta', 0], ['3-4 hafta', 0], ['5-8 hafta', 0], ['9+ hafta', 0]];
-    (store.state.students || []).filter(s => s.frozen && s.startDate).forEach(s => { const st = new Date(s.startDate); if (isNaN(st)) return; const w = Math.max(1, Math.ceil(((s.frozenAt ? new Date(s.frozenAt) : now) - st) / 6048e5)); wk[w <= 2 ? 0 : w <= 4 ? 1 : w <= 8 ? 2 : 3][1]++; });
-    const mx = Math.max(1, ...wk.map(w => w[1]));
-    body = `${seg(PER, p, 'p')}${boxes([mbox(R, MM('homework-completion', 'Vazifa topshirish', '%', 'avg'), p), box('Jonli dars davomati', pct(attStats(p).rate)), mbox(R, MM('video-retention', 'Video retention', '%', 'avg'), p), box('Churn rate', pct(100 - retention())), mbox(R, MM('level-up', 'Level up foizi', '%', 'avg'), p)])}
-      ${card(sect('Surunkali dars qoldirayotganlar') + bars(risk.map(s => [s.n, Math.max(4, s.r), s.r.toFixed(0) + '%', C.bad]), "Hozircha xavf ostidagi o'quvchi yo'q"), '', 'gap:8px')}
-      ${card(sect('Churn — qaysi haftada tashlab ketishmoqda') + (wk.some(w => w[1]) ? bars(wk.map(([l, c]) => [l, c / mx * 100, c + ' ta']), '') : `<div style="font-size:13px;color:${C.muted}">Muzlatilgan o'quvchi yo'q</div>`), '', 'gap:8px')}`;
+    title = 'Akademik analitika'; sub = 'Student Success';
+    body = fail ? `${seg(PER, p, 'p')}${fail}` : `${seg(PER, p, 'p')}${boxes([box('Vazifa topshirish', 'Kiritilmagan'), box('Jonli dars davomati', d.attendance.rate == null ? '—' : esc(pct(d.attendance.rate))), box('Video retention', 'Kiritilmagan'), box('Churn rate', d.churn.rate == null ? '—' : esc(pct(d.churn.rate))), box('Level up foizi', 'Kiritilmagan')])}
+      ${card(sect('Surunkali dars qoldirayotganlar') + bars(d.atRisk.map(s => [s.name, Math.max(4, s.rate), `${s.rate}% (${s.present}/${s.total})`, C.bad]), "Hozircha xavf ostidagi o'quvchi yo'q"), '', 'gap:8px')}
+      ${card(sect('Churn — qaysi haftada tashlab ketishmoqda') + (d.churnWeeks.some(w => w.count) ? bars(d.churnWeeks.map(w => [w.label, w.count / Math.max(1, ...d.churnWeeks.map(x => x.count)) * 100, w.count + ' ta']), '') : `<div style="font-size:13px;color:${C.muted}">Muzlatilgan o'quvchi yo'q</div>`), '', 'gap:8px')}`;
   } else if (tab === 'staff') {
     title = 'Xodimlar analitikasi'; sub = "KPI, ish sifati, qo'nimlilik";
-    const E = store.state.hrEmployees || [], dep = {}; E.forEach(e => { const d = e.department || 'Boshqa'; dep[d] ||= { t: 0, i: 0 }; dep[d].t++; if (e.status === 'inactive') dep[d].i++; });
-    const dr = Object.entries(dep).map(([d, s]) => ({ d, ...s, r: s.t ? s.i / s.t * 100 : 0 })).sort((a, b) => b.r - a.r); const tt = dr.reduce((a, d) => a + d.t, 0), ti = dr.reduce((a, d) => a + d.i, 0);
-    const act = E.filter(e => e.status !== 'inactive' && (e.joinDate || e.startDate)).map(e => new Date(e.joinDate || e.startDate)).filter(d => !isNaN(d)).map(d => (Date.now() - d) / 864e5).filter(v => v >= 0);
-    const S = store.state.students || []; const tr = E.filter(e => ['oqituvchi', 'ingliz-oqituvchi', 'rus-oqituvchi'].includes(e.role)).map(t => { const as = S.filter(s => s.teacherId === t.id || (s.subject === 'pmt' && String(s.mathTeacherId || '') === String(t.id))); const a = as.filter(s => !s.frozen).length; return { n: t.name, t: as.length, a, r: as.length ? a / as.length * 100 : 0 }; }).filter(t => t.t).sort((a, b) => b.r - a.r); const mr = Math.max(0, ...tr.map(t => t.r));
-    body = `${seg(PER, p, 'p')}${boxes([box('Turnover', pct(tt ? ti / tt * 100 : 0)), box("O'rtacha ish staji", act.length ? (act.reduce((a, b) => a + b, 0) / act.length / 30).toFixed(1) + ' oy' : NA)])}
-      ${card(sect("Turnover — bo'limlar") + bars(dr.map(d => [d.d, Math.max(2, d.r), `${d.r.toFixed(0)}% (${d.i}/${d.t})`, C.bad]), 'Xodim topilmadi'), '', 'gap:8px')}
-      ${card(sect('Teacher Retention Rate') + bars(tr.map(t => [t.n, mr ? t.r / mr * 100 : 0, `${t.r.toFixed(0)}% (${t.a}/${t.t})`]), "Biriktirilgan o'quvchisi bor ustoz topilmadi"), '', 'gap:8px')}`;
+    body = fail ? `${seg(PER, p, 'p')}${fail}` : `${seg(PER, p, 'p')}${boxes([box('Turnover', esc(pct(d.turnover ?? 0))), box("O'rtacha ish staji", d.tenureMonths == null ? NA : esc(d.tenureMonths.toFixed(1) + ' oy'))])}
+      ${card(sect("Turnover — bo'limlar") + bars(d.departments.map(x => [x.name, Math.max(2, x.rate || 0), `${(x.rate || 0).toFixed(0)}% (${x.inactive}/${x.total})`, C.bad]), 'Xodim topilmadi'), '', 'gap:8px')}
+      ${card(sect('Teacher Retention Rate') + bars(d.teachers.map(t => [t.name, t.rate || 0, `${(t.rate || 0).toFixed(0)}% (${t.active}/${t.total})`]), "Biriktirilgan o'quvchisi bor ustoz topilmadi"), '', 'gap:8px')}`;
   } else if (tab === 'fin') {
     title = "Moliyaviy ko'rsatkichlar"; sub = "Eski to'lov va Cash Flow yozuvlari asosida";
-    const by = {}; (store.state.payments || []).forEach(x => { if (x.studentId) (by[x.studentId] ||= []).push(x); });
-    const tots = Object.values(by).map(l => l.reduce((s, x) => s + (Number(x.paid) || 0), 0)).filter(v => v > 0); const ltv = tots.length ? Math.round(tots.reduce((a, b) => a + b, 0) / tots.length) : 0;
-    let first = 0, rep = 0; Object.values(by).forEach(l => l.slice().sort((a, b) => new Date(a.date) - new Date(b.date)).forEach((x, i) => { if (i) rep += Number(x.paid) || 0; else first += Number(x.paid) || 0; }));
-    const sp = mkSpend(p), nc = closedIn(p), cac = nc.length ? Math.round(sp / nc.length) : null, trv = nc.filter(l => (l.source || 'Organik') === 'Target').reduce((s, l) => s + anRev(l), 0), romi = sp > 0 ? (trv - sp) / sp * 100 : null;
-    const sc = cfTx().filter(t => t.type === 'kirim' && ['sotuv', 'ichki-sotuv'].includes(t.category) && inPer(t.date, p)).length, rf = cfTx().filter(t => t.type === 'chiqim' && t.purpose === REFUND && inPer(t.date, p)), ra = rf.reduce((s, t) => s + (Number(t.amount) || 0), 0), rr = sc ? rf.length / sc * 100 : null, up = first + rep;
-    body = `${seg(PER, p, 'p')}${boxes([box('LTV (eski)', som(ltv)), box('CAC', cac !== null ? som(cac) : NA), box('ROMI', romi !== null ? (romi >= 0 ? '+' : '') + romi.toFixed(0) + '%' : NA, romi !== null && romi < 0 ? C.bad : ''), box('Qaytarim nisbati', rr !== null ? pct(rr) : NA)])}
-      ${card(sect('Birinchi vs takroriy xarid') + bars([['Birinchi xarid', up ? first / up * 100 : 0, fmt(first) + " so'm"], ['Takroriy (Up-sell)', up ? rep / up * 100 : 0, fmt(rep) + " so'm", C.ok]], ''), '', 'gap:8px')}
-      ${card(sect('Pul qaytarish (Refund)') + kv('Operatsiyalar', rf.length + ' ta') + kv('Summa', fmt(ra) + " so'm", ra ? C.bad : '') + kv('Sotuv yozuvlariga nisbatan', rr !== null ? pct(rr) : NA), '', 'gap:8px')}
-      <div style="font-size:12px;color:${C.muted};line-height:1.45;padding:0 4px">Bu ko'rsatkichlar eski to'lov va Cash Flow yozuvlari hamda sotuv qaydlaridan olingan; yangi guruh kassasi kirmaydi.</div>`;
+    body = fail ? `${seg(PER, p, 'p')}${fail}` : `${seg(PER, p, 'p')}${boxes([box('LTV (eski)', som(d.ltv)), box('CAC', d.cac == null ? NA : esc('$' + d.cac)), box('ROMI', d.romi == null ? NA : esc((d.romi >= 0 ? '+' : '') + Math.round(d.romi) + '%'), d.romi != null && d.romi < 0 ? C.bad : ''), box('Qaytarim nisbati', d.refundRate == null ? NA : esc(pct(d.refundRate)))])}
+      ${card(sect('Birinchi vs takroriy xarid') + kv('Birinchi xarid', fmt(d.firstPurchase) + " so'm") + kv('Takroriy (Up-sell)', fmt(d.repeatPurchase) + " so'm"), '', 'gap:8px')}
+      ${card(sect('Pul qaytarish (Refund)') + kv('Operatsiyalar', d.refund.count + ' ta') + kv('Summa', fmt(d.refund.sum) + " so'm", d.refund.sum ? C.bad : ''), '', 'gap:8px')}`;
   }
-  if (tab === 'rep') { title = 'Analitika'; sub = 'Hisobotlar'; }
-  const html = `${tab === 'rep' ? `<style>.scr{gap:12px}</style>${wirehead(title, sub, iconbtn('bell', 'Bildirishnomalar', '#/notif'))}` : tophead(title, sub, ['admin', 'rop'].includes(store.cab) ? iconbtn('plus', "Ko'rsatkich kiritish", '', false, 'data-mm') : '')}${chips([['rep', 'Hisobotlar'], ['sales', 'Sotuv va Marketing'], ['acad', 'Akademik'], ['staff', 'Xodimlar analitikasi'], ['fin', "Moliyaviy ko'rsatkichlar"]], tab, 't')}${body}`;
+  const bell = iconbtn('bell', 'Bildirishnomalar', '#/notif');
+  const html = `${tab === 'rep' ? `<style>.scr{gap:12px}</style>${wirehead(title, sub, bell)}` : tophead(title, sub, bell)}${chips([['rep', 'Hisobotlar'], ['sales', 'Sotuv va Marketing'], ['acad', 'Akademik'], ['staff', 'Xodimlar analitikasi'], ['fin', "Moliyaviy ko'rsatkichlar"]], tab, 't')}${body}`;
   const nav = o => go('/analytics?' + new URLSearchParams({ t: tab, p, r: role, ...o }), true);
   return { html, mount(el) {
-    el.querySelector('[data-mm]') && (el.querySelector('[data-mm]').onclick = async () => (await import('./extraflow.js')).manualMetric());
     el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => go('/analytics?t=' + b.dataset.t, true));
     el.querySelectorAll('[data-p]').forEach(b => b.onclick = () => nav({ p: b.dataset.p }));
     el.querySelectorAll('[data-hr]').forEach(b => b.onclick = () => nav({ r: b.dataset.hr }));
-    el.querySelectorAll('[data-mm-add]').forEach(b => b.onclick = () => { const d = JSON.parse(b.dataset.mmAdd);
-      sheet(`<h3>${esc(d.label)} — kiritish</h3>${field('Sana', `id="dt" type="date" value="${iso()}"`)}${field(`${d.label} (${d.unit})`, 'id="vl" type="number" step="any"')}${field('Izoh (ixtiyoriy)', 'id="nt"')}<div style="display:flex;gap:8px">${btn('Bekor qilish', '', 's', 'data-x style="flex:1"')}${btn('Saqlash', 'check', 'p', 'data-ok style="flex:1"')}</div>`, { onMount: (s, close) => {
-        s.querySelector('[data-x]').onclick = close;
-        s.querySelector('[data-ok]').onclick = async ev => { const raw = s.querySelector('#vl').value; if (raw === '') return toast('Qiymatni kiriting', true); const bt = ev.currentTarget; bt.disabled = true;
-          const item = { id: 'mm_' + Date.now(), roleKey: d.r, metricKey: d.key, employeeId: null, date: s.querySelector('#dt').value || iso(), value: Number(raw), note: s.querySelector('#nt').value.trim(), createdAt: Date.now() };
-          const next = [...(store.state.manualMetrics || []), item];
-          try { const r = await api('/api/state', { method: 'PATCH', body: { manualMetrics: next } }); store.state.manualMetrics = r?.state?.manualMetrics || next; close(); toast('Saqlandi'); dispatchEvent(new HashChangeEvent('hashchange')); } catch (e) { toast(e.message, true); bt.disabled = false; } };
-      } }); });
   } };
 });
+
+// J-ManualMetric: ko'rsatkichlar manbasi — qo'lda kiritish olib tashlangan, hammasi avtomatik
+route('/analytics/sources', async () => ({ html: `${subhead("Analitika · qo'lda kiritish yo'q", "Ko'rsatkichlar manbasi", iconbtn('bell', 'Bildirishnomalar', '#/notif'))}
+  <style>.srcs > div:last-child{border-bottom:none!important}</style><section class="g srcs" style="border-radius:20px;padding:14px">${[["Qo'ng'iroqlar soni", 'telefoniya'], ['Gaplashilgan daqiqalar', 'telefoniya'], ['Yopilgan sotuv', 'CRM'], ['Davomat', 'Face ID']].map(([l, v]) => wrow(esc(l), 'avtomatik', esc(v))).join('')}</section>
+  <div style="font-size:12px;color:#33415C;line-height:1.45">Qo'lda ko'rsatkich kiritish olib tashlangan.</div>` }));
 
 // ── Mobil ilova (Student App) boshqaruvi ───────────────────────────────────
 

@@ -11,6 +11,12 @@ export function clearSession() { localStorage.removeItem('mv_token'); localStora
 let clientVersion = '';
 function fnv(str) { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); }
 export async function loadClientVersion() {
+  // Server versiyani brauzerga yuboriladigan index.html'dan aynan shu qoida bilan hisoblaydi
+  // (server/services/clientVersion.js) — kichik JSON. Javob bo'lmasa — index.html'dan (avvalgi yo'l).
+  try {
+    const j = await fetch('/api/version', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null));
+    if (j && typeof j.version === 'string') { clientVersion = j.version; return; }
+  } catch { /* zaxira yo'li */ }
   try {
     const html = await fetch('/index.html', { cache: 'no-store' }).then(r => r.text());
     const urls = []; const re = /\s(?:src|href)="([^"]*\?v=[^"]*)"/g; let m;
@@ -65,12 +71,14 @@ const LEAD_LANGS = ['english', 'russian', 'pmt', 'german', 'korean', 'math', 'na
 const leadSync = { cursor: '', denied: false };
 const emptyLeads = () => Object.fromEntries(LEAD_LANGS.map(l => [l, []]));
 const langOf = l => (LEAD_LANGS.includes(l?.language) ? l.language : 'english');
+// Boshlang'ich yuklash: sahifa 1000 ta (server ruxsat bergan eng katta qiymat) — sekin internetda har sahifa
+// alohida kutish (~1 s) bo'lgani uchun 400 talik 10 sahifa o'rniga 4 ta so'rov. Ma'lumot bir xil.
 async function syncLeads() {
   if (leadSync.denied) return;
   if (!leadSync.cursor) {
     const fresh = emptyLeads(); let cursor = '';
     for (let more = true; more;) {
-      const p = await api(`/api/leads?sync=1&full=1&limit=400${cursor ? `&since=${encodeURIComponent(cursor)}` : ''}`, { timeout: 30000 });
+      const p = await api(`/api/leads?sync=1&full=1&limit=1000${cursor ? `&since=${encodeURIComponent(cursor)}` : ''}`, { timeout: 30000 });
       if (!p || !Array.isArray(p.leads)) throw new ApiError("Lidlar to'liq kelmadi", 0);
       p.leads.forEach(l => fresh[langOf(l)].push(l)); cursor = p.cursor || cursor; more = Boolean(p.more);
     }

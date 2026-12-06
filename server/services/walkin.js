@@ -2,6 +2,7 @@
 // va mas'ul menejerga xabar berish. Lid yaratish / bosqichni o'zgartirish — sotuv menejerida.
 const ROLE_MENU = require('../../js/roleMenu');
 const STAGES = require('../../js/leadStagesV2');
+const { tashkentDate, tashkentClock } = require('./faceAttendance/time');
 
 const httpError = (status, message) => Object.assign(new Error(message), { status });
 const ROLES = ['admin', 'boshqaruvchi', 'qabulxona'];
@@ -13,7 +14,7 @@ function visitOf(extra) {
     const lt = e.levelTest || {};
     if (lt.date) return { date: String(lt.date).slice(0, 10), time: String(lt.time || '').slice(0, 5) };
     const t = e.trialLessonAt || e.trialAt || '';
-    if (t) { const d = new Date(t); if (!isNaN(d)) return { date: d.toISOString().slice(0, 10), time: d.toTimeString().slice(0, 5) }; }
+    if (t) { const d = new Date(t); if (!isNaN(d)) return { date: tashkentDate(d), time: tashkentClock(d) }; } // Toshkent vaqti
     return null;
 }
 

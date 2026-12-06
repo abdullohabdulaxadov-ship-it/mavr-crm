@@ -231,12 +231,20 @@ async function boot() {
   if (!token()) { if (!location.hash.startsWith('#/login')) go('/login', true); loginScreen(); return; }
   $('#app').innerHTML = '<div class="splash"><div class="spin"></div></div>';
   try {
-    await loadClientVersion();
+    // Mijoz versiyasi, profil va bot holati bir-biriga bog'liq emas — bir vaqtda so'raladi
+    // (sekin internetda 3 ta ketma-ket kutish o'rniga 1 ta). Tartib va qaror avvalgidek:
+    // profil xatosi (401/403/tarmoq) birinchi, keyin bot qulfi, keyin holat.
+    const versionP = loadClientVersion();
+    const botP = api('/api/bot-link/status').then(s => ({ s }), () => null);
     await loadMe();
+    await versionP;
     // Bot holati CRM bilan bir xil: avval tekshiriladi
-    try { const s = await api('/api/bot-link/status'); if (s.enabled && !(s.linked && s.complete)) return botLock(s.linked ? { error: 'BOT_CHATS_REQUIRED', missing: s.missing, required: s.required } : { error: 'BOT_LINK_REQUIRED', blocked: s.blocked }); } catch { /* */ }
+    const bot = await botP;
+    if (bot) { const s = bot.s; if (s.enabled && !(s.linked && s.complete)) return botLock(s.linked ? { error: 'BOT_CHATS_REQUIRED', missing: s.missing, required: s.required } : { error: 'BOT_LINK_REQUIRED', blocked: s.blocked }); }
     await loadState(true);
-    if (location.hash.startsWith('#/login') || !location.hash) go('/', true);
+    // replaceState — hashchange chiqmaydi: sahifa bir marta chiziladi (avval go() + render() ikki marta
+    // chizib, bosh sahifa so'rovlari ikki marta ketardi)
+    if (location.hash.startsWith('#/login') || !location.hash) history.replaceState(history.state, '', '#/');
     document.title = `Mavr Jamoa · ${CAB_NAMES[store.cab] || ''}`;
     render(); impersonationBar();
   } catch (e) {

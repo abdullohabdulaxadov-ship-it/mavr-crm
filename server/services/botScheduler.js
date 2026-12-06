@@ -462,6 +462,9 @@ const JOBS = [
     ['daily-groups', jobDailyGroups],
     ['group-motivation', jobGroupMotivation],
     ['kommunal-reminder', jobKommunalReminder],
+    ['study-groups', ctx => require('./botStudyGroups').run(ctx)],
+    ['team-vibes', ctx => require('./botTeamVibes').run(ctx)],
+    ['team-ops', ctx => require('./botTeamOps').run(ctx)],
 ];
 
 // Bitta tsikl. `options.now` — sinov uchun ({date, minutes}); `options.only` — bitta ish nomi.
