@@ -14,7 +14,7 @@ const { pool } = require('../db');
 const db = require('../db');
 const sg = require('./studyGroups');
 const receiptSnapshot = require('./receiptSnapshot');
-const { norm, sameNameStrict: sameName, p9, groupNameFor } = require('./twoSixNames');
+const { norm, sameNameStrict: sameName, sameNameStrict: sameNameStrictFn, p9, groupNameFor } = require('./twoSixNames');
 
 const PRICE = 660000;
 const ACTOR = '2+6 jadvalidan sinxron';
@@ -45,7 +45,21 @@ function dmy(s) {
 }
 // Jadval qatorining barqaror kaliti (ism + telefon) — sinxron yaratgan lid keyingi ishga shu bilan topiladi
 const sheetKey = r => createHash('sha256').update(`${norm(r.n).join(' ')}|${p9(r.p)}`).digest('hex').slice(0, 24);
+// Lidning kalit yozilgan paytdagi ism + telefon izi: CRM'da keyin o'zgarmagan bo'lsa, kalit o'zi yetarli (links shart emas)
+const leadPrint = l => createHash('sha256').update(`${norm(l.name).join(' ')}|${p9(l.phone)}`).digest('hex').slice(0, 24);
 const isDay = s => { if (!/^\d{4}-\d{2}-\d{2}$/.test(String(s))) return false; const d = new Date(`${s}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; };
+// Egizak qatorlar: telefon (oxirgi 9) bir xil yoki bittasida bo'sh + to'liq ism mos (Munira/Munisa, Olimjon/Dolimjon).
+// Bunday qatorlar noaniq — links bilan har biri alohida lidga bog'lanmaguncha tegilmaydi.
+function twinRows(rows) {
+    const out = new Map();
+    const add = (i, j) => { out.set(i, [...(out.get(i) || []), j]); out.set(j, [...(out.get(j) || []), i]); };
+    for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) {
+        const a = p9(rows[i].p), b = p9(rows[j].p);
+        const phone = (a.length === 9 && a === b) || a.length < 9 || b.length < 9;
+        if (phone && sameNameStrictFn(rows[i].n, rows[j].n)) add(i, j);
+    }
+    return out;
+}
 const ymd = v => (v instanceof Date ? `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}` : (v ? String(v).slice(0, 10) : ''));
 const fromSheet = by => SHEET_ACTORS.test(String(by || ''));
 const is26 = l => l.program === '2+6' || Boolean(l.twoSixStatus) || Boolean(l.twoSixCategory);
@@ -78,15 +92,6 @@ function validate(input) {
     rows.forEach((r, i) => { const k = sheetKey(r); seen.set(k, [...(seen.get(k) || []), `${i + 1}-qator (${String(r.n).trim()})`]); });
     const dups = [...seen.values()].filter(v => v.length > 1);
     if (dups.length) throw bad(`Takrorlangan qatorlar (ism + telefon bir xil): ${dups.map(v => v.join(' = ')).join('; ')}`);
-    // Bir odam ikki qatorda: telefon bir xil + to'liq ism mos, yoki bittasida telefon bo'sh + to'liq ism mos
-    const label = i => `${i + 1}-qator (${String(rows[i].n).trim()})`;
-    const byPh = new Map(), noPh = [];
-    rows.forEach((r, i) => { const k = p9(r.p); if (k.length === 9) byPh.set(k, [...(byPh.get(k) || []), i]); else noPh.push(i); });
-    const same = [];
-    for (const idx of byPh.values()) for (let a = 0; a < idx.length; a++) for (let b = a + 1; b < idx.length; b++)
-        if (sameName(rows[idx[a]].n, rows[idx[b]].n)) same.push(`${label(idx[a])} = ${label(idx[b])}`);
-    for (const i of noPh) rows.forEach((r, j) => { if (j !== i && (!noPh.includes(j) || j > i) && sameName(rows[i].n, r.n)) same.push(`${label(i)} = ${label(j)}`); });
-    if (same.length) throw bad(`Bir odam bir nechta qatorda (telefon bir xil yoki bo'sh, ism mos): ${same.join('; ')}`);
     for (const [n, months] of Object.entries(attendance || {})) for (const [m, blocks] of Object.entries(months || {})) {
         if (!/^\d{4}-\d{2}$/.test(m)) throw bad(`Davomat: ${n} — oy noto'g'ri (${m})`);
         for (const b of Array.isArray(blocks) ? blocks : [blocks])
@@ -98,6 +103,7 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
     validate(input);
     const { rows, attendance = {}, dryRun = true } = input;
     const links = input.links || {};
+    const twins = twinRows(rows);
     const T = sg.todayTashkent();
     // Standart: kechagacha. Bugun berilsa — faqat tugagan darslar (boshlanish + davomiylik ≤ hozir)
     const asOf = input.asOf && input.asOf <= T ? input.asOf : sg.shiftDate(T, -1);
@@ -148,30 +154,39 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                 const l = keyed[0];
                 const phoneOk = k.length === 9 ? [l.phone, l.phone2].some(x => p9(x) === k) : !p9(l.phone);
                 // telefon/ism CRM'da o'zgargan — rahbar links bilan aynan shu lidni ko'rsatsa, tasdiq sifatida qabul qilinadi
-                if ((!phoneOk || !sameName(l.name, name)) && links[name] !== l.id) return { ambiguous: [`${l.name} (jadval kaliti mos, lekin telefon/ism CRM'da o'zgargan — tasdiqlash uchun links: ${l.id})`] };
+                const unchanged = l.twoSixSheetKeyPrint && l.twoSixSheetKeyPrint === leadPrint(l);
+                if ((!phoneOk || !sameName(l.name, name)) && !unchanged && links[name] !== l.id) return { ambiguous: [`${l.name} (jadval kaliti mos, lekin telefon/ism CRM'da o'zgargan — tasdiqlash uchun links: ${l.id})`] };
                 if (links[name] && links[name] !== 'new' && links[name] !== l.id) return { ambiguous: [`links ${links[name]} ↔ jadval kaliti ${l.id} — to'qnashuv`] };
+                const fs = foreignStudent(l, r);
+                if (fs) return { ambiguous: [`${l.name} (lidga boshqa o'quvchi biriktirilgan: ${fs.name})`] };
                 return { lead: l, via: 'jadval kaliti' };
             }
             if (keyed.length > 1) return { ambiguous: keyed.map(l => `${l.name} (bir xil jadval kaliti)`) };
             if (links[name] === 'new') return { create: true };
             if (links[name]) return { lead: leads.find(x => x.id === links[name]), via: "qo'lda bog'lash" };
+            if (twins.has(rows.indexOf(r))) return { ambiguous: [`egizak qator: ${twins.get(rows.indexOf(r)).map(j => rows[j].n).join(', ')} bilan telefon/ism bir xil — har birini links bilan bog'lang`] };
             const byPhone = k.length === 9 ? leads.filter(l => [l.phone, l.phone2].some(x => p9(x) === k)) : [];
             if (byPhone.length) {
                 const ok = byPhone.filter(l => sameName(l.name, name));
                 const ok26 = ok.filter(is26);
                 const pick = ok26.length === 1 ? ok26[0] : ok.length === 1 ? ok[0] : null;
-                if (pick) return { lead: pick, via: 'telefon+ism' };
+                if (pick) { const fs = foreignStudent(pick, r); return fs ? { ambiguous: [`${pick.name} (lidga boshqa o'quvchi biriktirilgan: ${fs.name})`] } : { lead: pick, via: 'telefon+ism' }; }
                 return { ambiguous: byPhone.map(l => `${l.name}${sameName(l.name, name) ? '' : ' (telefon mos, ism boshqa)'}`) };
             }
             const byName = leads.filter(l => is26(l) && sameName(l.name, name));
             if (byName.length === 1) {
                 const other = p9(byName[0].phone);
                 if (k.length === 9 && other.length === 9 && other !== k) return { ambiguous: [`${byName[0].name} (telefon boshqa: …${other.slice(-4)})`] };
-                return { lead: byName[0], via: 'ism' };
+                const fs = foreignStudent(byName[0], r);
+                return fs ? { ambiguous: [`${byName[0].name} (lidga boshqa o'quvchi biriktirilgan: ${fs.name})`] } : { lead: byName[0], via: 'ism' };
             }
             if (byName.length > 1) return { ambiguous: byName.map(l => l.name) };
             return {};
         };
+        // Lidga biriktirilgan o'quvchi jadval qatoridagi odammi (to'liq ism yoki telefon)
+        const studentFits = (st, r) => sameName(st.name, r.n) || (p9(r.p).length === 9 && p9(st.phone) === p9(r.p));
+        const linkedStudentsOf = l => students.filter(x => x.id === l.activeStudentId || x.extra_data?.leadRef?.id === l.id);
+        const foreignStudent = (l, r) => linkedStudentsOf(l).find(st => !studentFits(st, r));
         // links tekshiruvi (400): lid bor, ingliz/2+6, telefon yoki ism mos, biriktirilgan o'quvchisi shu odam, bitta lid — bitta qator
         const linkErrors = [];
         const linkUse = new Map();
@@ -186,10 +201,9 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
             if (!confirmsKey && !((k.length === 9 && [l.phone, l.phone2].some(x => p9(x) === k)) || sameName(l.name, nm))) linkErrors.push(`«${nm}» → ${l.name}: telefon mos emas va ism to'liq mos emas`);
             const keyed = leads.find(x => x.twoSixSheetKey === sheetKey(r));
             if (keyed && keyed.id !== v) linkErrors.push(`«${nm}» → ${v}: bu qator jadval kaliti bilan boshqa lidga (${keyed.id}) bog'langan`);
-            if (l.activeStudentId && !confirmsKey) {
-                const st = students.find(x => x.id === l.activeStudentId);
-                if (st && !(sameName(st.name, nm) || (k.length === 9 && p9(st.phone) === k))) linkErrors.push(`«${nm}» → ${l.name}: lid boshqa o'quvchiga (${st.name}) biriktirilgan`);
-            }
+            if (l.twoSixSheetKey && !confirmsKey) linkErrors.push(`«${nm}» → ${l.name}: bu lid jadvalning boshqa qatoriga (kalit bilan) tegishli`);
+            const foreign = foreignStudent(l, r);
+            if (foreign) linkErrors.push(`«${nm}» → ${l.name}: lid boshqa o'quvchiga (${foreign.name}) biriktirilgan`);
             linkUse.set(v, [...(linkUse.get(v) || []), nm]);
         }
         for (const [v, names] of linkUse) if (names.length > 1) linkErrors.push(`${v}: bitta lid bir nechta qatorga — ${names.join(', ')}`);
@@ -202,8 +216,13 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
         const findLead = r => matches.get(r);
         const findStudent = (r, lead, group) => {
             const ok = s => s && !usedStudent.has(s.id);
-            if (lead?.activeStudentId) { const s = students.find(x => x.id === lead.activeStudentId); if (ok(s)) return s; }
-            if (lead) { const s = students.find(x => x.extra_data?.leadRef?.id === lead.id); if (ok(s)) return s; }
+            if (lead) {
+                const linked = linkedStudentsOf(lead);
+                const alien = linked.find(st => !studentFits(st, r));
+                if (alien) { R.ambiguous.push({ name: r.n, kind: "o'quvchi", candidates: [`lidga biriktirilgan: ${alien.name}`] }); return { ambiguous: true }; }
+                const s = linked.find(x => x.id === lead.activeStudentId) || linked[0];
+                if (ok(s)) return s;
+            }
             const k = p9(r.p);
             if (k.length === 9) {
                 const hits = students.filter(s => p9(s.phone) === k && ok(s) && sameName(s.name, r.n));
@@ -249,7 +268,7 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                 try {
                     const saved = await safe(() => db.upsertLeadWithClient(client, { id: lid, name, phone: k.length === 9 ? `+998${k}` : '', phone2: '', email: '',
                         managerId: managerId(r.mg), source: r.src || '2+6', date: dmy(r.reg) || T, status: STATUS_MAP[r.st] || 'qaror-jarayonida',
-                        leadType: '', comments: [], attachments: [], program: '2+6', twoSixStatus: r.st || '', twoSixConfirmedAt: conf, twoSixSheetKey: sheetKey(r) },
+                        leadType: '', comments: [], attachments: [], program: '2+6', twoSixStatus: r.st || '', twoSixConfirmedAt: conf, twoSixSheetKey: sheetKey(r), twoSixSheetKeyPrint: leadPrint({ name, phone: k.length === 9 ? `+998${k}` : '' }) },
                     'english', { actor: { name: actorName }, canonicalPromotion: true, sheetKeyWriter: true }));
                     lead = { id: saved.id, name, phone: k ? `+998${k}` : '', program: '2+6', twoSixStatus: r.st, twoSixSheetKey: sheetKey(r), status: STATUS_MAP[r.st] || 'qaror-jarayonida' };
                 } catch (e) { fail(name, 'lid yaratish', e); continue; }
@@ -271,6 +290,11 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                 }
             }
             usedLead.add(lead.id);
+            // links bilan tasdiqlangan mavjud lidga jadval kaliti (keyingi sinxronlarda links kerak bo'lmaydi)
+            if (m.via === "qo'lda bog'lash" && !lead.twoSixSheetKey && !isClosed(lead)) {
+                try { await updateLead(lead, { twoSixSheetKey: sheetKey(r), twoSixSheetKeyPrint: leadPrint(lead) }, { sheetKeyWriter: true }); R.changes.leadsUpdated++; out.actions.push('lid: jadval kaliti (links)'); }
+                catch (e) { fail(name, 'lid kaliti', e); }
+            }
             if (!want) {
                 const live = lead.activeStudentId && members.some(x => x.student_id === lead.activeStudentId && x.status !== 'archived');
                 if (live) conflict(name, 'guruh', { sheet: '(guruhsiz)', crm: "CRM'da guruhda", note: 'tegilmadi' });

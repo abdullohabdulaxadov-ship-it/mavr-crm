@@ -149,18 +149,27 @@ test("QA-2: boshqa guruhdagi qo'lda arxiv, links 'new' idempotent, bitta lidni i
     const M = `Sinovova Munira${sfx}`, M2 = `Sinovova Munisa${sfx}`;
     const ph2 = `96${String(Date.now()).slice(-7)}`;
     await sync.run({ rows: [mk(M, { p: ph2, g: '' })], dryRun: false });
-    // bir telefon + to'liq ism mos (Munira/Munisa) — bitta odam ikki qatorda: 400, hech narsa yaratilmaydi
-    for (const rows of [[mk(M, { p: ph2, g: '' }), mk(M2, { p: ph2, g: '' })], [mk(M2, { p: ph2, g: '' }), mk(M, { p: ph2, g: '' })]])
-        await assert.rejects(sync.run({ rows, dryRun: true }), e => e.status === 400 && /Bir odam/.test(e.message));
-    // jadval kaliti yo'q lid + ikki qator (biri boshqa telefonda) — ikkalasi ham noaniq (tartibdan qat'i nazar)
+    // bir telefon + to'liq ism mos (Munira/Munisa, egizaklar) — sinxron to'xtamaydi: ikkala qator noaniq, qolganlari ishlaydi
     await pool.query(`UPDATE leads SET extra_data = extra_data - 'twoSixSheetKey' WHERE name = $1`, [M]);
-    const both = [[mk(M, { p: ph2, g: '' }), mk(M2, { p: '', g: '' })], [mk(M2, { p: '', g: '' }), mk(M, { p: ph2, g: '' })]];
-    for (const rows of both) await assert.rejects(sync.run({ rows, dryRun: true }), e => e.status === 400, "telefoni bo'sh qator + mos ism — 400");
+    const other = `Boshqa Qator${sfx}`;
+    for (const rows of [[mk(M, { p: ph2, g: '' }), mk(M2, { p: ph2, g: '' }), mk(other, { p: '', g: '' })], [mk(M2, { p: ph2, g: '' }), mk(M, { p: ph2, g: '' }), mk(other, { p: '', g: '' })]]) {
+        const r = await sync.run({ rows, dryRun: true });
+        assert.ok([M, M2].every(n => r.ambiguous.some(x => x.name === n && /egizak/.test(x.candidates.join()))), JSON.stringify(r.ambiguous));
+        assert.strictEqual(r.changes.leadsCreated, 1, "boshqa qator ishladi");
+    }
+    // links bilan har biri alohida lidga — qabul; ikkinchi ishga links kerak emas (kalit yozildi)
+    const leadMid = (await pool.query(`SELECT id FROM leads WHERE name = $1`, [M])).rows[0].id;
+    const tw = [mk(M, { p: ph2, g: '' }), mk(M2, { p: ph2, g: '' })];
+    const rl = await sync.run({ rows: tw, links: { [M]: leadMid, [M2]: 'new' }, dryRun: false });
+    assert.strictEqual(rl.ambiguous.length, 0, JSON.stringify(rl.ambiguous));
+    assert.strictEqual(rl.changes.leadsCreated, 1);
+    assert.ok(rl.students.some(x => x.name === M && x.actions.includes('lid: jadval kaliti (links)')));
+    assert.strictEqual((await sync.run({ rows: tw, dryRun: false })).totalChanges, 0, "keyingi ishga links shart emas");
     // 4) links tekshiruvi — 400
     const leadM = (await pool.query(`SELECT id FROM leads WHERE name = $1`, [M])).rows[0].id;
     await assert.rejects(sync.run({ rows: [mk(M, { p: ph2 })], links: { [M]: 'l-yoq' } }), e => e.status === 400 && /topilmadi/.test(e.message));
     await assert.rejects(sync.run({ rows: [mk('Begona Odam', { p: '901112233' })], links: { 'Begona Odam': leadM } }), e => e.status === 400 && /mos emas/.test(e.message));
-    await assert.rejects(sync.run({ rows: [mk(M, { p: ph2 }), mk(M2, { p: ph2 })], links: { [M]: leadM, [M2]: leadM } }), e => e.status === 400 && /bir nechta/.test(e.message));
+    await assert.rejects(sync.run({ rows: [mk(M, { p: ph2 }), mk(M2, { p: ph2 })], links: { [M]: leadM, [M2]: leadM } }), e => e.status === 400 && /(bir nechta|boshqa qatoriga)/.test(e.message));
     await assert.rejects(sync.run({ rows: [mk(M)], links: { 'Yo\'q Qator': leadM } }), e => e.status === 400);
     await assert.rejects(sync.run({ rows: [mk(M)], asOf: '2026-02-31' }), e => e.status === 400);
     // 5) 2+6 bosqichi qo'lda «bekor» — twoSixStatus ham yangilanmaydi
@@ -218,8 +227,31 @@ test("QA-3: takror qator 400, A-guruh arxivi + boshqa (T26) guruhda faol, kalit 
     const r4b = await sync.run({ rows: [mk(B, { p: phB, g: '', st: 'Tasdiqlandi' })], links: { [B]: leadB }, dryRun: true });
     assert.ok(!r4b.ambiguous.some(x => x.name === B), JSON.stringify(r4b.ambiguous));
     assert.strictEqual(r4b.changes.leadsUpdated, 1);
-    // 6) takror: bir telefon + mos ism (boshqacha yozilgan) — 400
-    await assert.rejects(sync.run({ rows: [mk(`Takrorova Nilufar${sfx}`), mk(`Taqrorova Nilufar${sfx}`)] }), e => e.status === 400 && /Bir odam/.test(e.message));
+    // 6) bir telefon + mos ism (boshqacha yozilgan) — noaniq, 400 emas
+    const r6 = await sync.run({ rows: [mk(`Takrorova Nilufar${sfx}`), mk(`Taqrorova Nilufar${sfx}`)], dryRun: true });
+    assert.strictEqual(r6.ambiguous.filter(x => /egizak/.test(x.candidates.join())).length, 2);
+    // 8) QA: lid kaliti bor, lekin biriktirilgan o'quvchi begona (Dilnoza → Begonayev), qator «Dilshoda» deb links bilan
+    const Dn = `Kalitli Dilnoza${sfx}`, Ds = `Kalitli Dilshoda${sfx}`;
+    const phD = `99${String(Date.now()).slice(-7)}`;
+    await sync.run({ rows: [mk(Dn, { p: phD })], dryRun: false });
+    const leadD = (await pool.query(`SELECT id, extra_data->>'activeStudentId' sid FROM leads WHERE name = $1`, [Dn])).rows[0];
+    await pool.query(`UPDATE students SET name = 'Begonayev Sardor', phone = '+998901110000' WHERE id = $1`, [leadD.sid]);
+    await assert.rejects(sync.run({ rows: [mk(Ds, { p: phD })], links: { [Ds]: leadD.id } }), e => e.status === 400 && /Begonayev/.test(e.message));
+    const r8 = await sync.run({ rows: [mk(Dn, { p: phD })], dryRun: true });
+    assert.ok(r8.ambiguous.some(x => x.name === Dn && /Begonayev/.test(x.candidates.join())), JSON.stringify(r8.ambiguous));
+    assert.strictEqual(r8.changes.payments + r8.changes.membersCreated + r8.changes.attendanceAdded, 0);
+    // 9) CRM'da qisqa ism («Abubakir») — links bilan tasdiqlangach kalit + iz yoziladi, keyingi ishga links shart emas;
+    //    CRM'da ism keyin o'zgarsa — yana noaniq
+    const Full = `Dostonov Abubakir${sfx}`, phS = `33${String(Date.now()).slice(-7)}`;
+    const lidS = `l_short${sfx}`;
+    await db.upsertLead({ id: lidS, name: 'Abubakir', phone: `+998${phS}`, status: 'qaror-jarayonida', program: '2+6', twoSixStatus: 'Tasdiqlandi', comments: [], attachments: [] }, 'english', { name: 'Menejer' });
+    const rowS = [mk(Full, { p: phS, g: '' })];
+    assert.ok((await sync.run({ rows: rowS, dryRun: true })).ambiguous.some(x => x.name === Full));
+    assert.ok((await sync.run({ rows: rowS, links: { [Full]: lidS }, dryRun: false })).students.some(x => x.actions.includes('lid: jadval kaliti (links)')));
+    const again9 = await sync.run({ rows: rowS, dryRun: false });
+    assert.strictEqual(again9.totalChanges, 0); assert.strictEqual(again9.ambiguous.length, 0);
+    await pool.query(`UPDATE leads SET name = 'Abubakir Boshqa' WHERE id = $1`, [lidS]);
+    assert.ok((await sync.run({ rows: rowS, dryRun: true })).ambiguous.some(x => x.name === Full), "CRM'da o'zgargan — qayta tasdiq kerak");
     // 7) davomatdagi ism ro'yxatda yo'q — ogohlantirish va taklif (avtomatik bog'lanmaydi)
     const E = `Abduraximova Oyshaxon${sfx}`;
     const r7 = await sync.run({ rows: [mk(E, { p: '', g: '' })], attendance: { [`Abduraximova Oishaxon${sfx}`]: { '2026-11': [{ group: '8-guruh', d: [17, 19] }] } }, dryRun: true });
