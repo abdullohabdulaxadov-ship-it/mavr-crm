@@ -484,9 +484,10 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                 if (refs.length) { V.skipped.push({ name, entry: P(e), reason: `bu to'lov bo'yicha qaytarish so'rovi bor (${refs.map(x => x.state).join(', ')}) — storno mumkin emas, kassada ko'rib chiqiladi` }); return; }
             }
             // Rahbar: faqat kassa jurnalidan TASHQARI import yozuvi (kassa operatsiyasi, cheki, qaytarish so'rovi yo'q) bekor qilinadi
+            const { rows: [cjt] } = await client.query(`SELECT to_regclass('study_cash_operations') IS NOT NULL AS ops, to_regclass('study_receipts') IS NOT NULL AS rec`);
             const { rows: [cj] } = await client.query(`SELECT
-                (SELECT string_agg(kind, ',') FROM study_cash_operations WHERE ledger_id = $1) AS ops,
-                (SELECT string_agg(id::text, ',') FROM study_receipts WHERE payment_ledger_id = $1) AS receipts`, [e.id]);
+                ${cjt.ops ? `(SELECT string_agg(kind, ',') FROM study_cash_operations WHERE ledger_id = $1)` : 'NULL::text'} AS ops,
+                ${cjt.rec ? `(SELECT string_agg(id::text, ',') FROM study_receipts WHERE payment_ledger_id = $1)` : 'NULL::text'} AS receipts, $1::bigint AS _id`, [e.id]);
             const allow = allowJournaled.get(String(e.id));
             const allowOk = allow && allow.name.trim() === name && Number(allow.amount) === Number(e.amount) && allow.date === e.date;
             if ((cj.ops || cj.receipts) && allow && !allowOk) {

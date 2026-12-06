@@ -296,9 +296,10 @@ function createService({ pool, groups }) {
                 courses: Array.isArray(normalizedSettings.courses)
                     ? normalizedSettings.courses.filter(c => c && typeof c === 'object') : [] };
             const visibleGroupIds = [...new Set([...memberships, ...trials].map(member => member.group_id))];
-            const { rows: ledger } = visibleGroupIds.length ? await client.query(`SELECT id::text, student_id, group_id, member_id,
-                kind, amount::text, period_index, date::text, voided_at FROM study_ledger
-                WHERE student_id = ANY($1::text[]) AND group_id = ANY($2::text[])`, [ids, visibleGroupIds]) : { rows: [] };
+            const PA = await require('./paymentAttribution').attribution(client); // 2+6 to'lov atributi — samarali guruh/a'zolik
+            const { rows: ledger } = visibleGroupIds.length ? await client.query(`SELECT l.id::text, l.student_id, ${PA.group()} AS group_id, ${PA.member()} AS member_id,
+                l.kind, l.amount::text, l.period_index, l.date::text, l.voided_at FROM study_ledger l${PA.join()}
+                WHERE l.student_id = ANY($1::text[]) AND ${PA.group()} = ANY($2::text[])`, [ids, visibleGroupIds]) : { rows: [] };
             const { rows: notes } = ids.length ? await client.query(`SELECT DISTINCT ON (student_id)
                 id::text, student_id, text, actor, created_at FROM study_group_events
                 WHERE student_id = ANY($1::text[])

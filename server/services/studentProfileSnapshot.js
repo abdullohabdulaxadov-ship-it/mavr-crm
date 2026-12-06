@@ -65,8 +65,9 @@ function createReader({ pool, groups, scopedBalance, timestamp, validateQuick, l
             const ids = [...groupMap.keys()], teacherIds = [...new Set([...groupMap.values(), ...trialRows.map(t => t.group_data)].flatMap(g => [g.teacherId, g.secondTeacherId]).filter(Boolean))];
             const { rows: teachers } = await client.query('SELECT id,name FROM hr_employees WHERE id=ANY($1::text[])', [teacherIds]);
             const names = new Map(teachers.map(t => [t.id, t.name]));
-            const { rows: ledger } = await client.query(`SELECT id::text,student_id,group_id,member_id,kind,amount::text,period_index,date::text,voided_at
-                FROM study_ledger WHERE student_id=$1 AND group_id=ANY($2::text[])`, [studentId, ids]);
+            const PA = await require('./paymentAttribution').attribution(client); // 2+6 to'lov atributi — samarali guruh/a'zolik
+            const { rows: ledger } = await client.query(`SELECT l.id::text,l.student_id,${PA.group()} AS group_id,${PA.member()} AS member_id,l.kind,l.amount::text,l.period_index,l.date::text,l.voided_at
+                FROM study_ledger l${PA.join()} WHERE l.student_id=$1 AND ${PA.group()}=ANY($2::text[])`, [studentId, ids]);
             const { rows: marks } = await client.query(`SELECT group_id,date::text,status FROM study_attendance
                 WHERE student_id=$1 AND group_id=ANY($2::text[]) AND date BETWEEN $3::date AND $4::date`, [studentId, ids, bounds.start, bounds.end]);
             const { rows: [note] } = await client.query(`SELECT id::text,text,actor,created_at FROM study_group_events

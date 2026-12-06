@@ -134,8 +134,10 @@ async function closeLinkedLeadIfEligible(client, student, user, today, expectedG
     if (members.length > 500) return { closed: false, reason: 'MEMBERSHIP_REVIEW' };
     const selected = members.find(m => m.group_id === expectedGroupId && m.status === 'active');
     if (!selected) return { closed: false, reason: 'MEMBERSHIP_REVIEW' };
-    const { rows: ledger } = await client.query(`SELECT member_id,group_id,kind,amount::text,voided_at
-        FROM study_ledger WHERE student_id=$1 AND date<=$2::date ORDER BY id`, [student.id, today]);
+    // to'lov atributi (2+6 sinxroni): samarali guruh/a'zolik — CRM balansi bilan bir xil
+    const PA = await require('./paymentAttribution').attribution(client);
+    const { rows: ledger } = await client.query(`SELECT ${PA.member()} AS member_id,${PA.group()} AS group_id,l.kind,l.amount::text,l.voided_at
+        FROM study_ledger l${PA.join()} WHERE l.student_id=$1 AND l.date<=$2::date ORDER BY l.id`, [student.id, today]);
     const memberKeys = new Set(members.map(m => `${m.id}\u0000${m.group_id}`));
     if (ledger.some(e => !e.voided_at && !memberKeys.has(`${e.member_id}\u0000${e.group_id}`)))
         return { closed: false, reason: 'UNMATCHED_LEDGER_REVIEW' };
@@ -187,8 +189,9 @@ function createService({ pool, enabled = false, now = () => new Date(), upsertLe
             const { rows: members } = await client.query(`SELECT m.id,m.group_id,m.status,m.data AS member_data,g.data AS group_data FROM study_group_members m
                 JOIN study_groups g ON g.id=m.group_id WHERE m.student_id=$1 AND g.deleted_at IS NULL ORDER BY m.group_id,m.id LIMIT 501`, [studentId]);
             if (members.length > 500) throw error('Guruhlar ro‘yxati qo‘lda tekshirilishi kerak', 409, 'MEMBERSHIP_REVIEW');
-            const { rows: ledger } = await client.query(`SELECT member_id,group_id,kind,amount::text,voided_at FROM study_ledger
-                WHERE student_id=$1 AND member_id=ANY($2::text[]) AND date<=$3::date ORDER BY id`, [studentId, members.map(m => m.id), today]);
+            const PA = await require('./paymentAttribution').attribution(client);
+            const { rows: ledger } = await client.query(`SELECT ${PA.member()} AS member_id,${PA.group()} AS group_id,l.kind,l.amount::text,l.voided_at FROM study_ledger l${PA.join()}
+                WHERE l.student_id=$1 AND ${PA.member()}=ANY($2::text[]) AND l.date<=$3::date ORDER BY l.id`, [studentId, members.map(m => m.id), today]);
             const memberships = members.map(m => {
                 const balance = membershipBalance(ledger.filter(e => e.member_id === m.id && e.group_id === m.group_id), student.extra_data);
                 const statusKnown = ['active', 'frozen', 'archived'].includes(m.status);
@@ -244,8 +247,9 @@ function createService({ pool, enabled = false, now = () => new Date(), upsertLe
                 if (!stored.result) throw error('To‘lov so‘rovi hali yakunlanmagan', 409, 'INTENT_PENDING');
                 await client.query('COMMIT'); return stored.result;
             }
-            const { rows: before } = await client.query(`SELECT kind,amount::text,voided_at FROM study_ledger
-                WHERE student_id=$1 AND group_id=$2 AND member_id=$3 AND date<=$4::date ORDER BY id`, [studentId, group.id, member.id, today]);
+            const PA = await require('./paymentAttribution').attribution(client);
+            const { rows: before } = await client.query(`SELECT l.kind,l.amount::text,l.voided_at FROM study_ledger l${PA.join()}
+                WHERE l.student_id=$1 AND ${PA.group()}=$2 AND ${PA.member()}=$3 AND l.date<=$4::date ORDER BY l.id`, [studentId, group.id, member.id, today]);
             const balanceOf = entries => membershipBalance(entries, student.extra_data);
             const balanceBefore = balanceOf(before);
             if (member.status === 'archived' && (operation!=='payment' || balanceBefore.amount === null || balanceBefore.amount >= 0 || input.amount > -balanceBefore.amount)) {

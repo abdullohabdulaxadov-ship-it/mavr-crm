@@ -212,9 +212,10 @@ function createService({ pool, groups }) {
             await client.query("SET LOCAL statement_timeout = '10s'");
             const { rows: [student] } = await client.query('SELECT id FROM students WHERE id=$1', [studentId]);
             if (!student) throw fail('Talaba topilmadi', 404);
-            const { rows } = await client.query(`SELECT l.id::text,l.student_id,l.group_id,
+            const PA = await require('./paymentAttribution').attribution(client); // 2+6 to'lov atributi — samarali guruh
+            const { rows } = await client.query(`SELECT l.id::text,l.student_id,${PA.group()} AS group_id,
                     g.data->>'name' AS group_name,l.kind,l.amount::text,l.date::text,l.voided_at
-                FROM study_ledger l LEFT JOIN study_groups g ON g.id=l.group_id
+                FROM study_ledger l${PA.join()} LEFT JOIN study_groups g ON g.id=${PA.group()}
                 WHERE l.student_id=$1 AND ($2::bigint IS NULL OR l.id<$2::bigint)
                 ORDER BY l.id DESC LIMIT $3`, [studentId, before, limit + 1]);
             const items = rows.slice(0, limit).map(row => {

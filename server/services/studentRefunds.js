@@ -71,6 +71,12 @@ function createService({ pool, enabled = false, now = () => new Date() }) {
         const { rows: [managed] } = await client.query(`SELECT o.ledger_id FROM study_cash_operations o
             JOIN study_receipts r ON r.payment_ledger_id=o.ledger_id WHERE o.ledger_id=$1 AND o.kind='payment'`, [originalId]);
         if (!managed) throw fail('Tarixiy to‘lovning avvalgi qaytarishlari aniq bog‘lanmagan. Qo‘lda solishtiring.', 409, 'RECONCILIATION_REQUIRED');
+        // 2+6 to'lov atributi: hisobotda boshqa guruhga hisoblanadigan to'lov — qaytarish va maosh tekshiruvi guruhi aniq emas
+        const PA = await require('./paymentAttribution').attribution(client);
+        if (PA.on) {
+            const { rows: [attr] } = await client.query('SELECT group_id FROM study_payment_attribution WHERE ledger_id=$1', [originalId]);
+            if (attr) throw fail('Bu to‘lov 2+6 sinxroni bilan boshqa guruhga atribut qilingan — qaytarishdan oldin rahbarga murojaat qiling', 409, 'ATTRIBUTED_PAYMENT_REVIEW');
+        }
         const { rows: [actor] } = await client.query('SELECT id,name FROM users WHERE id=$1', [user.id]);
         if (!actor) throw fail('CRM akkaunti topilmadi', 401);
         return { student, group, member, original, actor };

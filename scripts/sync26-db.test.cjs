@@ -663,6 +663,28 @@ test("Qaror (01:30): to'lov o'quvchi bilan — import arxivlagan a'zolikdan hozi
     const sgm = require('../server/services/studyGroups');
     const bal = await sgm.getMemberLedger(Q.g, Q.m, { role: 'admin', id: 'sinov' });
     assert.ok(bal.entries.some(x => x.id === iq && x.groupId === Q.g && x.memberId === Q.m), "a'zolik ko'rinishida to'lov joriy guruhda");
+    // QA (460d193): kassa (studentCash.options) a'zolik balansi atributni oladi — Jamoa kassasida ikkinchi marta pul olinmasin
+    { const { rows: [t9] } = await pool.query(`SELECT data FROM json_data WHERE key = 'task9Cash'`);
+      await pool.query(`INSERT INTO json_data (key, data) VALUES ('task9Cash', '{"enabled":true}'::jsonb) ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data`);
+      try {
+        const [admin] = await K.q(`SELECT id FROM users WHERE role = 'admin' LIMIT 1`);
+        const cash = require('../server/services/studentCash').createService({ pool, enabled: true });
+        const opt = await cash.options(Q.s, { id: admin.id, role: 'admin' });
+        const cur = opt.memberships.find(m => m.memberId === Q.m), old = opt.memberships.find(m => m.memberId === Qa.m);
+        const { membershipBalance } = require('../server/services/studentCash');
+        const { rows: eff } = await pool.query(`SELECT COALESCE(a.member_id,l.member_id) AS member_id, COALESCE(a.group_id,l.group_id) AS group_id, l.kind, l.amount::text, l.voided_at
+            FROM study_ledger l LEFT JOIN study_payment_attribution a ON a.ledger_id = l.id WHERE l.student_id = $1 ORDER BY l.id`, [Q.s]);
+        const { rows: [st] } = await pool.query('SELECT extra_data FROM students WHERE id = $1', [Q.s]);
+        assert.deepStrictEqual(cur.balance.amount, membershipBalance(eff.filter(e => e.member_id === Q.m), st.extra_data).amount, 'joriy a\'zolik — samarali balans');
+        assert.deepStrictEqual(old.balance.amount, membershipBalance(eff.filter(e => e.member_id === Qa.m), st.extra_data).amount, 'arxiv a\'zolik — atributli to\'lovsiz');
+        // atributli to'lovga qaytarish — 409
+        const rs = require('../server/services/studentRefunds').createService({ pool, enabled: true });
+        await assert.rejects(rs.request(Q.s, { originalPaymentId: iq, amount: 1000, reason: 'sinov qaytarish' }, require('crypto').randomUUID(), { id: admin.id, role: 'admin' }),
+            e => e.status === 409 && e.code === 'ATTRIBUTED_PAYMENT_REVIEW', 'atributli to\'lovga qaytarish — avval rahbarga');
+      } finally {
+        if (t9) await pool.query(`UPDATE json_data SET data = $1::jsonb WHERE key = 'task9Cash'`, [JSON.stringify(t9.data)]);
+        else await pool.query(`DELETE FROM json_data WHERE key = 'task9Cash'`);
+      } }
     const led = await K.q(`SELECT group_id, member_id, amount::int a FROM study_ledger WHERE student_id = $1 AND kind = 'payment' ORDER BY id`, [M.s]);
     assert.deepStrictEqual(led.map(x => [x.group_id === M.g ? 'A8' : 'A6', x.member_id === M.m ? 'joriy' : x.member_id === Ma.m ? 'import-arxiv' : 'boshqa', x.a]),
         [['A8', 'joriy', 660000], ['A6', 'boshqa', 400000]]);
