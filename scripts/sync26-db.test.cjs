@@ -289,7 +289,7 @@ test("QA-6: o'quvchi faqat lid bog'lanishi yoki studentLinks orqali (S4, S5, S7,
     assert.strictEqual(r5.changes.payments, 0);
     // studentLinks noto'g'ri — 400 (boshqa ism / boshqa lidga bog'langan)
     await assert.rejects(sync.run({ rows: [mk(`Boshqa Odamjon${sfx}`, ph())], studentLinks: { [`Boshqa Odamjon${sfx}`]: s5 } }), e => e.status === 400);
-    await assert.rejects(sync.run({ rows: [mk(`Lidsizova Kamola${sfx}x`, ph())], studentLinks: { [`Lidsizova Kamola${sfx}x`]: s4 } }), e => e.status === 400 && /boshqa lidga/.test(e.message));
+    await assert.rejects(sync.run({ rows: [mk(`Lidsizova Kamola${sfx}x`, ph())], studentLinks: { [`Lidsizova Kamola${sfx}x`]: s4 } }), e => e.status === 400 && /boshqa 2\+6 lidga/.test(e.message));
     // S7: egizaklar links bilan — ikkinchisiga birinchining o'quvchisi tanlanmaydi, alohida o'quvchi yaratiladi
     const t1 = `Egizakova Munira${sfx}`, t2 = `Egizakova Munisa${sfx}`, p7 = ph();
     await sync.run({ rows: [mk(t1, p7)], dryRun: false });
@@ -315,4 +315,78 @@ test("QA-6: o'quvchi faqat lid bog'lanishi yoki studentLinks orqali (S4, S5, S7,
     await sync.run({ rows: [mk(n8, p8, { g: '' })], links: { [n8]: l8 }, dryRun: false });
     const r8 = await sync.run({ rows: [mk(n8, p8, { g: '' })], dryRun: false });
     assert.strictEqual(r8.ambiguous.length, 0, JSON.stringify(r8.ambiguous)); assert.strictEqual(r8.totalChanges, 0);
+});
+
+test("QA-7: B1 lidda o'quvchi bor, B2 boshqa lidga bog'langan nomzod, O1 qisqa ism, O2 leadRef faqat qo'llanganda, O3 boshqa til va ketgan", async () => {
+    const sfx = String(Date.now()).slice(-5).replace(/\d/g, d => 'klmnoprstu'[d]);
+    let seq = 0; const ph = () => `94${String(Date.now()).slice(-5)}${String(seq++).padStart(2, '0')}`;
+    const mk = (n, p, extra = {}) => ({ n, p, src: 'Sinov', mg: '', reg: '10.11.2026', conf: '11.11.2026', st: "To'lov qildi",
+        pays: [{ month: '2026-11', amount: 660000, date: '18.11.2026' }], start: '16.11.2026', g: '8-guruh', ...extra });
+    const q = async (s, a) => (await pool.query(s, a)).rows;
+    const n = async (s, a) => Number((await q(s, a))[0].n);
+    const a8 = (await q(`SELECT id FROM study_groups WHERE data->>'name' = 'A8' AND deleted_at IS NULL`))[0].id;
+    const a9 = (await q(`SELECT id FROM study_groups WHERE data->>'name' = 'A9' AND deleted_at IS NULL`))[0].id;
+    const addStudent = (id, name, phone, extra = {}) => pool.query(`INSERT INTO students (id, name, phone, extra_data) VALUES ($1,$2,$3,$4::jsonb)`, [id, name, phone ? `+998${phone}` : '', JSON.stringify(extra)]);
+    const addLead = (id, name, phone, extra = {}, lang = 'english') => { const { status = 'qaror-jarayonida', ...ex } = extra; return pool.query(`INSERT INTO leads (id, name, phone, phone2, email, source, language, date, status, lead_type, comments, attachments, created_at, updated_at, extra_data)
+        VALUES ($1,$2,$3,'','','Sinov',$4,'2026-11-01',$5,'','[]','[]',now(),now(),$6::jsonb)`, [id, name, `+998${phone}`, lang, status, JSON.stringify(ex)]); };
+    const addMem = (sid, gid) => pool.query(`INSERT INTO study_group_members (id, group_id, student_id, status, start_date, data) VALUES ($1,$2,$3,'active','2026-11-16','{}'::jsonb)`, [`m_${sid}`, gid, sid]);
+    const pays = sid => n(`SELECT count(*) n FROM study_ledger WHERE student_id=$1 AND kind='payment'`, [sid]);
+    // B1: lidda S1 (A8, to'lagan) bor; studentLinks → S2 — 400, hech narsa yozilmaydi
+    { const p = ph(), nm = `Juftov Bekzod${sfx}`, L = `l_b1${sfx}`, s1 = `s_b1a${sfx}`, s2 = `s_b1b${sfx}`;
+        await addLead(L, nm, p, { program: '2+6', twoSixStatus: "To'lov qildi", activeStudentId: s1 });
+        await addStudent(s1, nm, p, { leadRef: { id: L, lang: 'english' } }); await addMem(s1, a8);
+        await pool.query(`INSERT INTO study_ledger (student_id, group_id, member_id, kind, amount, date, method, created_by) VALUES ($1,$2,$3,'payment',660000,'2026-11-18','cash','Kassir')`, [s1, a8, `m_${s1}`]);
+        await addStudent(s2, nm, p, {});
+        await assert.rejects(sync.run({ rows: [mk(nm, p)], studentLinks: { [nm]: s2 }, dryRun: false }), e => e.status === 400 && /allaqachon boshqa o'quvchi/.test(e.message));
+        assert.deepStrictEqual([await pays(s1), await pays(s2), await n(`SELECT count(*) n FROM study_group_members WHERE student_id=$1`, [s2])], [1, 0, 0]); }
+    // B2: o'quvchi eski (2+6 bo'lmagan) ingliz lidiga bog'langan — noaniq, yangi o'quvchi yo'q; studentLinks bilan — eski leadRef saqlanadi
+    { const p = ph(), nm = `Eskilid Nodira${sfx}`, Lo = `l_b2o${sfx}`, Ln = `l_b2n${sfx}`, s = `s_b2${sfx}`;
+        await addLead(Lo, nm, p, { activeStudentId: s, status: 'tolov-yopildi' });
+        await addStudent(s, nm, p, { leadRef: { id: Lo, lang: 'english' } }); await addMem(s, a8);
+        await pool.query(`INSERT INTO study_ledger (student_id, group_id, member_id, kind, amount, date, method, created_by) VALUES ($1,$2,$3,'payment',660000,'2026-11-18','cash','Kassir')`, [s, a8, `m_${s}`]);
+        await addLead(Ln, nm, p, { program: '2+6', twoSixStatus: 'Tasdiqlandi' });
+        const r = await sync.run({ rows: [mk(nm, p)], dryRun: true });
+        assert.ok(r.ambiguous.some(x => x.name === nm && /boshqa lidga bog'langan: lid #l_b2o/.test(x.candidates.join())), JSON.stringify(r.ambiguous));
+        assert.strictEqual(r.changes.studentsCreated + r.changes.payments + r.changes.membersCreated, 0);
+        const ra = await sync.run({ rows: [mk(nm, p)], studentLinks: { [nm]: s }, dryRun: false });
+        assert.strictEqual(ra.changes.studentsCreated, 0); assert.strictEqual(ra.changes.payments, 0); assert.strictEqual(ra.changes.studentsLinked, 1);
+        const ex = (await q(`SELECT extra_data FROM students WHERE id=$1`, [s]))[0].extra_data;
+        assert.strictEqual(ex.leadRef.id, Lo, 'eski bog\'lanish saqlandi'); assert.strictEqual(ex.twoSixLeadRef.id, Ln);
+        assert.ok(await n(`SELECT count(*) n FROM lead_audit WHERE lead_id=$1 AND snapshot->>'field' = 'student.twoSixLeadRef'`, [Ln]) === 1);
+        assert.strictEqual((await sync.run({ rows: [mk(nm, p)], dryRun: false })).totalChanges, 0, 'keyingi ishga studentLinks shart emas');
+        // boshqa 2+6 lidga bog'langan o'quvchi — 400
+        const nm2 = `Ikkinchi Nodira${sfx}`;
+        await assert.rejects(sync.run({ rows: [mk(nm, ph())], links: { [nm]: 'new' }, studentLinks: { [nm]: s } }), e => e.status === 400 && /boshqa 2\+6 lidga/.test(e.message)); void nm2; }
+    // O1: «Kamola» vs «Qisqaismova Kamola» bir telefon, A8 — noaniq; «Karimov» (faqat familiya) — har qanday aka-ukaga mos emas
+    { const p = ph(), nm = `Qisqaismova Kamola${sfx}`, s = `s_o1${sfx}`;
+        await addStudent(s, `Kamola${sfx}`, p, {}); await addMem(s, a8);
+        const r = await sync.run({ rows: [mk(nm, p)], dryRun: true });
+        assert.ok(r.ambiguous.some(x => x.name === nm), JSON.stringify(r.ambiguous)); assert.strictEqual(r.changes.studentsCreated, 0);
+        const p2 = ph(), sk = `s_o1k${sfx}`;
+        await addStudent(sk, `Karimovv${sfx}`, p2, {});
+        await assert.rejects(sync.run({ rows: [mk(`Karimovv${sfx} Jasur`, p2)], studentLinks: { [`Karimovv${sfx} Jasur`]: sk } }), e => e.status === 400); }
+    // O2: yopilgan lid va guruh ziddiyatida leadRef yozilmaydi
+    { const p = ph(), nm = `Yopiqova Sabina${sfx}`, L = `l_o2${sfx}`, s = `s_o2${sfx}`;
+        await addLead(L, nm, p, { program: '2+6', twoSixStatus: 'Tasdiqlandi', status: 'muvaffaqiyatsiz-sotuv' });
+        await addStudent(s, nm, p, {});
+        const r = await sync.run({ rows: [mk(nm, p)], studentLinks: { [nm]: s }, dryRun: false });
+        assert.strictEqual(r.changes.studentsLinked, 0);
+        assert.strictEqual((await q(`SELECT extra_data->'leadRef' r FROM students WHERE id=$1`, [s]))[0].r, null);
+        const p2 = ph(), nm2 = `Boshqaguruh Zarina${sfx}`, s2 = `s_o2b${sfx}`;
+        await addStudent(s2, nm2, p2, {}); await addMem(s2, a9);
+        const r2 = await sync.run({ rows: [mk(nm2, p2)], studentLinks: { [nm2]: s2 }, dryRun: false });
+        assert.ok(r2.conflicts.some(c => c.kind === 'guruh')); assert.strictEqual(r2.changes.studentsLinked, 0);
+        assert.strictEqual((await q(`SELECT extra_data->'leadRef' r FROM students WHERE id=$1`, [s2]))[0].r, null); }
+    // O3: rus lidiga bog'langan — noaniq (bog'lanmagan deb ko'rsatilmaydi), studentLinks bilan leadRef ustidan yozilmaydi; ketgan — 400
+    { const p = ph(), nm = `Ruscha Malika${sfx}`, Lr = `l_o3r${sfx}`, s = `s_o3${sfx}`;
+        await addLead(Lr, nm, p, { activeStudentId: s }, 'russian');
+        await addStudent(s, nm, p, { leadRef: { id: Lr, lang: 'russian' } });
+        const r0 = await sync.run({ rows: [mk(nm, p)], dryRun: true });
+        assert.ok(r0.ambiguous.some(x => /russian/.test(x.candidates.join())), JSON.stringify(r0.ambiguous));
+        await sync.run({ rows: [mk(nm, p)], studentLinks: { [nm]: s }, dryRun: false });
+        const ex = (await q(`SELECT extra_data FROM students WHERE id=$1`, [s]))[0].extra_data;
+        assert.strictEqual(ex.leadRef.id, Lr); assert.ok(ex.twoSixLeadRef?.id);
+        const s2 = `s_o3l${sfx}`, nm2 = `Ketganova Shoira${sfx}`, p2 = ph();
+        await addStudent(s2, nm2, p2, { status: 'left' });
+        await assert.rejects(sync.run({ rows: [mk(nm2, p2)], studentLinks: { [nm2]: s2 } }), e => e.status === 400 && /faol emas/.test(e.message)); }
 });

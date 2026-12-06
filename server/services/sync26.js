@@ -14,7 +14,7 @@ const { pool } = require('../db');
 const db = require('../db');
 const sg = require('./studyGroups');
 const receiptSnapshot = require('./receiptSnapshot');
-const { norm, sameNameStrict: sameName, sameNameStrict: sameNameStrictFn, nameRelated, nameCovers, p9, groupNameFor } = require('./twoSixNames');
+const { norm, lev, sameNameStrict: sameName, sameNameStrict: sameNameStrictFn, nameRelated, nameCovers, p9, groupNameFor } = require('./twoSixNames');
 
 const PRICE = 660000;
 const ACTOR = '2+6 jadvalidan sinxron';
@@ -117,7 +117,7 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
     const nowHm = nowHmTashkent();
     const lessonOver = (g, d) => d < T || (d === T && (!g.timeStart || (sg.addMinutes(g.timeStart, Number(g.duration) || 90) || '99:99') <= nowHm));
     const R = { dryRun, committed: false, asOf, actor: actorName,
-        changes: { leadsCreated: 0, leadsUpdated: 0, studentsCreated: 0, membersCreated: 0, charges: 0, payments: 0, paymentSum: 0,
+        changes: { leadsCreated: 0, leadsUpdated: 0, studentsCreated: 0, studentsLinked: 0, membersCreated: 0, charges: 0, payments: 0, paymentSum: 0,
             leadStage: 0, attendanceAdded: 0, attendanceUpdated: 0 },
         conflicts: [], ambiguous: [], skipped: [], warnings: [], errors: [], students: [] };
     const conflict = (name, kind, detail) => R.conflicts.push({ name, kind, ...detail });
@@ -139,6 +139,10 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
         const groupById = new Map([...groups.values()].map(g => [g.id, g]));
         const { rows: leadRows } = await client.query("SELECT * FROM leads WHERE deleted_at IS NULL AND language = 'english'");
         const leads = leadRows.map(leadJson);
+        // O'quvchi egaligi uchun BARCHA tillardagi lidlar (rus, PMT va h.k.)
+        const { rows: allLeadRows } = await client.query("SELECT id, name, language, status, extra_data FROM leads WHERE deleted_at IS NULL");
+        const allLeads = allLeadRows.map(r => ({ ...(r.extra_data || {}), id: r.id, name: r.name, language: r.language, status: r.status }));
+        const allLeadById = new Map(allLeads.map(l => [l.id, l]));
         const { rows: students } = await client.query('SELECT id, name, phone, extra_data FROM students');
         const { rows: memRows } = await client.query(`SELECT m.*, s.name AS student_name, s.phone AS student_phone
             FROM study_group_members m JOIN students s ON s.id = m.student_id`);
@@ -193,8 +197,20 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
         };
         // Lidga biriktirilgan o'quvchi jadval qatoridagi odammi (to'liq ism yoki telefon)
         // to'liq ism mos, yoki telefon mos + ism yaqin va qisqa ismning har so'zi mos (aka-uka bitta telefonda — mos emas)
-        const studentFits = (st, r) => sameName(st.name, r.n) || (p9(r.p).length === 9 && p9(st.phone) === p9(r.p) && nameRelated(st.name, r.n) && nameCovers(st.name, r.n));
-        const linkedStudentsOf = l => students.filter(x => x.id === l.activeStudentId || x.extra_data?.leadRef?.id === l.id);
+        // Telefon orqali moslashda bitta so'zli ism faqat jadvaldagi ISM (familiyadan keyingi so'z) bo'lsa qabul qilinadi:
+        // «Abubakir» ↔ «Dostonjonov Abubakir» — ha; «Karimov» ↔ «Karimov Jasur» (har qanday aka-uka) — yo'q.
+        const singleOk = (st, r) => { const A = norm(st.name); if (A.length !== 1) return true; const R2 = norm(r.n).slice(1);
+            return R2.some(y => y.startsWith(A[0]) || A[0].startsWith(y) || (A[0].length >= 3 && y.length >= 3 && lev(A[0], y) <= Math.max(1, Math.floor(Math.max(A[0].length, y.length) / 5)))); };
+        const studentFits = (st, r) => sameName(st.name, r.n) || (p9(r.p).length === 9 && p9(st.phone) === p9(r.p) && nameRelated(st.name, r.n) && nameCovers(st.name, r.n) && singleOk(st, r));
+        const inactive = st => ['left', 'archived', 'deleted'].includes(String(st.extra_data?.status || ''));
+        const linkedStudentsOf = l => students.filter(x => x.id === l.activeStudentId || x.extra_data?.leadRef?.id === l.id || x.extra_data?.twoSixLeadRef?.id === l.id);
+        // O'quvchining egasi bo'lgan lidlar (barcha tillar): activeStudentId, leadRef, twoSixLeadRef
+        const ownersOf = st => {
+            const ids = new Set(allLeads.filter(l => l.activeStudentId === st.id).map(l => l.id));
+            for (const ref of [st.extra_data?.leadRef?.id, st.extra_data?.twoSixLeadRef?.id]) if (ref && allLeadById.has(ref)) ids.add(ref);
+            return [...ids].map(i => allLeadById.get(i));
+        };
+        const ownerLabel = l => `lid #${l.id}, «${l.name}» (${l.language}${is26(l) ? ', 2+6' : ''})`;
         const foreignStudent = (l, r) => linkedStudentsOf(l).find(st => !studentFits(st, r));
         // links tekshiruvi (400): lid bor, ingliz/2+6, telefon yoki ism mos, biriktirilgan o'quvchisi shu odam, bitta lid — bitta qator
         const linkErrors = [];
@@ -223,11 +239,10 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
         for (const [r, m] of matches) if (m.lead && claims.get(m.lead.id).length > 1 && m.via !== 'jadval kaliti' && m.via !== "qo'lda bog'lash")
             matches.set(r, { ambiguous: [`${m.lead.name} (bir nechta qator da'vo qiladi: ${claims.get(m.lead.id).join(', ')})`] });
         const findLead = r => matches.get(r);
+        const claimedLeadIds = new Set([...matches.values()].filter(m => m.lead).map(m => m.lead.id));
         // O'quvchi faqat moslangan lidning o'z bog'lanishi orqali (activeStudentId / leadRef) yoki rahbar tasdig'i
         // (studentLinks) bilan topiladi. Telefon/guruh bo'yicha avtomatik qidiruv yo'q: lid bog'lanmagan, lekin mos
         // o'quvchi bo'lsa — noaniq (rahbar studentLinks bilan tasdiqlaydi), aks holda yangi o'quvchi yaratiladi.
-        const leadIds = new Set(leads.map(l => l.id));
-        const linkedToLead = st => leads.find(l => l.activeStudentId === st.id) || (st.extra_data?.leadRef?.id && leadIds.has(st.extra_data.leadRef.id) ? leads.find(l => l.id === st.extra_data.leadRef.id) : null);
         const findStudent = (r, lead, group) => {
             const nm = String(r.n).trim();
             if (studentLinks[nm]) return students.find(x => x.id === studentLinks[nm]);
@@ -239,11 +254,18 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                 if (usedStudent.has(s.id)) { R.ambiguous.push({ name: nm, kind: "o'quvchi", candidates: [`${s.name} (boshqa qatorda ishlatilgan)`] }); return { ambiguous: true }; }
                 return s;
             }
+            // Lidda o'quvchi yo'q: qatorga mos (studentFits) va telefoni mos yoki shu guruhda bo'lgan har qanday o'quvchi — noaniq.
+            // Istisno: shu sinxronda boshqa qatorga moslangan 2+6 lidning o'quvchisi (egizak) — u boshqa odam.
             const k = p9(r.p);
             const inGroup = new Set(group ? members.filter(m => m.group_id === group.id).map(m => m.student_id) : []);
-            const cands = students.filter(st => sameName(st.name, nm) && ((k.length === 9 && p9(st.phone) === k) || inGroup.has(st.id)) && !linkedToLead(st));
+            const claimedByOther = st => ownersOf(st).some(o => is26(o) && claimedLeadIds.has(o.id) && o.id !== lead.id);
+            const cands = students.filter(st => studentFits(st, r) && ((k.length === 9 && p9(st.phone) === k) || inGroup.has(st.id)) && !claimedByOther(st));
             if (cands.length) {
-                R.ambiguous.push({ name: nm, kind: "o'quvchi", candidates: cands.map(c => `${c.name} (${c.id}) — lidga bog'lanmagan; tasdiqlash: studentLinks`) });
+                R.ambiguous.push({ name: nm, kind: "o'quvchi", candidates: cands.map(c => {
+                    const own = ownersOf(c);
+                    const note = inactive(c) ? "ketgan (status: " + c.extra_data.status + ")" : own.length ? `boshqa lidga bog'langan: ${own.map(ownerLabel).join('; ')}` : "lidga bog'lanmagan";
+                    return `${c.name} (${c.id}) — ${note}; tasdiqlash: studentLinks`;
+                }) });
                 return { ambiguous: true };
             }
             return null;
@@ -255,8 +277,14 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
             const st = students.find(x => x.id === v);
             if (!st) { slErrors.push(`«${nm}» → ${v}: o'quvchi topilmadi`); continue; }
             if (!studentFits(st, r)) slErrors.push(`«${nm}» → ${st.name}: ism to'liq mos emas (yoki telefon + ism yaqin emas)`);
-            const owner = linkedToLead(st); const mine = matches.get(r)?.lead;
-            if (owner && (!mine || owner.id !== mine.id)) slErrors.push(`«${nm}» → ${st.name}: o'quvchi boshqa lidga (${owner.name}) bog'langan`);
+            if (inactive(st)) slErrors.push(`«${nm}» → ${st.name}: o'quvchi faol emas (status: ${st.extra_data.status})`);
+            const mine = matches.get(r)?.lead;
+            // boshqa 2+6 lidga bog'langan — yo'q; boshqa tildagi/2+6 bo'lmagan lidga bog'langan — ruxsat (eski bog'lanish saqlanadi)
+            const own26 = ownersOf(st).filter(o => is26(o) && (!mine || o.id !== mine.id));
+            if (own26.length) slErrors.push(`«${nm}» → ${st.name}: o'quvchi boshqa 2+6 lidga bog'langan — ${own26.map(ownerLabel).join('; ')}`);
+            // B1: moslangan lidda allaqachon boshqa o'quvchi bor
+            if (mine) { const already = linkedStudentsOf(mine).filter(x => x.id !== v);
+                if (already.length) slErrors.push(`«${nm}» → ${st.name}: lidga allaqachon boshqa o'quvchi bog'langan — ${already.map(x => `${x.name} (${x.id})`).join(', ')}`); }
             slUse.set(v, [...(slUse.get(v) || []), nm]);
         }
         for (const [v, names] of slUse) if (names.length > 1) slErrors.push(`${v}: bitta o'quvchi bir nechta qatorga — ${names.join(', ')}`);
@@ -332,11 +360,6 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
             // ---- O'quvchi
             let student = findStudent(r, lead, group);
             if (student?.ambiguous) { out.actions.push("o'quvchi noaniq — tegilmadi"); continue; }
-            if (student && studentLinks[name] && student.extra_data?.leadRef?.id !== lead.id) {
-                await client.query(`UPDATE students SET extra_data = extra_data || $2::jsonb WHERE id = $1`, [student.id, JSON.stringify({ leadRef: { id: lead.id, lang: 'english' }, program: '2+6' })]);
-                student.extra_data = { ...(student.extra_data || {}), leadRef: { id: lead.id, lang: 'english' } };
-                R.changes.leadsUpdated++; out.actions.push("o'quvchi lidga bog'landi (studentLinks)");
-            }
             const linkedStudent = student && members.some(x => x.student_id === student.id && x.group_id === group.id);
             // Qo'lda «muvaffaqiyatsiz»ga o'tkazilgan lid qayta ochilmaydi (o'quvchi/a'zolik/to'lov yaratilmaydi)
             if (isClosed(lead) && !linkedStudent) {
@@ -411,6 +434,19 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                     [student.id, group.id, mid, sg.effectivePrice(memberObj, PRICE, period.date), period.periodIndex, period.date, `${group.name} — ${period.periodIndex + 1}-davr (2+6)`]);
                     R.changes.charges += res.rowCount;
                 }
+            }
+
+            // ---- studentLinks: barcha tekshiruv va ziddiyatlardan keyin, haqiqatan qo'llanadigan qatorda o'quvchi lidga bog'lanadi
+            if (studentLinks[name] && !linkedStudentsOf(lead).some(x => x.id === student.id)) {
+                const ref = student.extra_data?.leadRef?.id;
+                // leadRef bo'sh yoki shu lidniki bo'lsa — leadRef; boshqa (2+6 bo'lmagan) lidga bog'langan bo'lsa — eski bog'lanish saqlanib, twoSixLeadRef
+                const field = !ref || ref === lead.id || !allLeadById.has(ref) ? 'leadRef' : 'twoSixLeadRef';
+                const val = { id: lead.id, lang: 'english' };
+                await client.query(`UPDATE students SET extra_data = extra_data || $2::jsonb WHERE id = $1`, [student.id, JSON.stringify({ [field]: val, program: '2+6' })]);
+                student.extra_data = { ...(student.extra_data || {}), [field]: val };
+                await client.query(`INSERT INTO lead_audit (lead_id, action, actor_id, actor_name, snapshot) VALUES ($1,'update',$2,$3,$4)`,
+                    [lead.id, String(actorId), actorName, JSON.stringify({ source: 'sync26', field: `student.${field}`, studentId: student.id, studentName: student.name, before: ref || null, after: lead.id })]);
+                R.changes.studentsLinked++; out.actions.push(`o'quvchi lidga bog'landi (studentLinks, ${field})`);
             }
 
             // ---- To'lovlar: jadvaldagi har oy summasi CRM'dagi biror jonli to'lov (istalgan usul) bilan moslashsa — tegilmaydi
