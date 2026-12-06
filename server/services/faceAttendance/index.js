@@ -528,9 +528,39 @@ async function cleanupPhotos(pool) {
     return r.rowCount;
 }
 
+// Faqat yuz tekshiruvi (bino tekshiruvisiz) — ish safari / javob so'rash oqimlari uchun (realflow.js).
+// Natija: { reason, front, frameHash, descriptor, faceDistance, yawDelta }. Challenge ishlatilgan deb belgilanadi.
+async function verifyFaceOnly(pool, analyzer, emp, body, now = new Date()) {
+    const face = (await pool.query("SELECT descriptors FROM face_att_faces WHERE employee_id=$1 AND state='approved'", [emp.id])).rows[0];
+    if (!face) throw error(409, rules.reasonText('no_face_profile'), 'no_face_profile');
+    const ch = (await pool.query('SELECT direction,expires_at,used_at FROM face_att_challenges WHERE id=$1 AND employee_id=$2',
+        [String(body?.challenge || ''), emp.id])).rows[0];
+    if (!ch || ch.used_at || new Date(ch.expires_at) < now) throw error(409, 'Urinish vaqti tugadi. Qaytadan boshlang', 'challenge');
+    const front = frame(body?.frame), turnedFrame = frame(body?.turned);
+    const settings = await getSettings(pool);
+    const used = await pool.query('UPDATE face_att_challenges SET used_at=NOW() WHERE id=$1 AND used_at IS NULL', [String(body.challenge)]);
+    if (!used.rowCount) throw error(409, 'Urinish vaqti tugadi. Qaytadan boshlang', 'challenge');
+    const out = { reason: '', front, frameHash: png.dhash(front.img), descriptor: null, faceDistance: null, yawDelta: null };
+    const fr = await analyzeSafe(analyzer, front.buf);
+    if (fr.faces !== 1) { out.reason = fr.faces > 1 ? 'many_faces' : 'no_face'; return out; }
+    out.descriptor = fr.descriptor;
+    out.faceDistance = analyzer.bestDistance(fr.descriptor, face.descriptors);
+    if (!(out.faceDistance <= analyzer.MATCH_THRESHOLD)) { out.reason = 'mismatch'; return out; }
+    const recent = (await pool.query(`SELECT descriptor,frame_hash FROM face_att_marks WHERE employee_id=$1
+        AND (descriptor IS NOT NULL OR frame_hash IS NOT NULL) ORDER BY created_at DESC LIMIT 120`, [emp.id])).rows;
+    if (recent.some(r => (r.descriptor && analyzer.distance(fr.descriptor, r.descriptor) < REPLAY_DISTANCE)
+        || (r.frame_hash && png.hamming(out.frameHash, r.frame_hash) <= REPLAY_HAMMING))) { out.reason = 'replay'; return out; }
+    const turned = await analyzeSafe(analyzer, turnedFrame.buf);
+    const live = rules.checkLiveness(fr, turned, settings.checkTurnDirection ? ch.direction : null);
+    out.yawDelta = Number.isFinite(live.yawDelta) ? live.yawDelta : null;
+    if (!live.ok) out.reason = live.reason;
+    else if (!(analyzer.bestDistance(turned.descriptor, face.descriptors) <= TURNED_MATCH_THRESHOLD)) out.reason = 'mismatch';
+    return out;
+}
+
 module.exports = {
     bus, initSchema, transaction, getSettings, saveSettings, canManage, employeeOf,
     submitOwnFace, enrollFor, reviewFace, faces, me, challenge, check, manualMark, deleteMark,
     loadMarks, trackingSince, selfReportAllowed, openYesterday, attempts, photo, cleanupPhotos, tashkentDatetime, KIND_LABELS,
-    FRAME_W, FRAME_H,
+    FRAME_W, FRAME_H, verifyFaceOnly, savePhoto, withLock, requireEmployee, lastOkMark, error,
 };

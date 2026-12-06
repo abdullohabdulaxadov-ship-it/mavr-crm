@@ -14,11 +14,13 @@ const deptLabel = key => (calc.ATTENDANCE_DEPARTMENTS.find(d => d.key === key) |
 // CRM xodimlari (faol), ularning bo'limi, grafigi, ta'tillari va Face ID holati.
 // trackId — belgilar shu kalit bilan bog'lanadi (Face ID'da bu xodimning o'z id si).
 async function loadContext() {
-    const [settings, employees, trackingSince, faceRows] = await Promise.all([
+    const [settings, employees, trackingSince, faceRows, faceLeaves] = await Promise.all([
         davomat.getSettings(),
         getHrEmployeesData(),
         davomat.getTrackingSince(),
         pool.query('SELECT employee_id, state FROM face_att_faces').then(r => r.rows),
+        // «Javob so'raganman» — rahbariyat tasdiqlagan kunlar ta'til kabi (jarima/kelmadi yo'q)
+        require('./faceAttendance/realflow').approvedLeaveDays(pool),
     ]);
     const faceState = new Map(faceRows.map(r => [String(r.employee_id), r.state]));
     const staff = (Array.isArray(employees) ? employees : [])
@@ -36,7 +38,7 @@ async function loadContext() {
                 faceState: faceState.get(String(e.id)) || 'none',
                 position: '',
                 schedule: calc.resolveSchedule(settings, deptKey, e.id),
-                leaves: settings.leaves[e.id] || [],
+                leaves: [...(settings.leaves[e.id] || []), ...(faceLeaves[String(e.id)] || [])],
             };
         });
     // Birorta belgi bo'lmasa — faqat bugundan boshlab hisoblanadi (o'tgan kunlar «ma'lumot yo'q»)
@@ -54,7 +56,7 @@ async function loadMarks(from, to, trackIds = null) {
         datetime: r.datetime,
         status: r.status,
         source: r.source || '',
-        location: { title: r.source === 'manual' ? `Sabab: ${r.note}` : 'Mavr binosi' },
+        location: { title: r.source === 'manual' ? `Sabab: ${r.note}` : r.source === 'trip' ? `Ish safari: ${r.note}` : 'Mavr binosi' },
         photoUrl: r.photo_url || '',
         selfReported: r.self_reported === true,
         verifiedAt: r.verified_at || '',
