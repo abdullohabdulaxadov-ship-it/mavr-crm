@@ -90,7 +90,8 @@ online.get('/', authRequired, h('GET online', async () => {
     } catch { /* Face ID yo'q — faqat sessiyalar */ }
     // Haqiqiy rasmi bor xodimlar oldinda (avatar bo'lmasa — bosh harflar)
     const users = people.map(p => ({ name: p.name, avatar: p.avatar })).sort((a, b) => Number(!!b.avatar) - Number(!!a.avatar));
-    return { count: users.length, users: users.slice(0, 5) };
+    // users — sidebar qatoridagi 5 tasi; all — «kimlar onlayn» ro'yxati (bosilganda ochiladi)
+    return { count: users.length, users: users.slice(0, 5), all: users.slice(0, 100) };
 }));
 
 module.exports = { twoSixRouter: two, booksRouter: bk, onlineRouter: online };

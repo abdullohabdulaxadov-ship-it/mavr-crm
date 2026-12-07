@@ -136,9 +136,39 @@
         try {
             const r = await window.apiFetch('/api/online');
             document.getElementById('v2OnlineN').textContent = `● ${r.count}`;
-            document.getElementById('v2OnlineAv').innerHTML = r.users.map(u => { const url = u.avatar || avatarUrl(u.name); return `<span title="${esc(u.name)}"${url ? ' style="background:none"' : ''}>${url ? `<img src="${esc(url)}" alt="" style="width:26px;height:26px;border-radius:13px;object-fit:cover;box-shadow:0 0 0 2px #FFFFFF">` : esc(initials(u.name))}<i></i></span>`; }).join('') + (r.count > 5 ? `<span class="more">+${r.count - 5}</span>` : '');
+            const face = (u, size) => { const url = u.avatar || avatarUrl(u.name); return url ? `<img src="${esc(url)}" alt="" style="width:${size}px;height:${size}px;border-radius:${size / 2}px;object-fit:cover">` : esc(initials(u.name)); };
+            document.getElementById('v2OnlineAv').innerHTML = r.users.map(u => { const url = u.avatar || avatarUrl(u.name); return `<span title="${esc(u.name)}"${url ? ' style="background:none"' : ''}>${url ? `<img src="${esc(url)}" alt="" style="width:26px;height:26px;border-radius:13px;object-fit:cover;box-shadow:0 0 0 2px #FFFFFF">` : esc(initials(u.name))}<i></i></span>`; }).join('') + (r.count > 5 ? `<span class="more" title="Hammasini ko'rish">+${r.count - 5}</span>` : '');
+            onlineAll = (r.all || r.users || []).map(u => ({ name: u.name, html: face(u, 32), hasImg: !!(u.avatar || avatarUrl(u.name)) }));
+            const box = document.querySelector('.v2-online');
+            if (box && !box.dataset.v2Pop) {
+                box.dataset.v2Pop = '1';
+                box.setAttribute('role', 'button'); box.tabIndex = 0; box.title = 'Kimlar onlayn — bosing';
+                box.addEventListener('click', e => { e.stopPropagation(); toggleOnlinePop(box); });
+                box.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleOnlinePop(box); } });
+            }
+            const pop = document.getElementById('v2OnlinePop'); if (pop) fillOnlinePop(pop);
         } catch { /* «—» qoladi */ }
     }
+    let onlineAll = [];
+    function fillOnlinePop(pop) {
+        pop.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 8px 8px;font-size:12px;font-weight:800;letter-spacing:.06em;color:#4A5873">ONLAYN<span style="color:#16A34A">● ${onlineAll.length}</span></div>`
+            + (onlineAll.length ? onlineAll.map(u => `<div style="display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:12px"><span style="position:relative;flex:none;width:32px;height:32px;border-radius:16px;display:grid;place-items:center;font-size:11px;font-weight:700;color:#fff;background:${u.hasImg ? 'none' : 'linear-gradient(135deg,#3568C4,#27519F)'}">${u.html}<i style="position:absolute;right:-1px;bottom:-1px;width:9px;height:9px;border-radius:50%;background:#22C55E;border:2px solid #fff"></i></span><span style="font-size:14px;font-weight:600;color:#16233B;line-height:1.25">${esc(u.name)}</span></div>`).join('')
+            : '<div style="padding:8px;color:#4A5873;font-size:13px">Hozir hech kim onlayn emas</div>');
+    }
+    function closeOnlinePop() { document.getElementById('v2OnlinePop')?.remove(); document.removeEventListener('click', closeOnlinePop); }
+    function toggleOnlinePop(box) {
+        if (document.getElementById('v2OnlinePop')) return closeOnlinePop();
+        const rc = box.getBoundingClientRect();
+        const w = 260, maxH = Math.min(420, window.innerHeight - 24);
+        const left = Math.min(window.innerWidth - w - 12, Math.round(rc.right + 10));
+        document.body.insertAdjacentHTML('beforeend', `<div id="v2OnlinePop" class="g" role="dialog" aria-label="Kimlar onlayn" style="position:fixed;left:${left}px;bottom:${Math.max(12, Math.round(window.innerHeight - rc.bottom))}px;width:${w}px;max-height:${maxH}px;overflow:auto;border-radius:16px;padding:6px;z-index:950;background:rgba(255,255,255,0.97)"></div>`);
+        const pop = document.getElementById('v2OnlinePop');
+        fillOnlinePop(pop);
+        pop.addEventListener('click', e => e.stopPropagation());
+        setTimeout(() => document.addEventListener('click', closeOnlinePop), 0);
+        loadOnline();
+    }
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeOnlinePop(); });
 
     function renderHeader() {
         const head = document.querySelector('.top-header');

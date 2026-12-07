@@ -44,13 +44,14 @@ body.v2 .sidebar-menu { flex: 1; display: flex; flex-direction: column; gap: 2px
 .v2-item.active { font-weight: 700; background: #FFFFFF; color: #16233B !important; box-shadow: 0 6px 16px rgba(0,0,0,0.18); }
 .v2-item:focus-visible { outline: 2px solid #5EC8F2; outline-offset: 2px; }
 .v2-side-foot { margin-top: auto; display: grid; gap: 8px; flex-shrink: 0; padding-top: 8px; }
-.v2-online { padding: 10px 12px; border-radius: 16px; background: rgba(255,255,255,.08); }
+.v2-online { padding: 10px 12px; border-radius: 16px; background: rgba(255,255,255,.08); cursor: pointer; transition: background .15s; }
+.v2-online:hover, .v2-online:focus-visible { background: rgba(255,255,255,.14); outline: none; }
 .v2-online > div:first-child { display: flex; justify-content: space-between; font-size: 11px; font-weight: 800; letter-spacing: .06em; color: #9FB5DA; }
 .v2-online .n { color: #86EFAC; }
 .v2-online .av { display: flex; margin-top: 8px; padding-left: 6px; align-items: center; min-height: 26px; }
 .v2-online .av span { position: relative; margin-left: -6px; width: 26px; height: 26px; border-radius: 13px; box-shadow: 0 0 0 2px #1E2F4F; background: linear-gradient(135deg,#3568C4,#27519F); color: #fff; font-size: 10px; font-weight: 700; display: grid; place-items: center; }
 .v2-online .av span i { position: absolute; right: -1px; bottom: -1px; width: 8px; height: 8px; border-radius: 50%; background: #22C55E; border: 1.5px solid #1E2F4F; }
-.v2-online .more { font-size: 11px; color: #9FB5DA; margin-left: 6px; }
+.v2-online .more { font-size: 11px; font-weight: 700; color: #fff; margin-left: 6px; padding: 3px 7px; border-radius: 10px; background: rgba(255,255,255,.14); }
 /* D-SB-Logout: «Tizimdan chiqish» — ustoz / yordamchi / target / tozalovchi yon menyusi pastida */
 .v2-item.v2-logout { background: transparent; border: 1px solid rgba(252,165,165,0.22); color: #FCA5A5 !important; font-weight: 600; }
 .v2-item.v2-logout:hover, .v2-item.v2-logout:focus-visible { background: rgba(239,68,68,0.22); border-color: rgba(252,165,165,0.50); color: #FFFFFF !important; font-weight: 700; }
