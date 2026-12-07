@@ -18568,7 +18568,9 @@ function englishTestResultStageReached(status) {
 }
 
 function englishTestResultStepNeeded(lang, toStatus, lead) {
-    if (!isEnglishFlowLang(lang) || !englishTestResultStageRequires(toStatus)) return false;
+    // 2026-12-07 (Abdulloh): maqsad test yechtirish emas — tashrifda ma'lumot berish. Test natijasi faqat
+    // lid aynan «Test topshirdi»ga o'tkazilsa so'raladi; «Keldi → Yo'nalish tanlandi» va keyingilarda so'ralmaydi.
+    if (!isEnglishFlowLang(lang) || toStatus !== ENGLISH_TEST_RESULT_STAGE) return false;
     return !validateEnglishTestResult(lead?.englishTestResult).ok;
 }
 
