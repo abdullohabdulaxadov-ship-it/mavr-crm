@@ -18126,13 +18126,9 @@ function validateEnglishSurvey(survey, options = {}) {
     let courseWhere = '';
     let courseWhereOther = '';
 
-    if (!ENGLISH_SURVEY_OPTIONS.englishLevel.includes(englishLevel)) return fail('englishLevel', chooseError(ENGLISH_SURVEY_LABELS.englishLevel));
-    if (promo) {
-        if (!ENGLISH_SURVEY_OPTIONS.gender.includes(gender)) return fail('gender', chooseError(ENGLISH_SURVEY_LABELS.gender));
-        return { ok: true, survey: { englishBefore, englishLevel, contactPerson: '', address: '', courseBefore: '', courseWhere: '', courseWhereOther: '', gender, short: 'promo' } };
-    }
-    if (!ENGLISH_SURVEY_OPTIONS.contactPerson.includes(contactPerson)) return fail('contactPerson', chooseError(ENGLISH_SURVEY_LABELS.contactPerson));
-    if (!address) return fail('address', 'Yashash hududini yozing');
+    // 2026-12-07: darajasi, kim bilan gaplashildi, hudud, jinsi — «Bog'lanildi (anketa)»da so'raladi (takror yo'q).
+    // Bu yerda faqat oldin kursda o'qiganmi; promo lidda bu ham so'ralmaydi.
+    if (promo) return { ok: true, survey: { englishBefore, englishLevel, contactPerson, address, courseBefore: '', courseWhere: '', courseWhereOther: '', gender, short: 'promo' } };
     if (!ENGLISH_SURVEY_OPTIONS.courseBefore.includes(courseBefore)) return fail('courseBefore', chooseError(ENGLISH_SURVEY_LABELS.courseBefore));
     const where = getEnglishSurveyWhereConfig(courseBefore);
     if (where) {
@@ -18143,8 +18139,6 @@ function validateEnglishSurvey(survey, options = {}) {
             if (!courseWhereOther) return fail(`${where.key}Other`, where.otherError);
         }
     }
-    if (!ENGLISH_SURVEY_OPTIONS.gender.includes(gender)) return fail('gender', chooseError(ENGLISH_SURVEY_LABELS.gender));
-
     return {
         ok: true,
         survey: { englishBefore, englishLevel, contactPerson, address, courseBefore, courseWhere, courseWhereOther, gender },
@@ -18170,12 +18164,8 @@ function getEnglishSurveyRows(survey) {
     const labels = ENGLISH_SURVEY_LABELS;
     const rows = [
         ...(pmtInfoText(survey.englishBefore) ? [[labels.englishBefore, pmtInfoText(survey.englishBefore)]] : []),
-        [labels.englishLevel, pmtInfoText(survey.englishLevel)],
-        ...(survey.short === 'promo' ? [] : [
-            [labels.contactPerson, pmtInfoText(survey.contactPerson)],
-            [labels.address, pmtInfoText(survey.address)],
-            [labels.courseBefore, pmtInfoText(survey.courseBefore)],
-        ]),
+        ...[[labels.englishLevel, survey.englishLevel], [labels.contactPerson, survey.contactPerson], [labels.address, survey.address], [labels.courseBefore, survey.courseBefore]]
+            .map(([l, v]) => [l, pmtInfoText(v)]).filter(([, v]) => v),
     ];
     const where = getEnglishSurveyWhereConfig(survey.courseBefore);
     if (where) {
@@ -18185,7 +18175,7 @@ function getEnglishSurveyRows(survey) {
             : pmtInfoText(survey.courseWhere);
         rows.push([where.label, value]);
     }
-    rows.push([labels.gender, pmtInfoText(survey.gender)]);
+    if (pmtInfoText(survey.gender)) rows.push([labels.gender, pmtInfoText(survey.gender)]);
     return rows;
 }
 
@@ -18245,19 +18235,10 @@ function renderEnglishSurveySections(survey, options = {}) {
         </section>`;
     };
 
-    if (promo) return `<p class="lead-survey-hint">Promo lid — qisqa anketa.</p>
-        ${question('englishLevel')}
-        ${question('gender')}`;
-    return `${question('englishLevel')}
-        ${question('contactPerson')}
-        <section class="lead-survey-section">
-            <h4 class="lead-survey-title">${escapeHtml(ENGLISH_SURVEY_LABELS.address)}</h4>
-            <input type="text" class="form-control" data-en-survey-field="address" maxlength="${ENGLISH_SURVEY_ADDRESS_MAX}" placeholder="Yashash hududini yozing" aria-label="${escapeHtml(ENGLISH_SURVEY_LABELS.address)}" value="${escapeHtml(current('address'))}">
-        </section>
-        ${question('courseBefore')}
+    if (promo) return '';
+    return `${question('courseBefore')}
         ${whereSection(getEnglishSurveyWhereConfig(ENGLISH_SURVEY_COURSE_PAST))}
-        ${whereSection(getEnglishSurveyWhereConfig(ENGLISH_SURVEY_COURSE_NOW))}
-        ${question('gender')}`;
+        ${whereSection(getEnglishSurveyWhereConfig(ENGLISH_SURVEY_COURSE_NOW))}`;
 }
 
 // "Oldin kursda o'qiganmi" javobiga qarab "Qayerda" bo'limi, "Boshqa" tanlansa matn maydoni
@@ -26245,7 +26226,8 @@ function collectConnectedSurveyData(modalBody) {
     const residenceType = getRadio('residenceType');
 
     if (!languageLevel) return { error: 'Til darajasini tanlang', target: '[data-survey-field="languageLevel"]' };
-    if (!applicant) return { error: 'Ariza kim tomonidan qoldirilganini tanlang', target: '[data-survey-field="applicant"]' };
+    const promoLead = modalBody.querySelector('[data-survey-field="applicant"]')?.closest('section')?.hidden;
+    if (!applicant && !promoLead) return { error: 'Ariza kim tomonidan qoldirilganini tanlang', target: '[data-survey-field="applicant"]' };
     if (!ageInput) return { error: 'Yoshni tanlang', target: '#leadSurveyAge' };
     if (!gender) return { error: 'Jinsini tanlang', target: '[data-survey-field="gender"]' };
     if (!residenceType) return { error: 'Hudud turini tanlang', target: '[data-survey-field="residenceType"]' };
@@ -26255,8 +26237,8 @@ function collectConnectedSurveyData(modalBody) {
     const survey = {
         languageLevel: languageLevel.value,
         languageLevelLabel: getSurveyOptionLabel(LEAD_LANGUAGE_LEVELS, languageLevel.value),
-        applicant: applicant.value,
-        applicantLabel: getSurveyOptionLabel(LEAD_APPLICANTS, applicant.value),
+        applicant: applicant ? applicant.value : 'promo',
+        applicantLabel: applicant ? getSurveyOptionLabel(LEAD_APPLICANTS, applicant.value) : 'Promo (ariza qoldirmagan)',
         age: Number(ageInput.value),
         gender: gender.value,
         genderLabel: getSurveyOptionLabel(LEAD_GENDERS, gender.value),
@@ -26311,7 +26293,7 @@ function openConnectedSurveyModal(lang, leadId, toStatus, options = {}) {
             <h4 class="lead-survey-title">Til darajasi</h4>
             ${renderSurveyRadioGroup('languageLevel', LEAD_LANGUAGE_LEVELS)}
         </section>
-        <section class="lead-survey-section">
+        <section class="lead-survey-section"${isPromoLead(lead) ? ' hidden' : ''}>
             <h4 class="lead-survey-title">O'qish uchun arizani kim qoldirgan</h4>
             ${renderSurveyRadioGroup('applicant', LEAD_APPLICANTS)}
         </section>
@@ -26617,6 +26599,21 @@ function openInfoProvidedModal(lang, leadId, options = {}) {
     const { chainTo = null } = options;
     const lead = getLeadById(lang, leadId);
     if (!lead) return;
+    // 2026-12-07 (Abdulloh): «Platforma tushuntirildimi?…» savollari umuman kerak emas — oyna ochilmaydi,
+    // lid shunchaki keyingi bosqichga o'tadi (zanjir avvalgidek davom etadi).
+    {
+        const updated = updateLeadInStorage(lang, leadId, l => {
+            const base = normalizeLeadExtras(l);
+            return chainTo ? base : { ...base, status: 'malumot-berildi' };
+        });
+        if (!updated) { alert('Lid topilmadi'); return; }
+        if (chainTo === '__cascade__') { continueMvCascade(); return; }
+        if (chainTo === 'qaror-jarayonida') { openDecisionProcessModal(lang, leadId); return; }
+        if (chainTo === 'tolov-jarayonida') { openTolovJarayonidaFlow(lang, leadId, getLeadById(lang, leadId)?.status); return; }
+        if (chainTo === 'tolov-yopildi') { openTolovYopildiFlow(lang, leadId, getLeadById(lang, leadId)?.status); return; }
+        renderLeads();
+        return;
+    }
 
     const bodyHtml = `<div class="lead-survey lead-survey--info">
         <div class="lead-info-validation-summary" role="alert" aria-live="polite" hidden></div>

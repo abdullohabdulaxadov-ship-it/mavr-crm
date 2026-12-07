@@ -85,15 +85,13 @@ function infoProvided(l, st = 'malumot-berildi') {
     ${promo ? '' : `<div style="font-size:13px;font-weight:700">Arizani kim qoldirgan</div>${chipRow('who', [["O'zi", "O'zi"], ['Ota-onasi', 'Ota-onasi']], sv.who || '')}`}
     <div class="grid2">${field('Yoshi', `id="age" type="number" min="5" max="80" value="${esc(sv.age || '')}"`)}${select('Jinsi', [['', '—'], ['Qiz', 'Qiz'], ["O'g'il", "O'g'il"]], sv.gender || '', 'id="gen"')}</div>
     <div style="font-size:13px;font-weight:700">O'rganish maqsadi</div>${chipRow('goal', [['IELTS', 'IELTS'], ['CEFR', 'CEFR'], ['Erkin gaplashish', 'Erkin gaplashish'], ["Xorijda o'qish", "Xorijda o'qish"], ['Maktab darslari', 'Maktab darslari'], ['Ish va karyera', 'Ish va karyera']])}
-    ${INFO_Q.map(([k, q]) => yn(k, q, l.infoProvidedSurvey?.[k] === 'yes' ? 'Ha' : '')).join('')}${foot('Keyingi bosqich')}`, ctx => {
+    ${foot('Keyingi bosqich')}`, ctx => {
     const s = ctx.s; ctx.st.goal = sv.goals || [];
-    wire(s, 'lv', ctx.st); if (!promo) wire(s, 'who', ctx.st); wire(s, 'goal', ctx.st, 'goal', true); INFO_Q.forEach(([k]) => wire(s, 'yn-' + k, ctx.st, k));
+    wire(s, 'lv', ctx.st); if (!promo) wire(s, 'who', ctx.st); wire(s, 'goal', ctx.st, 'goal', true);
     s.querySelector('[data-ok]').onclick = () => {
-      const miss = INFO_Q.find(([k]) => !ctx.st[k]); if (miss) return toast(`"${miss[1]}" savoliga javob bering`, true);
-      if (INFO_Q.some(([k]) => ctx.st[k] !== 'Ha')) return toast("Barcha bandlar uchun «Ha» javobi kerak", true);
-      const answers = Object.fromEntries(INFO_Q.map(([k]) => [k, 'yes']));
       const survey = { ...sv, level: ctx.st.lv || sv.level || '', who: ctx.st.who || sv.who || '', age: s.querySelector('#age').value, gender: s.querySelector('#gen').value, goals: ctx.st.goal, updatedAt: now(), updatedBy: ME() };
-      commit(l, { status: st, infoProvidedSurvey: answers, englishSurvey: survey }, cmt('info-provided', "Ma'lumot berildi:\n" + INFO_Q.map(([, q]) => `• ${q} — Ha`).join('\n')), "Ma'lumot berildi", ctx);
+      // 2026-12-07: «Platforma tushuntirildimi?…» savollari olib tashlandi (CRM bilan bir xil)
+      commit(l, { status: st, englishSurvey: survey }, cmt('info-provided', "Bog'lanildi — anketa saqlandi"), "Bog'lanildi", ctx);
     };
   });
 }
