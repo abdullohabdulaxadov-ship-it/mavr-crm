@@ -13,7 +13,23 @@
         view: 'board', course: ST.DEFAULT_COURSE, toifa: '', mode: 'kanban', statsKind: 'umumiy', q: '',
         f: { manager: [], source: [], type: [], reason: [], from: '', to: '', converted: false },
         data: null, reasons: null, loadSeq: 0, lastMs: null,
+        hiddenCols: ['muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar'],
     };
+    // 2026-12-07 (Abdulloh): filtrlar sahifa yangilanganda ham saqlanadi (shu brauzerda)
+    const FKEY = 'mv_leads_filters_v2';
+    try {
+        const saved = JSON.parse(localStorage.getItem(FKEY) || 'null');
+        if (saved && typeof saved === 'object') {
+            if (ST.COURSES.some(c => c.id === saved.course)) S.course = saved.course;
+            if (typeof saved.toifa === 'string' && TS.CATEGORIES.some(c => c.id === saved.toifa)) S.toifa = saved.toifa;
+            if (saved.f && typeof saved.f === 'object') {
+                const arr = v => Array.isArray(v) ? v.map(String) : [];
+                S.f = { manager: arr(saved.f.manager), source: arr(saved.f.source), type: arr(saved.f.type), reason: [], from: String(saved.f.from || ''), to: String(saved.f.to || ''), converted: false, range: String(saved.f.range || '') };
+            }
+            if (Array.isArray(saved.hiddenCols)) S.hiddenCols = saved.hiddenCols.map(String);
+        }
+    } catch { /* saqlangan filtr yo'q */ }
+    const saveFilters = () => { try { localStorage.setItem(FKEY, JSON.stringify({ course: S.course, toifa: S.toifa, f: S.f, hiddenCols: S.hiddenCols })); } catch { /* jim */ } };
 
     const api = (path, opts) => window.apiFetch(path, opts);
     const shell = () => window.MavrShell;
@@ -128,8 +144,32 @@
     const colOf = it => ST.statusColumnOf(it.status, it.language);
     const toifaLabel = id => (TS.CATEGORIES.find(c => c.id === id) || TS.CATEGORIES[0]).label;
     function dropdown(key, label, value, options, note) {
-        return `<div class="v2-dd" data-dd="${key}"><button type="button" class="g v2-sel" aria-haspopup="listbox" aria-expanded="false"><small>${esc(label)}</small>${esc(value)}<span class="c">▾</span></button>
+        const on = options.find(o => o.on);
+        const shown = !on || !on.id ? label : value; // «Hammasi» tanlanganda tugmada filtr nomi
+        return `<div class="v2-dd" data-dd="${key}"><button type="button" class="g v2-sel${on && on.id ? ' set' : ''}" aria-haspopup="listbox" aria-expanded="false" title="${esc(label)}">${esc(shown)}<span class="c">▾</span></button>
             <div role="listbox" class="g v2-dd-menu">${options.map(o => `<div role="option" tabindex="0" data-v="${esc(o.id)}" class="${o.on ? 'on' : ''}" aria-selected="${o.on}"><span>${esc(o.label)}</span><span>${o.on ? '✓ ' : ''}${esc(o.n ?? '')}</span></div>`).join('')}${note ? `<div class="note">${esc(note)}</div>` : ''}</div></div>`;
+    }
+    function multiDd(key, name, options, selected, isCols = false) {
+        const sel = new Set(selected.map(String));
+        const count = isCols ? options.length - sel.size : sel.size;
+        const one = !isCols && sel.size === 1 ? options.find(o => sel.has(o.id))?.label : '';
+        const shown = isCols ? (count ? `${name} · ${options.length - count}/${options.length}` : name) : (one || (sel.size ? `${name} · ${sel.size}` : name));
+        return `<div class="v2-dd" data-mdd="${key}"><button type="button" class="g v2-sel${(isCols ? count : sel.size) ? ' set' : ''}" aria-haspopup="listbox" aria-expanded="false" title="${esc(name)}">${esc(shown)}<span class="c">▾</span></button>
+            <div role="listbox" aria-multiselectable="true" class="g v2-dd-menu">${isCols ? '' : `<div role="option" tabindex="0" data-mall class="${sel.size ? '' : 'on'}"><span>Hammasi</span><span>${sel.size ? '' : '✓'}</span></div>`}${options.map(o => `<div role="option" tabindex="0" data-mv="${esc(o.id)}" class="${sel.has(o.id) ? 'on' : ''}" aria-selected="${sel.has(o.id)}"><span>${esc(o.label)}</span><span class="ck">${sel.has(o.id) ? '☑' : '☐'}</span></div>`).join('') || '<div class="note">—</div>'}</div></div>`;
+    }
+    const isoDay = d => { const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000); return z.toISOString().slice(0, 10); };
+    function dateRanges() {
+        const t = new Date(); const w = new Date(t); w.setDate(t.getDate() - ((t.getDay() + 6) % 7));
+        const m = new Date(t.getFullYear(), t.getMonth(), 1); const pm = new Date(t.getFullYear(), t.getMonth() - 1, 1); const pe = new Date(t.getFullYear(), t.getMonth(), 0);
+        return [['', 'Hammasi', '', ''], ['today', 'Bugun', isoDay(t), ''], ['week', 'Shu hafta', isoDay(w), ''], ['month', 'Shu oy', isoDay(m), ''], ['prev', "O'tgan oy", isoDay(pm), isoDay(pe)]];
+    }
+    function dateDd() {
+        const r = dateRanges().find(x => x[0] === (S.f.range || '')) ;
+        const custom = !r && (S.f.from || S.f.to);
+        const shown = custom ? `${S.f.from || '…'} — ${S.f.to || '…'}` : (r && r[0] ? r[1] : 'Sana');
+        return `<div class="v2-dd" data-ddate><button type="button" class="g v2-sel${S.f.from || S.f.to ? ' set' : ''}" aria-haspopup="listbox" aria-expanded="false" title="Sana">${esc(shown)}<span class="c">▾</span></button>
+            <div role="listbox" class="g v2-dd-menu">${dateRanges().map(([id, l]) => `<div role="option" tabindex="0" data-dr="${id}" class="${!custom && (S.f.range || '') === id ? 'on' : ''}"><span>${l}</span><span>${!custom && (S.f.range || '') === id ? '✓' : ''}</span></div>`).join('')}
+            <div class="note" style="display:flex;gap:6px;align-items:center">Oraliq:<input type="date" data-dfrom value="${esc(custom ? S.f.from : '')}" style="flex:1;min-width:0;border:1px solid rgba(22,35,59,.14);border-radius:8px;padding:4px"><input type="date" data-dto value="${esc(custom ? S.f.to : '')}" style="flex:1;min-width:0;border:1px solid rgba(22,35,59,.14);border-radius:8px;padding:4px"></div></div></div>`;
     }
     function toolbar() {
         const cc = S.data?.courseCounts || {};
@@ -140,9 +180,14 @@
         const toifaDd = S.course === 'english' || S.toifa ? dropdown('toifa', 'Toifa', toifaLabel(S.toifa), TS.CATEGORIES.map(c => ({ id: c.id, label: c.label, on: c.id === S.toifa, n: c.id ? (tcc[c.id] ?? '—') : '' }))) : '';
         const modes = S.toifa ? `<div class="g v2-tabs" style="align-self:auto;flex-wrap:nowrap">${[['kanban', '▥ Kanban'], ['table', '▦ Jadval']].map(([m, l]) => `<button type="button" data-mode="${m}" class="${S.mode === m ? 'on' : ''}" style="height:34px">${l}</button>`).join('')}</div>` : '';
         const add = canStage() ? `<button type="button" class="v2-primary" id="v2AddLead">${shell().svg('plus', 18)}${S.toifa ? "O'quvchi" : 'Lid'}</button>` : '';
-        return `<div class="v2-row">${courseDd}${toifaDd}<span style="flex:1"></span>
-            ${/* 2026-12-07: tepadagi umumiy qidiruv yetarli — doskadagi alohida qidiruv olib tashlandi */ ''}
-            ${modes}<button type="button" class="g v2-btn" id="v2FilterBtn">Filtr${n ? `<span class="n">${n}</span>` : ''}<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button>${add}</div>`;
+        // 2026-12-07: o'ngdagi «Filtr» o'rniga alohida tugmalar — Sotuv menejeri · Manba · Lid turi · Ustunlar · Sana
+        const extra = S.toifa ? `<button type="button" class="g v2-btn" id="v2FilterBtn">Filtr${n ? `<span class="n">${n}</span>` : ''}</button>`
+            : [multiDd('manager', 'Sotuv menejeri', managers().map(m => ({ id: String(m.id), label: m.name })).concat([{ id: '-', label: 'Biriktirilmagan' }]), S.f.manager),
+               multiDd('source', 'Manba', (S.data?.sources || []).map(x => ({ id: x, label: x })), S.f.source),
+               multiDd('type', 'Lid turi', [{ id: 'organic', label: 'Organik' }, { id: 'target', label: 'Target' }, { id: 'promo', label: 'Promo' }], S.f.type),
+               multiDd('cols', 'Ustunlar', (S.data?.columns || []).map(c => ({ id: c.id, label: c.label })), (S.data?.columns || []).map(c => c.id).filter(id => !S.hiddenCols.includes(id)), true),
+               dateDd()].join('');
+        return `<div class="v2-row">${courseDd}${toifaDd}${extra}<span style="flex:1"></span>${modes}${add}</div>`;
     }
 
     // Lid kartasi — kanvas D-S1 (Sotuv · Lidlar) 1:1: ism + menejer avatari, telefon · maktab,
@@ -210,7 +255,8 @@
     }
     function boardHtml() {
         if (!S.data) return '<div class="v2-empty">Yuklanmoqda…</div>';
-        return `<div class="v2-kanban">${S.data.columns.map(column).join('')}</div>`;
+        const hidden = new Set(S.hiddenCols);
+        return `<div class="v2-kanban">${S.data.columns.filter(c => !hidden.has(c.id)).map(column).join('')}</div>`;
     }
 
     async function loadBoard() {
@@ -603,9 +649,30 @@ ${!converted && shell()?.can('leads.convert') ? `<button type="button" data-dcon
                 refresh();
             });
         });
-        if (!document.body.dataset.v2DdClose) { document.body.dataset.v2DdClose = '1'; document.addEventListener('click', () => document.querySelectorAll('[data-dd].open').forEach(x => x.classList.remove('open'))); }
+        if (!document.body.dataset.v2DdClose) { document.body.dataset.v2DdClose = '1'; document.addEventListener('click', () => document.querySelectorAll('.v2-dd.open').forEach(x => x.classList.remove('open'))); }
         const s = el.querySelector('#v2LeadSearch');
         if (s) { let t; s.oninput = () => { clearTimeout(t); t = setTimeout(() => { S.q = s.value.trim(); refresh(); }, 300); }; }
+        // Ko'p tanlovli filtrlar: menyu ochiq qoladi, tanlov darhol qo'llanadi
+        const ddToggle = (dd) => { const btn = dd.querySelector(':scope > button'); btn.onclick = e => { e.stopPropagation(); el.querySelectorAll('.v2-dd.open').forEach(x => x !== dd && x.classList.remove('open')); btn.setAttribute('aria-expanded', String(dd.classList.toggle('open'))); }; dd.querySelector('.v2-dd-menu')?.addEventListener('click', e => e.stopPropagation()); };
+        const reopen = sel => { const d = root?.querySelector(sel); if (d) { d.classList.add('open'); d.querySelector(':scope > button')?.setAttribute('aria-expanded', 'true'); } };
+        el.querySelectorAll('[data-mdd]').forEach(dd => {
+            ddToggle(dd);
+            const key = dd.dataset.mdd;
+            dd.querySelector('[data-mall]')?.addEventListener('click', () => { S.f[key] = []; refresh().then(() => reopen(`[data-mdd="${key}"]`)); });
+            dd.querySelectorAll('[data-mv]').forEach(o => o.onclick = () => {
+                const v = o.dataset.mv;
+                if (key === 'cols') { const h = new Set(S.hiddenCols); h.has(v) ? h.delete(v) : h.add(v); S.hiddenCols = [...h]; saveFilters(); paint(); reopen('[data-mdd="cols"]'); return; }
+                const a = S.f[key]; const i = a.indexOf(v); if (i >= 0) a.splice(i, 1); else a.push(v);
+                refresh().then(() => reopen(`[data-mdd="${key}"]`));
+            });
+        });
+        el.querySelectorAll('[data-ddate]').forEach(dd => {
+            ddToggle(dd);
+            dd.querySelectorAll('[data-dr]').forEach(o => o.onclick = () => { const r = dateRanges().find(x => x[0] === o.dataset.dr); S.f.range = r[0]; S.f.from = r[2]; S.f.to = r[3]; dd.classList.remove('open'); refresh(); });
+            const fi = dd.querySelector('[data-dfrom]'), ti = dd.querySelector('[data-dto]');
+            const apply = () => { S.f.range = 'custom'; S.f.from = fi.value; S.f.to = ti.value; refresh().then(() => reopen('[data-ddate]')); };
+            fi.onchange = apply; ti.onchange = apply;
+        });
         el.querySelector('#v2FilterBtn')?.addEventListener('click', () => S.toifa ? window.TwoSixV2?.openFilter({ q: S.q, onQ: q => { S.q = q; } }) : openFilter());
         el.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { S.mode = b.dataset.mode; paint(); });
         el.querySelector('#v2AddLead')?.addEventListener('click', () => { window.__v2AfterModal = () => refresh(); window.openAddLeadModal?.(); });
@@ -701,6 +768,8 @@ ${!converted && shell()?.can('leads.convert') ? `<button type="button" data-dcon
     }
 
     async function refresh() {
+        const pr = dateRanges().find(x => x[0] && x[0] === S.f.range); if (pr) { S.f.from = pr[2]; S.f.to = pr[3]; } // «Bugun», «Shu oy» — har safar yangi sana
+        saveFilters();
         if (S.view === 'board' && !S.toifa) {
             try { if (!(await loadBoard())) return; } catch (e) { if (root) root.innerHTML = `<div class="g v2-placeholder"><b>—</b>${esc(e.message)}</div>`; return; }
         }

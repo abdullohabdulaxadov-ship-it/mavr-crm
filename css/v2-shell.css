@@ -379,3 +379,7 @@ body.v2 #leads2Root .v2-sel { height: 38px; padding: 0 12px; border-radius: 12px
 body.v2 #leads2Root .v2-sel small { font-size: 10.5px; font-weight: 600; letter-spacing: .03em; }
 body.v2 #leads2Root .v2-row .v2-btn, body.v2 #leads2Root .v2-row .v2-primary { height: 38px; border-radius: 12px; font-size: 13.5px; }
 body.v2 #leads2Root .v2-row .v2-input { height: 38px !important; }
+/* Lidlar filtrlari (2026-12-07): nomli tugmalar, tanlangani ko'k */
+body.v2 #leads2Root .v2-dd-menu { top: 44px; max-height: 60vh; overflow-y: auto; }
+body.v2 #leads2Root .v2-sel.set { background: rgba(39,81,159,.12) !important; color: #1D3E7D; }
+body.v2 #leads2Root .v2-dd-menu .ck { font-size: 15px !important; color: #27519F !important; }
