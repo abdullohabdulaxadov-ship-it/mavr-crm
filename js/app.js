@@ -15837,6 +15837,8 @@ const BOT_NOTIFY_LABELS = {
     studentTrial: "O'quvchiga: sinov darsi kuni ertalab eslatma", studentMonth: "O'quvchiga: oylik natija (oy oxiri 19:00)",
     parentWeekly: "Ota-onaga: haftalik hisobot (shanba 19:30)", groupExamTop: "O'quv guruhiga: imtihonda top-3",
     groupSchedule: "O'quv guruhiga: dars jadvali o'zgardi", groupMonth: "O'quv guruhiga: oy yakuni va oy yulduzi",
+    leadLive: "Jonli: lid harakatlari (menejer, ROP jamoasi, rahbariyat)", staffArrivals: "Jonli: xodimlar keldi / ketdi / kelmadi (rahbariyat, ROP)",
+    hrApplications: "HR botdan yangi ariza (rahbariyat va HR)",
     salesCoach: "Sotuv menejeriga: 15:00 muddati o'tgan lidlar turtkisi", ropLive: "ROP'ga: har soat lidlar holati (10:00–20:00)",
 };
 const _bot = { status: null, users: [], groups: [], loading: false };

@@ -47,6 +47,8 @@ const DEFAULT_BOT_SETTINGS = {
         // botStudentMsgs.js (studentAbsence va studentPayment yuqorida — endi shu modulda ishlaydi)
         studentHomework: false, studentGrade: false, studentTrial: false, studentMonth: false, parentWeekly: false,
         groupExamTop: false, groupSchedule: false, groupMonth: false,
+        // botLiveFeed.js: lid harakatlari, xodimlar keldi/ketdi/kelmadi, HR botdan ariza
+        leadLive: false, staffArrivals: false, hrApplications: false,
         teachersNewStudent: false, teachersAttendance: false, groupWatch: false, offboard: false, salesCoach: false, ropLive: false,
     },
     updatedAt: '',
