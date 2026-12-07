@@ -18109,7 +18109,10 @@ function getEnglishSurveyWhereConfig(courseBefore) {
 }
 
 // { ok: false, field, error } yoki { ok: true, survey } (tozalangan)
-function validateEnglishSurvey(survey) {
+// «Ingliz tilidan avval o'qiganmi» savoli olib tashlandi (Abdulloh, 2026-12-07) — eski javob bo'lsa saqlanadi.
+// Promo lid (o'zi ariza qoldirmagan) — qisqa anketa: faqat darajasi va jinsi.
+function validateEnglishSurvey(survey, options = {}) {
+    const promo = Boolean(options.promo);
     const src = survey && typeof survey === 'object' ? survey : {};
     const fail = (field, error) => ({ ok: false, field, error });
     const chooseError = label => `«${label}» savoliga javobni tanlang`;
@@ -18123,9 +18126,12 @@ function validateEnglishSurvey(survey) {
     let courseWhere = '';
     let courseWhereOther = '';
 
-    for (const [key, value] of [['englishBefore', englishBefore], ['englishLevel', englishLevel], ['contactPerson', contactPerson]]) {
-        if (!ENGLISH_SURVEY_OPTIONS[key].includes(value)) return fail(key, chooseError(ENGLISH_SURVEY_LABELS[key]));
+    if (!ENGLISH_SURVEY_OPTIONS.englishLevel.includes(englishLevel)) return fail('englishLevel', chooseError(ENGLISH_SURVEY_LABELS.englishLevel));
+    if (promo) {
+        if (!ENGLISH_SURVEY_OPTIONS.gender.includes(gender)) return fail('gender', chooseError(ENGLISH_SURVEY_LABELS.gender));
+        return { ok: true, survey: { englishBefore, englishLevel, contactPerson: '', address: '', courseBefore: '', courseWhere: '', courseWhereOther: '', gender, short: 'promo' } };
     }
+    if (!ENGLISH_SURVEY_OPTIONS.contactPerson.includes(contactPerson)) return fail('contactPerson', chooseError(ENGLISH_SURVEY_LABELS.contactPerson));
     if (!address) return fail('address', 'Yashash hududini yozing');
     if (!ENGLISH_SURVEY_OPTIONS.courseBefore.includes(courseBefore)) return fail('courseBefore', chooseError(ENGLISH_SURVEY_LABELS.courseBefore));
     const where = getEnglishSurveyWhereConfig(courseBefore);
@@ -18147,7 +18153,11 @@ function validateEnglishSurvey(survey) {
 
 // Bosqich bajarilganmi: maktab ma'lumotlari qat'iy to'liq va anketa to'g'ri
 function englishConnectedStepDone(lead) {
-    return validatePmtInfo(lead?.pmtInfo, { strict: true, lang: 'english' }).ok && validateEnglishSurvey(lead?.englishSurvey).ok;
+    return validatePmtInfo(lead?.pmtInfo, { strict: true, lang: 'english' }).ok && validateEnglishSurvey(lead?.englishSurvey, { promo: isPromoLead(lead) }).ok;
+}
+
+function isPromoLead(lead) {
+    try { return Boolean(lead) && getLeadKind(lead) === 'promo'; } catch { return false; }
 }
 
 function englishConnectedStepNeeded(lang, toStatus, lead) {
@@ -18159,11 +18169,13 @@ function getEnglishSurveyRows(survey) {
     if (!survey || typeof survey !== 'object') return [];
     const labels = ENGLISH_SURVEY_LABELS;
     const rows = [
-        [labels.englishBefore, pmtInfoText(survey.englishBefore)],
+        ...(pmtInfoText(survey.englishBefore) ? [[labels.englishBefore, pmtInfoText(survey.englishBefore)]] : []),
         [labels.englishLevel, pmtInfoText(survey.englishLevel)],
-        [labels.contactPerson, pmtInfoText(survey.contactPerson)],
-        [labels.address, pmtInfoText(survey.address)],
-        [labels.courseBefore, pmtInfoText(survey.courseBefore)],
+        ...(survey.short === 'promo' ? [] : [
+            [labels.contactPerson, pmtInfoText(survey.contactPerson)],
+            [labels.address, pmtInfoText(survey.address)],
+            [labels.courseBefore, pmtInfoText(survey.courseBefore)],
+        ]),
     ];
     const where = getEnglishSurveyWhereConfig(survey.courseBefore);
     if (where) {
@@ -18202,7 +18214,8 @@ function saveLeadEnglishConnectedStep(lang, leadId, data) {
     });
 }
 
-function renderEnglishSurveySections(survey) {
+function renderEnglishSurveySections(survey, options = {}) {
+    const promo = Boolean(options.promo);
     const src = survey && typeof survey === 'object' ? survey : {};
     const current = key => pmtInfoText(src[key]);
     const currentWhere = getEnglishSurveyWhereConfig(current('courseBefore'));
@@ -18232,8 +18245,10 @@ function renderEnglishSurveySections(survey) {
         </section>`;
     };
 
-    return `${question('englishBefore')}
+    if (promo) return `<p class="lead-survey-hint">Promo lid — qisqa anketa.</p>
         ${question('englishLevel')}
+        ${question('gender')}`;
+    return `${question('englishLevel')}
         ${question('contactPerson')}
         <section class="lead-survey-section">
             <h4 class="lead-survey-title">${escapeHtml(ENGLISH_SURVEY_LABELS.address)}</h4>
@@ -18286,7 +18301,7 @@ function collectEnglishSurveyFields(root) {
 function openEnglishConnectedStepModal(lead, options = {}) {
     const {
         includeInfo = !validatePmtInfo(lead?.pmtInfo, { strict: true, lang: 'english' }).ok,
-        includeSurvey = !validateEnglishSurvey(lead?.englishSurvey).ok,
+        includeSurvey = !validateEnglishSurvey(lead?.englishSurvey, { promo: isPromoLead(lead) }).ok,
         subtitle = '',
         submitLabel = 'Saqlash va davom etish',
         onSubmit = null,
@@ -18305,7 +18320,7 @@ function openEnglishConnectedStepModal(lead, options = {}) {
         `${subtitle ? `<p class="lead-reason-subtitle">${escapeHtml(subtitle)}</p>` : ''}
          <div class="lead-survey" data-en-survey>
             ${infoSectionHtml}
-            ${includeSurvey ? renderEnglishSurveySections(lead?.englishSurvey) : ''}
+            ${includeSurvey ? renderEnglishSurveySections(lead?.englishSurvey, { promo: isPromoLead(lead) }) : ''}
          </div>`,
         `<button type="button" class="btn-danger-sm" id="cancelEnglishSurvey">Bekor qilish</button>
          <button type="button" class="btn-primary-sm" id="confirmEnglishSurvey">${escapeHtml(submitLabel)}</button>`,
@@ -18333,7 +18348,7 @@ function openEnglishConnectedStepModal(lead, options = {}) {
         }
         let survey = null;
         if (includeSurvey) {
-            const surveyResult = validateEnglishSurvey(collectEnglishSurveyFields(modalBody));
+            const surveyResult = validateEnglishSurvey(collectEnglishSurveyFields(modalBody), { promo: isPromoLead(lead) });
             if (!surveyResult.ok) {
                 showLeadModalValidation(modalBody, { error: surveyResult.error, target: `[data-en-survey-field="${surveyResult.field}"]` });
                 return;

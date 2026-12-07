@@ -78,14 +78,16 @@ function contactFail(l, st = 'boglanishga-urinilmoqda') {
 const INFO_Q = [['platform', 'Platforma tushuntirildimi?'], ['price', 'Narx aytildimi?'], ['format', 'Format aytildimi?'], ['terms', 'Natija, kafolat va muddat, shartnoma haqida aytildimi?'], ['trial', 'Sinov darsi taklif qilindimi?']];
 function infoProvided(l, st = 'malumot-berildi') {
   const sv = l.englishSurvey || l.connectedSurvey || {};
+  // Promo lid o'zi ariza qoldirmagan — «kim qoldirgan» so'ralmaydi (CRM bilan bir xil qisqa anketa)
+  const promo = l.leadType === 'promo' || (!l.leadType && /promo/i.test(String(l.source || '')));
   open(`${head(l, "Bog'lanildi")}
     <div style="font-size:13px;font-weight:700">Til darajasi</div>${chipRow('lv', [['0 dan', '0 dan'], ["Boshlang'ich", "Boshlang'ich"], ["O'rta", "O'rta"], ['Yuqori', 'Yuqori']], sv.level || '')}
-    <div style="font-size:13px;font-weight:700">Arizani kim qoldirgan</div>${chipRow('who', [["O'zi", "O'zi"], ['Ota-onasi', 'Ota-onasi']], sv.who || '')}
+    ${promo ? '' : `<div style="font-size:13px;font-weight:700">Arizani kim qoldirgan</div>${chipRow('who', [["O'zi", "O'zi"], ['Ota-onasi', 'Ota-onasi']], sv.who || '')}`}
     <div class="grid2">${field('Yoshi', `id="age" type="number" min="5" max="80" value="${esc(sv.age || '')}"`)}${select('Jinsi', [['', '—'], ['Qiz', 'Qiz'], ["O'g'il", "O'g'il"]], sv.gender || '', 'id="gen"')}</div>
     <div style="font-size:13px;font-weight:700">O'rganish maqsadi</div>${chipRow('goal', [['IELTS', 'IELTS'], ['CEFR', 'CEFR'], ['Erkin gaplashish', 'Erkin gaplashish'], ["Xorijda o'qish", "Xorijda o'qish"], ['Maktab darslari', 'Maktab darslari'], ['Ish va karyera', 'Ish va karyera']])}
     ${INFO_Q.map(([k, q]) => yn(k, q, l.infoProvidedSurvey?.[k] === 'yes' ? 'Ha' : '')).join('')}${foot('Keyingi bosqich')}`, ctx => {
     const s = ctx.s; ctx.st.goal = sv.goals || [];
-    wire(s, 'lv', ctx.st); wire(s, 'who', ctx.st); wire(s, 'goal', ctx.st, 'goal', true); INFO_Q.forEach(([k]) => wire(s, 'yn-' + k, ctx.st, k));
+    wire(s, 'lv', ctx.st); if (!promo) wire(s, 'who', ctx.st); wire(s, 'goal', ctx.st, 'goal', true); INFO_Q.forEach(([k]) => wire(s, 'yn-' + k, ctx.st, k));
     s.querySelector('[data-ok]').onclick = () => {
       const miss = INFO_Q.find(([k]) => !ctx.st[k]); if (miss) return toast(`"${miss[1]}" savoliga javob bering`, true);
       if (INFO_Q.some(([k]) => ctx.st[k] !== 'Ha')) return toast("Barcha bandlar uchun «Ha» javobi kerak", true);
