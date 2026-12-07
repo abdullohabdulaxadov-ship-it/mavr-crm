@@ -17973,6 +17973,8 @@ function validatePmtInfo(info, options = {}) {
         if (privateSchool === PMT_INFO_PRIVATE_OTHER) {
             privateSchoolOther = pmtInfoText(src.privateSchoolOther).slice(0, PMT_INFO_PRIVATE_OTHER_MAX);
             if (!privateSchoolOther) return fail('privateSchoolOther', 'Xususiy maktab nomini yozing');
+            // 2026-12-07 (Abdulloh): «Boshqa» (ro'yxatda yo'q joy) — smena, sinf, sinf harfi va tili so'ralmaydi
+            return { ok: true, info: { region, school, institutionType: '', privateSchool, privateSchoolOther, shift: '', grade: '', className: '', classLang: '' } };
         }
     }
     if (!opts.shifts.includes(shift)) return fail('shift', 'Smenani tanlang');
@@ -19570,6 +19572,9 @@ function wirePmtInfoFields(root) {
         const otherGroup = container.querySelector('[data-pmt-group="privateSchoolOther"]');
         if (privateGroup) privateGroup.hidden = !isPrivate;
         if (otherGroup) otherGroup.hidden = !(isPrivate && privateSchool === PMT_INFO_PRIVATE_OTHER);
+        // «Boshqa» xususiy maktab — sinf maydonlari yashiriladi
+        const skipClass = isPrivate && privateSchool === PMT_INFO_PRIVATE_OTHER;
+        const grid = container.querySelector('.pmt-info-grid'); if (grid) grid.style.display = skipClass ? 'none' : '';
     };
     // 6-vazifa: tuman o'zgarsa «Maktabi» ro'yxati shu tuman maktablari bilan qayta to'ldiriladi
     const syncSchools = () => {
