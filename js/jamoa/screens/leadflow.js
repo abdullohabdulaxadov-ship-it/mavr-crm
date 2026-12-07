@@ -102,10 +102,10 @@ const DOW = ['Ya', 'Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh'];
 function levelTest(l, st) {
   const days = []; for (let i = 0; days.length < 6; i++) { const d = new Date(); d.setDate(d.getDate() + i); if (d.getDay() !== 0) days.push(d); }
   const taken = new Set(allLeads().filter(x => x.levelTest?.date).map(x => x.levelTest.date + ' ' + x.levelTest.time));
-  open(`${head(l, st === 'testga-yozildi' ? 'Testga yozish' : 'Level testga yozish', 'Qabulxona jadvaliga tushadi')}
+  open(`${head(l, st === 'testga-yozildi' ? 'Testga yozish' : 'Tashrifga yozish', 'Qabulxona jadvaliga tushadi')}
     <div style="display:flex;gap:8px;overflow-x:auto">${days.map((d, i) => `<button type="button" class="chip ${i === 0 ? 'on' : ''}" data-day="${iso(d)}" style="flex-direction:column;min-width:54px;padding:8px 0"><span style="font-size:11px">${DOW[d.getDay()]}</span><b style="font-size:17px">${d.getDate()}</b></button>`).join('')}</div>
     <div style="font-size:13px;font-weight:700">Bo'sh vaqtlar</div><div class="grid3" data-slots></div>
-    <label class="opt" style="cursor:pointer"><input type="checkbox" id="sms" checked style="width:18px;height:18px"><span style="flex:1">Lidga SMS eslatma<br><small style="font-weight:500;color:${C.muted}">Test kuni 09:00 da</small></span></label>
+    <label class="opt" style="cursor:pointer"><input type="checkbox" id="sms" checked style="width:18px;height:18px"><span style="flex:1">Lidga SMS eslatma<br><small style="font-weight:500;color:${C.muted}">${st === 'testga-yozildi' ? 'Test' : 'Tashrif'} kuni 09:00 da</small></span></label>
     ${foot('Yozish')}`, ctx => {
     const s = ctx.s; ctx.st.day = iso(days[0]);
     const paint = () => { s.querySelector('[data-slots]').innerHTML = SLOTS.map(t => { const busy = taken.has(ctx.st.day + ' ' + t); return `<button type="button" class="chip ${ctx.st.time === t ? 'on' : ''}" data-time="${t}" ${busy ? 'disabled style="opacity:.35;text-decoration:line-through"' : ''}>${t}</button>`; }).join(''); s.querySelectorAll('[data-time]').forEach(b => b.onclick = () => { ctx.st.time = b.dataset.time; paint(); }); };
@@ -115,9 +115,11 @@ function levelTest(l, st) {
       if (!ctx.st.time) return toast('Vaqtni tanlang', true);
       const sms = s.querySelector('#sms').checked;
       const at = new Date(`${ctx.st.day}T09:00:00`).toISOString();
-      const ok = await commit(l, { status: st, levelTest: { date: ctx.st.day, time: ctx.st.time, smsReminder: sms, bookedBy: ME(), bookedAt: now() } },
-        cmt('level-test', `Level testga yozildi: ${dateLabel(ctx.st.day)} · ${ctx.st.time}`, sms ? { reminderAt: at } : {}), 'Testga yozildi', ctx);
-      if (ok && sms && l.phone) api('/api/sms/send', { method: 'POST', body: { audience: 'lead', message: `Assalomu alaykum, ${l.name}! ${dateLabel(ctx.st.day)} kuni soat ${ctx.st.time} da Mavr o'quv markazida level test. Savol bo'lsa: +998 90 773 32 32`, recipients: [{ phone: l.phone, name: l.name }] } }).catch(() => {});
+      // CRM (desktop) bilan bir xil: pmtTest.testDate/testTime ham yoziladi — CRM qayta so'ramaydi
+      const tashrif = st !== 'testga-yozildi';
+      const ok = await commit(l, { status: st, levelTest: { date: ctx.st.day, time: ctx.st.time, smsReminder: sms, bookedBy: ME(), bookedAt: now() }, pmtTest: { ...(l.pmtTest || {}), testDate: ctx.st.day, testTime: ctx.st.time, updatedAt: now(), updatedBy: ME() } },
+        cmt('level-test', `${tashrif ? 'Tashrifga' : 'Testga'} yozildi: ${dateLabel(ctx.st.day)} · ${ctx.st.time}`, sms ? { reminderAt: at } : {}), tashrif ? 'Tashrifga yozildi' : 'Testga yozildi', ctx);
+      if (ok && sms && l.phone) api('/api/sms/send', { method: 'POST', body: { audience: 'lead', message: `Assalomu alaykum, ${l.name}! ${dateLabel(ctx.st.day)} kuni soat ${ctx.st.time} da Mavr o'quv markazida ${st === 'testga-yozildi' ? 'test' : 'kutib qolamiz'}. Savol bo'lsa: +998 90 773 32 32`, recipients: [{ phone: l.phone, name: l.name }] } }).catch(() => {});
     };
   });
 }
