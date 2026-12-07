@@ -339,13 +339,13 @@
             { key: 'oldi', status: 'malumot-berildi', also: ['boglanildi'], title: 'Telefonni oldi', btn: '📞 Oldi — gaplashdik', icon: ICO.ph.replace('EXTRA', ''), cls: 'ok' },
             { key: 'olmadi', status: 'boglanishga-urinilmoqda', title: 'Telefonni olmadi', btn: 'Olmadi', icon: ICO.ph.replace('EXTRA', '<path d="M3 3l18 18"/>'), cls: 'bad' }] },
         { id: 'tashrif', label: 'Tashrif', ask: 'tashrif', parts: [
-            { key: 'kutil', status: 'level-testga-yozildi', title: 'Tashrifga yozilgan (hali belgilanmagan)', btn: '🕒 Tashrifga yozish (kun va soat)', icon: ICO.clock, cls: 'wait' },
+            { key: 'kutil', status: 'level-testga-yozildi', also: ['testga-yozildi'], title: 'Tashrifga yozilgan (hali belgilanmagan)', btn: '🕒 Tashrifga yozish (kun va soat)', icon: ICO.clock, cls: 'wait' },
             // Keldi = «Test topshirdi» + «Yo'nalish tanlandi»; Keldi belgilanganda yo'nalish so'raladi
             { key: 'keldi', status: 'yonalish-tanlandi', also: ['test-topshirdi'], title: "Keldi (yo'nalish tanlangan)", btn: "✅ Keldi — yo'nalishini belgilash", icon: ICO.ok, cls: 'ok' },
-            { key: 'kelmadi', status: 'kelmadi', title: 'Kelmadi', btn: '❌ Kelmadi', icon: ICO.no, cls: 'bad' }] },
+            { key: 'kelmadi', status: 'kelmadi', also: ['testga-kelmadi'], title: 'Kelmadi', btn: '❌ Kelmadi', icon: ICO.no, cls: 'bad' }] },
         // «To'lov»: qarzdor (to'lov jarayonida, hali to'lamagan) · qisman · to'liq (to'lov yopildi)
         { id: 'tolov', label: "To'lov", ask: "to'lov", parts: [
-            { key: 'qarz', status: 'tolov-jarayonida', pred: it => !(it.paid > 0), cnt: c => c.count - (c.paidCount || 0), title: "Qarzdor (hali to'lamagan)", btn: 'Qarzdor', icon: '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5h.01"/></svg>', cls: 'bad' },
+            { key: 'qarz', status: 'tolov-jarayonida', also: ['tolov-kutilyapti'], pred: it => !(it.paid > 0), cnt: c => c.count - (c.paidCount || 0), title: "Qarzdor (hali to'lamagan)", btn: 'Qarzdor', icon: '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5h.01"/></svg>', cls: 'bad' },
             { key: 'qisman', status: 'tolov-jarayonida', pred: it => it.paid > 0, cnt: c => c.paidCount || 0, title: "Qisman to'lov", btn: "Qisman to'lov", icon: '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>', cls: 'wait' },
             { key: 'toliq', status: 'tolov-yopildi', title: "To'liq to'lov", btn: "To'liq to'lov", icon: ICO.ok, cls: 'ok' }] },
         // «Qarorda»: o'ylayotganlar (Qaror jarayonida) + darsga kelib ko'rayotganlar (Sinov darsida)
@@ -368,7 +368,7 @@
                 const cs = partStatuses(p).map(st => cols.find(x => x.id === st)).filter(Boolean);
                 if (!cs.length) return null;
                 const items = cs.flatMap(x => x.items).filter(it => !p.pred || p.pred(it));
-                const count = p.cnt ? p.cnt(cs[0]) : cs.reduce((a, x) => a + x.count, 0);
+                const count = cs.reduce((a, x) => a + (p.cnt && x.id === 'tolov-jarayonida' ? p.cnt(x) : x.count), 0);
                 return { ...p, cols: cs, col: { id: cs[0].id, items, count } };
             }).filter(Boolean) : [];
             if (!g || parts.length < 2) { out.push(c); continue; }

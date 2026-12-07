@@ -74,8 +74,8 @@ route('/leads', async ({ q }) => {
   const cols = COLS(lang);
   // CRM bilan bir xil birlashgan bosqichlar: Urinilmoqda (Oldi/Olmadi), Tashrif (Kutilmoqda/Keldi/Kelmadi)
   const GR = { aloqa: ['Urinilmoqda', [['oldi', 'Oldi', ['malumot-berildi', 'boglanildi']], ['olmadi', 'Olmadi', ['boglanishga-urinilmoqda']]]],
-    tashrif: ['Tashrif', [['kutil', 'Kutilmoqda', ['level-testga-yozildi']], ['keldi', 'Keldi', ['yonalish-tanlandi', 'test-topshirdi']], ['kelmadi', 'Kelmadi', ['kelmadi']]]],
-    tolov: ["To'lov", [['qarz', 'Qarzdor', ['tolov-jarayonida'], l => !(Number(l.paymentSurvey?.paidAmount) > 0)], ['qisman', 'Qisman', ['tolov-jarayonida'], l => Number(l.paymentSurvey?.paidAmount) > 0], ['toliq', "To'liq", ['tolov-yopildi']]]],
+    tashrif: ['Tashrif', [['kutil', 'Kutilmoqda', ['level-testga-yozildi', 'testga-yozildi']], ['keldi', 'Keldi', ['yonalish-tanlandi', 'test-topshirdi']], ['kelmadi', 'Kelmadi', ['kelmadi', 'testga-kelmadi']]]],
+    tolov: ["To'lov", [['qarz', 'Qarzdor', ['tolov-jarayonida', 'tolov-kutilyapti'], l => !(Number(l.paymentSurvey?.paidAmount) > 0)], ['qisman', 'Qisman', ['tolov-jarayonida'], l => Number(l.paymentSurvey?.paidAmount) > 0], ['toliq', "To'liq", ['tolov-yopildi']]]],
     qarorda: ['Qarorda', [['oyl', "O'ylayotganlar", ['qaror-jarayonida']], ['sinov', 'Sinov darsida', ['sinov-darsida']]]] };
   const grStatuses = g => [...new Set(GR[g][1].flatMap(x => x[2]))];
   const grOf = st => Object.keys(GR).find(g => grStatuses(g).includes(st));
@@ -91,7 +91,7 @@ route('/leads', async ({ q }) => {
   const html = `
     ${tophead('Lidlar', "Sotuv bo'limi", `${iconbtn('filter', 'Filtr', '', fOn, 'data-flt')}${canAdd ? iconbtn('plus', "Lid qo'shish", '#/leads/new?lang=' + lang) : ''}`)}
     ${chips(LC, lang, 'lc')}
-    ${chips((() => { const seen = new Set(); return cols.flatMap(([id, l]) => { const g = lang === 'pmt' ? null : grOf(id); if (!g) return [[id, `${l} · ${counts[id] || 0}`]]; if (seen.has(g)) return []; seen.add(g); return [[g, `${GR[g][0]} · ${cnt(grStatuses(g))}`]]; }); })(), grOf(stage) && lang !== 'pmt' ? grOf(stage) : stage, 'st')}
+    ${chips((() => { const seen = new Set(); return cols.flatMap(([id, l]) => { const g = grOf(id); if (!g) return [[id, `${l} · ${counts[id] || 0}`]]; if (seen.has(g)) return []; seen.add(g); return [[g, `${GR[g][0]} · ${cnt(grStatuses(g))}`]]; }); })(), grOf(stage) || stage, 'st')}
     ${GR[stage] ? chips([['', 'Hammasi'], ...GR[stage][1].map(([k, l, sts, pr]) => [k, `${l} · ${pr ? list.filter(x => sts.includes(x.status) && pr(x)).length : cnt(sts)}`])], ph, 'ph') : ''}
     ${search('Ism yoki telefon', q.s || '')}
     ${shown.length ? shown.slice(0, 150).map(leadCard).join('') : empty(term ? 'Hech narsa topilmadi' : "Bu bosqichda lid yo'q", 'rocket')}
