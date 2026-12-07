@@ -68,30 +68,28 @@ bk.get('/student/:studentId', authRequired, h('GET books/student', req => books.
 bk.get('/reminders', authRequired, h('GET books/reminders', req => books.reminders(pool, req.user)));
 bk.get('/:id/receipt', authRequired, h('GET books/receipt', req => books.receipt(pool, req.user, req.params.id)));
 
-// Sidebar «ONLAYN» bloki: so'nggi 10 daqiqada faol bo'lgan xodimlar (sessions.last_seen)
+// Sidebar «ONLAYN» bloki: faqat CRM/Jamoa'da HOZIR faol ishlayotgan xodimlar (Abdulloh, 2026-12-07).
+// Faollik — foydalanuvchi harakati (bosish, yozish, aylantirish) bo'lganda mijoz yuboradigan ping (sessions.last_active).
+// Ochiq qolgan, lekin harakatsiz sahifa yoki Face ID «ishda» holati onlayn hisoblanmaydi.
+const ONLINE_WINDOW_MIN = 3;
+let activeColReady = null;
+const ensureActiveCol = () => (activeColReady ||= pool.query('ALTER TABLE sessions ADD COLUMN IF NOT EXISTS last_active TIMESTAMPTZ')
+    .catch(e => { activeColReady = null; throw e; }));
 const online = express.Router();
-// ONLAYN bloki: CRM'da faol (10 daq) xodimlar + Face ID bo'yicha hozir ofisda bo'lganlar (bitta odam bir marta)
+online.post('/ping', authRequired, h('POST online/ping', async req => {
+    if (!req.user?.jti || req.user.role === 'student' || req.user.imp) return { ok: true };
+    await ensureActiveCol();
+    await pool.query(`UPDATE sessions SET last_active = now() WHERE jti = $1 AND (last_active IS NULL OR last_active < now() - interval '20 seconds')`, [req.user.jti]);
+    return { ok: true };
+}));
 online.get('/', authRequired, h('GET online', async req => {
-    const { rows } = await pool.query(`SELECT DISTINCT ON (u.id) u.id, u.name, u.email, u.avatar FROM sessions s JOIN users u ON u.id = s.user_id
-        WHERE s.last_seen > now() - interval '10 minutes' AND u.role <> 'student' ORDER BY u.id, s.last_seen DESC`);
+    await ensureActiveCol();
+    const { rows } = await pool.query(`SELECT DISTINCT ON (u.id) u.id, u.name, u.avatar FROM sessions s JOIN users u ON u.id = s.user_id
+        WHERE s.last_active > now() - make_interval(mins => $1) AND u.role <> 'student' ORDER BY u.id, s.last_active DESC`, [ONLINE_WINDOW_MIN]);
     // data: URL avatarlar (2 MB gacha) javobni og'irlashtirmasin — havola beriladi
-    const people = rows.map(r => ({ name: r.name, avatar: /^data:/.test(r.avatar || '') ? `/api/auth/avatar/${encodeURIComponent(r.id)}` : (r.avatar || ''), key: String(r.email || '').toLowerCase() }));
-    try {
-        const [att, emps] = await Promise.all([require('../services/botData').attendanceToday(), pool.query(`SELECT id, name, login FROM hr_employees`)]);
-        const login = new Map(emps.rows.map(e => [e.id, String(e.login || '').toLowerCase()]));
-        const seen = new Set(people.map(p => p.key).filter(Boolean));
-        const names = new Set(people.map(p => String(p.name || '').toLowerCase()));
-        for (const r of att.rows || []) {
-            if (!['working', 'late', 'lunch'].includes(r.summary?.liveStatus)) continue;
-            const k = login.get(r.employee.id) || '';
-            if ((k && seen.has(k)) || names.has(String(r.employee.name || '').toLowerCase())) continue;
-            people.push({ name: r.employee.name, avatar: /^data:/.test(r.employee.avatar || '') ? '' : (r.employee.avatar || ''), key: k });
-            if (k) seen.add(k);
-        }
-    } catch { /* Face ID yo'q — faqat sessiyalar */ }
+    const people = rows.map(r => ({ name: r.name, avatar: /^data:/.test(r.avatar || '') ? `/api/auth/avatar/${encodeURIComponent(r.id)}` : (r.avatar || '') }));
     // Haqiqiy rasmi bor xodimlar oldinda (avatar bo'lmasa — bosh harflar)
-    const users = people.map(p => ({ name: p.name, avatar: p.avatar })).sort((a, b) => Number(!!b.avatar) - Number(!!a.avatar));
-    // users — sidebar qatoridagi 5 tasi; all — «kimlar onlayn» ro'yxati (bosilganda ochiladi)
+    const users = people.sort((a, b) => Number(!!b.avatar) - Number(!!a.avatar));
     return { count: users.length, users: users.slice(0, 5), ...(req.user?.role === 'student' ? {} : { all: users.slice(0, 100) }) };
 }));
 
