@@ -182,7 +182,7 @@
         const add = canStage() ? `<button type="button" class="v2-primary" id="v2AddLead">${shell().svg('plus', 18)}${S.toifa ? "O'quvchi" : 'Lid'}</button>` : '';
         // 2026-12-07: o'ngdagi «Filtr» o'rniga alohida tugmalar — Sotuv menejeri · Manba · Lid turi · Ustunlar · Sana
         const extra = S.toifa ? `<button type="button" class="g v2-btn" id="v2FilterBtn">Filtr${n ? `<span class="n">${n}</span>` : ''}</button>`
-            : [multiDd('manager', 'Sotuv menejeri', managers().map(m => ({ id: String(m.id), label: m.name })).concat([{ id: '-', label: 'Biriktirilmagan' }]), S.f.manager),
+            : [multiDd('manager', 'Sotuvchi', managers().map(m => ({ id: String(m.id), label: m.name })).concat([{ id: '-', label: 'Biriktirilmagan' }]), S.f.manager),
                multiDd('source', 'Manba', (S.data?.sources || []).map(x => ({ id: x, label: x })), S.f.source),
                multiDd('type', 'Lid turi', [{ id: 'organic', label: 'Organik' }, { id: 'target', label: 'Target' }, { id: 'promo', label: 'Promo' }], S.f.type),
                multiDd('cols', 'Ustunlar', (S.data?.columns || []).map(c => ({ id: c.id, label: c.label })), (S.data?.columns || []).map(c => c.id).filter(id => !S.hiddenCols.includes(id)), true),
