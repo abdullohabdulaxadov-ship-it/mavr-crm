@@ -294,8 +294,15 @@ router.post('/student-login', async (req, res) => {
         if (!login?.trim() || !password)
             return res.status(400).json({ error: 'Login va parol kiriting' });
         const student = await findStudentByLogin(login.trim());
-        if (!student || !student.passwordHash || !bcrypt.compareSync(password, student.passwordHash))
-            return res.status(401).json({ error: 'Login yoki parol noto\'g\'ri' });
+        if (!student || !student.passwordHash || !bcrypt.compareSync(password, student.passwordHash)) {
+            // Diagnostika (raqam yashirilgan, parol yozilmaydi): qaysi sabab ko'p — raqam CRM'da yo'qmi yoki parol xatomi
+            const digits = String(login).replace(/\D/g, '');
+            const reason = !student ? 'raqam-topilmadi' : !student.passwordHash ? 'parol-yoq' : 'parol-xato';
+            console.warn(`[student-login] 401 ${reason} login=…${digits.slice(-4) || '?'} len=${digits.length}${student ? ' student=' + student.id : ''}`);
+            return res.status(401).json({ error: !student
+                ? "Bu raqam bo'yicha o'quvchi topilmadi. CRM'da yozilgan raqamni kiriting yoki sotuv menejeringizga murojaat qiling"
+                : "Parol noto'g'ri. Parol — telefon raqamingizning oxirgi 4 ta raqami" });
+        }
         const { token, jti } = signToken({ id: student.id, email: student.login, role: 'student' });
         const userAgent = req.headers['user-agent'] || '';
         // Asl IP: mavr-app imzolagan sarlavha yoki req.ip (trust proxy) — X-Forwarded-For'ning birinchi qiymatiga ishonilmaydi
