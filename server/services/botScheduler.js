@@ -167,7 +167,7 @@ async function jobLessons(ctx) {
             }
         }
 
-        if (ctx.settings.notify.attendanceNotMarked && (day.todayGroups.length || day.personal.length)) {
+        if (process.env.BOT_ATTENDANCE_REMIND === '1' && ctx.settings.notify.attendanceNotMarked && (day.todayGroups.length || day.personal.length)) {
             const ends = day.todayGroups.map(g => hhmmToMinutes(g.timeEnd)).filter(v => v !== null);
             const lastEnd = ends.length ? Math.max(...ends) : null;
             const fireAt = lastEnd === null ? null : lastEnd + ctx.settings.attendanceReminderMinutes;

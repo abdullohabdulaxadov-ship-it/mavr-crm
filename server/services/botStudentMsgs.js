@@ -62,6 +62,7 @@ async function monthCoins(studentIds, from, to) {
 
 // ── O'quvchiga ──
 async function absence(ctx) {
+    if (process.env.BOT_ATTENDANCE_REMIND !== '1') return 0; // 2026-12-07: davomat xabarlari vaqtincha o'chiq (BOT_ATTENDANCE_REMIND=1 bilan yoqiladi)
     const { rows } = await pool.query(`SELECT a.student_id, a.group_id, a.date::text AS d, s.name, g.data AS g FROM study_attendance a
         JOIN students s ON s.id = a.student_id JOIN study_groups g ON g.id = a.group_id
         WHERE a.status = 'absent' AND a.date = $1::date AND a.marked_at > now() - interval '3 hours'`, [ctx.now.date]);

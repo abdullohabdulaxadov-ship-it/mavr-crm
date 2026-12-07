@@ -123,6 +123,7 @@ async function jobAttendance(ctx, groups) {
         const total = mem?.n || 0;
         if (!total || marked < total) continue; // to'liq belgilanmaguncha kutiladi
         const a = { present: c('present'), late: c('late'), total };
+        if (process.env.BOT_ATTENDANCE_REMIND !== '1') continue; // 2026-12-07: davomat natijasi vaqtincha yuborilmaydi
         if (await sendGroupOnce('study-attendance', `${ctx.now.date}:${g.id}`, g.chatId, attendanceText(g, a))) n += 1;
     }
     return n;

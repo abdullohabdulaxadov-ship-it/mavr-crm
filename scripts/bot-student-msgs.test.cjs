@@ -1,4 +1,5 @@
 'use strict';
+process.env.BOT_ATTENDANCE_REMIND = '1'; // test: davomat xabarlari yoqiq holatda tekshiriladi
 // O'quvchi/ota-ona/o'quv guruhi xabarlari (botStudentMsgs.js). Baza va Telegram soxta.
 const test = require('node:test');
 const assert = require('node:assert');

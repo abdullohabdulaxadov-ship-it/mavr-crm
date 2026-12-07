@@ -1,4 +1,5 @@
 'use strict';
+process.env.BOT_ATTENDANCE_REMIND = '1'; // test: davomat xabarlari yoqiq holatda tekshiriladi
 // O'quv guruhlariga bot xabarlari (botStudyGroups.js). Baza va Telegram soxta — haqiqiy so'rov yo'q.
 const test = require('node:test');
 const assert = require('node:assert');
