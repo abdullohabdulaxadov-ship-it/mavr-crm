@@ -459,3 +459,18 @@ body.v2.v2-sb-collapsed .v2-online { padding: 8px 4px; }
 #v2LeadDrawer .v2-dr-foot .cv { height: 40px; padding: 0 16px; border-radius: 12px; border: 0; background: #16233B; color: #fff; font-weight: 700; font-size: 13.5px; display: flex; align-items: center; gap: 7px; cursor: pointer; }
 #v2LeadDrawer .v2-tl-sys .det { position: static; font-size: 12px; line-height: 1.45; word-break: break-word; }
 #v2LeadDrawer .v2-tl-sys summary { overflow: hidden; text-overflow: ellipsis; }
+/* Lid kartasi B: 3 quti + Izohlar / Ma'lumot tablari */
+#v2LeadDrawer .v2-dr-boxes { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; }
+#v2LeadDrawer .v2-dr-boxes > div { padding: 8px 11px; border-radius: 12px; background: rgba(22,35,59,.04); min-width: 0; }
+#v2LeadDrawer .v2-dr-boxes span { display: block; font-size: 11px; color: #4A5873; }
+#v2LeadDrawer .v2-dr-boxes b { display: block; font-size: 13px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#v2LeadDrawer .v2-dr-tabs { display: flex; gap: 4px; padding: 4px; border-radius: 13px; background: rgba(22,35,59,.05); }
+#v2LeadDrawer .v2-dr-tabs button { flex: 1; height: 34px; border: 0; border-radius: 10px; background: transparent; font: inherit; font-size: 13px; font-weight: 600; color: #4A5873; cursor: pointer; }
+#v2LeadDrawer .v2-dr-tabs button.on { background: #fff; color: #16233B; font-weight: 700; box-shadow: 0 2px 6px rgba(22,35,59,.10); }
+#v2LeadDrawer .v2-dr-info { gap: 10px; }
+#v2LeadDrawer .v2-inf { background: #fff; border-radius: 14px; padding: 10px 14px; box-shadow: 0 1px 3px rgba(22,35,59,.06); }
+#v2LeadDrawer .v2-inf h3 { margin: 0 0 6px; font-size: 11.5px; font-weight: 800; color: #4A5873; text-transform: uppercase; letter-spacing: .05em; }
+#v2LeadDrawer .v2-inf .row { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-top: 1px solid rgba(22,35,59,.06); font-size: 13px; }
+#v2LeadDrawer .v2-inf .row:first-of-type { border-top: 0; }
+#v2LeadDrawer .v2-inf .row span { color: #4A5873; }
+#v2LeadDrawer .v2-inf .row b { text-align: right; font-weight: 600; word-break: break-word; }

@@ -533,9 +533,28 @@
             if (manual) return `${sep}<div class="v2-tl-msg"><div class="b">${esc(text || '—')}</div><div class="m">${esc([who, time].filter(Boolean).join(' · '))}</div></div>`;
             // Tizim yozuvlari (bosqich, anketa, test, qo'ng'iroq) — ixcham, kulrang; ko'p qatorli bo'lsa ochiladi
             const lines = text.split('\n').filter(Boolean);
+            if (lines.length > 1) return sep; // anketa javoblari — «Ma'lumot» tabida
             const head = lines[0] || '—'; const more = lines.slice(1);
             return `${sep}<div class="v2-tl-sys">${more.length ? `<details><summary>${esc(head)}</summary><div class="det">${more.map(l => `<div>${esc(l)}</div>`).join('')}</div></details>` : `<span>${esc(head)}</span>`}<i>${esc([who, time].filter(Boolean).join(' · '))}</i></div>`;
         }).join('');
+    }
+    // «Ma'lumot» tabi: lid haqidagi hamma ma'lumot (asosiy + anketa javoblari) bir joyda
+    function infoHtml(lead, it) {
+        const L = lead || {};
+        const v = x => { const t = x == null ? '' : String(x).trim(); return t && t !== '—' ? t : ''; };
+        const money = n => n ? String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + " so'm" : '';
+        const pi = L.pmtInfo || {}, cs = L.connectedSurvey || {}, es = L.englishSurvey || {}, pt = L.pmtTest || {}, ed = L.englishDirection || {}, ps = L.paymentSurvey || {}, ds = L.decisionSurvey || {};
+        const sec = (title, rows) => { const r = rows.filter(([, x]) => v(x)); return r.length ? `<section class="v2-inf"><h3>${esc(title)}</h3>${r.map(([l, x]) => `<div class="row"><span>${esc(l)}</span><b>${esc(v(x))}</b></div>`).join('')}</section>` : ''; };
+        const school = pi.institutionType ? pi.school : (pi.school && /^\d+$/.test(pi.school) ? pi.school + '-maktab' : pi.school);
+        const html = [
+            sec('Aloqa', [['Telefon', fmtPhone(it.phone || L.phone)], ['Qo\'shimcha telefon', fmtPhone(L.phone2 || '')], ['Menejer', fullManagerName(it.managerId)]]),
+            sec('Kelib chiqishi', [['Kelgan sana', dateLong(it.createdAt)], ['Manba', it.source || L.source], ['Lid turi', TYPE_LABEL[it.leadType] || 'Organik'], ['Kurs', courseLabel(it.language)]]),
+            sec("O'qish joyi", [['Hudud', pi.region], ['Maktab / muassasa', school], [pi.institutionType ? 'Kursi' : 'Sinfi', [pi.grade, pi.className].filter(Boolean).join(' ')], ['Ta\'lim tili', pi.classLang], ['Smena', pi.shift]]),
+            sec("O'quvchi", [['Yoshi', cs.age], ['Jinsi', cs.genderLabel || es.gender], ['Til darajasi', cs.languageLevelLabel || es.englishLevel], ['Arizani kim qoldirgan', cs.applicantLabel], ['Yashaydi', cs.residenceLabel || es.address], ["O'rganish maqsadi", cs.learningGoalLabel], ['Oldin kursda', [es.courseBefore, es.courseWhereOther || es.courseWhere].filter(Boolean).join(' — ')]]),
+            sec('Tashrif va yo\'nalish', [['Tashrif vaqti', [pt.testDate ? dateLong(pt.testDate) : '', pt.testTime].filter(Boolean).join(' · ')], ["Yo'nalish", ed.direction], ["Ro'yxatdan o'tish sanasi", ed.registrationDate || L.twoSixRegisteredAt], ['Sertifikat', L.twoSixCert?.number || L.twoSixCert?.id || '']]),
+            sec('Qaror va to\'lov', [["O'ylash sababi", ds.reasonLabel || ds.reason || ds.reasonOther], ["To'langan", money(ps.paidAmount)], ['Qarz', money(ps.debtAmount)], ["Keyingi to'lov", ps.nextPaymentDate]]),
+        ].join('');
+        return html || '<div class="v2-tl-empty">Hali ma\'lumot kiritilmagan</div>';
     }
     let drawerTitle = null;
     function closeDrawer() {
@@ -546,6 +565,7 @@
         document.removeEventListener('keydown', drawerKey, true);
     }
     function drawerKey(e) { if (e.key === 'Escape') { e.stopPropagation(); closeDrawer(); } }
+    let DTAB = 'notes';
     function drawerHtml(it, lead) {
         const converted = it.stage === 'aylandi';
         const curIdx = stepIdx(it);
@@ -574,16 +594,17 @@
         return `<div class="v2-dr-head"><span class="v2-dr-av">${esc(ini)}</span><div style="flex: 1; min-width: 0"><h2 class="h">${esc(it.name || 'Lid')}</h2><div class="sub">${esc(sub || courseLabel(it.language))}</div></div>
   ${tel ? iconBtn(`href="tel:+${tel}"`, 'phone', "Qo'ng'iroq", true) + iconBtn(`href="https://t.me/+${tel}" target="_blank" rel="noopener"`, 'tg', 'Telegram') : ''}${iconBtn('data-dsms', 'sms', 'SMS')}
   <button type="button" data-dclose class="v2-dr-ib" aria-label="Yopish" title="Yopish">${ico('x', 17)}</button></div>
-<div class="v2-dr-meta">${meta.map(m => `<span>${esc(m)}</span>`).join('')}</div>
+<div class="v2-dr-boxes">${[['Telefon', phone || '—'], ['Menejer', fullManagerName(it.managerId)], ['Tashrif', lead?.pmtTest?.testDate ? [dateLong(lead.pmtTest.testDate), lead.pmtTest.testTime].filter(Boolean).join(' · ') : '—']].map(([l, x]) => `<div><span>${esc(l)}</span><b>${esc(x)}</b></div>`).join('')}</div>
 ${canStage() ? `<div class="v2-dr-stage"><select data-dstatus aria-label="Bosqich">${ST.statusFlow(it.language).map(sid => `<option value="${sid}" ${sid === colOf(it) ? 'selected' : ''}>${esc(ST.STATUS_LABELS[sid])}</option>`).join('')}${colOf(it) === ST.OTHER_COLUMN ? `<option value="" selected disabled>Boshqa: ${esc(it.status || '—')}</option>` : ''}</select>${next && next !== '—' ? `<span class="nx" title="Keyingi qadam">→ ${esc(next)}</span>` : ''}</div>` : `<div class="v2-dr-stage"><b>${esc(ST.STATUS_LABELS[it.status] || it.status || '—')}</b></div>`}
-<div class="v2-dr-tlh">Izohlar va tarix</div>
-<div data-dtl class="v2-dr-tl">${lead ? timelineHtml(lead, it) : '<div class="v2-tl-empty">Yuklanmoqda…</div>'}</div>
+<div class="v2-dr-tabs" role="tablist"><button type="button" role="tab" data-dtab="notes" aria-selected="${DTAB !== 'info'}" class="${DTAB !== 'info' ? 'on' : ''}">Izohlar · ${(lead?.comments || []).filter(c => ['manual', 'comment'].includes(String(c.type || 'manual'))).length}</button><button type="button" role="tab" data-dtab="info" aria-selected="${DTAB === 'info'}" class="${DTAB === 'info' ? 'on' : ''}">Ma'lumot</button></div>
+${DTAB === 'info' ? `<div class="v2-dr-tl v2-dr-info">${lead ? infoHtml(lead, it) : '<div class="v2-tl-empty">Yuklanmoqda…</div>'}</div>` : `<div data-dtl class="v2-dr-tl">${lead ? timelineHtml(lead, it) : '<div class="v2-tl-empty">Yuklanmoqda…</div>'}</div>`}
 ${canStage() ? `<label class="v2-dr-input"><input data-dcomment placeholder="Izoh yozing va Enter bosing…" aria-label="Izoh" maxlength="1000"></label>` : ''}
 <div class="v2-dr-foot">${extra ? `<div class="ex">${extra}</div>` : '<span></span>'}${!converted && shell()?.can('leads.convert') ? `<button type="button" data-dconvert class="cv">${ico('cap', 16, '#FFFFFF')}O'quvchiga aylantirish</button>` : converted ? `<b style="color: #15803D">${esc(ST.LABELS.aylandi)}</b>` : ''}</div>`;
     }
     function openLead(id) {
         const it = findItem(id);
         if (!it) return;
+        DTAB = 'notes';
         closeDrawer();
         document.body.insertAdjacentHTML('beforeend', `<div id="v2LeadDrawerBg" style="position: fixed; inset: 0; background: rgba(22,35,59,0.28); z-index: 900"></div><aside id="v2LeadDrawer" class="g v2-drawer open" role="dialog" aria-modal="true" aria-label="Lid kartasi" style="position: fixed; right: 18px; top: 18px; bottom: 18px; width: 505px; max-width: calc(100vw - 36px); box-sizing: border-box; border-radius: 26px; padding: 18px 18px 16px; display: flex; flex-direction: column; gap: 10px; background: rgba(255,255,255,0.94); z-index: 901; overflow: hidden"></aside>`);
         const el = document.getElementById('v2LeadDrawer');
@@ -602,6 +623,7 @@ ${canStage() ? `<label class="v2-dr-input"><input data-dcomment placeholder="Izo
         el.addEventListener('click', async e => {
             const t = e.target.closest('button,a'); if (!t || t.disabled) return;
             if (t.matches('[data-dclose]')) return closeDrawer();
+            if (t.matches('[data-dtab]')) { DTAB = t.dataset.dtab; return paintDrawer(); }
             if (t.matches('[data-dcancel]')) { closeDrawer(); return moveToStatus(id, 'muvaffaqiyatsiz-sotuv'); }
             if (t.matches('[data-dsms]')) {
                 if (typeof window.openLeadSmsTemplateModal === 'function' && window.getLeadById?.(it.language, it.id)) { closeDrawer(); return window.openLeadSmsTemplateModal(it.language, it.id); }
