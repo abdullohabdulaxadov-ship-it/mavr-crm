@@ -16,15 +16,53 @@ const data = require('./botData');
 const { pool } = require('../db');
 
 const esc = s => tg.escapeHtml(String(s ?? ''));
+// Doskadagi (2026-12-07) birlashgan ustun va punkt nomlari bilan
 const STAGE = {
-    'yangi-lidlar': 'Yangi lid', 'boglanishga-urinilmoqda': 'Urinilmoqda', 'malumot-berildi': "Bog'lanildi", boglanildi: "Bog'lanildi",
-    'level-testga-yozildi': 'Tashrifga yozildi', 'testga-yozildi': 'Testga yozildi', kelmadi: 'Kelmadi', 'testga-kelmadi': 'Testga kelmadi',
-    'test-topshirdi': 'Test topshirdi', 'yonalish-tanlandi': "Yo'nalish tanlandi", 'sinov-darsida': 'Sinov darsida',
-    'qaror-jarayonida': 'Qaror jarayonida', 'tolov-kutilyapti': "To'lov kutilyapti", 'tolov-jarayonida': "To'lov jarayonida",
-    'tolov-yopildi': "To'lov yopildi", 'muvaffaqiyatsiz-sotuv': 'Muvaffaqiyatsiz sotuv', 'sifatsiz-lidlar': 'Sifatsiz lid',
+    'yangi-lidlar': 'Yangi lid', 'boglanishga-urinilmoqda': 'Urinilmoqda · Telefonni olmadi', 'malumot-berildi': 'Urinilmoqda · Oldi, gaplashdik',
+    boglanildi: 'Urinilmoqda · Oldi, gaplashdik', 'level-testga-yozildi': 'Tashrif · Yozildi', 'testga-yozildi': 'Tashrif · Yozildi',
+    kelmadi: 'Tashrif · Kelmadi', 'testga-kelmadi': 'Tashrif · Kelmadi', 'test-topshirdi': 'Tashrif · Keldi', 'yonalish-tanlandi': "Tashrif · Keldi (yo'nalish tanlandi)",
+    'sinov-darsida': 'Qarorda · Sinov darsiga kelyapti', 'qaror-jarayonida': "Qarorda · O'ylab ko'ryapti",
+    'tolov-kutilyapti': "To'lov · Qarzdor", 'tolov-jarayonida': "To'lov · Qarzdor / qisman", 'tolov-yopildi': "To'lov · To'liq to'landi",
+    'muvaffaqiyatsiz-sotuv': 'Muvaffaqiyatsiz sotuv', 'sifatsiz-lidlar': 'Sifatsiz lid',
 };
 const ICON = { 'tolov-yopildi': '💰', 'tolov-jarayonida': '💳', 'level-testga-yozildi': '📅', 'sinov-darsida': '🎓', 'muvaffaqiyatsiz-sotuv': '❌', 'sifatsiz-lidlar': '🗑', kelmadi: '⚠️' };
 const stage = s => STAGE[s] || s || '—';
+
+// Lid tafsilotlari (Abdulloh, 2026-12-07 16:13: turi, tanlangan punkt va sabablar ham chiqsin). Telefon raqami yo'q.
+const TYPE = { organic: 'Organik', target: 'Target', promo: 'Promo' };
+const SURVEY = { level: 'Daraja', who: 'Kim uchun', age: 'Yoshi', gender: 'Jinsi', region: 'Hudud', goal: 'Maqsad', purpose: 'Maqsad', school: 'Maktab', grade: 'Sinf' };
+function parseJson(v, d) { if (v && typeof v === 'object') return v; try { return JSON.parse(v || ''); } catch { return d; } }
+function leadType(r) {
+    const t = TYPE[String(r.lead_type || '').toLowerCase()] || '';
+    const src = String(r.source || '').trim();
+    return [t, src && src.toLowerCase() !== t.toLowerCase() ? src : ''].filter(Boolean).join(' · ') || '—';
+}
+function detailLines(r) {
+    const x = parseJson(r.extra_data, {}) || {};
+    const comments = (parseJson(r.comments, []) || []).filter(c => c && typeof c === 'object').sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+    const out = [];
+    const st = r.status;
+    if (st === 'boglanishga-urinilmoqda') {
+        const cf = [...comments].reverse().find(c => c.type === 'contact-fail');
+        if (cf?.reason || cf?.text) out.push(`📵 Natija: <b>${esc(cf.reason || cf.text)}</b>`);
+    }
+    if (st === 'sifatsiz-lidlar' && x.sifatsizReason?.label) out.push(`🗒 Sabab: <b>${esc(x.sifatsizReason.label)}</b>`);
+    if (st === 'muvaffaqiyatsiz-sotuv' && (x.failedSaleReason?.label || x.failedReason)) out.push(`🗒 Sabab: <b>${esc(x.failedSaleReason?.label || x.failedReason)}</b>`);
+    if (st === 'yonalish-tanlandi' && x.direction) out.push(`🎯 Yo'nalish: <b>${esc(x.direction)}</b>`);
+    if ((st === 'level-testga-yozildi' || st === 'testga-yozildi') && x.pmtTest?.testDate) out.push(`📅 Tashrif: <b>${esc(x.pmtTest.testDate)}${x.pmtTest.testTime ? ' ' + esc(x.pmtTest.testTime) : ''}</b>`);
+    if (st === 'malumot-berildi' || st === 'boglanildi') {
+        const sv = x.connectedSurvey || x.englishSurvey || {};
+        const parts = Object.entries(sv).filter(([k, v]) => SURVEY[k] && v && typeof v !== 'object').slice(0, 5).map(([k, v]) => `${SURVEY[k]}: ${esc(v)}`);
+        if (parts.length) out.push(`📝 ${parts.join(' · ')}`);
+    }
+    if (st === 'tolov-yopildi' || st === 'tolov-jarayonida') {
+        const amt = Number(x.paymentAmount || x.amount || 0);
+        if (amt > 0) out.push(`💵 Summa: <b>${amt.toLocaleString('ru-RU').replace(/,/g, ' ')} so'm</b>`);
+    }
+    const last = [...comments].reverse().find(c => (c.type === 'comment' || !c.type) && String(c.text || '').trim());
+    if (last) out.push(`💬 «${esc(String(last.text).trim().slice(0, 200))}»${last.author ? ` — ${esc(last.author)}` : ''}`);
+    return out;
+}
 
 async function sendOnce(kind, key, chatId, text) {
     if (!chatId || !await ident.rememberSent(kind, key, chatId)) return false;
@@ -60,7 +98,7 @@ function initState() {
 async function leadLive(ctx) {
     await initState();
     const { rows: [{ n: known }] } = await pool.query('SELECT COUNT(*)::int AS n FROM bot_lead_state');
-    const { rows } = await pool.query(`SELECT l.id, l.name, l.status, l.manager_id, l.source, l.language, (l.created_at > now() - interval '15 minutes') AS fresh,
+    const { rows } = await pool.query(`SELECT l.id, l.name, l.status, l.manager_id, l.source, l.language, l.lead_type, l.extra_data, l.comments, (l.created_at > now() - interval '15 minutes') AS fresh,
         s.status AS old_status, s.manager_id AS old_manager, (s.lead_id IS NOT NULL) AS seen, h.name AS manager_name
         FROM leads l LEFT JOIN bot_lead_state s ON s.lead_id = l.id LEFT JOIN hr_employees h ON h.id = l.manager_id
         WHERE l.deleted_at IS NULL AND l.updated_at > now() - interval '3 days'
@@ -93,12 +131,13 @@ async function leadLive(ctx) {
     for (const r of rows) {
         await save(r);
         const events = [];
-        if (!r.seen) { if (!r.fresh) continue; events.push({ kind: 'new', text: `🆕 <b>Yangi lid</b>: ${esc(r.name)}\n📍 Manba: ${esc(r.source || '—')}${r.manager_name ? `\n👤 Menejer: <b>${esc(r.manager_name)}</b>` : "\n⚠️ Menejer biriktirilmagan"}` }); }
+        if (!r.seen) { if (!r.fresh) continue; events.push({ kind: 'new', text: `🆕 <b>Yangi lid</b>: ${esc(r.name)}\n📍 Turi: <b>${esc(leadType(r))}</b>${r.manager_name ? `\n👤 Menejer: <b>${esc(r.manager_name)}</b>` : "\n⚠️ Menejer biriktirilmagan"}` }); }
         else {
             if ((r.old_manager || '') !== (r.manager_id || '') && r.manager_id)
                 events.push({ kind: 'assign', text: `👤 <b>${esc(r.name)}</b> lidi <b>${esc(r.manager_name || '—')}</b>ga biriktirildi` });
             if ((r.old_status || '') !== (r.status || ''))
-                events.push({ kind: 'stage', text: `${ICON[r.status] || '🔄'} <b>${esc(r.name)}</b>: ${esc(stage(r.old_status))} → <b>${esc(stage(r.status))}</b>${r.manager_name ? `\n👤 ${esc(r.manager_name)}` : ''}` });
+                events.push({ kind: 'stage', text: [`${ICON[r.status] || '🔄'} <b>${esc(r.name)}</b>: ${esc(stage(r.old_status))} → <b>${esc(stage(r.status))}</b>`,
+                    `📍 ${esc(leadType(r))}`, ...detailLines(r), r.manager_name ? `👤 ${esc(r.manager_name)}` : ''].filter(Boolean).join('\n') });
         }
         for (const ev of events) {
             const key = `${r.id}:${ev.kind}:${r.status}:${r.manager_id}`;
@@ -107,7 +146,7 @@ async function leadLive(ctx) {
             // Menejerning o'ziga — faqat unga biriktirilganda (o'zi qilgan bosqich o'zgarishi unga qaytarilmaydi)
             if ((ev.kind === 'assign' || ev.kind === 'new') && r.manager_id) {
                 const m = sales.find(u => u.employee_id === r.manager_id) || rops.find(u => u.employee_id === r.manager_id);
-                if (m) await sendOnce('lead-mine', key, m.chat_id, `📥 <b>Sizga yangi lid biriktirildi</b>\n\n👤 ${esc(r.name)}\n📍 Manba: ${esc(r.source || '—')}\n\n5 daqiqa ichida bog'laning — tezlik sotuvning yarmi ⚡️`);
+                if (m) await sendOnce('lead-mine', key, m.chat_id, `📥 <b>Sizga yangi lid biriktirildi</b>\n\n👤 ${esc(r.name)}\n📍 Turi: ${esc(leadType(r))}\n\n5 daqiqa ichida bog'laning — tezlik sotuvning yarmi ⚡️`);
             }
             const seen = new Set();
             for (const u of to) {
@@ -201,4 +240,4 @@ async function run(ctx) {
     return n;
 }
 
-module.exports = { run, _parts: { leadLive, staffArrivals, hrApplications } };
+module.exports = { run, detailLines, leadType, _parts: { leadLive, staffArrivals, hrApplications } };

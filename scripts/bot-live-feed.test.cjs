@@ -47,7 +47,7 @@ test('lid: birinchi marta jim; keyin bosqich — rahbar va o\'z ROP\'iga, meneje
     st.leads[0].status = 'tolov-yopildi';
     await feed.run(ctx());
     assert.deepEqual(sent.map(s => s.chatId).sort(), ['1', '2']);
-    assert.match(sent[0].text, /Yangi lid → <b>To'lov yopildi/);
+    assert.match(sent[0].text, /Yangi lid → <b>To'lov · To'liq to'landi/);
     await feed.run(ctx());
     assert.equal(sent.length, 2);
 });
@@ -103,4 +103,13 @@ test('ommaviy o\'zgarish (16+ lid): bitta jamlangan xabar, menejerga son bilan',
     assert.deepEqual(sent.map(s => s.chatId).sort(), ['1', '2', '3', '4']);
     assert.match(sent.find(s => s.chatId === '1').text, /Yangi lidlar: <b>20/);
     assert.match(sent.find(s => s.chatId === '4').text, /Sizga 20 ta lid/);
+});
+
+test('tafsilot: turi, olmadi sababi, sifatsiz sababi, tashrif vaqti, izoh', () => {
+    const d = (o) => feed.detailLines({ ...o });
+    assert.equal(feed.leadType({ lead_type: 'target', source: 'Instagram' }), 'Target · Instagram');
+    assert.match(d({ status: 'boglanishga-urinilmoqda', comments: JSON.stringify([{ type: 'contact-fail', reason: "Telefon o'chiq", createdAt: '1' }]) }).join(), /Natija: <b>Telefon o'chiq/);
+    assert.match(d({ status: 'sifatsiz-lidlar', extra_data: { sifatsizReason: { label: 'Raqam xato' } } }).join(), /Sabab: <b>Raqam xato/);
+    assert.match(d({ status: 'level-testga-yozildi', extra_data: { pmtTest: { testDate: '2026-12-09', testTime: '15:00' } } }).join(), /Tashrif: <b>2026-12-09 15:00/);
+    assert.match(d({ status: 'qaror-jarayonida', comments: [{ type: 'comment', text: 'Ertaga <qo\'ng\'iroq>', author: 'Nilufar', createdAt: '2' }] }).join(), /«Ertaga &lt;qo'ng'iroq&gt;» — Nilufar/);
 });
