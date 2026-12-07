@@ -250,7 +250,7 @@
         const cs = COURSE_CHIP[it.language] || ['', '#33415C', 'rgba(22,35,59,0.07)'];
         const cName = cs[0] || (ST.COURSES.find(c => c.id === it.language)?.label || it.language).replace(/ tili$/, '');
         const courseChip = it.language ? `<span title="${esc(courseLabel(it.language))}" style="font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: 7px; background: ${cs[2]}; color: ${cs[1]}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 64px; flex: 0 1 auto">${esc(cName)}</span>` : '';
-        const chips = `${courseChip}<span style="${CHIP_BLUE}">${esc(type)}</span>${it.program ? `<span style="${CHIP_GREY}">${esc(it.program)}</span>` : ''}${ST.CANCEL_STATUSES.includes(it.status) && it.cancelReason ? `<span style="${CHIP_RED}">${esc(it.cancelReason)}</span>` : ''}`;
+        const chips = `<span style="${CHIP_BLUE}">${esc(type)}</span>${courseChip}${it.program ? `<span style="${CHIP_GREY}">${esc(it.program)}</span>` : ''}${ST.CANCEL_STATUSES.includes(it.status) && it.cancelReason ? `<span style="${CHIP_RED}">${esc(it.cancelReason)}</span>` : ''}`;
         return `<article class="g v2-lcard" tabindex="0" draggable="${canStage()}" data-lead="${esc(it.id)}" aria-label="${esc(it.name || 'Lid')}">
 <div style="display: flex; align-items: center; gap: 8px"><span style="font-weight: 700; font-size: 13.5px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">${esc(it.name || '—')}</span>${mgrAvatar(it.managerId)}</div>
 <span style="font-size: 12.5px; color: #33415C">${esc(meta)}</span>
@@ -259,12 +259,14 @@
     function column(col) {
         if (col.parts) {
             const [a, b] = col.parts; const sub = S.aloqa || '';
-            const seg = (v, l, n) => `<button type="button" data-aloqa="${v}" class="${sub === v ? 'on' : ''}">${l}${n != null ? ` <i>${n}</i>` : ''}</button>`;
+            // Bir qatorli bosh: nom · [📞 oldi] [📵 olmadi] · son. Ikonani bosish — filtr, qayta bosish — hammasi
+            const PH = '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>';
+            const PHX = PH.replace('</svg>', '<path d="M3 3l18 18"/></svg>');
+            const seg = (v, ic, n, title) => `<button type="button" data-aloqa="${sub === v ? '' : v}" class="${v} ${sub === v ? 'on' : ''}" title="${title} — ${n}" aria-pressed="${sub === v}" aria-label="${title}">${ic}<i>${n}</i></button>`;
             const moreBtns = col.parts.filter(p => (sub === '' || (sub === 'oldi' ? p === b : p === a)) && p.count > p.items.length)
                 .map(p => `<button type="button" class="v2-more" data-more="${p.id}">+ yana ${Math.min(p.count - p.items.length, PAGE)} ta <span style="opacity:.7">(${p === b ? 'oldi' : 'olmadi'}, ${p.count - p.items.length} qoldi)</span></button>`).join('');
             return `<section class="v2-col" data-col="${ALOQA}" aria-label="Urinilmoqda">
-            <div class="g v2-col-h v2-col-h2"><div style="display:flex;align-items:center;gap:8px;width:100%"><span class="dot" style="background:${colColor(ALOQA_OLMADI)}"></span><b>Urinilmoqda</b><span class="n">${col.count}</span></div>
-              <div class="v2-aloqa-seg" role="group" aria-label="Telefon">${seg('', 'Hammasi')}${seg('oldi', 'Oldi', b.count)}${seg('olmadi', 'Olmadi', a.count)}</div></div>
+            <div class="g v2-col-h"><span class="dot" style="background:${colColor(ALOQA_OLMADI)}"></span><b title="Urinilmoqda">Urinilmoqda</b><span class="v2-aloqa-seg" role="group" aria-label="Telefon">${seg('oldi', PH, b.count, 'Telefonni oldi')}${seg('olmadi', PHX, a.count, 'Telefonni olmadi')}</span><span class="n">${col.count}</span></div>
             <div class="v2-col-list">${col.items.map(card).join('') || '<div class="v2-empty">Lid yo\'q</div>'}</div>${moreBtns}</section>`;
         }
         const more = col.count - col.items.length;
