@@ -510,7 +510,7 @@ ${!converted && shell()?.can('leads.convert') ? `<button type="button" data-dcon
 <div style="display: grid; grid-template-columns: repeat(3,1fr); gap: 16px">${kpi('Rad etish sababi #1', r0 ? r0.reason : '—', `Bekor qilgan ${f.dropped.count} ta lid bo'yicha`)}${kpi('Birinchi aloqa tezligi', '—', "lid kelgandan qo'ng'iroqqacha")}${kpi("Lid → to'lov", `${Math.round(f.conversion ?? 0)}%`, `${f.won ?? last.count} / ${f.total}`, 'funnel.png')}</div>`;
     }
     function statsKindChips() {
-        const kinds = [['umumiy', 'Umumiy (hamma lidlar)'], ['2+6', '2+6 dasturi'], ['schools', 'Muassasalar']];
+        const kinds = [['umumiy', 'Umumiy (hamma lidlar)'], ['2+6', '2+6 dasturi'], ['schools', 'Muassasalar'], ...(['admin', 'rop', 'sotuv'].includes(shell()?.roleKey) ? [['teams', 'Jamoalar']] : [])];
         return `<div class="v2-row"><span style="font-size:12px;font-weight:700;color:#4A5873;letter-spacing:.04em">STATISTIKA:</span>${kinds.map(([k, l]) => `<button type="button" class="v2-chip ${S.statsKind === k ? 'on' : ''}" data-sk="${k}" style="${S.statsKind === k ? 'background:#16233B' : ''}">${l}</button>`).join('')}</div>`;
     }
 
@@ -641,8 +641,10 @@ ${!converted && shell()?.can('leads.convert') ? `<button type="button" data-dcon
         mgrCache = null;
         const keepSearch = document.activeElement?.id === 'v2LeadSearch';
         document.body.classList.toggle('v2-leads-board', S.view === 'board'); // «Onlayn ofis» tugmasi faqat shu yerda (D-K9b)
+        // Eski «Jamoalar» havolalari → Statistika · Jamoalar
+        if (S.view === 'teams') { S.view = 'stats'; S.statsKind = 'teams'; }
         if (S.view === 'stats') {
-            shell().setTitle("Sotuv bo'limi", S.statsKind === '2+6' ? "Yordamchi ustozlar yechgan testlar → sertifikat zaxirasi → o'quvchilar" : S.statsKind === 'schools' ? "Maktab, texnikum, universitet kesimida — qoʻldagi baza" : "Voronka — lid biriktirilgan kun bo'yicha");
+            shell().setTitle("Sotuv bo'limi", S.statsKind === 'teams' ? "Jamoalar — ROP va sotuv menejerlari" : S.statsKind === '2+6' ? "Yordamchi ustozlar yechgan testlar → sertifikat zaxirasi → o'quvchilar" : S.statsKind === 'schools' ? "Maktab, texnikum, universitet kesimida — qoʻldagi baza" : "Voronka — lid biriktirilgan kun bo'yicha");
             const chev = '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
             const fb = (t, id = '') => `<button type="button" class="g" ${id ? `id="${id}"` : ''} style="height: 40px; padding: 0 14px; border-radius: 13px; font-size: 13.5px; font-weight: 600; color: #16233B; display: flex; align-items: center; gap: 6px">${t}${chev}</button>`;
             const MON = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
@@ -652,6 +654,7 @@ ${!converted && shell()?.can('leads.convert') ? `<button type="button" data-dcon
             const body = root.querySelector('#v2Body');
             try {
                 if (S.statsKind === 'schools') { body.innerHTML = await schoolStatsHtml(); bindSchoolStats(body); return; }
+                if (S.statsKind === 'teams') { body.innerHTML = await teamsHtml(); bindTeams(body); return; }
                 body.innerHTML = S.statsKind === '2+6' ? await window.TwoSixV2.statsHtml(S.tsPart || 'certs') : await statsHtml(); window.TwoSixV2?.bindStats?.(body);
                 body.querySelectorAll('[data-tspart]').forEach(a => a.onclick = e => { e.preventDefault(); S.tsPart = a.dataset.tspart; paint(); }); }
             catch (e) { body.innerHTML = `<div class="v2-empty">${esc(e.message)}</div>`; }

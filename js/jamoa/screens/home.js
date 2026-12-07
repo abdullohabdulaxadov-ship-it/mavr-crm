@@ -289,7 +289,7 @@ async function salesMenu() {
   const ln = (t, h, v = '') => `<a href="${h}" style="display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;box-sizing:content-box;padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px;color:${C.navy}"><span>${esc(t)}</span><b style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">${esc(v)} <span style="color:#9AA6BD">›</span></b></a>`;
   const sec2 = (t, rows) => `<section class="g j2ms" style="border-radius:20px;padding:14px"><b class="h" style="font-size:15px">${t}</b>${rows.join('')}</section>`;
   const html = `<style>.j2ms>a:last-child{border-bottom:none!important}</style><div style="display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start">${wirehead("Koʻproq", 'Sotuv menejeri · faqat sizga ochiq boʻlimlar', iconbtn('bell', 'Bildirishnomalar', '#/notif'))}
-    ${sec2('Sotuv', [ln('Lidlar', '#/leads'), ln('Statistika', '#/sales/stats'), ln('Reyting', '#/rating'), ln('Kitoblar', '#/books'), ln('Muassasalar', '#/institutions'), ln('Sotuv rejasi', '#/plan'), ln('Jamoalar', '#/team')])}
+    ${sec2('Sotuv', [ln('Lidlar', '#/leads'), ln('Statistika', '#/sales/stats'), ln('Reyting', '#/rating'), ln('Kitoblar', '#/books'), ln('Muassasalar', '#/institutions'), ln('Sotuv rejasi', '#/plan')])}
     ${sec2('Men', [ln('Mening kunim', '#/myday', 'Face ID'), ln("Ruxsat so'rash", '#/ruxsat', 'kelmaslik · kech qolish'), ln('Maoshim', '#/salary', 'oy hisobi'), ln('Jarimalarim va qoidalar', '#/my-penalties', pen ? `${fmt(pen.total || 0)} soʻm` : ''), ln('Onlayn ofis', '#/office', of?.counts ? `${of.counts.ofis || 0} kishi` : '')])}
     <div style="height:90px"></div></div>`;
   return { html };

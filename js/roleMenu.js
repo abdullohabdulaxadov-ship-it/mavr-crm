@@ -207,10 +207,11 @@
     // Sotuv sahifasining ichki tablari (D-S1a2 tepasidagi qator) — rolga qarab
     const SALES_TABS = {
         // Abdulloh qarori: Qarzdorlar va Skriptlar tablari olib tashlandi (hamma rolda)
-        admin: ['leads', 'stats', 'rating', 'books', 'schools', 'plan', 'teams'],
+        // 2026-12-07: Jamoalar — Statistika ichida (alohida tab emas)
+        admin: ['leads', 'stats', 'rating', 'books', 'schools', 'plan'],
         // (Maoshlar va Xonalar sahifalari: admin — moliya/ta'lim ichida, pastdagi EXTRA_TABS)
-        rop: ['leads', 'stats', 'rating', 'books', 'schools', 'plan', 'team'],
-        sotuv: ['leads', 'stats', 'rating', 'books', 'schools', 'plan', 'teams'],
+        rop: ['leads', 'stats', 'rating', 'books', 'schools', 'plan'],
+        sotuv: ['leads', 'stats', 'rating', 'books', 'schools', 'plan'],
         qabulxona: ['leads', 'books'],
         boshqaruvchi: ['leads', 'books'],
         target: ['leads', 'stats'],

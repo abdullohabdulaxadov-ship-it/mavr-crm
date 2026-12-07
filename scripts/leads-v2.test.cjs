@@ -59,7 +59,7 @@ const labels = key => MENU.MENUS[key].flatMap(([, ids]) => ids).map(id => MENU.I
 const tabs = key => MENU.salesTabsFor(key).map(id => MENU.ITEMS[id].label);
 test("menyular kanvas (D-B1, D-R1…R8) va topshiriq bo'yicha", () => {
     // Sotuv sahifasi tablari (topshiriq): Qarzdorlar, Skriptlar, Bonuslar yo'q
-    assert.deepEqual(tabs('sotuv'), ['Lidlar', 'Statistika', 'Reyting', 'Kitoblar', 'Muassasalar', 'Sotuv rejasi', 'Jamoalar']);
+    assert.deepEqual(tabs('sotuv'), ['Lidlar', 'Statistika', 'Reyting', 'Kitoblar', 'Muassasalar', 'Sotuv rejasi']);
     for (const banned of ['Qarzdorlar', 'Skriptlar', 'Bonuslar']) assert.ok(!MENU.itemsFor('sotuv').map(id => MENU.ITEMS[id].label).includes(banned));
     // Yon menyu — kanvas bilan aynan
     assert.deepEqual(labels('admin'), ['Bosh sahifa', 'Sotuv', 'Marketing', 'Guruhlar', "O'quvchilar", 'Dars jadvali', 'Akademik', 'Moliya', 'HR', 'Analitika', 'Mobil ilova']);
