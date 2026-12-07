@@ -418,3 +418,11 @@ body.v2 #leads2Root .v2-page > .v2-kanban > .v2-col { align-self: stretch; width
 .v2-aloqa-seg button.ok.on { background: #15803D; color: #fff; }
 .v2-aloqa-seg button.bad.on { background: #B42318; color: #fff; }
 #v2Bulk button, #v2Bulk select { white-space: nowrap; }
+/* Yig'ilgan menyu (faqat ikonkalar) */
+body.v2.v2-sb-collapsed .sidebar { width: 76px; min-width: 76px; padding: 20px 10px; }
+body.v2.v2-sb-collapsed .v2-brand { flex-direction: column; gap: 10px; padding: 0 0 12px; }
+body.v2.v2-sb-collapsed .v2-brand .name, body.v2.v2-sb-collapsed .v2-item .lbl, body.v2.v2-sb-collapsed .v2-online > div:first-child { display: none; }
+body.v2.v2-sb-collapsed .v2-collapse svg { transform: rotate(180deg); }
+body.v2.v2-sb-collapsed .v2-item { justify-content: center; padding: 0; gap: 0; font-size: 0; }
+body.v2.v2-sb-collapsed .v2-item svg { font-size: 14px; }
+body.v2.v2-sb-collapsed .v2-online { padding: 8px 4px; }

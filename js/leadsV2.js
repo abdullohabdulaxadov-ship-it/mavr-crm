@@ -343,6 +343,10 @@
             // Keldi = «Test topshirdi» + «Yo'nalish tanlandi»; Keldi belgilanganda yo'nalish so'raladi
             { key: 'keldi', status: 'yonalish-tanlandi', also: ['test-topshirdi'], title: "Keldi (yo'nalish tanlangan)", btn: "✅ Keldi — yo'nalishini belgilash", icon: ICO.ok, cls: 'ok' },
             { key: 'kelmadi', status: 'kelmadi', title: 'Kelmadi', btn: '❌ Kelmadi', icon: ICO.no, cls: 'bad' }] },
+        // «Qarorda»: o'ylayotganlar (Qaror jarayonida) + darsga kelib ko'rayotganlar (Sinov darsida)
+        { id: 'qarorda', label: 'Qarorda', ask: 'qarorda', parts: [
+            { key: 'oyl', status: 'qaror-jarayonida', title: "O'ylayotganlar", btn: "🤔 O'ylab ko'ryapti", icon: '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/></svg>', cls: 'wait' },
+            { key: 'sinov', status: 'sinov-darsida', title: "Darsga kelib ko'rayotganlar (sinov darsi)", btn: '🎓 Sinov darsiga kelyapti', icon: '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/></svg>', cls: 'ok' }] },
     ];
     S.sub = S.sub || {};
     const partStatuses = p => [p.status, ...(p.also || [])];
@@ -419,7 +423,7 @@
     // «Urinilmoqda» ustuniga o'tkazishda: avval telefonni oldimi? Oldi → Bog'lanildi savollari, Olmadi → Urinilmoqda savollari
     function askPart(it, g) {
         return new Promise(resolve => {
-            window.openModal(`${esc(it.name || 'Lid')} — ${g.id === 'aloqa' ? 'telefonni oldimi?' : 'tashrif'}`,
+            window.openModal(`${esc(it.name || 'Lid')} — ${g.id === 'aloqa' ? 'telefonni oldimi?' : g.label.toLowerCase()}`,
                 `<div class="lead-survey"><div class="lead-survey-options lead-survey-options--compact">${g.parts.map(p => `<button type="button" class="lead-reason-option" data-pt="${p.status}" style="cursor:pointer;min-height:56px;padding:0 20px;font-size:15px">${esc(p.btn)}</button>`).join('')}</div></div>`,
                 '<button type="button" class="btn-danger-sm" id="v2PhNo">Bekor qilish</button>');
             let done = false;

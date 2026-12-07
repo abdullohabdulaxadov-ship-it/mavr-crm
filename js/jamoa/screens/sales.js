@@ -74,7 +74,8 @@ route('/leads', async ({ q }) => {
   const cols = COLS(lang);
   // CRM bilan bir xil birlashgan bosqichlar: Urinilmoqda (Oldi/Olmadi), Tashrif (Kutilmoqda/Keldi/Kelmadi)
   const GR = { aloqa: ['Urinilmoqda', [['oldi', 'Oldi', ['malumot-berildi']], ['olmadi', 'Olmadi', ['boglanishga-urinilmoqda']]]],
-    tashrif: ['Tashrif', [['kutil', 'Kutilmoqda', ['level-testga-yozildi']], ['keldi', 'Keldi', ['yonalish-tanlandi', 'test-topshirdi']], ['kelmadi', 'Kelmadi', ['kelmadi']]]] };
+    tashrif: ['Tashrif', [['kutil', 'Kutilmoqda', ['level-testga-yozildi']], ['keldi', 'Keldi', ['yonalish-tanlandi', 'test-topshirdi']], ['kelmadi', 'Kelmadi', ['kelmadi']]]],
+    qarorda: ['Qarorda', [['oyl', "O'ylayotganlar", ['qaror-jarayonida']], ['sinov', 'Sinov darsida', ['sinov-darsida']]]] };
   const grStatuses = g => GR[g][1].flatMap(x => x[2]);
   const grOf = st => Object.keys(GR).find(g => grStatuses(g).includes(st));
   const ph = q.ph || '';

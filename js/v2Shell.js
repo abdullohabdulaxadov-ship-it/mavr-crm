@@ -111,14 +111,19 @@
         if (!sidebar || !nav) return;
         const groups = MENU.MENUS[roleKey] || MENU.MENUS.tozalovchi;
         nav.setAttribute('aria-label', 'Asosiy menyu');
-        nav.innerHTML = groups.map(([title, ids]) => `${title ? `<span class="v2-sect">${esc(title)}</span>` : ''}${ids.filter(id => itemTarget(id)).map(id =>
-            `<a href="#" class="v2-item" data-v2-item="${id}">${svg(MENU.ITEMS[id].dic || MENU.ITEMS[id].ic)}${esc(MENU.ITEMS[id].dlabel || MENU.ITEMS[id].label)}</a>`).join('')}`).join('');
+        // 2026-12-07 (Abdulloh): bo'lim nomlari (SOTUV, TA'LIM…) olib tashlandi — menyu bitta ro'yxat
+        nav.innerHTML = groups.map(([, ids]) => ids.filter(id => itemTarget(id)).map(id => { const lbl = MENU.ITEMS[id].dlabel || MENU.ITEMS[id].label;
+            return `<a href="#" class="v2-item" data-v2-item="${id}" title="${esc(lbl)}">${svg(MENU.ITEMS[id].dic || MENU.ITEMS[id].ic)}<span class="lbl">${esc(lbl)}</span></a>`; }).join('')).join('');
         if (!sidebar.querySelector('.v2-brand')) {
             sidebar.insertAdjacentHTML('afterbegin', `${snow()}<div class="v2-brand"><div><span class="v2-logo"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10l4-4 4 4 4-4 4 4M4 17l4-4 4 4 4-4 4 4"/></svg></span><span class="name">Mavriyat</span></div><button type="button" class="v2-collapse" aria-label="Menyuni yig'ish"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button></div>`);
             sidebar.insertAdjacentHTML('beforeend', `<div class="v2-side-foot"><div class="v2-online"><div><span>ONLAYN</span><span class="n" id="v2OnlineN">● —</span></div><div class="av" id="v2OnlineAv"></div></div>${roleKey === 'admin' ? `<a href="#" class="v2-item" data-v2-settings>${svg('gear')}Sozlamalar</a>` : ''}${LOGOUT_ROLES.has(roleKey) ? `<a href="#" class="v2-item v2-logout" data-v2-logout role="button" title="Tizimdan chiqish">${svg('logout')}<span class="lbl">Tizimdan chiqish</span></a>` : ''}</div>`);
             sidebar.querySelector('[data-v2-settings]')?.addEventListener('click', e => { e.preventDefault(); window.switchTab('settings'); });
             sidebar.querySelector('[data-v2-logout]')?.addEventListener('click', e => { e.preventDefault(); window.v2Logout(e.currentTarget); });
             loadOnline();
+            // Menyuni yig'ish (faqat ikonkalar) — tanlov saqlanadi
+            const applySb = on => { document.body.classList.toggle('v2-sb-collapsed', on); sidebar.querySelector('.v2-collapse')?.setAttribute('aria-label', on ? 'Menyuni ochish' : "Menyuni yig'ish"); };
+            try { applySb(localStorage.getItem('mv_sb_collapsed') === '1'); } catch { /* jim */ }
+            sidebar.querySelector('.v2-collapse')?.addEventListener('click', () => { const on = !document.body.classList.contains('v2-sb-collapsed'); applySb(on); try { localStorage.setItem('mv_sb_collapsed', on ? '1' : '0'); } catch { /* jim */ } });
         }
         if (!nav.dataset.v2Bound) {
             nav.dataset.v2Bound = '1';
