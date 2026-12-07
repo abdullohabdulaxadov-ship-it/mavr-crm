@@ -299,8 +299,8 @@
         const prog = it.direction || it.program;
         const chips = `<span style="${CHIP_BLUE}">${esc(type)}</span>${courseChip}${prog ? `<span style="${CHIP_GREY};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:96px" title="${esc(prog)}">${esc(prog)}</span>` : ''}${ST.CANCEL_STATUSES.includes(it.status) && it.cancelReason ? `<span style="${CHIP_RED}">${esc(it.cancelReason)}</span>` : ''}`;
         const picked = SEL.has(String(it.id));
-        return `<article class="g v2-lcard${picked ? ' picked' : ''}" tabindex="0" draggable="${canStage()}" data-lead="${esc(it.id)}" aria-label="${esc(it.name || 'Lid')}">
-<div style="display: flex; align-items: center; gap: 8px">${canBulk() ? `<button type="button" class="v2-ck${picked ? ' on' : ''}" data-ck aria-label="Belgilash" aria-pressed="${picked}"></button>` : ''}<span style="font-weight: 700; font-size: 13.5px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">${esc(it.name || '—')}</span>${mgrAvatar(it.managerId)}</div>
+        return `<article class="g v2-lcard${picked ? ' picked' : ''}" tabindex="0" draggable="${canStage()}" data-lead="${esc(it.id)}" aria-label="${esc(it.name || 'Lid')}">${canBulk() ? `<button type="button" class="v2-ck${picked ? ' on' : ''}" data-ck aria-label="Belgilash" aria-pressed="${picked}"></button>` : ''}
+<div style="display: flex; align-items: center; gap: 8px"><span style="font-weight: 700; font-size: 13.5px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">${esc(it.name || '—')}</span>${mgrAvatar(it.managerId)}</div>
 <span style="font-size: 12.5px; color: #33415C">${esc(meta)}</span>
 <div style="display: flex; align-items: center; gap: 6px; min-width: 0">${chips}<span style="margin-left: auto; display: flex; align-items: center; gap: 4px; font-size: 12px; color: #4A5873; white-space: nowrap">${ICON.clock}${esc(dayLabel(it.createdAt))}</span></div></article>`;
     }
