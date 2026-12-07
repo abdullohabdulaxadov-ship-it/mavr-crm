@@ -335,6 +335,30 @@ const v2Handle = (label, fn) => async (req, res) => {
 const httpError = (status, message, code) => Object.assign(new Error(message), { status, code });
 
 // Kanban doskasi: ustunlar soni + har ustundan sahifa (limit/offset), oxirgi izoh bilan
+// 2026-12-07 (Abdulloh): sotuv menejeri biriktirilgan lidni 10 soat ichida «Yangi lidlar»dan boshqa ustunga
+// o'tkazmasa — kabinet qulflanadi (faqat Lidlar sahifasi ochiq). Seshanba 2026-12-08 00:00 (Toshkent) dan.
+const STALE_LOCK_FROM = Date.parse('2026-12-08T00:00:00+05:00');
+const STALE_HOURS = 10;
+router.get('/stale-mine', authRequired, async (req, res) => {
+    try {
+        if (Date.now() < STALE_LOCK_FROM) return res.json({ active: false, leads: [] });
+        const managerId = await getSalesManagerIdForUser(req.user?.id);
+        if (!managerId) return res.json({ active: true, leads: [] });
+        const { rows } = await pool.query(
+            `SELECT id, name, phone, language,
+                    COALESCE(NULLIF(extra_data->>'managerAssignedAt', '')::timestamptz, created_at) AS assigned_at
+               FROM leads
+              WHERE deleted_at IS NULL AND manager_id = $1 AND COALESCE(status, '') = ANY($2)
+                AND COALESCE(NULLIF(extra_data->>'managerAssignedAt', '')::timestamptz, created_at) < NOW() - ($3 || ' hours')::interval
+              ORDER BY assigned_at LIMIT 50`,
+            [String(managerId), ['yangi-lidlar', '', 'new', 'organic', 'target'], String(STALE_HOURS)]);
+        res.json({ active: true, hours: STALE_HOURS, leads: rows.map(r => ({ id: r.id, name: r.name, phone: r.phone, language: r.language, assignedAt: r.assigned_at })) });
+    } catch (err) {
+        console.error('GET /api/leads/stale-mine', err);
+        res.status(500).json({ error: 'Tekshirib bo\'lmadi' });
+    }
+});
+
 router.get('/board', authRequired, leadReadRequired, v2Handle('GET /api/leads/board', req => leadBoard.board(pool, req.user, req.query)));
 // Statistika voronkasi: Yangi → Urinilmoqda → Tashrifga yozildi → O'quvchiga aylandi + Bekor sabablari
 router.get('/funnel', authRequired, leadReadRequired, v2Handle('GET /api/leads/funnel', req => leadBoard.funnel(pool, req.user, req.query)));
