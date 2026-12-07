@@ -18,6 +18,7 @@ const reqChats = require('./botRequiredChats');
 
 const CB_PREFIX = 'mlt:';
 const TAKER_ROLES = new Set(['sales', 'rop', 'admin']);
+const MAX_UNTOUCHED = 3; // «Yangi lidlar»da shuncha ishlanmagan lid bo'lsa — yangi lid olinmaydi
 
 let ready = null;
 function ensureSchema() {
@@ -196,6 +197,28 @@ async function handleTake(query, botUser) {
         return null;
     }
     const who = botUser.name || query.from?.first_name || 'Menejer';
+    // 2026-12-07 (Abdulloh): menejerda «Yangi lidlar» ustunida 3 ta va undan ko'p ishlanmagan lid turgan bo'lsa —
+    // yangi lid olish taqiqlanadi va nima qilish kerakligi shaxsiy xabarda tushuntiriladi.
+    if (botUser.role === 'sales') {
+        const { rows: [{ n }] } = await pool.query(
+            `SELECT COUNT(*)::int AS n FROM leads WHERE deleted_at IS NULL AND manager_id = $1
+               AND COALESCE(status, '') = ANY($2)`, [String(botUser.employee_id), ['yangi-lidlar', '', 'new', 'organic', 'target']]);
+        if (n >= MAX_UNTOUCHED) {
+            await tg.answerCallbackQuery(query.id, `⛔ Sizda ${n} ta lid hali «Yangi lidlar»da turibdi. Avval ularni ishlang — keyin yangi lid olasiz.`, true);
+            await tg.sendMessage(query.from.id, [
+                `⛔ <b>Yangi lid olish vaqtincha yopiq</b>`,
+                ``,
+                `Sizda <b>${n} ta lid</b> hali «Yangi lidlar» ustunida turibdi — ya'ni ular bilan ishlanmagan ko'rinadi.`,
+                ``,
+                `Iltimos, zudlik bilan <b>kompyuterdan (mavriyat.uz)</b> yoki <b>telefondan (Jamoa ilovasi)</b> kiring va har biri bo'yicha:`,
+                `📞 qo'ng'iroq qilgan bo'lsangiz — kerakli ustunga o'tkazing (Urinilmoqda: oldi / olmadi, Tashrif…);`,
+                `📝 gaplashganingizni izohda qisqa yozib qo'ying.`,
+                ``,
+                `Jarayon to'liq yoritilsa, rahbariyat va ROP har bir lid qayerda turganini ko'radi — bu sizning natijangiz va bonusingiz uchun ham muhim. Yangi lidlar ${MAX_UNTOUCHED} tadan kam qolishi bilan yana «✅ Men olaman» ishlaydi.`,
+            ].join('\n')).catch(() => {});
+            return null;
+        }
+    }
     // Atomar: faqat birinchi bosgan oladi
     const { rows } = await pool.query(
         `UPDATE meta_sheet_leads SET taken_by_tg = $1, taken_by_name = $2, taken_at = NOW()
