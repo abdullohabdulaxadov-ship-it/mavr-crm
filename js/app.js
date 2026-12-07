@@ -25186,7 +25186,7 @@ function needsInfoProvidedBeforeDecision(fromStatus, lead, lang) {
     // ilova va imtihon haqidagi savollar "Test topshirdi" bosqichida beriladi.
     if (lang === 'pmt') return false;
     if (fromStatus === 'malumot-berildi') return false;
-    return !lead?.infoProvidedSurvey;
+    return false; // 2026-12-07: «Ma'lumot berildi» savollari olib tashlangan
 }
 
 function openQarorJarayonidaFlow(lang, leadId, fromStatus) {
@@ -25259,7 +25259,7 @@ function getSkippedSurveySteps(fromStatus, toStatus, lead, lang) {
         if (col.id === 'boglanildi'     && (lang === 'pmt'
             ? pmtConnectedStepNeeded(lang, toStatus, lead)
             : !lead?.connectedSurvey))    steps.push('connected');
-        else if (col.id === 'malumot-berildi' && lang !== 'pmt' && !lead?.infoProvidedSurvey) steps.push('info');
+        // 2026-12-07: «Ma'lumot berildi» savollari olib tashlangan — 'info' qadami yo'q
         else if (lang === 'pmt' && col.id === PMT_TEST_STAGE && pmtTestStepNeeded(lang, toStatus, lead)) steps.push('pmt-test');
         else if (lang === 'pmt' && col.id === PMT_TEST_RESULT_STAGE && pmtTestResultStepNeeded(lang, toStatus, lead)) steps.push('pmt-test-result');
     }
@@ -25332,7 +25332,7 @@ function getPendingSurveyStepsBeforePayment(fromStatus) {
 function getNextSurveyStepBeforePayment(fromStatus, lead, lang) {
     for (const step of getPendingSurveyStepsBeforePayment(fromStatus)) {
         if (step === 'connected' && leadConnectedSurveyDone(lead, lang)) continue;
-        if (step === 'info' && (lang === 'pmt' || lead.infoProvidedSurvey)) continue;
+        if (step === 'info') continue; // 2026-12-07: «Ma'lumot berildi» savollari olib tashlangan
         if (step === 'decision' && lead.decisionSurvey) continue;
         return step;
     }
@@ -26121,7 +26121,7 @@ function getNextSurveyStepBeforePaymentClosed(fromStatus, lead, lang) {
     for (const step of getPendingSurveyStepsBeforePaymentClosed(fromStatus)) {
         if (step === 'contact-fail' && leadHasContactFailSurvey(lead)) continue;
         if (step === 'connected' && leadConnectedSurveyDone(lead, lang)) continue;
-        if (step === 'info' && (lang === 'pmt' || lead.infoProvidedSurvey)) continue;
+        if (step === 'info') continue; // 2026-12-07: «Ma'lumot berildi» savollari olib tashlangan
         if (step === 'decision' && lead.decisionSurvey) continue;
         return step;
     }
