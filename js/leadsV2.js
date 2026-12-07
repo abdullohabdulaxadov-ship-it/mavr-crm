@@ -290,7 +290,7 @@
         russian: ['Rus', '#B91C1C', 'rgba(220,38,38,0.09)'],
     };
     function card(it) {
-        const meta = [fmtPhone(it.phone) || null, it.school || null].filter(Boolean).join(' · ') || (it.source || '—');
+        const meta = fmtPhone(it.phone) || it.source || '—'; // maktab — faqat lid kartasi ichida (doskada emas)
         const type = TYPE_LABEL[it.leadType] || (/target|reklama/i.test(it.source || '') ? 'Target' : 'Organik');
         // 2026-12-07: qaysi kurs lidi — rangli qisqa yorliq (sig'masa «…»)
         const cs = COURSE_CHIP[it.language] || ['', '#33415C', 'rgba(22,35,59,0.07)'];
