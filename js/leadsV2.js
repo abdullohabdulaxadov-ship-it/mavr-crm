@@ -141,7 +141,7 @@
         const modes = S.toifa ? `<div class="g v2-tabs" style="align-self:auto;flex-wrap:nowrap">${[['kanban', '▥ Kanban'], ['table', '▦ Jadval']].map(([m, l]) => `<button type="button" data-mode="${m}" class="${S.mode === m ? 'on' : ''}" style="height:34px">${l}</button>`).join('')}</div>` : '';
         const add = canStage() ? `<button type="button" class="v2-primary" id="v2AddLead">${shell().svg('plus', 18)}${S.toifa ? "O'quvchi" : 'Lid'}</button>` : '';
         return `<div class="v2-row">${courseDd}${toifaDd}<span style="flex:1"></span>
-            ${S.toifa ? '' : `<input class="g v2-input" type="search" id="v2LeadSearch" placeholder="Ism yoki telefon" value="${esc(S.q)}" aria-label="Lid qidirish" style="width:220px;min-width:0;height:40px;border-radius:13px">`}
+            ${/* 2026-12-07: tepadagi umumiy qidiruv yetarli — doskadagi alohida qidiruv olib tashlandi */ ''}
             ${modes}<button type="button" class="g v2-btn" id="v2FilterBtn">Filtr${n ? `<span class="n">${n}</span>` : ''}<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button>${add}</div>`;
     }
 
