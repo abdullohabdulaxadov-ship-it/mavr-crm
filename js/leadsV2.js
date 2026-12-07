@@ -336,7 +336,7 @@
     };
     const GROUPS = [
         { id: 'aloqa', label: 'Urinilmoqda', ask: 'telefonni oldimi?', parts: [
-            { key: 'oldi', status: 'malumot-berildi', title: 'Telefonni oldi', btn: '📞 Oldi — gaplashdik', icon: ICO.ph.replace('EXTRA', ''), cls: 'ok' },
+            { key: 'oldi', status: 'malumot-berildi', also: ['boglanildi'], title: 'Telefonni oldi', btn: '📞 Oldi — gaplashdik', icon: ICO.ph.replace('EXTRA', ''), cls: 'ok' },
             { key: 'olmadi', status: 'boglanishga-urinilmoqda', title: 'Telefonni olmadi', btn: 'Olmadi', icon: ICO.ph.replace('EXTRA', '<path d="M3 3l18 18"/>'), cls: 'bad' }] },
         { id: 'tashrif', label: 'Tashrif', ask: 'tashrif', parts: [
             { key: 'kutil', status: 'level-testga-yozildi', title: 'Tashrifga yozilgan (hali belgilanmagan)', btn: '🕒 Tashrifga yozish (kun va soat)', icon: ICO.clock, cls: 'wait' },
@@ -355,6 +355,8 @@
     ];
     S.sub = S.sub || {};
     const partStatuses = p => [p.status, ...(p.also || [])];
+    // Lid kursining voronkasida bor status (masalan PMT'da «Bog'lanildi» o'rniga «Aloqa o'rnatildi»)
+    const targetFor = (p, lang) => partStatuses(p).find(st => ST.statusFlow(lang).includes(st)) || p.status;
     const groupOfStatus = st => GROUPS.find(g => g.parts.some(p => partStatuses(p).includes(st)));
     function displayColumns() {
         const cols = S.data?.columns || [];
@@ -433,7 +435,7 @@
     function askPart(it, g) {
         return new Promise(resolve => {
             window.openModal(`${esc(it.name || 'Lid')} — ${g.id === 'aloqa' ? 'telefonni oldimi?' : g.label.toLowerCase()}`,
-                `<div class="lead-survey"><div class="lead-survey-options lead-survey-options--compact">${g.parts.map(p => `<button type="button" class="lead-reason-option" data-pt="${p.status}" style="cursor:pointer;min-height:56px;padding:0 20px;font-size:15px">${esc(p.btn)}</button>`).join('')}</div></div>`,
+                `<div class="lead-survey"><div class="lead-survey-options lead-survey-options--compact">${g.parts.map(p => `<button type="button" class="lead-reason-option" data-pt="${targetFor(p, it.language)}" style="cursor:pointer;min-height:56px;padding:0 20px;font-size:15px">${esc(p.btn)}</button>`).join('')}</div></div>`,
                 '<button type="button" class="btn-danger-sm" id="v2PhNo">Bekor qilish</button>');
             let done = false;
             document.querySelectorAll('[data-pt]').forEach(b => b.onclick = () => { done = true; window.closeModal(); resolve(b.dataset.pt); });
@@ -903,7 +905,7 @@ ${canStage() ? `<label class="v2-dr-input"><input data-dcomment placeholder="Izo
                 const ownSub = g.parts.find(p => p.key === S.sub[g.id]);
                 const cur = colOf(it);
                 // Ustun ichida filtr tanlangan bo'lsa — to'g'ridan shu belgiga; aks holda so'raladi
-                if (ownSub) { if (!partStatuses(ownSub).includes(cur)) moveToStatus(id, ownSub.status); return; }
+                if (ownSub) { if (!partStatuses(ownSub).includes(cur)) moveToStatus(id, targetFor(ownSub, it.language)); return; }
                 askPart(it, g).then(to => { if (to && to !== cur) moveToStatus(id, to); });
                 return;
             }

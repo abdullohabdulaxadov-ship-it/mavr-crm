@@ -73,7 +73,7 @@ route('/leads', async ({ q }) => {
   const counts = {}; list.forEach(l => counts[l.status] = (counts[l.status] || 0) + 1);
   const cols = COLS(lang);
   // CRM bilan bir xil birlashgan bosqichlar: Urinilmoqda (Oldi/Olmadi), Tashrif (Kutilmoqda/Keldi/Kelmadi)
-  const GR = { aloqa: ['Urinilmoqda', [['oldi', 'Oldi', ['malumot-berildi']], ['olmadi', 'Olmadi', ['boglanishga-urinilmoqda']]]],
+  const GR = { aloqa: ['Urinilmoqda', [['oldi', 'Oldi', ['malumot-berildi', 'boglanildi']], ['olmadi', 'Olmadi', ['boglanishga-urinilmoqda']]]],
     tashrif: ['Tashrif', [['kutil', 'Kutilmoqda', ['level-testga-yozildi']], ['keldi', 'Keldi', ['yonalish-tanlandi', 'test-topshirdi']], ['kelmadi', 'Kelmadi', ['kelmadi']]]],
     tolov: ["To'lov", [['qarz', 'Qarzdor', ['tolov-jarayonida'], l => !(Number(l.paymentSurvey?.paidAmount) > 0)], ['qisman', 'Qisman', ['tolov-jarayonida'], l => Number(l.paymentSurvey?.paidAmount) > 0], ['toliq', "To'liq", ['tolov-yopildi']]]],
     qarorda: ['Qarorda', [['oyl', "O'ylayotganlar", ['qaror-jarayonida']], ['sinov', 'Sinov darsida', ['sinov-darsida']]]] };
