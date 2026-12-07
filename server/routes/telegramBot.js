@@ -152,6 +152,21 @@ router.put('/settings', async (req, res) => {
     }
 });
 
+// O'quv guruhlariga e'lon (rahbariyat): { groupIds?: [] — bo'sh bo'lsa hamma bog'langan guruh, messages: [HTML matn, ...] }
+// Xabarlar ketma-ket yuboriladi; Telegram HTML (b, i, a) qo'llanadi — matnni faqat rahbariyat kiritadi.
+router.post('/group-announce', async (req, res) => {
+    try {
+        const messages = (Array.isArray(req.body?.messages) ? req.body.messages : []).map(m => String(m || '').trim()).filter(Boolean);
+        if (!messages.length || messages.length > 5 || messages.some(m => m.length > 4000)) return res.status(400).json({ error: '1–5 ta xabar, har biri 4000 belgigacha' });
+        const ids = Array.isArray(req.body?.groupIds) ? req.body.groupIds.map(String) : [];
+        const result = await require('../services/botStudentMsgs').announce(messages, ids);
+        res.json(result);
+    } catch (err) {
+        console.error('POST /api/bot/group-announce', err);
+        res.status(500).json({ error: "E'lonni yuborishda xatolik" });
+    }
+});
+
 router.get('/users', async (req, res) => {
     try {
         const users = await ident.listBotUsers();

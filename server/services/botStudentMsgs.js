@@ -289,6 +289,21 @@ async function broadcast(text, dedupeKey = '') {
     return { ok, total: groups.length };
 }
 
+// CRM'dan (rahbariyat) HTML e'lon — tanlangan yoki barcha bog'langan o'quv guruhlariga, bir nechta xabar ketma-ket
+async function announce(messages, groupIds = []) {
+    let groups = await linkedGroupChats();
+    if (groupIds.length) groups = groups.filter(g => groupIds.includes(g.id) || groupIds.includes(String(g.data.name)));
+    const out = [];
+    for (const g of groups) {
+        let sent = 0, error = '';
+        for (const m of messages) {
+            try { await tg.sendMessage(g.chatId, m); sent += 1; } catch (err) { error = err.message; break; }
+        }
+        out.push({ group: g.data.name, sent, error });
+    }
+    return { groups: out };
+}
+
 const PARTS = [
     ['studentAbsence', absence], ['studentPayment', payment], ['studentHomework', homework], ['studentGrade', grades],
     ['studentTrial', trial], ['studentMonth', month], ['parentWeekly', parentWeekly],
@@ -311,4 +326,4 @@ async function run(ctx) {
     return n;
 }
 
-module.exports = { run, broadcast, _parts: { absence, payment, homework, grades, trial, month, parentWeekly, examTop, schedule, groupMonth } };
+module.exports = { run, broadcast, announce, _parts: { absence, payment, homework, grades, trial, month, parentWeekly, examTop, schedule, groupMonth } };
