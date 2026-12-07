@@ -236,10 +236,19 @@
         }
         return mgrCache.get(id);
     }
+    const COURSE_CHIP = {
+        english: ['Ingliz', '#1D4ED8', 'rgba(29,78,216,0.10)'], german: ['Nemis', '#B45309', 'rgba(217,119,6,0.13)'],
+        korean: ['Koreys', '#BE185D', 'rgba(219,39,119,0.10)'], pmt: ['PMT', '#047857', 'rgba(5,150,105,0.11)'],
+        russian: ['Rus', '#B91C1C', 'rgba(220,38,38,0.09)'],
+    };
     function card(it) {
         const meta = [fmtPhone(it.phone) || null, it.school || null].filter(Boolean).join(' · ') || (it.source || '—');
         const type = TYPE_LABEL[it.leadType] || (/target|reklama/i.test(it.source || '') ? 'Target' : 'Organik');
-        const chips = `<span style="${CHIP_BLUE}">${esc(type)}</span>${it.program ? `<span style="${CHIP_GREY}">${esc(it.program)}</span>` : ''}${ST.CANCEL_STATUSES.includes(it.status) && it.cancelReason ? `<span style="${CHIP_RED}">${esc(it.cancelReason)}</span>` : ''}`;
+        // 2026-12-07: qaysi kurs lidi — rangli qisqa yorliq (sig'masa «…»)
+        const cs = COURSE_CHIP[it.language] || ['', '#33415C', 'rgba(22,35,59,0.07)'];
+        const cName = cs[0] || (ST.COURSES.find(c => c.id === it.language)?.label || it.language).replace(/ tili$/, '');
+        const courseChip = it.language ? `<span title="${esc(courseLabel(it.language))}" style="font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: 7px; background: ${cs[2]}; color: ${cs[1]}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 64px; flex: 0 1 auto">${esc(cName)}</span>` : '';
+        const chips = `${courseChip}<span style="${CHIP_BLUE}">${esc(type)}</span>${it.program ? `<span style="${CHIP_GREY}">${esc(it.program)}</span>` : ''}${ST.CANCEL_STATUSES.includes(it.status) && it.cancelReason ? `<span style="${CHIP_RED}">${esc(it.cancelReason)}</span>` : ''}`;
         return `<article class="g v2-lcard" tabindex="0" draggable="${canStage()}" data-lead="${esc(it.id)}" aria-label="${esc(it.name || 'Lid')}">
 <div style="display: flex; align-items: center; gap: 8px"><span style="font-weight: 700; font-size: 13.5px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">${esc(it.name || '—')}</span>${mgrAvatar(it.managerId)}</div>
 <span style="font-size: 12.5px; color: #33415C">${esc(meta)}</span>

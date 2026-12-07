@@ -129,6 +129,14 @@ export function leadActionSheet(l) {
           try { await api(`/api/leads/${encodeURIComponent(l.id)}`, { method: 'DELETE' }); for (const k of Object.keys(store.state.leads || {})) store.state.leads[k] = (store.state.leads[k] || []).filter(z => z.id !== l.id); toast("O'chirildi"); dispatchEvent(new HashChangeEvent('hashchange')); } catch (err) { toast(err.message, true); } return; }
         ({ tg: F.telegramSheet, sms: F.smsSheet, rem: F.reminderSheet, asg: F.assignSheet })[a]?.(l); }); } });
 }
+// 2026-12-07: kurs yorlig'i — CRM doskasi bilan bir xil ranglar (sig'masa «…»)
+const COURSE_CHIP = { english: ['Ingliz', '#1D4ED8', 'rgba(29,78,216,0.10)'], german: ['Nemis', '#B45309', 'rgba(217,119,6,0.13)'], korean: ['Koreys', '#BE185D', 'rgba(219,39,119,0.10)'], pmt: ['PMT', '#047857', 'rgba(5,150,105,0.11)'], russian: ['Rus', '#B91C1C', 'rgba(220,38,38,0.09)'] };
+const COURSE_NAME = { math: 'Matematika', native: 'Ona tili', homework: 'Vazifaga yordam', programming: 'Dasturlash' };
+function courseChip(lang) {
+  if (!lang) return '';
+  const c = COURSE_CHIP[lang] || [COURSE_NAME[lang] || lang, '#33415C', 'rgba(22,35,59,0.07)'];
+  return `<span style="height:24px;padding:0 9px;border-radius:12px;background:${c[2]};color:${c[1]};font-size:12px;font-weight:700;display:inline-block;line-height:24px;box-sizing:border-box;max-width:72px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:none">${esc(c[0])}</span>`;
+}
 function leadCard(l) {
   const ph = String(l.phone || '').replace(/\D/g, ''); const pm = ph.length >= 12 ? `+${ph.slice(0, 3)} ${ph.slice(3, 5)} ••• ${ph.slice(-4, -2)} ${ph.slice(-2)}` : phoneMask(l.phone);
   const rem = (l.reminders || []).length || (l.reminderAt ? 1 : 0); const m = mgrName(l.managerId);
@@ -138,7 +146,7 @@ function leadCard(l) {
     <div style="display:flex;align-items:flex-start;gap:10px"><span data-sel style="width:18px;height:18px;border-radius:5px;border:2px solid rgba(22,35,59,.25);flex:none;margin-top:2px"></span><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:700">${esc(l.name || 'Ismsiz')}</div><div style="font-size:12px;color:${C.muted}">${esc(String(leadDate(l) || '').slice(0, 10))}</div></div>
       <span style="position:relative;color:${C.muted};display:flex">${svg('bell', 18)}${rem ? `<span style="position:absolute;top:-5px;right:-6px;min-width:16px;height:16px;border-radius:8px;background:${C.bad};color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center">${rem}</span>` : ''}</span><span style="color:${C.muted};display:flex">${svg('grid', 18)}</span></div>
     <div style="display:flex;align-items:center;gap:6px;font-size:13px">${svg('phone', 14)}${esc(pm)}</div>
-    ${tag ? `<div style="display:flex"><span style="height:24px;padding:0 10px;border-radius:12px;background:rgba(39,81,159,.1);color:${C.brand};font-size:12px;font-weight:600;display:flex;align-items:center">${esc(tag)}</span></div>` : ''}
+    <div style="display:flex;gap:6px;min-width:0">${courseChip(l.language)}${tag ? `<span style="height:24px;padding:0 10px;border-radius:12px;background:rgba(39,81,159,.1);color:${C.brand};font-size:12px;font-weight:600;display:flex;align-items:center;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${esc(tag)}</span>` : ''}</div>
     <div style="display:flex;align-items:center;gap:12px;font-size:12.5px;color:${C.muted}">${m ? avatar(m, 26) : ''}${ic('chat', (l.comments || []).length)}${ic('mic', l.recordingsCount ?? l.callCount ?? 0)}<span style="margin-left:auto">${esc(l.source || 'Organik')}</span></div></a>`;
 }
 function leadRow(l) {
