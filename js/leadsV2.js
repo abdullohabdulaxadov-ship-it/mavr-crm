@@ -545,9 +545,13 @@
         const money = n => n ? String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + " so'm" : '';
         const pi = L.pmtInfo || {}, cs = L.connectedSurvey || {}, es = L.englishSurvey || {}, pt = L.pmtTest || {}, ed = L.englishDirection || {}, ps = L.paymentSurvey || {}, ds = L.decisionSurvey || {};
         const sec = (title, rows) => { const r = rows.filter(([, x]) => v(x)); return r.length ? `<section class="v2-inf"><h3>${esc(title)}</h3>${r.map(([l, x]) => `<div class="row"><span>${esc(l)}</span><b>${esc(v(x))}</b></div>`).join('')}</section>` : ''; };
+        // Target/sayt arizasi izohi («Manba: … · Profildagi raqam: … · Instagram username: …») — kalit: qiymat
+        const note = {};
+        (L.comments || []).filter(c => c.type === 'note').forEach(c => String(c.text || '').split(' · ').forEach(part => { const i = part.indexOf(':'); if (i > 0) note[part.slice(0, i).trim()] = part.slice(i + 1).trim(); }));
         const school = pi.institutionType ? pi.school : (pi.school && /^\d+$/.test(pi.school) ? pi.school + '-maktab' : pi.school);
         const html = [
-            sec('Aloqa', [['Telefon', fmtPhone(it.phone || L.phone)], ['Qo\'shimcha telefon', fmtPhone(L.phone2 || '')], ['Menejer', fullManagerName(it.managerId)]]),
+            sec('Aloqa', [['Telefon', fmtPhone(it.phone || L.phone)], ['2-raqam', fmtPhone(L.phone2 || L.parentPhone || '')], ['Profildagi raqam (target)', note['Profildagi raqam']], ['Instagram', note['Instagram username']], ['Menejer', fullManagerName(it.managerId)]]),
+            sec("Arizadagi ma'lumot", Object.entries(note).filter(([k]) => !['Profildagi raqam', 'Instagram username'].includes(k))),
             sec('Kelib chiqishi', [['Kelgan sana', dateLong(it.createdAt)], ['Manba', it.source || L.source], ['Lid turi', TYPE_LABEL[it.leadType] || 'Organik'], ['Kurs', courseLabel(it.language)]]),
             sec("O'qish joyi", [['Hudud', pi.region], ['Maktab / muassasa', school], [pi.institutionType ? 'Kursi' : 'Sinfi', [pi.grade, pi.className].filter(Boolean).join(' ')], ['Ta\'lim tili', pi.classLang], ['Smena', pi.shift]]),
             sec("O'quvchi", [['Yoshi', cs.age], ['Jinsi', cs.genderLabel || es.gender], ['Til darajasi', cs.languageLevelLabel || es.englishLevel], ['Arizani kim qoldirgan', cs.applicantLabel], ['Yashaydi', cs.residenceLabel || es.address], ["O'rganish maqsadi", cs.learningGoalLabel], ['Oldin kursda', [es.courseBefore, es.courseWhereOther || es.courseWhere].filter(Boolean).join(' — ')]]),
