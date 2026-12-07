@@ -1,4 +1,5 @@
 'use strict';
+process.env.BOT_ATTENDANCE_REMIND = '1'; // test: eslatmalar yoqiq holatda tekshiriladi
 // Ustozlar guruhi, guruh nazorati, offboard, sotuv murabbiyi, ROP jonli (botTeamOps.js). Baza va Telegram soxta.
 const test = require('node:test');
 const assert = require('node:assert');
