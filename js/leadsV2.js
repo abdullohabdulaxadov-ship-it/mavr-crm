@@ -146,15 +146,15 @@
     function dropdown(key, label, value, options, note) {
         const on = options.find(o => o.on);
         const shown = !on || !on.id ? label : value; // «Hammasi» tanlanganda tugmada filtr nomi
-        return `<div class="v2-dd" data-dd="${key}"><button type="button" class="g v2-sel${on && on.id ? ' set' : ''}" aria-haspopup="listbox" aria-expanded="false" title="${esc(label)}">${esc(shown)}<span class="c">▾</span></button>
+        return `<div class="v2-dd" data-dd="${key}"><button type="button" class="g v2-sel${on && on.id ? ' set' : ''}" aria-haspopup="listbox" aria-expanded="false" title="${esc(label)}"><span class="t">${esc(shown)}</span><span class="c">▾</span></button>
             <div role="listbox" class="g v2-dd-menu">${options.map(o => `<div role="option" tabindex="0" data-v="${esc(o.id)}" class="${o.on ? 'on' : ''}" aria-selected="${o.on}"><span>${esc(o.label)}</span><span>${o.on ? '✓ ' : ''}${esc(o.n ?? '')}</span></div>`).join('')}${note ? `<div class="note">${esc(note)}</div>` : ''}</div></div>`;
     }
     function multiDd(key, name, options, selected, isCols = false) {
         const sel = new Set(selected.map(String));
         const count = isCols ? options.length - sel.size : sel.size;
         const one = !isCols && sel.size === 1 ? options.find(o => sel.has(o.id))?.label : '';
-        const shown = isCols ? (count ? `${name} · ${options.length - count}/${options.length}` : name) : (one || (sel.size ? `${name} · ${sel.size}` : name));
-        return `<div class="v2-dd" data-mdd="${key}"><button type="button" class="g v2-sel${(isCols ? count : sel.size) ? ' set' : ''}" aria-haspopup="listbox" aria-expanded="false" title="${esc(name)}">${esc(shown)}<span class="c">▾</span></button>
+        const shown = isCols ? name : (one || (sel.size ? `${name} · ${sel.size}` : name));
+        return `<div class="v2-dd" data-mdd="${key}"><button type="button" class="g v2-sel${(isCols ? count : sel.size) ? ' set' : ''}" aria-haspopup="listbox" aria-expanded="false" title="${esc(name)}"><span class="t">${esc(shown)}</span><span class="c">▾</span></button>
             <div role="listbox" aria-multiselectable="true" class="g v2-dd-menu">${isCols ? '' : `<div role="option" tabindex="0" data-mall class="${sel.size ? '' : 'on'}"><span>Hammasi</span><span>${sel.size ? '' : '✓'}</span></div>`}${options.map(o => `<div role="option" tabindex="0" data-mv="${esc(o.id)}" class="${sel.has(o.id) ? 'on' : ''}" aria-selected="${sel.has(o.id)}"><span>${esc(o.label)}</span><span class="ck">${sel.has(o.id) ? '☑' : '☐'}</span></div>`).join('') || '<div class="note">—</div>'}</div></div>`;
     }
     const isoDay = d => { const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000); return z.toISOString().slice(0, 10); };
@@ -167,7 +167,7 @@
         const r = dateRanges().find(x => x[0] === (S.f.range || '')) ;
         const custom = !r && (S.f.from || S.f.to);
         const shown = custom ? `${S.f.from || '…'} — ${S.f.to || '…'}` : (r && r[0] ? r[1] : 'Sana');
-        return `<div class="v2-dd" data-ddate><button type="button" class="g v2-sel${S.f.from || S.f.to ? ' set' : ''}" aria-haspopup="listbox" aria-expanded="false" title="Sana">${esc(shown)}<span class="c">▾</span></button>
+        return `<div class="v2-dd" data-ddate><button type="button" class="g v2-sel${S.f.from || S.f.to ? ' set' : ''}" aria-haspopup="listbox" aria-expanded="false" title="Sana"><span class="t">${esc(shown)}</span><span class="c">▾</span></button>
             <div role="listbox" class="g v2-dd-menu">${dateRanges().map(([id, l]) => `<div role="option" tabindex="0" data-dr="${id}" class="${!custom && (S.f.range || '') === id ? 'on' : ''}"><span>${l}</span><span>${!custom && (S.f.range || '') === id ? '✓' : ''}</span></div>`).join('')}
             <div class="note" style="display:flex;gap:6px;align-items:center">Oraliq:<input type="date" data-dfrom value="${esc(custom ? S.f.from : '')}" style="flex:1;min-width:0;border:1px solid rgba(22,35,59,.14);border-radius:8px;padding:4px"><input type="date" data-dto value="${esc(custom ? S.f.to : '')}" style="flex:1;min-width:0;border:1px solid rgba(22,35,59,.14);border-radius:8px;padding:4px"></div></div></div>`;
     }
@@ -177,7 +177,7 @@
         const n = filterCount() + (S.toifa && S.q ? 1 : 0);
         const tcc = window.TwoSixV2?.catCounts() || {};
         const courseDd = dropdown('course', 'Kurs', courseLabel(S.course), ST.COURSES.map(c => ({ id: c.id, label: c.label, on: c.id === S.course, n: S.data ? (c.id ? (cc[c.id] || 0) : total) : '—' })), 'Sahifa doim Ingliz tilidan ochiladi');
-        const toifaDd = S.course === 'english' || S.toifa ? dropdown('toifa', 'Toifa', toifaLabel(S.toifa), TS.CATEGORIES.map(c => ({ id: c.id, label: c.label, on: c.id === S.toifa, n: c.id ? (tcc[c.id] ?? '—') : '' }))) : '';
+        const toifaDd = dropdown('toifa', 'Toifa', toifaLabel(S.toifa), TS.CATEGORIES.map(c => ({ id: c.id, label: c.label, on: c.id === S.toifa, n: c.id ? (tcc[c.id] ?? '—') : '' })));
         const modes = S.toifa ? `<div class="g v2-tabs" style="align-self:auto;flex-wrap:nowrap">${[['kanban', '▥ Kanban'], ['table', '▦ Jadval']].map(([m, l]) => `<button type="button" data-mode="${m}" class="${S.mode === m ? 'on' : ''}" style="height:34px">${l}</button>`).join('')}</div>` : '';
         const add = canStage() ? `<button type="button" class="v2-primary" id="v2AddLead">${shell().svg('plus', 18)}${S.toifa ? "O'quvchi" : 'Lid'}</button>` : '';
         // 2026-12-07: o'ngdagi «Filtr» o'rniga alohida tugmalar — Sotuv menejeri · Manba · Lid turi · Ustunlar · Sana
@@ -645,7 +645,7 @@ ${!converted && shell()?.can('leads.convert') ? `<button type="button" data-dcon
             dd.querySelectorAll('[data-v]').forEach(o => o.onclick = () => {
                 dd.classList.remove('open');
                 if (dd.dataset.dd === 'course') { S.course = o.dataset.v; if (S.course !== 'english') S.toifa = ''; }
-                else S.toifa = o.dataset.v;
+                else { S.toifa = o.dataset.v; if (S.toifa) S.course = 'english'; } // 2+6 toifalari — ingliz tili
                 refresh();
             });
         });

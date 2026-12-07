@@ -381,7 +381,11 @@ body.v2 #leads2Root .v2-row .v2-btn, body.v2 #leads2Root .v2-row .v2-primary { h
 body.v2 #leads2Root .v2-row .v2-input { height: 38px !important; }
 /* Lidlar filtrlari (2026-12-07): nomli tugmalar, tanlangani ko'k */
 body.v2 #leads2Root .v2-dd-menu { top: 44px; max-height: 60vh; overflow-y: auto; }
-body.v2 #leads2Root .v2-sel.set { background: rgba(39,81,159,.12) !important; color: #1D3E7D; }
+/* Filtr tugmalari: bir xil o'lcham (matnga qarab o'zgarmaydi), tanlanganda ham rangi o'zgarmaydi */
+body.v2 #leads2Root .v2-row > .v2-dd > .v2-sel { width: 150px; justify-content: space-between; box-sizing: border-box; }
+body.v2 #leads2Root .v2-row > .v2-dd > .v2-sel { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; }
+body.v2 #leads2Root .v2-row > .v2-dd > .v2-sel .c { flex: none; margin-left: 6px; }
+body.v2 #leads2Root .v2-row > .v2-dd > .v2-sel .t { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 body.v2 #leads2Root .v2-dd-menu .ck { font-size: 15px !important; color: #27519F !important; }
 /* Kalta ustunlar ham doska bo'yi bo'ylab cho'ziladi — ustun boshi scroll paytida doim tepada turadi */
 body.v2 #leads2Root .v2-page > .v2-kanban { display: grid; grid-auto-flow: column; grid-auto-columns: 268px; align-items: stretch; align-content: start; }
