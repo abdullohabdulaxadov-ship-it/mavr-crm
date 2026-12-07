@@ -295,8 +295,10 @@
         // 2026-12-07: qaysi kurs lidi — rangli qisqa yorliq (sig'masa «…»)
         const cs = COURSE_CHIP[it.language] || ['', '#33415C', 'rgba(22,35,59,0.07)'];
         const cName = cs[0] || (ST.COURSES.find(c => c.id === it.language)?.label || it.language).replace(/ tili$/, '');
-        const courseChip = it.language ? `<span title="${esc(courseLabel(it.language))}" style="font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: 7px; background: ${cs[2]}; color: ${cs[1]}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 64px; flex: 0 1 auto">${esc(cName)}</span>` : '';
-        const prog = it.direction || it.program;
+        const courseChip = it.language ? `<span title="${esc(courseLabel(it.language))}" style="font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: 7px; background: ${cs[2]}; color: ${cs[1]}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 64px; flex: none">${esc(cName)}</span>` : '';
+        // Yo'nalish qisqa nomda (joy tejash): «2+6 loyihasi» → «2+6», «Naqd to'lovchi» → «Naqd», «Kelajak kasblari» → «Kasblar»
+        const SHORT_DIR = { '2+6 loyihasi': '2+6', "Naqd to'lovchi": 'Naqd', 'Kelajak kasblari': 'Kasblar' };
+        const prog = SHORT_DIR[it.direction] || it.direction || it.program;
         const chips = `<span style="${CHIP_BLUE}">${esc(type)}</span>${courseChip}${prog ? `<span style="${CHIP_GREY};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:96px" title="${esc(prog)}">${esc(prog)}</span>` : ''}${ST.CANCEL_STATUSES.includes(it.status) && it.cancelReason ? `<span style="${CHIP_RED}">${esc(it.cancelReason)}</span>` : ''}`;
         const picked = SEL.has(String(it.id));
         return `<article class="g v2-lcard${picked ? ' picked' : ''}" tabindex="0" draggable="${canStage()}" data-lead="${esc(it.id)}" aria-label="${esc(it.name || 'Lid')}">${canBulk() ? `<button type="button" class="v2-ck${picked ? ' on' : ''}" data-ck aria-label="Belgilash" aria-pressed="${picked}"></button>` : ''}
