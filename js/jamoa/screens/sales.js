@@ -72,10 +72,14 @@ route('/leads', async ({ q }) => {
   const list = (store.state.leads?.[lang] || []).slice().sort((a, b) => new Date(leadDate(b) || 0) - new Date(leadDate(a) || 0));
   const counts = {}; list.forEach(l => counts[l.status] = (counts[l.status] || 0) + 1);
   const cols = COLS(lang);
-  // CRM bilan bir xil: «Urinilmoqda» va «Bog'lanildi» — bitta «Urinilmoqda» (ichida Oldi / Olmadi)
-  const ALOQA = ['boglanishga-urinilmoqda', 'malumot-berildi'];
+  // CRM bilan bir xil birlashgan bosqichlar: Urinilmoqda (Oldi/Olmadi), Tashrif (Kutilmoqda/Keldi/Kelmadi)
+  const GR = { aloqa: ['Urinilmoqda', [['oldi', 'Oldi', ['malumot-berildi']], ['olmadi', 'Olmadi', ['boglanishga-urinilmoqda']]]],
+    tashrif: ['Tashrif', [['kutil', 'Kutilmoqda', ['level-testga-yozildi']], ['keldi', 'Keldi', ['yonalish-tanlandi', 'test-topshirdi']], ['kelmadi', 'Kelmadi', ['kelmadi']]]] };
+  const grStatuses = g => GR[g][1].flatMap(x => x[2]);
+  const grOf = st => Object.keys(GR).find(g => grStatuses(g).includes(st));
   const ph = q.ph || '';
-  let shown = stage === 'aloqa' ? list.filter(l => ph === 'oldi' ? l.status === ALOQA[1] : ph === 'olmadi' ? l.status === ALOQA[0] : ALOQA.includes(l.status)) : stage === 'all' ? list.filter(l => !['muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar', 'tolov-yopildi'].includes(l.status)) : list.filter(l => l.status === stage);
+  const cnt = sts => sts.reduce((a, x) => a + (counts[x] || 0), 0);
+  let shown = GR[stage] ? list.filter(l => { const part = GR[stage][1].find(x => x[0] === ph); return (part ? part[2] : grStatuses(stage)).includes(l.status); }) : stage === 'all' ? list.filter(l => !['muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar', 'tolov-yopildi'].includes(l.status)) : list.filter(l => l.status === stage);
   const F = await import('./leadflow.js');
   const fOn = Object.values(F.leadFilter()).some(v => Array.isArray(v) ? v.length : v);
   shown = F.applyFilter(shown);
@@ -85,8 +89,8 @@ route('/leads', async ({ q }) => {
   const html = `
     ${tophead('Lidlar', "Sotuv bo'limi", `${iconbtn('filter', 'Filtr', '', fOn, 'data-flt')}${canAdd ? iconbtn('plus', "Lid qo'shish", '#/leads/new?lang=' + lang) : ''}`)}
     ${chips(LC, lang, 'lc')}
-    ${chips(cols.filter(([id]) => id !== 'malumot-berildi').map(([id, l]) => id === 'boglanishga-urinilmoqda' && cols.some(c => c[0] === 'malumot-berildi') ? ['aloqa', `Urinilmoqda · ${(counts[ALOQA[0]] || 0) + (counts[ALOQA[1]] || 0)}`] : [id, `${l} · ${counts[id] || 0}`]), ALOQA.includes(stage) ? 'aloqa' : stage, 'st')}
-    ${stage === 'aloqa' ? chips([['', 'Hammasi'], ['oldi', `Oldi · ${counts[ALOQA[1]] || 0}`], ['olmadi', `Olmadi · ${counts[ALOQA[0]] || 0}`]], ph, 'ph') : ''}
+    ${chips((() => { const seen = new Set(); return cols.flatMap(([id, l]) => { const g = lang === 'pmt' ? null : grOf(id); if (!g) return [[id, `${l} · ${counts[id] || 0}`]]; if (seen.has(g)) return []; seen.add(g); return [[g, `${GR[g][0]} · ${cnt(grStatuses(g))}`]]; }); })(), grOf(stage) && lang !== 'pmt' ? grOf(stage) : stage, 'st')}
+    ${GR[stage] ? chips([['', 'Hammasi'], ...GR[stage][1].map(([k, l, sts]) => [k, `${l} · ${cnt(sts)}`])], ph, 'ph') : ''}
     ${search('Ism yoki telefon', q.s || '')}
     ${shown.length ? shown.slice(0, 150).map(leadCard).join('') : empty(term ? 'Hech narsa topilmadi' : "Bu bosqichda lid yo'q", 'rocket')}
     ${shown.length > 150 ? `<div class="empty">Yana ${shown.length - 150} ta — qidiruvdan foydalaning</div>` : ''}
@@ -151,7 +155,7 @@ function leadCard(l) {
     <div style="display:flex;align-items:flex-start;gap:10px"><span data-sel style="width:18px;height:18px;border-radius:5px;border:2px solid rgba(22,35,59,.25);flex:none;margin-top:2px"></span><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:700">${esc(l.name || 'Ismsiz')}</div><div style="font-size:12px;color:${C.muted}">${esc(String(leadDate(l) || '').slice(0, 10))}</div></div>
       <span style="position:relative;color:${C.muted};display:flex">${svg('bell', 18)}${rem ? `<span style="position:absolute;top:-5px;right:-6px;min-width:16px;height:16px;border-radius:8px;background:${C.bad};color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center">${rem}</span>` : ''}</span><span style="color:${C.muted};display:flex">${svg('grid', 18)}</span></div>
     <div style="display:flex;align-items:center;gap:6px;font-size:13px">${svg('phone', 14)}${esc(pm)}</div>
-    <div style="display:flex;gap:6px;min-width:0">${courseChip(l.language)}${tag ? `<span style="height:24px;padding:0 10px;border-radius:12px;background:rgba(39,81,159,.1);color:${C.brand};font-size:12px;font-weight:600;display:flex;align-items:center;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${esc(tag)}</span>` : ''}</div>
+    <div style="display:flex;gap:6px;min-width:0">${courseChip(l.language)}${l.englishDirection?.direction ? `<span style="height:24px;padding:0 9px;border-radius:12px;background:rgba(22,35,59,.07);color:#33415C;font-size:12px;font-weight:700;display:inline-block;line-height:24px;max-width:110px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:none">${esc(l.englishDirection.direction)}</span>` : ''}${tag ? `<span style="height:24px;padding:0 10px;border-radius:12px;background:rgba(39,81,159,.1);color:${C.brand};font-size:12px;font-weight:600;display:flex;align-items:center;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${esc(tag)}</span>` : ''}</div>
     <div style="display:flex;align-items:center;gap:12px;font-size:12.5px;color:${C.muted}">${m ? avatar(m, 26) : ''}${ic('chat', (l.comments || []).length)}${ic('mic', l.recordingsCount ?? l.callCount ?? 0)}<span style="margin-left:auto">${esc(l.source || 'Organik')}</span></div></a>`;
 }
 function leadRow(l) {

@@ -225,6 +225,7 @@ function slimRow(r) {
         // D-S1 kartasi: maktab/muassasa va dastur (2+6) yorlig'i
         school: String(r.school_name || '').slice(0, 80),
         program: r.program || (r.two_six ? '2+6' : ''),
+        direction: r.direction || '', // «Yo'nalish tanlandi»da belgilangan yo'nalish (kartada kurs yonida)
     };
 }
 
@@ -245,7 +246,7 @@ async function board(pool, user, query = {}) {
                    comments, created_at, updated_at,
                    COALESCE(NULLIF(extra_data->'pmtInfo'->>'schoolName', ''), NULLIF(extra_data->'schoolInfo'->>'name', ''),
                             NULLIF(extra_data->'pmtInfo'->>'school', ''), NULLIF(extra_data->>'school', '')) AS school_name,
-                   NULLIF(extra_data->>'program', '') AS program, NULLIF(extra_data->>'twoSixStatus', '') AS two_six,
+                   NULLIF(extra_data->>'program', '') AS program, NULLIF(extra_data->>'twoSixStatus', '') AS two_six, NULLIF(extra_data->'englishDirection'->>'direction', '') AS direction,
                    ROW_NUMBER() OVER (PARTITION BY stage ORDER BY created_at DESC, id) AS rn
             FROM leads WHERE ${whereSql} AND stage = ANY($${n + 1})
         ) t WHERE rn > $${n + 2} AND rn <= $${n + 3} ORDER BY stage, rn`, pageParams);
@@ -298,7 +299,7 @@ async function statusBoard(pool, user, query = {}) {
                    comments, created_at, updated_at, ${colSql} AS col,
                    COALESCE(NULLIF(extra_data->'pmtInfo'->>'schoolName', ''), NULLIF(extra_data->'schoolInfo'->>'name', ''),
                             NULLIF(extra_data->'pmtInfo'->>'school', ''), NULLIF(extra_data->>'school', '')) AS school_name,
-                   NULLIF(extra_data->>'program', '') AS program, NULLIF(extra_data->>'twoSixStatus', '') AS two_six,
+                   NULLIF(extra_data->>'program', '') AS program, NULLIF(extra_data->>'twoSixStatus', '') AS two_six, NULLIF(extra_data->'englishDirection'->>'direction', '') AS direction,
                    ROW_NUMBER() OVER (PARTITION BY ${colSql} ORDER BY created_at DESC, id) AS rn
             FROM leads WHERE ${whereSql} AND ${colSql} = ANY($${n + 1})
         ) t WHERE rn > $${n + 2} AND rn <= $${n + 3} ORDER BY col, rn`, [...params, wanted, offset, offset + limit]);

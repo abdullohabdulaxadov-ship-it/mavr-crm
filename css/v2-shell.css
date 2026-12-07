@@ -398,3 +398,22 @@ body.v2 #leads2Root .v2-page > .v2-kanban > .v2-col { align-self: stretch; width
 .v2-aloqa-seg button.olmadi { color: #B42318; }
 .v2-aloqa-seg button.oldi.on { background: #15803D; color: #fff; }
 .v2-aloqa-seg button.olmadi.on { background: #B42318; color: #fff; }
+/* Lidlarni belgilash (ommaviy amallar) */
+.v2-lcard { position: relative; }
+.v2-lcard .v2-ck { position: absolute; left: -7px; top: -7px; width: 22px; height: 22px; border-radius: 7px; border: 2px solid rgba(39,81,159,.45); background: #fff; cursor: pointer; opacity: 0; transition: opacity .12s; padding: 0; z-index: 2; box-shadow: 0 2px 6px rgba(22,35,59,.12); }
+.v2-lcard:hover .v2-ck, .v2-lcard .v2-ck.on, body:has(#v2Bulk) .v2-lcard .v2-ck { opacity: 1; }
+.v2-lcard .v2-ck.on { background: #27519F; border-color: #27519F; }
+.v2-lcard .v2-ck.on::after { content: "✓"; color: #fff; font-size: 13px; font-weight: 800; line-height: 18px; display: block; text-align: center; }
+.v2-lcard.picked { outline: 2px solid #27519F; outline-offset: -2px; }
+.v2-lcard { contain: none; }
+#v2Bulk { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 950; display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 18px; border-radius: 18px; background: rgba(22,35,59,.94) !important; color: #fff; box-shadow: 0 20px 50px rgba(22,35,59,.35) !important; font-size: 13.5px; }
+#v2Bulk b { white-space: nowrap; margin-right: 4px; }
+#v2Bulk select, #v2Bulk button { height: 36px; border-radius: 11px; border: 0; padding: 0 12px; font: inherit; font-size: 13px; font-weight: 600; background: rgba(255,255,255,.12); color: #fff; cursor: pointer; }
+#v2Bulk select option { color: #16233B; }
+#v2Bulk button.del { background: #B42318; }
+.v2-aloqa-seg button.wait { color: #B45309; }
+.v2-aloqa-seg button.wait.on { background: #B45309; color: #fff; }
+.v2-aloqa-seg button.ok { color: #15803D; }
+.v2-aloqa-seg button.bad { color: #B42318; }
+.v2-aloqa-seg button.ok.on { background: #15803D; color: #fff; }
+.v2-aloqa-seg button.bad.on { background: #B42318; color: #fff; }

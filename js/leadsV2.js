@@ -238,6 +238,52 @@
         }
         return mgrCache.get(id);
     }
+    // 2026-12-07: lidlarni belgilab ommaviy amal — menejerga biriktirish, ustunga ko'chirish, o'chirish
+    const SEL = new Set();
+    const canAssign = () => ['admin', 'rop'].includes(shell()?.roleKey);
+    const canBulk = () => canAssign() || canDelete() || canStage();
+    // Ommaviy ko'chirishda anketasiz ustunlar (anketa so'raladigan bosqichlarga — bittalab)
+    const BULK_TO = ['yangi-lidlar', 'boglanishga-urinilmoqda', 'muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar'];
+    function bulkBar() {
+        document.getElementById('v2Bulk')?.remove();
+        if (!SEL.size || !root?.isConnected) return;
+        const ms = managers();
+        const statusOpts = BULK_TO.map(id => `<option value="${id}">${esc(ST.STATUS_LABELS[id] || id)}</option>`).join('');
+        document.body.insertAdjacentHTML('beforeend', `<div id="v2Bulk" class="g" role="toolbar" aria-label="Belgilangan lidlar">
+            <b>${SEL.size} ta tanlandi</b>
+            ${canAssign() ? `<select data-bk="assign" aria-label="Menejerga biriktirish"><option value="">Menejerga biriktirish…</option>${ms.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}<option value="-">Biriktirilmagan</option></select>` : ''}
+            ${canStage() ? `<select data-bk="move" aria-label="Ustunga ko'chirish"><option value="">Ustunga ko'chirish…</option>${statusOpts}</select>` : ''}
+            ${canDelete() ? `<button type="button" data-bk="del" class="del">O'chirish</button>` : ''}
+            <button type="button" data-bk="all">Ustundagilarni belgilash</button>
+            <button type="button" data-bk="x" aria-label="Bekor qilish">✕</button></div>`);
+        const bar = document.getElementById('v2Bulk');
+        bar.querySelector('[data-bk="x"]').onclick = () => { SEL.clear(); paint(); };
+        bar.querySelector('[data-bk="all"]').onclick = () => { const vis = root.querySelectorAll('.v2-lcard[data-lead]'); vis.forEach(c => SEL.add(String(c.dataset.lead))); paint(); };
+        const run = async (label, fn) => {
+            const ids = [...SEL]; let ok = 0, fail = 0; bar.style.pointerEvents = 'none'; bar.querySelector('b').textContent = `${label}… 0/${ids.length}`;
+            for (const id of ids) { try { await fn(id, findItem(id)); ok++; } catch (e) { fail++; console.warn('bulk', id, e); } bar.querySelector('b').textContent = `${label}… ${ok + fail}/${ids.length}`; }
+            SEL.clear(); bar.remove(); window.showMiniToast?.(`${label}: ${ok} ta${fail ? ` · ${fail} ta bo'lmadi` : ''}`); await refresh();
+        };
+        bar.querySelector('[data-bk="assign"]')?.addEventListener('change', async e => {
+            const v = e.target.value; if (!v) return;
+            const mid = v === '-' ? '' : v;
+            await run('Biriktirildi', async (id, it) => {
+                const lang = it?.language; const local = window.getLeadById?.(lang, id);
+                if (local && typeof window.updateLeadInStorage === 'function') { window.updateLeadInStorage(lang, id, l => ({ ...l, managerId: mid })); await window.waitForLeadPersistence?.(id); return; }
+                await api(`/api/leads/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ lead: { managerId: mid }, language: lang }) });
+            });
+        });
+        bar.querySelector('[data-bk="move"]')?.addEventListener('change', async e => {
+            const to = e.target.value; if (!to) return;
+            let reason = '';
+            if (ST.CANCEL_STATUSES.includes(to)) { reason = await askReason(); if (!reason) { e.target.value = ''; return; } }
+            await run(`Ko'chirildi: ${ST.STATUS_LABELS[to]}`, async id => { await api(`/api/leads/${encodeURIComponent(id)}/status`, { method: 'POST', body: JSON.stringify({ status: to, reason }) }); });
+        });
+        bar.querySelector('[data-bk="del"]')?.addEventListener('click', async () => {
+            if (!window.confirm(`${SEL.size} ta lid o'chirilsinmi? (arxivga tushadi, keyin tiklash mumkin)`)) return;
+            await run("O'chirildi", async id => { await api(`/api/leads/${encodeURIComponent(id)}`, { method: 'DELETE' }); });
+        });
+    }
     const COURSE_CHIP = {
         english: ['Ingliz', '#1D4ED8', 'rgba(29,78,216,0.10)'], german: ['Nemis', '#B45309', 'rgba(217,119,6,0.13)'],
         korean: ['Koreys', '#BE185D', 'rgba(219,39,119,0.10)'], pmt: ['PMT', '#047857', 'rgba(5,150,105,0.11)'],
@@ -250,23 +296,24 @@
         const cs = COURSE_CHIP[it.language] || ['', '#33415C', 'rgba(22,35,59,0.07)'];
         const cName = cs[0] || (ST.COURSES.find(c => c.id === it.language)?.label || it.language).replace(/ tili$/, '');
         const courseChip = it.language ? `<span title="${esc(courseLabel(it.language))}" style="font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: 7px; background: ${cs[2]}; color: ${cs[1]}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 64px; flex: 0 1 auto">${esc(cName)}</span>` : '';
-        const chips = `<span style="${CHIP_BLUE}">${esc(type)}</span>${courseChip}${it.program ? `<span style="${CHIP_GREY}">${esc(it.program)}</span>` : ''}${ST.CANCEL_STATUSES.includes(it.status) && it.cancelReason ? `<span style="${CHIP_RED}">${esc(it.cancelReason)}</span>` : ''}`;
-        return `<article class="g v2-lcard" tabindex="0" draggable="${canStage()}" data-lead="${esc(it.id)}" aria-label="${esc(it.name || 'Lid')}">
+        const prog = it.direction || it.program;
+        const chips = `<span style="${CHIP_BLUE}">${esc(type)}</span>${courseChip}${prog ? `<span style="${CHIP_GREY};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:96px" title="${esc(prog)}">${esc(prog)}</span>` : ''}${ST.CANCEL_STATUSES.includes(it.status) && it.cancelReason ? `<span style="${CHIP_RED}">${esc(it.cancelReason)}</span>` : ''}`;
+        const picked = SEL.has(String(it.id));
+        return `<article class="g v2-lcard${picked ? ' picked' : ''}" tabindex="0" draggable="${canStage()}" data-lead="${esc(it.id)}" aria-label="${esc(it.name || 'Lid')}">${canBulk() ? `<button type="button" class="v2-ck${picked ? ' on' : ''}" data-ck aria-label="Belgilash" aria-pressed="${picked}"></button>` : ''}
 <div style="display: flex; align-items: center; gap: 8px"><span style="font-weight: 700; font-size: 13.5px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">${esc(it.name || '—')}</span>${mgrAvatar(it.managerId)}</div>
 <span style="font-size: 12.5px; color: #33415C">${esc(meta)}</span>
 <div style="display: flex; align-items: center; gap: 6px; min-width: 0">${chips}<span style="margin-left: auto; display: flex; align-items: center; gap: 4px; font-size: 12px; color: #4A5873; white-space: nowrap">${ICON.clock}${esc(dayLabel(it.createdAt))}</span></div></article>`;
     }
     function column(col) {
-        if (col.parts) {
-            const [a, b] = col.parts; const sub = S.aloqa || '';
-            // Bir qatorli bosh: nom · [📞 oldi] [📵 olmadi] · son. Ikonani bosish — filtr, qayta bosish — hammasi
-            const PH = '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>';
-            const PHX = PH.replace('</svg>', '<path d="M3 3l18 18"/></svg>');
-            const seg = (v, ic, n, title) => `<button type="button" data-aloqa="${sub === v ? '' : v}" class="${v} ${sub === v ? 'on' : ''}" title="${title} — ${n}" aria-pressed="${sub === v}" aria-label="${title}">${ic}<i>${n}</i></button>`;
-            const moreBtns = col.parts.filter(p => (sub === '' || (sub === 'oldi' ? p === b : p === a)) && p.count > p.items.length)
-                .map(p => `<button type="button" class="v2-more" data-more="${p.id}">+ yana ${Math.min(p.count - p.items.length, PAGE)} ta <span style="opacity:.7">(${p === b ? 'oldi' : 'olmadi'}, ${p.count - p.items.length} qoldi)</span></button>`).join('');
-            return `<section class="v2-col" data-col="${ALOQA}" aria-label="Urinilmoqda">
-            <div class="g v2-col-h"><span class="dot" style="background:${colColor(ALOQA_OLMADI)}"></span><b title="Urinilmoqda">Urinilmoqda</b><span class="v2-aloqa-seg" role="group" aria-label="Telefon">${seg('oldi', PH, b.count, 'Telefonni oldi')}${seg('olmadi', PHX, a.count, 'Telefonni olmadi')}</span><span class="n">${col.count}</span></div>
+        if (col.group) {
+            const g = col.group, sub = col.sub;
+            const seg = p => `<button type="button" data-grp="${g.id}" data-gsub="${sub === p.key ? '' : p.key}" class="${p.cls} ${sub === p.key ? 'on' : ''}" title="${esc(p.title)} — ${p.col.count}" aria-pressed="${sub === p.key}" aria-label="${esc(p.title)}">${p.icon}<i>${p.col.count}</i></button>`;
+            // Bitta «yana» tugmasi: qolgani bor birinchi ichki ustundan yuklaydi
+            const rest = col.parts.filter(p => !sub || sub === p.key).flatMap(p => p.cols).filter(c => c.count > c.items.length);
+            const left = rest.reduce((a, c) => a + c.count - c.items.length, 0);
+            const moreBtns = rest.length ? `<button type="button" class="v2-more" data-more="${rest[0].id}">+ yana ${Math.min(rest[0].count - rest[0].items.length, PAGE)} ta <span style="opacity:.7">(${left} qoldi)</span></button>` : '';
+            return `<section class="v2-col" data-col="${g.id}" aria-label="${esc(g.label)}">
+            <div class="g v2-col-h"><span class="dot" style="background:${colColor(col.parts[0].status)}"></span><b title="${esc(g.label)}">${esc(g.label)}</b><span class="v2-aloqa-seg" role="group" aria-label="${esc(g.label)} filtri">${col.parts.map(seg).join('')}</span><span class="n">${col.count}</span></div>
             <div class="v2-col-list">${col.items.map(card).join('') || '<div class="v2-empty">Lid yo\'q</div>'}</div>${moreBtns}</section>`;
         }
         const more = col.count - col.items.length;
@@ -278,15 +325,42 @@
     }
     // 2026-12-07 (Abdulloh): «Urinilmoqda» va «Bog'lanildi» — bitta ustun; boshida «Oldi / Olmadi» tanlovi.
     // Ichkarida statuslar o'zgarmaydi: olmadi = boglanishga-urinilmoqda, oldi = malumot-berildi.
-    const ALOQA = 'aloqa', ALOQA_OLMADI = 'boglanishga-urinilmoqda', ALOQA_OLDI = 'malumot-berildi';
+    // Birlashgan ustunlar (2026-12-07, Abdulloh): ichida statuslar o'zgarmaydi, bosh qatorida ikonka-filtr.
+    const ICO = {
+        ph: '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>EXTRA</svg>',
+        clock: '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+        ok: '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>',
+        no: '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    };
+    const GROUPS = [
+        { id: 'aloqa', label: 'Urinilmoqda', ask: 'telefonni oldimi?', parts: [
+            { key: 'oldi', status: 'malumot-berildi', title: 'Telefonni oldi', btn: '📞 Oldi — gaplashdik', icon: ICO.ph.replace('EXTRA', ''), cls: 'ok' },
+            { key: 'olmadi', status: 'boglanishga-urinilmoqda', title: 'Telefonni olmadi', btn: 'Olmadi', icon: ICO.ph.replace('EXTRA', '<path d="M3 3l18 18"/>'), cls: 'bad' }] },
+        { id: 'tashrif', label: 'Tashrif', ask: 'tashrif', parts: [
+            { key: 'kutil', status: 'level-testga-yozildi', title: 'Tashrifga yozilgan (hali belgilanmagan)', btn: '🕒 Tashrifga yozish (kun va soat)', icon: ICO.clock, cls: 'wait' },
+            // Keldi = «Test topshirdi» + «Yo'nalish tanlandi»; Keldi belgilanganda yo'nalish so'raladi
+            { key: 'keldi', status: 'yonalish-tanlandi', also: ['test-topshirdi'], title: "Keldi (yo'nalish tanlangan)", btn: "✅ Keldi — yo'nalishini belgilash", icon: ICO.ok, cls: 'ok' },
+            { key: 'kelmadi', status: 'kelmadi', title: 'Kelmadi', btn: '❌ Kelmadi', icon: ICO.no, cls: 'bad' }] },
+    ];
+    S.sub = S.sub || {};
+    const partStatuses = p => [p.status, ...(p.also || [])];
+    const groupOfStatus = st => GROUPS.find(g => g.parts.some(p => partStatuses(p).includes(st)));
     function displayColumns() {
         const cols = S.data?.columns || [];
-        const a = cols.find(c => c.id === ALOQA_OLMADI), b = cols.find(c => c.id === ALOQA_OLDI);
-        if (!a || !b) return cols;
-        const sub = S.aloqa || '';
-        const items = sub === 'oldi' ? b.items : sub === 'olmadi' ? a.items : [...a.items, ...b.items];
-        const merged = { id: ALOQA, label: 'Urinilmoqda', count: sub === 'oldi' ? b.count : sub === 'olmadi' ? a.count : a.count + b.count, items, parts: [a, b] };
-        const out = []; cols.forEach(c => { if (c === a) out.push(merged); else if (c !== b) out.push(c); });
+        const out = []; const used = new Set();
+        for (const c of cols) {
+            if (used.has(c.id)) continue;
+            const g = groupOfStatus(c.id);
+            const parts = g ? g.parts.map(p => {
+                const cs = partStatuses(p).map(st => cols.find(x => x.id === st)).filter(Boolean);
+                return cs.length ? { ...p, cols: cs, col: { id: cs[0].id, items: cs.flatMap(x => x.items), count: cs.reduce((a, x) => a + x.count, 0) } } : null;
+            }).filter(Boolean) : [];
+            if (!g || parts.length < 2) { out.push(c); continue; }
+            parts.forEach(p => p.cols.forEach(x => used.add(x.id)));
+            const sub = parts.find(p => p.key === S.sub[g.id]);
+            const items = sub ? sub.col.items : parts.flatMap(p => p.col.items);
+            out.push({ id: g.id, label: g.label, group: g, parts, sub: sub?.key || '', items, count: sub ? sub.col.count : parts.reduce((a, p) => a + p.col.count, 0) });
+        }
         return out;
     }
     function boardHtml() {
@@ -341,14 +415,14 @@
     // to'lov oynalari, muvaffaqiyatsiz/sifatsiz sabablari) — js/app.js applyLeadStatusDrop orqali, aynan eski
     // Kanbandagidek. U bo'lmasa (yoki lid mahalliy keshda topilmasa) — server /status (sabab modal bilan).
     // «Urinilmoqda» ustuniga o'tkazishda: avval telefonni oldimi? Oldi → Bog'lanildi savollari, Olmadi → Urinilmoqda savollari
-    function askPhone(it) {
+    function askPart(it, g) {
         return new Promise(resolve => {
-            window.openModal(`${esc(it.name || 'Lid')} — telefonni oldimi?`,
-                `<div class="lead-survey"><div class="lead-survey-options lead-survey-options--compact"><button type="button" class="lead-reason-option" data-ph="oldi" style="cursor:pointer;min-height:56px;padding:0 22px;font-size:15px">📞 Oldi — gaplashdik</button><button type="button" class="lead-reason-option" data-ph="olmadi" style="cursor:pointer;min-height:56px;padding:0 22px;font-size:15px">Olmadi</button></div></div>`,
+            window.openModal(`${esc(it.name || 'Lid')} — ${g.id === 'aloqa' ? 'telefonni oldimi?' : 'tashrif'}`,
+                `<div class="lead-survey"><div class="lead-survey-options lead-survey-options--compact">${g.parts.map(p => `<button type="button" class="lead-reason-option" data-pt="${p.status}" style="cursor:pointer;min-height:56px;padding:0 20px;font-size:15px">${esc(p.btn)}</button>`).join('')}</div></div>`,
                 '<button type="button" class="btn-danger-sm" id="v2PhNo">Bekor qilish</button>');
             let done = false;
-            document.querySelectorAll('[data-ph]').forEach(b => b.onclick = () => { done = true; window.closeModal(); resolve(b.dataset.ph === 'oldi' ? ALOQA_OLDI : ALOQA_OLMADI); });
-            document.getElementById('v2PhNo').onclick = () => { window.closeModal(); resolve(null); };
+            document.querySelectorAll('[data-pt]').forEach(b => b.onclick = () => { done = true; window.closeModal(); resolve(b.dataset.pt); });
+            document.getElementById('v2PhNo').onclick = () => { done = true; window.closeModal(); resolve(null); };
             setTimeout(() => { const o = document.getElementById('modalOverlay'); const watch = setInterval(() => { if (done) return clearInterval(watch); if (!o || o.style.display === 'none') { clearInterval(watch); resolve(null); } }, 300); }, 300);
         });
     }
@@ -731,8 +805,8 @@ ${!converted && shell()?.can('leads.convert') ? `<button type="button" data-dcon
         const board = el.querySelector('.v2-kanban');
         if (!board) return;
         board.addEventListener('click', async e => {
-            const sg = e.target.closest('[data-aloqa]');
-            if (sg) { S.aloqa = sg.dataset.aloqa; const keepL = board.scrollLeft, keepT = board.scrollTop; paint(); const nb = root.querySelector('.v2-kanban'); if (nb) { nb.scrollLeft = keepL; nb.scrollTop = keepT; } return; }
+            const sg = e.target.closest('[data-grp]');
+            if (sg) { S.sub[sg.dataset.grp] = sg.dataset.gsub; const keepL = board.scrollLeft, keepT = board.scrollTop; paint(); const nb = root.querySelector('.v2-kanban'); if (nb) { nb.scrollLeft = keepL; nb.scrollTop = keepT; } return; }
             const more = e.target.closest('[data-more]');
             if (more) {
                 more.disabled = true;
@@ -751,6 +825,12 @@ ${!converted && shell()?.can('leads.convert') ? `<button type="button" data-dcon
                 return;
             }
             const c = e.target.closest('[data-lead]');
+            if (c && (e.target.closest('[data-ck]') || (SEL.size && canBulk()))) {
+                const id = String(c.dataset.lead);
+                SEL.has(id) ? SEL.delete(id) : SEL.add(id);
+                c.classList.toggle('picked', SEL.has(id)); c.querySelector('[data-ck]')?.classList.toggle('on', SEL.has(id));
+                bulkBar(); return;
+            }
             if (c) openLead(c.dataset.lead);
         });
         board.addEventListener('keydown', e => { const c = e.target.closest('[data-lead]'); if (c && e.key === 'Enter') openLead(c.dataset.lead); });
@@ -764,9 +844,13 @@ ${!converted && shell()?.can('leads.convert') ? `<button type="button" data-dcon
             const id = e.dataTransfer.getData('text/plain');
             const it = findItem(id);
             if (!it) return;
-            if (col.dataset.col === ALOQA) {
-                if ([ALOQA_OLMADI, ALOQA_OLDI].includes(colOf(it))) return; // shu ustun ichida
-                askPhone(it).then(to => { if (to) moveToStatus(id, to); });
+            const g = GROUPS.find(x => x.id === col.dataset.col);
+            if (g) {
+                const ownSub = g.parts.find(p => p.key === S.sub[g.id]);
+                const cur = colOf(it);
+                // Ustun ichida filtr tanlangan bo'lsa — to'g'ridan shu belgiga; aks holda so'raladi
+                if (ownSub) { if (!partStatuses(ownSub).includes(cur)) moveToStatus(id, ownSub.status); return; }
+                askPart(it, g).then(to => { if (to && to !== cur) moveToStatus(id, to); });
                 return;
             }
             if (colOf(it) !== col.dataset.col) moveToStatus(id, col.dataset.col);
@@ -775,6 +859,7 @@ ${!converted && shell()?.can('leads.convert') ? `<button type="button" data-dcon
 
     async function paint() {
         if (!root) return;
+        document.getElementById('v2Bulk')?.remove();
         mgrCache = null;
         const keepSearch = document.activeElement?.id === 'v2LeadSearch';
         document.body.classList.toggle('v2-leads-board', S.view === 'board'); // «Onlayn ofis» tugmasi faqat shu yerda (D-K9b)
@@ -819,7 +904,7 @@ ${!converted && shell()?.can('leads.convert') ? `<button type="button" data-dcon
         const keep = prevBoard ? [prevBoard.scrollLeft, prevBoard.scrollTop] : null;
         root.innerHTML = `<div class="v2-page">${tabsHtml('leads')}${toolbar()}${boardHtml()}</div>`;
         if (keep) { const nb = root.querySelector('.v2-page > .v2-kanban'); if (nb) { nb.scrollLeft = keep[0]; nb.scrollTop = keep[1]; } }
-        bindCommon(root); bindBoard(root);
+        bindCommon(root); bindBoard(root); bulkBar();
         if (keepSearch) { const s = root.querySelector('#v2LeadSearch'); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
     }
 
