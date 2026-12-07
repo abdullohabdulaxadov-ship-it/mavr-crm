@@ -75,12 +75,13 @@ route('/leads', async ({ q }) => {
   // CRM bilan bir xil birlashgan bosqichlar: Urinilmoqda (Oldi/Olmadi), Tashrif (Kutilmoqda/Keldi/Kelmadi)
   const GR = { aloqa: ['Urinilmoqda', [['oldi', 'Oldi', ['malumot-berildi']], ['olmadi', 'Olmadi', ['boglanishga-urinilmoqda']]]],
     tashrif: ['Tashrif', [['kutil', 'Kutilmoqda', ['level-testga-yozildi']], ['keldi', 'Keldi', ['yonalish-tanlandi', 'test-topshirdi']], ['kelmadi', 'Kelmadi', ['kelmadi']]]],
+    tolov: ["To'lov", [['qarz', 'Qarzdor', ['tolov-jarayonida'], l => !(Number(l.paymentSurvey?.paidAmount) > 0)], ['qisman', 'Qisman', ['tolov-jarayonida'], l => Number(l.paymentSurvey?.paidAmount) > 0], ['toliq', "To'liq", ['tolov-yopildi']]]],
     qarorda: ['Qarorda', [['oyl', "O'ylayotganlar", ['qaror-jarayonida']], ['sinov', 'Sinov darsida', ['sinov-darsida']]]] };
-  const grStatuses = g => GR[g][1].flatMap(x => x[2]);
+  const grStatuses = g => [...new Set(GR[g][1].flatMap(x => x[2]))];
   const grOf = st => Object.keys(GR).find(g => grStatuses(g).includes(st));
   const ph = q.ph || '';
   const cnt = sts => sts.reduce((a, x) => a + (counts[x] || 0), 0);
-  let shown = GR[stage] ? list.filter(l => { const part = GR[stage][1].find(x => x[0] === ph); return (part ? part[2] : grStatuses(stage)).includes(l.status); }) : stage === 'all' ? list.filter(l => !['muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar', 'tolov-yopildi'].includes(l.status)) : list.filter(l => l.status === stage);
+  let shown = GR[stage] ? list.filter(l => { const part = GR[stage][1].find(x => x[0] === ph); return (part ? part[2] : grStatuses(stage)).includes(l.status) && (!part || !part[3] || part[3](l)); }) : stage === 'all' ? list.filter(l => !['muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar', 'tolov-yopildi'].includes(l.status)) : list.filter(l => l.status === stage);
   const F = await import('./leadflow.js');
   const fOn = Object.values(F.leadFilter()).some(v => Array.isArray(v) ? v.length : v);
   shown = F.applyFilter(shown);
@@ -91,7 +92,7 @@ route('/leads', async ({ q }) => {
     ${tophead('Lidlar', "Sotuv bo'limi", `${iconbtn('filter', 'Filtr', '', fOn, 'data-flt')}${canAdd ? iconbtn('plus', "Lid qo'shish", '#/leads/new?lang=' + lang) : ''}`)}
     ${chips(LC, lang, 'lc')}
     ${chips((() => { const seen = new Set(); return cols.flatMap(([id, l]) => { const g = lang === 'pmt' ? null : grOf(id); if (!g) return [[id, `${l} · ${counts[id] || 0}`]]; if (seen.has(g)) return []; seen.add(g); return [[g, `${GR[g][0]} · ${cnt(grStatuses(g))}`]]; }); })(), grOf(stage) && lang !== 'pmt' ? grOf(stage) : stage, 'st')}
-    ${GR[stage] ? chips([['', 'Hammasi'], ...GR[stage][1].map(([k, l, sts]) => [k, `${l} · ${cnt(sts)}`])], ph, 'ph') : ''}
+    ${GR[stage] ? chips([['', 'Hammasi'], ...GR[stage][1].map(([k, l, sts, pr]) => [k, `${l} · ${pr ? list.filter(x => sts.includes(x.status) && pr(x)).length : cnt(sts)}`])], ph, 'ph') : ''}
     ${search('Ism yoki telefon', q.s || '')}
     ${shown.length ? shown.slice(0, 150).map(leadCard).join('') : empty(term ? 'Hech narsa topilmadi' : "Bu bosqichda lid yo'q", 'rocket')}
     ${shown.length > 150 ? `<div class="empty">Yana ${shown.length - 150} ta — qidiruvdan foydalaning</div>` : ''}

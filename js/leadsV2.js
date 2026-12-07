@@ -311,7 +311,7 @@
             const g = col.group, sub = col.sub;
             const seg = p => `<button type="button" data-grp="${g.id}" data-gsub="${sub === p.key ? '' : p.key}" class="${p.cls} ${sub === p.key ? 'on' : ''}" title="${esc(p.title)} — ${p.col.count}" aria-pressed="${sub === p.key}" aria-label="${esc(p.title)}">${p.icon}<i>${p.col.count}</i></button>`;
             // Bitta «yana» tugmasi: qolgani bor birinchi ichki ustundan yuklaydi
-            const rest = col.parts.filter(p => !sub || sub === p.key).flatMap(p => p.cols).filter(c => c.count > c.items.length);
+            const rest = [...new Map(col.parts.filter(p => !sub || sub === p.key).flatMap(p => p.cols).map(c => [c.id, c])).values()].filter(c => c.count > c.items.length);
             const left = rest.reduce((a, c) => a + c.count - c.items.length, 0);
             const moreBtns = rest.length ? `<button type="button" class="v2-more" data-more="${rest[0].id}">+ yana ${Math.min(rest[0].count - rest[0].items.length, PAGE)} ta <span style="opacity:.7">(${left} qoldi)</span></button>` : '';
             return `<section class="v2-col" data-col="${g.id}" aria-label="${esc(g.label)}">
@@ -343,6 +343,11 @@
             // Keldi = «Test topshirdi» + «Yo'nalish tanlandi»; Keldi belgilanganda yo'nalish so'raladi
             { key: 'keldi', status: 'yonalish-tanlandi', also: ['test-topshirdi'], title: "Keldi (yo'nalish tanlangan)", btn: "✅ Keldi — yo'nalishini belgilash", icon: ICO.ok, cls: 'ok' },
             { key: 'kelmadi', status: 'kelmadi', title: 'Kelmadi', btn: '❌ Kelmadi', icon: ICO.no, cls: 'bad' }] },
+        // «To'lov»: qarzdor (to'lov jarayonida, hali to'lamagan) · qisman · to'liq (to'lov yopildi)
+        { id: 'tolov', label: "To'lov", ask: "to'lov", parts: [
+            { key: 'qarz', status: 'tolov-jarayonida', pred: it => !(it.paid > 0), cnt: c => c.count - (c.paidCount || 0), title: "Qarzdor (hali to'lamagan)", btn: 'Qarzdor', icon: '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5h.01"/></svg>', cls: 'bad' },
+            { key: 'qisman', status: 'tolov-jarayonida', pred: it => it.paid > 0, cnt: c => c.paidCount || 0, title: "Qisman to'lov", btn: "Qisman to'lov", icon: '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>', cls: 'wait' },
+            { key: 'toliq', status: 'tolov-yopildi', title: "To'liq to'lov", btn: "To'liq to'lov", icon: ICO.ok, cls: 'ok' }] },
         // «Qarorda»: o'ylayotganlar (Qaror jarayonida) + darsga kelib ko'rayotganlar (Sinov darsida)
         { id: 'qarorda', label: 'Qarorda', ask: 'qarorda', parts: [
             { key: 'oyl', status: 'qaror-jarayonida', title: "O'ylayotganlar", btn: "🤔 O'ylab ko'ryapti", icon: '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/></svg>', cls: 'wait' },
@@ -359,13 +364,17 @@
             const g = groupOfStatus(c.id);
             const parts = g ? g.parts.map(p => {
                 const cs = partStatuses(p).map(st => cols.find(x => x.id === st)).filter(Boolean);
-                return cs.length ? { ...p, cols: cs, col: { id: cs[0].id, items: cs.flatMap(x => x.items), count: cs.reduce((a, x) => a + x.count, 0) } } : null;
+                if (!cs.length) return null;
+                const items = cs.flatMap(x => x.items).filter(it => !p.pred || p.pred(it));
+                const count = p.cnt ? p.cnt(cs[0]) : cs.reduce((a, x) => a + x.count, 0);
+                return { ...p, cols: cs, col: { id: cs[0].id, items, count } };
             }).filter(Boolean) : [];
             if (!g || parts.length < 2) { out.push(c); continue; }
             parts.forEach(p => p.cols.forEach(x => used.add(x.id)));
+            const uniq = new Map(); parts.forEach(p => p.cols.forEach(x => uniq.set(x.id, x)));
             const sub = parts.find(p => p.key === S.sub[g.id]);
-            const items = sub ? sub.col.items : parts.flatMap(p => p.col.items);
-            out.push({ id: g.id, label: g.label, group: g, parts, sub: sub?.key || '', items, count: sub ? sub.col.count : parts.reduce((a, p) => a + p.col.count, 0) });
+            const items = sub ? sub.col.items : [...uniq.values()].flatMap(x => x.items);
+            out.push({ id: g.id, label: g.label, group: g, parts, sub: sub?.key || '', items, count: sub ? sub.col.count : [...uniq.values()].reduce((a, x) => a + x.count, 0) });
         }
         return out;
     }

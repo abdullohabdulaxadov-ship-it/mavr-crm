@@ -226,6 +226,7 @@ function slimRow(r) {
         school: String(r.school_name || '').slice(0, 80),
         program: r.program || (r.two_six ? '2+6' : ''),
         direction: r.direction || '', // «Yo'nalish tanlandi»da belgilangan yo'nalish (kartada kurs yonida)
+        paid: Number(String(r.paid_amount || '').replace(/[^0-9.]/g, '')) || 0, // «To'lov jarayonida»: qisman to'langan (0 — qarzdor)
     };
 }
 
@@ -246,7 +247,7 @@ async function board(pool, user, query = {}) {
                    comments, created_at, updated_at,
                    COALESCE(NULLIF(extra_data->'pmtInfo'->>'schoolName', ''), NULLIF(extra_data->'schoolInfo'->>'name', ''),
                             NULLIF(extra_data->'pmtInfo'->>'school', ''), NULLIF(extra_data->>'school', '')) AS school_name,
-                   NULLIF(extra_data->>'program', '') AS program, NULLIF(extra_data->>'twoSixStatus', '') AS two_six, NULLIF(extra_data->'englishDirection'->>'direction', '') AS direction,
+                   NULLIF(extra_data->>'program', '') AS program, NULLIF(extra_data->>'twoSixStatus', '') AS two_six, NULLIF(extra_data->'englishDirection'->>'direction', '') AS direction, NULLIF(extra_data->'paymentSurvey'->>'paidAmount', '') AS paid_amount,
                    ROW_NUMBER() OVER (PARTITION BY stage ORDER BY created_at DESC, id) AS rn
             FROM leads WHERE ${whereSql} AND stage = ANY($${n + 1})
         ) t WHERE rn > $${n + 2} AND rn <= $${n + 3} ORDER BY stage, rn`, pageParams);
@@ -292,14 +293,16 @@ async function statusBoard(pool, user, query = {}) {
     const wanted = query.col && cols.some(c => c.id === query.col) ? [query.col] : cols.map(c => c.id);
     const colSql = statusColumnSql(course);
     const whereSql = where.join(' AND ');
-    const countsP = pool.query(`SELECT ${colSql} AS col, COUNT(*)::int AS n FROM leads WHERE ${whereSql} GROUP BY 1`, params);
+    const countsP = pool.query(`SELECT ${colSql} AS col, COUNT(*)::int AS n,
+            COUNT(*) FILTER (WHERE COALESCE(NULLIF(regexp_replace(COALESCE(extra_data->'paymentSurvey'->>'paidAmount', ''), '[^0-9]', '', 'g'), '')::numeric, 0) > 0)::int AS paid
+        FROM leads WHERE ${whereSql} GROUP BY 1`, params);
     const n = params.length;
     const itemsP = pool.query(`SELECT * FROM (
             SELECT id, name, phone, manager_id, source, lead_type, language, stage, status, cancel_reason,
                    comments, created_at, updated_at, ${colSql} AS col,
                    COALESCE(NULLIF(extra_data->'pmtInfo'->>'schoolName', ''), NULLIF(extra_data->'schoolInfo'->>'name', ''),
                             NULLIF(extra_data->'pmtInfo'->>'school', ''), NULLIF(extra_data->>'school', '')) AS school_name,
-                   NULLIF(extra_data->>'program', '') AS program, NULLIF(extra_data->>'twoSixStatus', '') AS two_six, NULLIF(extra_data->'englishDirection'->>'direction', '') AS direction,
+                   NULLIF(extra_data->>'program', '') AS program, NULLIF(extra_data->>'twoSixStatus', '') AS two_six, NULLIF(extra_data->'englishDirection'->>'direction', '') AS direction, NULLIF(extra_data->'paymentSurvey'->>'paidAmount', '') AS paid_amount,
                    ROW_NUMBER() OVER (PARTITION BY ${colSql} ORDER BY created_at DESC, id) AS rn
             FROM leads WHERE ${whereSql} AND ${colSql} = ANY($${n + 1})
         ) t WHERE rn > $${n + 2} AND rn <= $${n + 3} ORDER BY col, rn`, [...params, wanted, offset, offset + limit]);
@@ -311,6 +314,7 @@ async function statusBoard(pool, user, query = {}) {
     const [counts, items, meta] = await Promise.all([countsP, itemsP, metaP]);
     const showPhone = Boolean(ROLE_MENU.can(scope.key, 'leads.phone'));
     const countBy = Object.fromEntries(counts.rows.map(r => [r.col, r.n]));
+    const paidBy = Object.fromEntries(counts.rows.map(r => [r.col, r.paid || 0]));
     const byCol = {};
     items.rows.forEach(r => {
         const item = slimRow(r);
@@ -320,7 +324,7 @@ async function statusBoard(pool, user, query = {}) {
     const columns = cols.filter(c => wanted.includes(c.id))
         // «Boshqa» faqat unda lid bo'lsa ko'rsatiladi
         .filter(c => c.id !== STAGES.OTHER_COLUMN || countBy[c.id] || query.col === c.id)
-        .map(c => ({ id: c.id, label: c.label, count: countBy[c.id] || 0, offset, items: byCol[c.id] || [] }));
+        .map(c => ({ id: c.id, label: c.label, count: countBy[c.id] || 0, paidCount: paidBy[c.id] || 0, offset, items: byCol[c.id] || [] }));
     return {
         group: 'status', course, columns,
         total: Object.values(countBy).reduce((a, b) => a + b, 0),
