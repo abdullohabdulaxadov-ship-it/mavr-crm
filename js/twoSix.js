@@ -43,6 +43,10 @@
         if (CATEGORY_IDS.includes(l.twoSixCategory)) return l.twoSixCategory;
         if (l.twoSixStatus === 'K-Kasblar') return 'kasblar';
         if (l.program === '2+6') return '2+6';
+        // 2026-12-07: «Yo'nalish tanlandi»da tanlangan yo'nalish — lid avtomatik o'sha toifaga tushadi
+        const DIR = { '2+6 loyihasi': '2+6', 'Kelajak kasblari': 'kasblar', 'Ilm-fan': 'ilm-fan', "Naqd to'lovchi": 'naqd' };
+        const d = DIR[String(l.englishDirection?.direction || '')];
+        if (d) return d;
         return '';
     }
     const isParticipant = lead => Boolean(categoryOf(lead));

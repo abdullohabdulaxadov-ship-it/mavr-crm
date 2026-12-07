@@ -534,7 +534,7 @@
             // Tizim yozuvlari (bosqich, anketa, test, qo'ng'iroq) — ixcham, kulrang; ko'p qatorli bo'lsa ochiladi
             const lines = text.split('\n').filter(Boolean);
             const head = lines[0] || '—'; const more = lines.slice(1);
-            return `${sep}<div class="v2-tl-sys">${more.length ? `<details><summary>${esc(head)}</summary><div class="x">${more.map(l => `<div>${esc(l)}</div>`).join('')}</div></details>` : `<span>${esc(head)}</span>`}<i>${esc([who, time].filter(Boolean).join(' · '))}</i></div>`;
+            return `${sep}<div class="v2-tl-sys">${more.length ? `<details><summary>${esc(head)}</summary><div class="det">${more.map(l => `<div>${esc(l)}</div>`).join('')}</div></details>` : `<span>${esc(head)}</span>`}<i>${esc([who, time].filter(Boolean).join(' · '))}</i></div>`;
         }).join('');
     }
     let drawerTitle = null;

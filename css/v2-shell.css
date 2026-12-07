@@ -449,7 +449,7 @@ body.v2.v2-sb-collapsed .v2-online { padding: 8px 4px; }
 #v2LeadDrawer .v2-tl-sys { display: flex; gap: 8px; align-items: baseline; font-size: 12px; color: #4A5873; padding: 0 4px; }
 #v2LeadDrawer .v2-tl-sys > span, #v2LeadDrawer .v2-tl-sys details { flex: 1; min-width: 0; }
 #v2LeadDrawer .v2-tl-sys summary { cursor: pointer; }
-#v2LeadDrawer .v2-tl-sys .x { margin: 4px 0 2px 12px; display: grid; gap: 2px; color: #33415C; }
+#v2LeadDrawer .v2-tl-sys .det { margin: 4px 0 2px 12px; display: grid; gap: 2px; color: #33415C; }
 #v2LeadDrawer .v2-tl-sys i { font-style: normal; font-size: 11px; color: #9AA6BD; white-space: nowrap; }
 #v2LeadDrawer .v2-dr-input { display: flex; }
 #v2LeadDrawer .v2-dr-input input { flex: 1; height: 44px; border-radius: 14px; border: 1px solid rgba(39,81,159,.25); background: #fff; padding: 0 14px; font: inherit; font-size: 14px; outline: none; }
@@ -457,3 +457,5 @@ body.v2.v2-sb-collapsed .v2-online { padding: 8px 4px; }
 #v2LeadDrawer .v2-dr-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 #v2LeadDrawer .v2-dr-foot .ex { display: flex; gap: 10px; align-items: center; font-size: 13px; }
 #v2LeadDrawer .v2-dr-foot .cv { height: 40px; padding: 0 16px; border-radius: 12px; border: 0; background: #16233B; color: #fff; font-weight: 700; font-size: 13.5px; display: flex; align-items: center; gap: 7px; cursor: pointer; }
+#v2LeadDrawer .v2-tl-sys .det { position: static; font-size: 12px; line-height: 1.45; word-break: break-word; }
+#v2LeadDrawer .v2-tl-sys summary { overflow: hidden; text-overflow: ellipsis; }

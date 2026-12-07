@@ -62,7 +62,7 @@ const canStage = key => Boolean(ROLE_MENU.can(key, 'leads.stage'));
 
 // ── Ishtirokchilar ──────────────────────────────────────────────────────────
 const PARTICIPANT_SQL = `deleted_at IS NULL AND (extra_data->>'program' IS NOT NULL OR extra_data->>'twoSixStatus' IS NOT NULL
-    OR extra_data->>'twoSixCategory' IS NOT NULL)`;
+    OR extra_data->>'twoSixCategory' IS NOT NULL OR extra_data->'englishDirection'->>'direction' IS NOT NULL)`;
 
 function leadFromRow(r) {
     const ex = r.extra_data && typeof r.extra_data === 'object' ? r.extra_data : {};
