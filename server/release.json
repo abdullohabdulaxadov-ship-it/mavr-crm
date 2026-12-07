@@ -1,11 +1,14 @@
 {
-  "label": "v2.5",
-  "date": "4-dekabr",
-  "title": "Kassa smenasi, davomat vaqt chizig'i va Face ID qulfi qo'shildi",
+  "label": "v2.6",
+  "date": "7-dekabr",
+  "title": "Lidlar doskasi qulayroq: yangi filtrlar, bitta «Urinilmoqda» ustuni, qisqa anketalar",
   "items": [
-    ["💵", "Kassa: smena ochish/yopish, naqd qoldiq, chiqim va inkassatsiya"],
-    ["🕘", "Davomat: bugungi vaqt chizig'i va «Jonli» Face ID lentasi"],
-    ["🔒", "Face ID qulfi: «Keldim»/«Ketdim» belgisi telefonda"],
-    ["🏢", "Qabulxona: «Kelishi kutilmoqda» ro'yxati"]
+    ["📌", "Doska: tepa qism va ustun boshlari scroll paytida qotib turadi, surish chizig'i doim ekran pastida"],
+    ["🎛️", "Filtrlar bir qatorda: Kurs · Toifa · Sotuvchi · Manba · Lid turi · Ustunlar · Sana (har kuni tozalanib ochiladi)"],
+    ["📞", "«Urinilmoqda» va «Bog'lanildi» — bitta ustun: ichida Oldi / Olmadi; o'tkazishda «telefonni oldimi?» so'raladi"],
+    ["🏷️", "Ustun nomlari: Urinilmoqda, Bog'lanildi, Tashrifga yozildi; kartada kurs yorlig'i (Ingliz, Nemis, Koreys, PMT…)"],
+    ["✂️", "Anketalar qisqardi: takror va keraksiz savollar olib tashlandi, Tashrifga yozishda faqat kun va soat"],
+    ["🏫", "Lid formasida texnikum, kollej, litsey, universitet tanlash (Kursi bilan)"],
+    ["📊", "Jamoalar endi Statistika ichida"]
   ]
 }
