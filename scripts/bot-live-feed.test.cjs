@@ -93,3 +93,14 @@ test('HR ariza: rahbariyat va HR xodimiga', async () => {
     assert.deepEqual(sent.map(s => s.chatId).sort(), ['1', '50']);
     assert.match(sent[0].text, /Aziza &lt;K&gt;[\s\S]*Sotuv menejeri/);
 });
+
+test('ommaviy o\'zgarish (16+ lid): bitta jamlangan xabar, menejerga son bilan', async () => {
+    reset();
+    data.attendanceToday = async () => ({ rows: [] });
+    st.state.set('X', { status: 'a', manager_id: '' });
+    st.leads = Array.from({ length: 20 }, (_, i) => ({ id: 'B' + i, name: 'L' + i, status: 'tolov-jarayonida', manager_id: 'm1', fresh: true }));
+    await feed.run(ctx());
+    assert.deepEqual(sent.map(s => s.chatId).sort(), ['1', '2', '3', '4']);
+    assert.match(sent.find(s => s.chatId === '1').text, /Yangi lidlar: <b>20/);
+    assert.match(sent.find(s => s.chatId === '4').text, /Sizga 20 ta lid/);
+});

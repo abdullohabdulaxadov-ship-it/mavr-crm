@@ -72,6 +72,24 @@ async function leadLive(ctx) {
     if (!known) { for (const r of rows) await save(r); return 0; } // birinchi marta — jim yoziladi
     const [admins, rops, sales, teamMap] = await Promise.all([recipients(['admin']), recipients(['rop']), recipients(['sales']), teams()]);
     let n = 0;
+    // Ommaviy o'zgarish (import, 2+6 sinxronizatsiyasi va h.k.) — har lid uchun emas, bitta jamlangan xabar
+    if (rows.length > 15) {
+        const fresh = rows.filter(r => !r.seen && r.fresh).length;
+        const staged = rows.filter(r => r.seen && (r.old_status || '') !== (r.status || '')).length;
+        for (const r of rows) await save(r);
+        if (!fresh && !staged) return 0;
+        const text = `📦 <b>Lidlarda ommaviy o'zgarish</b> (import yoki sinxronizatsiya)\n\n🆕 Yangi lidlar: <b>${fresh}</b>\n🔄 Bosqichi o'zgargan: <b>${staged}</b>\n\nBatafsil — CRM → Lidlar`;
+        const key = `${ctx.now.date}:${Math.floor(ctx.now.minutes / 5)}`;
+        const seen = new Set();
+        for (const u of [...admins, ...rops]) { if (seen.has(u.chat_id)) continue; seen.add(u.chat_id); if (await sendOnce('lead-bulk', `${key}:${u.telegram_id}`, u.chat_id, text)) n += 1; }
+        const perManager = new Map();
+        for (const r of rows) if (r.manager_id && ((!r.seen && r.fresh) || (r.seen && (r.old_manager || '') !== r.manager_id))) perManager.set(r.manager_id, (perManager.get(r.manager_id) || 0) + 1);
+        for (const [mid, cnt] of perManager) {
+            const m = sales.find(u => u.employee_id === mid) || rops.find(u => u.employee_id === mid);
+            if (m && await sendOnce('lead-mine-bulk', `${key}:${mid}`, m.chat_id, `📥 <b>Sizga ${cnt} ta lid biriktirildi</b>\n\nCRM → Lidlar bo'limida ko'ring va tezroq bog'laning ⚡️`)) n += 1;
+        }
+        return n;
+    }
     for (const r of rows) {
         await save(r);
         const events = [];
@@ -157,7 +175,7 @@ async function hrApplications() {
     if (!rows.length) return 0;
     const admins = await recipients(['admin']);
     const { rows: hr } = await pool.query(`SELECT b.* FROM bot_users b JOIN hr_employees h ON h.id = b.employee_id
-        WHERE b.active AND NOT b.blocked AND h.role = 'hr' AND COALESCE(h.status,'active') <> 'inactive'`).catch(() => ({ rows: [] }));
+        WHERE b.active AND NOT b.blocked AND LOWER(h.role) IN ('hr','hr-menejer') AND COALESCE(h.status,'active') <> 'inactive'`).catch(() => ({ rows: [] }));
     const to = [...admins, ...hr];
     let n = 0;
     for (const r of rows) {
