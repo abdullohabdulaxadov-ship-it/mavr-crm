@@ -103,9 +103,23 @@
     }
     const filterCount = () => ['manager', 'source', 'type', 'reason'].reduce((a, k) => a + S.f[k].length, 0) + (S.f.from || S.f.to ? 1 : 0) + (S.f.converted ? 1 : 0);
 
+    // 2026-12-07 (Abdulloh): sahifa sarlavhasi o'rniga tablar tepada — qidiruv bilan bitta qatorda
     function tabsHtml(active) {
         const items = shell()?.salesTabs() || [];
-        if (items.length < 2) return '';
+        const head = document.querySelector('.top-header');
+        let slot = document.getElementById('v2HeadTabs');
+        if (items.length < 2) { slot?.remove(); return ''; }
+        if (head) {
+            if (!slot) { head.querySelector('.v2-title')?.insertAdjacentHTML('afterend', '<div id="v2HeadTabs"></div>'); slot = document.getElementById('v2HeadTabs'); }
+            if (slot) {
+                slot.innerHTML = tabsMarkup(items, active);
+                slot.querySelectorAll('[data-v2-go]').forEach(b => b.onclick = e => { e.preventDefault(); shell().go(b.dataset.v2Go); });
+                return '';
+            }
+        }
+        return tabsMarkup(items, active);
+    }
+    function tabsMarkup(items, active) {
         return `<div class="g v2-tabs" role="tablist">${items.map(id => `<a href="#" role="tab" aria-selected="${id === active}" data-v2-go="${id}" class="${id === active ? 'on' : ''}">${esc(MENU.ITEMS[id].label)}</a>`).join('')}</div>`;
     }
 

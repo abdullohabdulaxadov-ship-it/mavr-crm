@@ -369,3 +369,13 @@ body.v2 .modal .form-control, body.v2 .modal .form-select { min-height: 44px; bo
 body.v2 .modal .lead-survey-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 body.v2 .modal-footer .btn-primary-sm { height: 44px; padding: 0 20px; border-radius: 14px; background: #27519F; font-weight: 700; box-shadow: 0 8px 18px rgba(39,81,159,.28); }
 body.v2 .modal-footer .btn-danger-sm, body.v2 .modal-footer .btn-ghost { height: 44px; padding: 0 18px; border-radius: 14px; background: rgba(22,35,59,.06); color: #16233B; border: 0; font-weight: 600; }
+
+/* 2026-12-07: Sotuv sahifalari — sarlavha o'rniga tablar tepada (qidiruv bilan bir qatorda); filtrlar ixcham */
+body.v2:has(#tab-leads2.active) .top-header .v2-title { display: none; }
+body.v2:not(:has(#tab-leads2.active)) #v2HeadTabs { display: none; }
+#v2HeadTabs { flex: 1; min-width: 0; display: flex; }
+#v2HeadTabs .v2-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+body.v2 #leads2Root .v2-sel { height: 38px; padding: 0 12px; border-radius: 12px; gap: 8px; font-size: 13.5px; font-weight: 600; }
+body.v2 #leads2Root .v2-sel small { font-size: 10.5px; font-weight: 600; letter-spacing: .03em; }
+body.v2 #leads2Root .v2-row .v2-btn, body.v2 #leads2Root .v2-row .v2-primary { height: 38px; border-radius: 12px; font-size: 13.5px; }
+body.v2 #leads2Root .v2-row .v2-input { height: 38px !important; }
