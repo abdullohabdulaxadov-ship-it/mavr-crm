@@ -18406,7 +18406,7 @@ function openLeadEnglishSurveyEditor(lang, leadId) {
 // bosqichlarda (muvaffaqiyatsiz/sifatsizdan tashqari) test ma'lumoti hali bo'lmasa so'raladi.
 const ENGLISH_TEST_STAGE = 'level-testga-yozildi';
 const ENGLISH_TEST_STAGE_LABEL = 'Tashrifga yozildi';
-const ENGLISH_TEST_VIEW_TITLE = "Level Testga yozildi — test ma'lumotlari";
+const ENGLISH_TEST_VIEW_TITLE = 'Tashrifga yozildi — tashrif vaqti';
 const ENGLISH_TEST_ADDRESS_NOT_EXPLAINED_ERROR = "Manzil tushuntirib berilmagan — lidni «Level Testga yozildi» ustuniga o'tkazib bo'lmaydi. Avval manzilni tushuntiring.";
 const ENGLISH_TEST_COMPANIONS = [
     "Faqat o'zi", "Do'sti", 'Otasi', 'Onasi', 'Buvisi', 'Opoqdadasi', 'Amakisi', "To'g'asi", 'Xolasi',
@@ -19404,6 +19404,12 @@ function validatePmtTest(test, options = {}) {
     const addressSentTelegram = pmtInfoText(src.addressSentTelegram);
     const companion = pmtInfoText(src.companion);
 
+    // 2026-12-07 (Abdulloh): Ingliz tilida faqat tashrif kuni va soati so'raladi
+    if (isEnglishFlowLang(options.lang)) {
+        if (!testDate || !isValidPmtTestDate(testDate)) return fail('testDate', 'Tashrif kunini tanlang');
+        if (!testTime || !isValidPmtTestTime(testTime)) return fail('testTime', 'Tashrif soatini tanlang');
+        return { ok: true, test: { testDate, testTime, addressExplained, addressSentTelegram, companion } };
+    }
     if (!testDate) return fail('testDate', 'Test kunini tanlang');
     if (!isValidPmtTestDate(testDate)) return fail('testDate', "Test kuni noto'g'ri — sanani qayta tanlang");
     if (!testTime) return fail('testTime', 'Test soatini tanlang');
@@ -20045,12 +20051,15 @@ function renderPmtTestSections(test, options = {}) {
             </div>
         </section>`;
     // iOS'da bo'sh sana/vaqt maydoni juda past bo'lib qolmasligi uchun min-height
+    const english = isEnglishFlowLang(options.lang);
+    const pickerLabel = key => english ? (key === 'testDate' ? 'Tashrif kuni' : 'Tashrif soati') : PMT_TEST_LABELS[key];
     const picker = (key, type) => `
         <section class="lead-survey-section">
-            <h4 class="lead-survey-title">${escapeHtml(PMT_TEST_LABELS[key])}</h4>
+            <h4 class="lead-survey-title">${escapeHtml(pickerLabel(key))}</h4>
             <input type="${type}" class="form-control" data-pmt-test-field="${key}" aria-label="${escapeHtml(PMT_TEST_LABELS[key])}" value="${escapeHtml(current(key))}" style="min-height:44px">
         </section>`;
 
+    if (english) return `<div class="lead-survey-row2">${picker('testDate', 'date')}${picker('testTime', 'time')}</div>`;
     return `${picker('testDate', 'date')}
         ${picker('testTime', 'time')}
         ${question('addressExplained')}

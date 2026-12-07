@@ -345,3 +345,27 @@ body.g3-staff #tab-hr,body.g3-staff #tab-v2page{visibility:hidden}
 .staff-g3 .sg3-cancel{height:44px;padding:0 18px;border-radius:14px;font-weight:600;font-size:14px;color:#16233B;cursor:pointer}
 .staff-g3 .sg3-save{height:44px;padding:0 20px;border-radius:14px;border:0;background:#27519F;color:#fff;font-weight:700;font-size:14px;display:flex;align-items:center;gap:8px;cursor:pointer;box-shadow:0 8px 18px rgba(39,81,159,.28)}
 .staff-g3 .sg3-save:disabled{opacity:.6;cursor:default}
+
+/* 2026-12-07: lid bosqich oynalari (anketa, tashrif, sabab va h.k.) — kanvasdagi V2 uslubi:
+   oq «shisha» karta 28px, Space Grotesk sarlavha, variantlar chip ko'rinishida (doirasiz), tugmalar V2 */
+body.v2 .modal-overlay:not(:has(.modal--g3)) { background: rgba(22,35,59,.30); backdrop-filter: none; -webkit-backdrop-filter: none; }
+body.v2 .modal:not(.modal--g3) { border-radius: 28px; background: rgba(255,255,255,.96); border: 1px solid rgba(255,255,255,.9); box-shadow: 0 30px 80px rgba(22,35,59,.22); overflow: hidden; }
+body.v2 .modal:not(.modal--g3) .modal-header { border-bottom: 0; padding: 24px 26px 6px; }
+body.v2 .modal:not(.modal--g3) .modal-header h3 { font-family: "Space Grotesk", Inter, sans-serif; font-size: 21px; font-weight: 700; color: #16233B; }
+body.v2 .modal:not(.modal--g3) .modal-close { width: 36px; height: 36px; border-radius: 12px; background: rgba(22,35,59,.06); border: 0; }
+body.v2 .modal:not(.modal--g3) .modal-body { padding: 10px 26px 12px; }
+body.v2 .modal:not(.modal--g3) .modal-footer { border-top: 0; padding: 8px 26px 24px; gap: 10px; }
+body.v2 .modal .lead-survey { gap: 20px; scrollbar-width: thin; }
+body.v2 .modal .lead-survey-title { font-size: 12px; font-weight: 700; color: #4A5873; text-transform: uppercase; letter-spacing: .05em; }
+body.v2 .modal .lead-survey-options { flex-direction: row; flex-wrap: wrap; gap: 8px; display: flex; }
+body.v2 .modal .lead-survey-options--compact { display: flex; }
+body.v2 .modal .lead-reason-option { flex: 0 0 auto; align-items: center; min-height: 40px; padding: 0 14px; border: 0; border-radius: 12px; background: rgba(22,35,59,.05); font-size: 13.5px; font-weight: 600; color: #16233B; box-shadow: none; transition: background .12s, color .12s; }
+body.v2 .modal .lead-reason-option:hover { background: rgba(39,81,159,.10); }
+body.v2 .modal .lead-reason-option:has(input:checked) { background: #27519F; color: #FFFFFF; box-shadow: 0 6px 14px rgba(39,81,159,.25); }
+body.v2 .modal .lead-reason-option input[type="radio"] { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; }
+body.v2 .modal .lead-reason-option:focus-within { outline: 2px solid rgba(39,81,159,.45); outline-offset: 2px; }
+body.v2 .modal .lead-reason-option input[type="checkbox"] { margin: 0; }
+body.v2 .modal .form-control, body.v2 .modal .form-select { min-height: 44px; border-radius: 13px; border: 1px solid rgba(22,35,59,.12); background: rgba(255,255,255,.9); font-size: 14px; }
+body.v2 .modal .lead-survey-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+body.v2 .modal-footer .btn-primary-sm { height: 44px; padding: 0 20px; border-radius: 14px; background: #27519F; font-weight: 700; box-shadow: 0 8px 18px rgba(39,81,159,.28); }
+body.v2 .modal-footer .btn-danger-sm, body.v2 .modal-footer .btn-ghost { height: 44px; padding: 0 18px; border-radius: 14px; background: rgba(22,35,59,.06); color: #16233B; border: 0; font-weight: 600; }
