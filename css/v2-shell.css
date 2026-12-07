@@ -383,3 +383,6 @@ body.v2 #leads2Root .v2-row .v2-input { height: 38px !important; }
 body.v2 #leads2Root .v2-dd-menu { top: 44px; max-height: 60vh; overflow-y: auto; }
 body.v2 #leads2Root .v2-sel.set { background: rgba(39,81,159,.12) !important; color: #1D3E7D; }
 body.v2 #leads2Root .v2-dd-menu .ck { font-size: 15px !important; color: #27519F !important; }
+/* Kalta ustunlar ham doska bo'yi bo'ylab cho'ziladi — ustun boshi scroll paytida doim tepada turadi */
+body.v2 #leads2Root .v2-page > .v2-kanban { display: grid; grid-auto-flow: column; grid-auto-columns: 268px; align-items: stretch; align-content: start; }
+body.v2 #leads2Root .v2-page > .v2-kanban > .v2-col { align-self: stretch; width: auto; }
