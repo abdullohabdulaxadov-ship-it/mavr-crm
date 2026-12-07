@@ -516,16 +516,25 @@
         const lbl = dayLabel(r.reminderAt);
         return `${lbl === 'bugun' ? 'Bugun' : dateLong(r.reminderAt)} ${hm} — qayta qo'ng'iroq`;
     }
+    // 2026-12-07 (Abdulloh): izohlar — kartaning asosiy qismi. Hammasi, eskisidan yangisiga (chat kabi), to'liq matn.
     function timelineHtml(lead, it) {
-        const list = (lead?.comments || []).slice(-4).reverse();
-        if (!list.length) return `<div style="font-size: 13px; color: #4A5873">${esc(it.lastComment || "Hali izoh yo'q")}</div>`;
+        const list = (lead?.comments || []).slice().sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || ''))).slice(-200);
+        if (!list.length) return `<div class="v2-tl-empty">${esc(it.lastComment || "Hali izoh yo'q — pastdan birinchi izohni yozing")}</div>`;
+        let lastDay = '';
         return list.map(c => {
             const t = String(c.type || 'manual');
             const text = String(c.text || '').trim();
-            const k = /call|qong|recording/.test(t) || /^qo.ng.iroq/i.test(text) ? 'phone' : /sms|telegram/.test(t) ? 'sms'
-                : /stage|status|system|failed|sifatsiz|bekor/.test(t) || /^(holat|bosqich)/i.test(text) ? 'arrow' : 'doc';
-            const title = k === 'doc' && t === 'manual' ? `Izoh: «${text}»` : text;
-            return `<div style="display: flex; gap: 12px"><span style="width: 30px; height: 30px; border-radius: 15px; background: rgba(39,81,159,0.1); color: #27519F; display: flex; align-items: center; justify-content: center; flex-shrink: 0">${ico(k)}</span><div style="min-width: 0"><div style="font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical">${esc(title || '—')}</div><div style="font-size: 12px; color: #4A5873">${esc([c.author || '', whenShort(c.createdAt)].filter(Boolean).join(' · '))}</div></div></div>`;
+            const day = String(c.createdAt || '').slice(0, 10);
+            const sep = day && day !== lastDay ? `<div class="v2-tl-day">${esc(dateLong(c.createdAt))}</div>` : '';
+            lastDay = day || lastDay;
+            const time = c.createdAt ? new Date(c.createdAt).toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tashkent' }) : '';
+            const who = String(c.author || '').split(' ')[0];
+            const manual = t === 'manual' || t === 'comment';
+            if (manual) return `${sep}<div class="v2-tl-msg"><div class="b">${esc(text || '—')}</div><div class="m">${esc([who, time].filter(Boolean).join(' · '))}</div></div>`;
+            // Tizim yozuvlari (bosqich, anketa, test, qo'ng'iroq) — ixcham, kulrang; ko'p qatorli bo'lsa ochiladi
+            const lines = text.split('\n').filter(Boolean);
+            const head = lines[0] || '—'; const more = lines.slice(1);
+            return `${sep}<div class="v2-tl-sys">${more.length ? `<details><summary>${esc(head)}</summary><div class="x">${more.map(l => `<div>${esc(l)}</div>`).join('')}</div></details>` : `<span>${esc(head)}</span>`}<i>${esc([who, time].filter(Boolean).join(' · '))}</i></div>`;
         }).join('');
     }
     let drawerTitle = null;
@@ -558,28 +567,32 @@
             canStage() && !ST.CANCEL_STATUSES.includes(it.status) ? '<button type="button" data-dcancel style="border: 0; background: none; color: #B42318; font-weight: 600; font-size: 13px; padding: 0; cursor: pointer">Bekor qilish</button>' : '',
             canDelete() && !converted ? '<button type="button" data-ddel style="border: 0; background: none; color: #4A5873; font-weight: 600; font-size: 13px; padding: 0; cursor: pointer">O\'chirish</button>' : '',
         ].filter(Boolean).join('<span style="color: #C0C8D6">·</span>');
-        return `<div style="display: flex; align-items: flex-start; gap: 12px"><span style="width: 52px; height: 52px; border-radius: 26px; background: linear-gradient(135deg,#3568C4,#5EC8F2); color: #FFFFFF; font-size: 18px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0">${esc(ini)}</span><div style="flex: 1; min-width: 0"><h2 class="h" style="margin: 0; font-size: 21px">${esc(it.name || 'Lid')}</h2><div style="font-size: 13px; color: #4A5873; margin-top: 4px">${esc(sub || courseLabel(it.language))}</div></div><button type="button" data-dclose aria-label="Yopish" style="width: 36px; height: 36px; border: 0; border-radius: 12px; background: rgba(22,35,59,0.06); display: grid; place-items: center; cursor: pointer">${ico('x', 18)}</button></div>
-<div style="display: grid; grid-template-columns: repeat(3,1fr); gap: 8px"><a ${digits ? `href="tel:+${digits.length === 9 ? '998' + digits : digits}"` : 'aria-disabled="true"'} style="${btnA}; background: #27519F; color: #FFFFFF">${ico('phone', 16, '#FFFFFF')}Qo'ng'iroq</a><a ${digits ? `href="https://t.me/+${digits.length === 9 ? '998' + digits : digits}" target="_blank" rel="noopener"` : 'aria-disabled="true"'} style="${btnA}; background: rgba(39,81,159,0.10); color: #1D3E7D">${ico('tg', 16, '#1D3E7D')}Telegram</a><button type="button" data-dsms style="${btnA}; background: rgba(39,81,159,0.10); color: #1D3E7D; cursor: pointer">${ico('sms', 16, '#1D3E7D')}SMS</button></div>
-<div style="display: flex; gap: 6px">${steps}</div>
-${canStage() ? `<label style="display: flex; align-items: center; gap: 10px; font-size: 13px; color: #4A5873">Bosqich<select data-dstatus aria-label="Bosqich" style="flex: 1; height: 40px; border-radius: 12px; border: 1px solid rgba(22,35,59,0.12); background: rgba(255,255,255,0.8); padding: 0 10px; font: inherit; font-weight: 600; color: #16233B">${ST.statusFlow(it.language).map(sid => `<option value="${sid}" ${sid === colOf(it) ? 'selected' : ''}>${esc(ST.STATUS_LABELS[sid])}</option>`).join('')}${colOf(it) === ST.OTHER_COLUMN ? `<option value="" selected disabled>Boshqa: ${esc(it.status || '—')}</option>` : ''}</select></label>` : `<div style="font-size: 13px; color: #4A5873">Bosqich: <b style="color: #16233B">${esc(ST.STATUS_LABELS[it.status] || it.status || '—')}</b></div>`}
-<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 13px">${box('Telefon', phone || '—')}${box('Menejer', fullManagerName(it.managerId))}${box("Ro'yxatdan o'tgan", dateLong(it.createdAt))}${box('Keyingi qadam', lead ? nextStep(lead) : '…')}</div>
-<div data-dtl style="display: grid; gap: 12px; overflow: auto; min-height: 0">${lead ? timelineHtml(lead, it) : '<div style="font-size: 13px; color: #4A5873">Yuklanmoqda…</div>'}</div>
-${canStage() ? `<label style="display: flex; gap: 8px; align-items: center" class="g"><input data-dcomment placeholder="Izoh yozing…" aria-label="Izoh" maxlength="1000" style="flex: 1; height: 44px; border: 0; background: transparent; padding: 0 14px; font-size: 14px; outline: none; font: inherit"></label>` : ''}
-${extra ? `<div style="display: flex; gap: 10px; align-items: center; font-size: 13px">${extra}</div>` : ''}
-${!converted && shell()?.can('leads.convert') ? `<button type="button" data-dconvert style="margin-top: auto; height: 50px; border-radius: 15px; border: 0; background: #16233B; color: #FFFFFF; font-weight: 700; font-size: 15px; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer">${ico('cap', 18, '#FFFFFF')}O'quvchiga aylantirish → guruh va tarif</button>` : converted ? `<div style="margin-top: auto; font-weight: 700; color: #15803D">${esc(ST.LABELS.aylandi)}</div>` : ''}`;
+        const tel = digits ? (digits.length === 9 ? '998' + digits : digits) : '';
+        const iconBtn = (attrs, icn, label, primary) => `<${attrs.startsWith('href') ? 'a' : 'button type="button"'} ${attrs} class="v2-dr-ib${primary ? ' p' : ''}" title="${label}" aria-label="${label}">${ico(icn, 17, primary ? '#FFFFFF' : '#1D3E7D')}</${attrs.startsWith('href') ? 'a' : 'button'}>`;
+        const meta = [phone, fullManagerName(it.managerId), dateLong(it.createdAt)].filter(x => x && x !== '—');
+        const next = lead ? nextStep(lead) : '';
+        return `<div class="v2-dr-head"><span class="v2-dr-av">${esc(ini)}</span><div style="flex: 1; min-width: 0"><h2 class="h">${esc(it.name || 'Lid')}</h2><div class="sub">${esc(sub || courseLabel(it.language))}</div></div>
+  ${tel ? iconBtn(`href="tel:+${tel}"`, 'phone', "Qo'ng'iroq", true) + iconBtn(`href="https://t.me/+${tel}" target="_blank" rel="noopener"`, 'tg', 'Telegram') : ''}${iconBtn('data-dsms', 'sms', 'SMS')}
+  <button type="button" data-dclose class="v2-dr-ib" aria-label="Yopish" title="Yopish">${ico('x', 17)}</button></div>
+<div class="v2-dr-meta">${meta.map(m => `<span>${esc(m)}</span>`).join('')}</div>
+${canStage() ? `<div class="v2-dr-stage"><select data-dstatus aria-label="Bosqich">${ST.statusFlow(it.language).map(sid => `<option value="${sid}" ${sid === colOf(it) ? 'selected' : ''}>${esc(ST.STATUS_LABELS[sid])}</option>`).join('')}${colOf(it) === ST.OTHER_COLUMN ? `<option value="" selected disabled>Boshqa: ${esc(it.status || '—')}</option>` : ''}</select>${next && next !== '—' ? `<span class="nx" title="Keyingi qadam">→ ${esc(next)}</span>` : ''}</div>` : `<div class="v2-dr-stage"><b>${esc(ST.STATUS_LABELS[it.status] || it.status || '—')}</b></div>`}
+<div class="v2-dr-tlh">Izohlar va tarix</div>
+<div data-dtl class="v2-dr-tl">${lead ? timelineHtml(lead, it) : '<div class="v2-tl-empty">Yuklanmoqda…</div>'}</div>
+${canStage() ? `<label class="v2-dr-input"><input data-dcomment placeholder="Izoh yozing va Enter bosing…" aria-label="Izoh" maxlength="1000"></label>` : ''}
+<div class="v2-dr-foot">${extra ? `<div class="ex">${extra}</div>` : '<span></span>'}${!converted && shell()?.can('leads.convert') ? `<button type="button" data-dconvert class="cv">${ico('cap', 16, '#FFFFFF')}O'quvchiga aylantirish</button>` : converted ? `<b style="color: #15803D">${esc(ST.LABELS.aylandi)}</b>` : ''}</div>`;
     }
     function openLead(id) {
         const it = findItem(id);
         if (!it) return;
         closeDrawer();
-        document.body.insertAdjacentHTML('beforeend', `<div id="v2LeadDrawerBg" style="position: fixed; inset: 0; background: rgba(22,35,59,0.28); z-index: 900"></div><aside id="v2LeadDrawer" class="g v2-drawer open" role="dialog" aria-modal="true" aria-label="Lid kartasi" style="position: fixed; right: 18px; top: 18px; bottom: 18px; width: 505px; max-width: calc(100vw - 36px); box-sizing: border-box; border-radius: 26px; padding: 22px; display: flex; flex-direction: column; gap: 16px; background: rgba(255,255,255,0.9); z-index: 901; overflow: auto"></aside>`);
+        document.body.insertAdjacentHTML('beforeend', `<div id="v2LeadDrawerBg" style="position: fixed; inset: 0; background: rgba(22,35,59,0.28); z-index: 900"></div><aside id="v2LeadDrawer" class="g v2-drawer open" role="dialog" aria-modal="true" aria-label="Lid kartasi" style="position: fixed; right: 18px; top: 18px; bottom: 18px; width: 505px; max-width: calc(100vw - 36px); box-sizing: border-box; border-radius: 26px; padding: 18px 18px 16px; display: flex; flex-direction: column; gap: 10px; background: rgba(255,255,255,0.94); z-index: 901; overflow: hidden"></aside>`);
         const el = document.getElementById('v2LeadDrawer');
         // Kanvas D-S2: karta ochiq turganda sarlavha «Sotuv bo'limi · Lid kartasi»; yopilganda avvalgisi qaytadi
         if (S.view === 'board' && !S.toifa) { drawerTitle = ['Lidlar', canStage() ? "Voronka · bosqichlar orasida sudrab o'tkazish · kartada oxirgi izoh" : "Lidlar — faqat ko'rish"]; shell()?.setTitle("Sotuv bo'limi", 'Lid kartasi — barcha amallar bir joyda'); }
         document.getElementById('v2LeadDrawerBg').onclick = closeDrawer;
         document.addEventListener('keydown', drawerKey, true);
         let lead = null;
-        const paintDrawer = () => { el.innerHTML = drawerHtml(it, lead); };
+        const paintDrawer = () => { el.innerHTML = drawerHtml(it, lead); const tl = el.querySelector('[data-dtl]'); if (tl) tl.scrollTop = tl.scrollHeight; };
         paintDrawer();
         el.querySelector('[data-dclose]')?.focus({ preventScroll: true });
         // To'liq lid (izohlar tarixi) — bitta so'rov; mahalliy keshda bo'lsa darhol

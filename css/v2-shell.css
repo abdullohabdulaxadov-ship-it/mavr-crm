@@ -426,3 +426,34 @@ body.v2.v2-sb-collapsed .v2-collapse svg { transform: rotate(180deg); }
 body.v2.v2-sb-collapsed .v2-item { justify-content: center; padding: 0; gap: 0; font-size: 0; }
 body.v2.v2-sb-collapsed .v2-item svg { font-size: 14px; }
 body.v2.v2-sb-collapsed .v2-online { padding: 8px 4px; }
+/* Lid kartasi (2026-12-07): ixcham bosh, izohlar asosiy joyda */
+#v2LeadDrawer .v2-dr-head { display: flex; align-items: center; gap: 8px; }
+#v2LeadDrawer .v2-dr-av { width: 40px; height: 40px; border-radius: 20px; background: linear-gradient(135deg,#3568C4,#5EC8F2); color: #fff; font-size: 15px; font-weight: 700; display: grid; place-items: center; flex: none; margin-right: 4px; }
+#v2LeadDrawer .v2-dr-head h2 { margin: 0; font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#v2LeadDrawer .v2-dr-head .sub { font-size: 12.5px; color: #4A5873; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#v2LeadDrawer .v2-dr-ib { width: 36px; height: 36px; border-radius: 11px; border: 0; background: rgba(39,81,159,.10); display: grid; place-items: center; cursor: pointer; flex: none; text-decoration: none; }
+#v2LeadDrawer .v2-dr-ib.p { background: #27519F; }
+#v2LeadDrawer [data-dclose].v2-dr-ib { background: rgba(22,35,59,.06); margin-left: 4px; }
+#v2LeadDrawer .v2-dr-meta { display: flex; flex-wrap: wrap; gap: 4px 0; font-size: 12.5px; color: #33415C; }
+#v2LeadDrawer .v2-dr-meta span + span::before { content: "·"; margin: 0 7px; color: #9AA6BD; }
+#v2LeadDrawer .v2-dr-stage { display: flex; align-items: center; gap: 10px; }
+#v2LeadDrawer .v2-dr-stage select { flex: 0 1 220px; height: 36px; border-radius: 11px; border: 1px solid rgba(22,35,59,.12); background: #fff; padding: 0 10px; font: inherit; font-size: 13.5px; font-weight: 600; color: #16233B; }
+#v2LeadDrawer .v2-dr-stage .nx { font-size: 12.5px; color: #27519F; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#v2LeadDrawer .v2-dr-tlh { font-size: 11.5px; font-weight: 700; color: #4A5873; text-transform: uppercase; letter-spacing: .05em; margin-top: 4px; }
+#v2LeadDrawer .v2-dr-tl { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 16px; background: rgba(22,35,59,.035); scrollbar-width: thin; }
+#v2LeadDrawer .v2-tl-empty { margin: auto; font-size: 13px; color: #4A5873; text-align: center; }
+#v2LeadDrawer .v2-tl-day { align-self: center; font-size: 11px; font-weight: 700; color: #4A5873; background: rgba(255,255,255,.9); border-radius: 8px; padding: 2px 10px; margin: 4px 0; }
+#v2LeadDrawer .v2-tl-msg { align-self: flex-start; max-width: 92%; background: #FFFFFF; border-radius: 4px 14px 14px 14px; padding: 8px 12px; box-shadow: 0 1px 3px rgba(22,35,59,.08); }
+#v2LeadDrawer .v2-tl-msg .b { font-size: 14px; line-height: 1.45; color: #16233B; white-space: pre-wrap; word-break: break-word; }
+#v2LeadDrawer .v2-tl-msg .m { font-size: 11px; color: #8592A8; margin-top: 3px; }
+#v2LeadDrawer .v2-tl-sys { display: flex; gap: 8px; align-items: baseline; font-size: 12px; color: #4A5873; padding: 0 4px; }
+#v2LeadDrawer .v2-tl-sys > span, #v2LeadDrawer .v2-tl-sys details { flex: 1; min-width: 0; }
+#v2LeadDrawer .v2-tl-sys summary { cursor: pointer; }
+#v2LeadDrawer .v2-tl-sys .x { margin: 4px 0 2px 12px; display: grid; gap: 2px; color: #33415C; }
+#v2LeadDrawer .v2-tl-sys i { font-style: normal; font-size: 11px; color: #9AA6BD; white-space: nowrap; }
+#v2LeadDrawer .v2-dr-input { display: flex; }
+#v2LeadDrawer .v2-dr-input input { flex: 1; height: 44px; border-radius: 14px; border: 1px solid rgba(39,81,159,.25); background: #fff; padding: 0 14px; font: inherit; font-size: 14px; outline: none; }
+#v2LeadDrawer .v2-dr-input input:focus { border-color: #27519F; box-shadow: 0 0 0 3px rgba(39,81,159,.12); }
+#v2LeadDrawer .v2-dr-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+#v2LeadDrawer .v2-dr-foot .ex { display: flex; gap: 10px; align-items: center; font-size: 13px; }
+#v2LeadDrawer .v2-dr-foot .cv { height: 40px; padding: 0 16px; border-radius: 12px; border: 0; background: #16233B; color: #fff; font-weight: 700; font-size: 13.5px; display: flex; align-items: center; gap: 7px; cursor: pointer; }
