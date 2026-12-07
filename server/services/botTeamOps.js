@@ -131,10 +131,17 @@ async function receptionMentions() {
     const users = await staffRecipients(['reception']);
     return users.map(u => `<a href="tg://user?id=${Number(u.telegram_id)}">${esc(firstName(u.name))}</a>`).join(', ');
 }
+// 2026-12-07 (Abdulloh): davomat eslatmalari vaqtincha O'CHIQ (PMT davomati hali to'g'rilanmagan — juda ko'p xabar).
+// Yoqish: Railway'da BOT_ATTENDANCE_REMIND=1. O'chiq paytda Exchange'ga ketgan eslatmalar chatdan o'chiriladi.
 async function attendanceMissing(ctx) {
     const exchange = await staffChat('exchange');
     if (!exchange) return 0;
     await initMsgTable();
+    if (process.env.BOT_ATTENDANCE_REMIND !== '1') {
+        const { rows } = await pool.query("SELECT DISTINCT key FROM bot_reminder_msgs WHERE key LIKE 'att:%'").catch(() => ({ rows: [] }));
+        for (const r of rows) await clearTracked(r.key).catch(() => {});
+        return 0;
+    }
     // Eski (1 kundan oshgan) eslatma yozuvlari tozalanadi — xabarlarning o'zi chatda qoladi
     await pool.query("DELETE FROM bot_reminder_msgs WHERE created_at < now() - interval '1 day'").catch(() => {});
     const dow = weekdayOf(ctx.now.date);
