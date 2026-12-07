@@ -73,7 +73,7 @@ bk.get('/:id/receipt', authRequired, h('GET books/receipt', req => books.receipt
 // Ochiq qolgan, lekin harakatsiz sahifa yoki Face ID «ishda» holati onlayn hisoblanmaydi.
 const ONLINE_WINDOW_MIN = 3;
 let activeColReady = null;
-const ensureActiveCol = () => (activeColReady ||= pool.query('ALTER TABLE sessions ADD COLUMN IF NOT EXISTS last_active TIMESTAMPTZ')
+const ensureActiveCol = () => (activeColReady ||= pool.query("BEGIN; SET LOCAL lock_timeout = '3s'; ALTER TABLE sessions ADD COLUMN IF NOT EXISTS last_active TIMESTAMPTZ; COMMIT")
     .catch(e => { activeColReady = null; throw e; }));
 const online = express.Router();
 online.post('/ping', authRequired, h('POST online/ping', async req => {
