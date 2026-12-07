@@ -1,7 +1,7 @@
 // Face ID davomat API'si (server/services/faceAttendance). Clockster o'rniga, 2026-12-02.
 //   Xodim:       GET /me · POST /me/challenge · POST /me/face (yuz namunasi) · POST /me/check (keldim/tushlik/ketdim)
 //   Rahbariyat:  GET/PUT /settings · GET /faces · POST /employees/:id/face · POST /faces/:id/review
-//                GET /attempts?date= · POST /manual · DELETE /marks/:id
+//                GET /attempts?date=&employeeId= · POST /manual · DELETE /marks/:id
 //   Rasm:        GET /photos/:id (rahbariyat yoki rasm egasi)
 const express = require('express');
 const { pool } = require('../db');
@@ -45,7 +45,7 @@ router.put('/settings', handle(async req => ({ settings: await service.saveSetti
 router.get('/faces', handle(async req => ({ faces: await service.faces(pool, req.user) })));
 router.post('/employees/:id/face', handle(req => service.enrollFor(pool, analyzer, req.user, req.params.id, req.body)));
 router.post('/faces/:id/review', handle(req => service.reviewFace(pool, req.user, req.params.id, String(req.body?.decision || ''))));
-router.get('/attempts', handle(async req => ({ attempts: await service.attempts(pool, req.user, String(req.query.date || '')) })));
+router.get('/attempts', handle(async req => ({ attempts: await service.attempts(pool, req.user, String(req.query.date || ''), { employeeId: String(req.query.employeeId || '') }) })));
 router.post('/manual', handle(req => service.manualMark(pool, req.user, req.body)));
 router.delete('/marks/:id', handle(req => service.deleteMark(pool, req.user, req.params.id)));
 

@@ -112,5 +112,15 @@ test('Face ID davomat oqimi', async () => {
     const photoId = withPhoto.photoUrl.split('/').pop();
     assert.equal((await service.photo(pool, ali, photoId)).mime, 'image/png');
     await assert.rejects(service.photo(pool, vali, photoId), { status: 403 });
+
+    // 7) Face ID jurnali filtrlari: sana, xodim, rollar
+    const aliOnly = await service.attempts(pool, admin, '2026-12-03', { employeeId: 'e-ali' });
+    assert.ok(aliOnly.length > 0 && aliOnly.every(a => a.employeeId === 'e-ali'));
+    assert.ok(att.some(a => a.employeeId !== 'e-ali'));
+    assert.deepEqual(await service.attempts(pool, admin, '2026-11-01'), []);
+    assert.deepEqual(await service.attempts(pool, admin, '2026-12-03', { employeeId: 'e-yoq' }), []);
+    await assert.rejects(service.attempts(pool, admin, '03.12.2026'), { status: 400 });
+    await assert.rejects(service.attempts(pool, ali, '2026-12-03'), { status: 403 });
+    await assert.rejects(service.attempts(pool, ali, '2026-12-03', { employeeId: 'e-ali' }), { status: 403 });
     await pool.end();
 });

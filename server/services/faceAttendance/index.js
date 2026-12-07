@@ -496,12 +496,16 @@ async function trackingSince(pool) {
     return r?.d || '';
 }
 
-async function attempts(pool, user, date) {
+async function attempts(pool, user, date, opts = {}) {
     requireManage(user);
-    const d = t.isDate(date) ? date : t.tashkentDate();
+    if (date && !t.isDate(date)) throw error(400, 'Sana noto‘g‘ri (YYYY-MM-DD)');
+    const d = date || t.tashkentDate();
+    const emp = String(opts.employeeId || '').trim();
+    const args = [d];
+    if (emp) args.push(emp);
     const rows = (await pool.query(`SELECT m.id,m.employee_id,he.name,m.datetime,m.status,m.ok,m.reason,m.distance_m,m.location_method,
         m.face_distance,m.photo_id,m.source,m.note,m.self_reported,m.verified_at FROM face_att_marks m LEFT JOIN hr_employees he ON he.id=m.employee_id
-        WHERE m.local_date=$1 ORDER BY m.datetime DESC LIMIT 500`, [d])).rows;
+        WHERE m.local_date=$1${emp ? ' AND m.employee_id=$2' : ''} ORDER BY m.datetime DESC LIMIT 500`, args)).rows;
     return rows.map(r => ({ id: r.id, employeeId: r.employee_id, name: r.name || r.employee_id, time: String(r.datetime).slice(11, 16),
         status: r.status, label: KIND_LABELS[r.status], ok: r.ok, reason: r.reason, reasonText: r.ok ? '' : (rules.REASONS[r.reason] || r.reason),
         distance: r.distance_m, method: r.location_method, source: r.source, note: r.note,

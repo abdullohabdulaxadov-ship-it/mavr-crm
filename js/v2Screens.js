@@ -306,6 +306,8 @@
         window.MavrFaceOutside?.render(el, date);
         // D-RuxsatArizalar: ruxsat arizalari va kelmagan kunlar izohlari — js/ruxsat-desk.js
         window.MavrRuxsatDesk?.render(el);
+        // D-H2d: «Face ID jurnali» — har urinish rasmi bilan (faqat rahbariyat) — js/face-journal.js
+        window.MavrFaceJournal?.render(el);
     }
 
     // ── D-H4: HR · Ruxsatlar ─────────────────────────────────────────────────
