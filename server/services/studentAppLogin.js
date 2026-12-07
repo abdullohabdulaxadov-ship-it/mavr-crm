@@ -278,6 +278,38 @@ function createAutoService({ pool, sendBot, sendSms, logger = console }) {
     return { afterPromotion, botText };
 }
 
+// ── Barcha o'quvchilarga avtomatik login (rahbar, 2026-12-07: ilova e'lonida «login — telefon, parol — oxirgi 4 raqam»).
+// Logini bor o'quvchiga tegilmaydi; telefoni yo'q yoki login band bo'lsa — o'tkazib yuboriladi (sababi hisobotda).
+// Hech kimga xabar yuborilmaydi; parol hech qayerda qaytarilmaydi.
+async function autoCreateAll(pool, user) {
+    if (!FULL_ROLES.has(String(user?.role || ''))) throw fail("Faqat rahbariyat uchun", 403);
+    const { rows } = await pool.query("SELECT id FROM students WHERE COALESCE(extra_data->>'login', '') = '' AND COALESCE(extra_data->>'isStaffDemo', '') <> 'true'");
+    const report = { created: 0, noPhone: [], taken: [] };
+    for (const { id } of rows) {
+        const client = await pool.connect();
+        try {
+            await client.query('BEGIN');
+            await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['student-app-login']);
+            const { rows: [row] } = await client.query('SELECT id, name, phone, extra_data FROM students WHERE id = $1 FOR UPDATE', [id]);
+            const extra = row?.extra_data || {};
+            if (!row || extra.login) { await client.query('COMMIT'); continue; }
+            const login = phoneLogin(row.phone);
+            if (!login) { report.noPhone.push(row.name); await client.query('COMMIT'); continue; }
+            if (await loginTaken(client, login, row.id)) { report.taken.push(row.name); await client.query('COMMIT'); continue; }
+            const password = login.replace(/\D/g, '').slice(-4);
+            await client.query("UPDATE students SET extra_data = (COALESCE(extra_data, '{}'::jsonb) - 'appLoginNotice') || $2::jsonb WHERE id = $1", [row.id, JSON.stringify({
+                login, passwordHash: bcrypt.hashSync(password, 10), appLoginAuto: true, appLoginAt: new Date().toISOString(),
+                appLoginBy: 'auto', appLoginByName: "Avtomatik (ilova e'loni, 2026-12-07)" })]);
+            await client.query('COMMIT');
+            report.created += 1;
+        } catch (err) {
+            await client.query('ROLLBACK').catch(() => {});
+            throw err;
+        } finally { client.release(); }
+    }
+    return report;
+}
+
 // ── Ulanganlik: o'quvchi Student App'ga muvaffaqiyatli kirganda (POST /api/auth/student-login) ──────────────────
 function deviceOf(ua) {
     const s = String(ua || '');
@@ -319,4 +351,4 @@ async function canManageRow(client, pool, user, row) {
     catch (err) { if (err.status === 403) return false; throw err; }
 }
 
-module.exports = { appLoginVisibility, publicStudentsFor, canManageRow, dryRunSenders, createService, createAutoService, recordAppLogin, deviceOf, phoneLogin, suggestion };
+module.exports = { autoCreateAll, appLoginVisibility, publicStudentsFor, canManageRow, dryRunSenders, createService, createAutoService, recordAppLogin, deviceOf, phoneLogin, suggestion };

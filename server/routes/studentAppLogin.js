@@ -17,6 +17,8 @@ const h = fn => async (req, res) => {
         res.status(500).json({ error: 'Serverda xatolik' });
     }
 };
+// POST /api/students/app-login/auto-all — logini yo'q barcha o'quvchilarga login = telefon, parol = oxirgi 4 raqam (faqat rahbariyat)
+r.post('/app-login/auto-all', authRequired, h(req => require('../services/studentAppLogin').autoCreateAll(pool, req.user)));
 r.get('/:id/app-login', authRequired, h(req => svc.get(req.params.id, req.user)));
 r.put('/:id/app-login', authRequired, h(req => svc.set(req.params.id, req.body, req.user)));
 
