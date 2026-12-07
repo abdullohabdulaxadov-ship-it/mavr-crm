@@ -328,7 +328,9 @@ route('/notif', async ({ q }) => {
   let read = []; try { read = JSON.parse(localStorage.getItem('jm_notif_read') || '[]'); } catch {}
   const sysHtml = f === 'all' && sys.length ? card(sys.map(i => `<div style="position:relative">${row(tile(i.ic, i.c, i.t, 40), i.title, i.sub, read.includes(i.id) ? '' : `<span style="width:8px;height:8px;border-radius:4px;background:${C.bad}"></span>`, i.href)}</div>`).join(''), 'tight') : '';
   // Kanvasdagidek turlar bo'yicha yig'ma: har lid alohida emas — «N ta yangi lid» (oxirgi 7 kun)
-  const recent = items.filter(i => (f === 'all' || i.k === f) && Date.now() - new Date(i.at) < 7 * 864e5);
+  // 2026-12-07 (Abdulloh): bildirishnomalar tuzatilguncha eski xabarlar ko'rsatilmaydi — faqat shu vaqtdan keyingilari
+  const NOTIF_SINCE = Date.parse('2026-12-07T05:25:00+05:00');
+  const recent = items.filter(i => (f === 'all' || i.k === f) && Date.now() - new Date(i.at) < 7 * 864e5 && new Date(i.at).getTime() >= NOTIF_SINCE);
   const AGG = { lead: ['chat', C.brand, T.brand, n => `${n} ta yangi lid`, '#/leads'], pay: ['coin', C.ok, T.ok, n => `${n} ta toʻlov yopildi`, '#/leads'], hr: ['brief', C.warn, T.warn, n => `${n} ta ruxsat soʻrovi`, '#/hr/leaves'] };
   const list = Object.entries(AGG).map(([k, [ic, c, t, ttl, href]]) => { const g = recent.filter(i => i.k === k).sort((a, b) => new Date(b.at) - new Date(a.at)); if (!g.length) return null;
     const today = g.filter(i => isToday(i.at)).length;

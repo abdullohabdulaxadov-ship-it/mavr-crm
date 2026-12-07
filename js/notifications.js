@@ -14,7 +14,11 @@ function saveNotifications(list) {
     localStorage.setItem(NOTIF_KEY, JSON.stringify(list));
 }
 
+// 2026-12-07 (Abdulloh): qo'ng'iroqcha noto'g'ri/eski xabarlar ko'rsatardi (qarzdorlik, Domwork lidlar, KPI…) —
+// bildirishnomalar qayta tuzilguncha ro'yxat bo'sh turadi.
+const NOTIFICATIONS_PAUSED = true;
 function syncNotifications() {
+    if (NOTIFICATIONS_PAUSED) { saveNotifications([]); return []; }
     const existing = getNotifications();
     const readIds = new Set(existing.filter(n => n.read).map(n => n.id));
     const fresh = [];
