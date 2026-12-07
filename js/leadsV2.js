@@ -734,6 +734,106 @@ ${canStage() ? `<label class="v2-dr-input"><input data-dcomment placeholder="Izo
         body.querySelectorAll('[data-inst]').forEach(r => r.onclick = e => { e.preventDefault(); window.switchTab('v2page', { v2page: 'school', v2id: r.dataset.inst }); });
     }
 
+    // ── Statistika · Target: reklama lidlari — kurs, bosqich, sifat, konversiya, sotuv + ekspert xulosalari ──
+    function tgRange() {
+        const iso = d => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+        const t = new Date(); const k = S.tgRange || 'month';
+        if (k === 'all') return ['', ''];
+        if (k === 'prev') return [iso(new Date(t.getFullYear(), t.getMonth() - 1, 1)), iso(new Date(t.getFullYear(), t.getMonth(), 0))];
+        if (k === '7' || k === '30') return [iso(new Date(t.getTime() - (Number(k) - 1) * 864e5)), iso(t)];
+        if (k === 'custom') return [S.tgFrom || '', S.tgTo || ''];
+        return [iso(new Date(t.getFullYear(), t.getMonth(), 1)), iso(t)];
+    }
+    function tgInsights(d, mname) {
+        const T = d.total; const out = [];
+        const pc = (a, b) => b ? Math.round(a / b * 1000) / 10 : 0;
+        const add = (lvl, t, tip) => out.push({ lvl, t, tip });
+        if (!T.total) return [{ lvl: 'mid', t: "Bu davrda target lid yo'q", tip: "Davrni o'zgartiring yoki reklama lidlari CRM'ga «target» turi bilan tushayotganini tekshiring." }];
+        const jp = pc(T.junk, T.total);
+        if (jp >= 30) add('bad', `Sifatsiz lidlar ${jp}% — reklama pulining katta qismi behuda`, "Auditoriya (yosh, hudud, qiziqish) ni toraytiring, lid formasiga 1–2 saralovchi savol qo'shing, eng ko'p sifatsiz bergan kampaniyani to'xtating.");
+        else if (jp >= 15) add('mid', `Sifatsiz lidlar ${jp}% — o'rtacha`, "15% dan pastga tushirish maqsad: kampaniyalar jadvalida sifati past qatorlarni ko'ring.");
+        else add('good', `Lid sifati yaxshi — sifatsiz atigi ${jp}%`, "Shu auditoriya va kreativlarni saqlang, byudjetni sifatli kampaniyalarga ko'chiring.");
+        if (T.fresh) add(T.fresh / T.total > 0.15 ? 'bad' : 'mid', `${T.fresh} ta lid hali «Yangi»da — umuman bog'lanilmagan`, "Target lid 5 daqiqa ichida qo'ng'iroq qilinsa konversiya bir necha barobar yuqori. Menejerlarga biriktirib, bugunoq qo'ng'iroq qildiring.");
+        const Q = T.quality || 1;
+        const steps = [['Sifatli lid → Bog\'lanildi', T.reached, Q, "Qo'ng'iroq tezligi va urinishlar sonini oshiring (kuniga 3 urinish, turli vaqtda), Telegram/SMS bilan ham yozing."],
+            ['Bog\'lanildi → Tashrifga yozildi', T.booked, T.reached, "Skriptda aniq taklif va vaqt bering: «ertaga 17:00 yoki 18:30 — qaysi biri qulay?». Bepul level test/sinov darsini asosiy taklif qiling."],
+            ['Tashrifga yozildi → Keldi', T.visited, T.booked, "Tashrifdan 1 kun va 2 soat oldin eslatma (qo'ng'iroq + Telegram), manzil va lokatsiyani yuboring."],
+            ['Keldi → Sotuv', T.won, T.visited, "Tashrifdagi taqdimot va narx e'tirozlari bilan ishlang: chegirma muddati, bo'lib to'lash, birinchi darsdan keyin qaror."]];
+        const rated = steps.filter(s => s[2] >= 3).map(s => [...s, pc(s[1], s[2])]);
+        if (rated.length) { const w = rated.reduce((a, b) => (b[4] < a[4] ? b : a)); add('bad', `Eng katta yo'qotish: ${w[0]} — atigi ${w[4]}%`, w[3]); }
+        const cs = d.byCourse.filter(c => c.total >= 5).map(c => ({ ...c, cv: pc(c.won, c.total) }));
+        if (cs.length >= 2) {
+            const best = cs.reduce((a, b) => (b.cv > a.cv ? b : a)), worst = cs.reduce((a, b) => (b.cv < a.cv ? b : a));
+            if (best.id !== worst.id) add('mid', `Kurslar: eng yaxshi ${best.label} (${best.cv}%), eng past ${worst.label} (${worst.cv}%)`, `${worst.label} uchun alohida kreativ va landing/forma, ${best.label} byudjetini oshirish mumkin.`);
+        }
+        const kc = d.byCampaign.filter(c => c.total >= 5).map(c => ({ ...c, jp: pc(c.junk, c.total), cv: pc(c.won, c.total) }));
+        if (kc.length) {
+            const bad = kc.reduce((a, b) => (b.jp > a.jp ? b : a));
+            if (bad.jp >= 30) add('bad', `«${bad.name}» kampaniyasida sifatsiz ${bad.jp}%`, "Shu kampaniyani to'xtating yoki auditoriyasini qayta sozlang.");
+            const top = kc.reduce((a, b) => (b.cv > a.cv ? b : a));
+            if (top.won) add('good', `Eng samarali kampaniya: «${top.name}» — ${top.cv}% sotuvga aylangan`, "Shu kampaniya kreativ va auditoriyasini nusxalab, byudjetini bosqichma-bosqich oshiring.");
+        }
+        const ms = d.byManager.filter(m => m.id && m.quality >= 5);
+        if (ms.length >= 2) {
+            const avg = pc(ms.reduce((a, m) => a + m.won, 0), ms.reduce((a, m) => a + m.quality, 0));
+            const low = ms.map(m => ({ ...m, cv: pc(m.won, m.quality) })).filter(m => m.cv < avg / 2);
+            if (low.length) add('mid', `O'rtachadan ancha past konversiya: ${low.map(m => mname(m.id)).join(', ')} (o'rtacha ${avg}%)`, "Ular qo'ng'iroqlari yozuvlarini ROP bilan tahlil qiling, skriptni mashq qildiring yoki target lidlarni kuchliroq menejerlarga bering.");
+        }
+        if (T.noanswer / T.total > 0.2) add('mid', `${pc(T.noanswer, T.total)}% lid «Javob bermadi» bilan yopilgan`, "Yopishdan oldin kamida 3 kun, 5–6 urinish qiling; ertalab/kechqurun qo'ng'iroq, Telegram'da yozing.");
+        if (d.spend) {
+            const cpl = d.spend / T.total, cql = T.quality ? d.spend / T.quality : 0, cac = T.won ? d.spend / T.won : 0;
+            add('mid', `Sarf $${d.spend} · 1 lid $${cpl.toFixed(2)} · 1 sifatli lid $${cql.toFixed(2)} · 1 o'quvchi ${cac ? '$' + cac.toFixed(2) : '—'}`, "1 o'quvchi narxi (CAC) oylik to'lovdan oshmasligi kerak — oshsa, sifatsiz va qimmat kampaniyalarni qisqartiring.");
+        } else add('mid', "Reklama sarfi kiritilmagan — CPL va CAC hisoblanmaydi", "Targetolog Marketing bo'limida kunlik sarfni kiritsin, shunda 1 lid va 1 o'quvchi narxi chiqadi.");
+        return out;
+    }
+    async function targetStatsHtml() {
+        const [from, to] = tgRange();
+        const d = await api('/api/leads/target-stats?' + new URLSearchParams({ from, to }));
+        const emps = typeof window.getHrEmployees === 'function' ? window.getHrEmployees() : [];
+        const ms = managers();
+        const mname = id => !id ? 'Biriktirilmagan' : (ms.find(m => String(m.id) === String(id))?.name || emps.find(e => String(e.id) === String(id))?.name || '—');
+        const T = d.total;
+        const pc = (a, b) => b ? Math.round(a / b * 1000) / 10 : 0;
+        const pcs = (a, b) => b ? pc(a, b) + '%' : '—';
+        const money = n => n ? String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + " so'm" : '—';
+        const col = (v, good, bad) => v >= good ? '#15803D' : v <= bad ? '#B42318' : '#B45309';
+        const kpi = (l, v, sub, c = '#27519F') => `<div class="g rise" style="border-radius: 22px; padding: 16px 18px; display: flex; flex-direction: column; gap: 5px; min-width: 0"><span style="font-size: 11.5px; font-weight: 700; color: #4A5873; text-transform: uppercase; letter-spacing: .04em">${l}</span><span class="h" style="font-size: 26px; font-weight: 700; color: #16233B">${v}</span><span style="font-size: 12.5px; color: ${c}; font-weight: 600">${sub}</span></div>`;
+        const segS = on => `height: 34px; padding: 0 13px; border-radius: 11px; display: flex; align-items: center; font-size: 13px; ${on ? 'font-weight: 700; background: #16233B; color: #FFFFFF' : 'font-weight: 500; color: #33415C'}`;
+        const R = S.tgRange || 'month';
+        const ranges = [['month', 'Bu oy'], ['prev', "O'tgan oy"], ['7', '7 kun'], ['30', '30 kun'], ['all', 'Hammasi'], ['custom', 'Oraliq']];
+        const th = (t, a = 'right') => `<th scope="col" style="padding: 10px 10px; text-align: ${a}; white-space: nowrap">${t}</th>`;
+        const td = (v, a = 'right', st = '') => `<td style="padding: 9px 10px; text-align: ${a}; ${st}">${v}</td>`;
+        const tbl = (head, rows) => `<div style="overflow-x: auto"><table style="width: 100%; border-collapse: collapse; font-size: 13px"><thead><tr style="font-size: 11px; color: #4A5873; text-transform: uppercase; letter-spacing: .03em">${head}</tr></thead><tbody>${rows || '<tr><td style="padding: 12px; color: #4A5873">—</td></tr>'}</tbody></table></div>`;
+        const qcell = r => { const q = pc(r.quality, r.total); return `<b style="color: ${col(q, 85, 70)}">${r.total ? q + '%' : '—'}</b>`; };
+        const ccell = (a, b) => { const v = pc(a, b); return `<b style="color: ${col(v, 15, 5)}">${b ? v + '%' : '—'}</b>`; };
+        const sel = S.tgCourse && d.byCourse.find(c => c.id === S.tgCourse) || null;
+        const F = sel || T;
+        const fsteps = [['Hamma target lid', F.total], ['Sifatli lid', F.quality], ["Bog'lanildi", F.reached], ['Tashrifga yozildi', F.booked], ['Tashrifga keldi', F.visited], ["O'quvchi (sotuv)", F.won]];
+        const fmax = Math.max(1, F.total);
+        const fbar = ([l, n], i) => `<div style="display: flex; align-items: center; gap: 12px"><span style="width: 150px; font-size: 13px">${l}</span><div style="flex: 1; height: 30px; border-radius: 9px; background: rgba(39,81,159,0.08)"><div style="width: ${Math.max(3, n / fmax * 100)}%; height: 30px; border-radius: 9px; background: ${i === 5 ? 'linear-gradient(90deg,#15803D,#22A35A)' : 'linear-gradient(90deg,#27519F,#3E7BDB)'}; display: flex; align-items: center; padding-left: 10px; color: #FFFFFF; font-weight: 700; font-size: 12.5px; box-sizing: border-box">${n}</div></div><span style="width: 120px; text-align: right; font-size: 12px; color: #4A5873; white-space: nowrap">${i ? `${pcs(n, fsteps[i - 1][1])} oldingidan` : ''}</span></div>`;
+        const ins = tgInsights(d, mname);
+        const IC = { bad: ['#B42318', 'rgba(180,35,24,0.08)'], mid: ['#B45309', 'rgba(180,83,9,0.08)'], good: ['#15803D', 'rgba(21,128,61,0.08)'] };
+        const days = d.byDay.slice(-31); const dmax = Math.max(1, ...days.map(x => x.total));
+        const chart = days.length ? `<div style="display: flex; align-items: flex-end; gap: 4px; height: 150px; padding-top: 8px">${days.map(x => `<div title="${esc(x.date)}: ${x.total} lid, ${x.junk} sifatsiz, ${x.won} sotuv${x.spend ? ', $' + x.spend : ''}" style="flex: 1; min-width: 6px; display: flex; flex-direction: column; justify-content: flex-end; height: 100%"><div style="height: ${x.junk / dmax * 100}%; background: #F2A7A0; border-radius: 4px 4px 0 0"></div><div style="height: ${(x.quality - x.won) / dmax * 100}%; background: #7FA6E8"></div><div style="height: ${x.won / dmax * 100}%; background: #15803D; border-radius: 0 0 3px 3px"></div></div>`).join('')}</div><div style="display: flex; justify-content: space-between; font-size: 11px; color: #4A5873; margin-top: 4px"><span>${esc(days[0].date.slice(5))}</span><span>${esc(days[days.length - 1].date.slice(5))}</span></div><div style="display: flex; gap: 14px; font-size: 12px; color: #33415C; margin-top: 6px"><span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#7FA6E8"></i> sifatli</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#F2A7A0"></i> sifatsiz</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#15803D"></i> sotuv</span></div>` : '<div style="color: #4A5873">—</div>';
+        const sect = (t, inner, sub = '') => `<section class="g" style="border-radius: 24px; padding: 18px 20px; min-width: 0"><div style="display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px"><h2 class="h" style="margin: 0; font-size: 17px">${t}</h2><span style="font-size: 12.5px; color: #4A5873">${sub}</span></div>${inner}</section>`;
+        const courseRows = d.byCourse.map(c => `<tr data-tgc="${esc(c.id)}" style="border-top: 1px solid rgba(22,35,59,0.07); cursor: pointer; ${S.tgCourse === c.id ? 'background: rgba(39,81,159,0.08)' : ''}">${td(`<b>${esc(c.label)}</b>`, 'left')}${td(c.total)}${td(c.junk || '—')}${td(qcell(c))}${td(c.fresh || '—', 'right', c.fresh ? 'color: #B42318; font-weight: 700' : '')}${td(c.reached)}${td(c.booked)}${td(c.visited)}${td(`<b>${c.won}</b>`)}${td(ccell(c.won, c.total))}${td(pcs(c.won, c.visited))}${td(money(c.revenue))}</tr>`).join('');
+        const totRow = `<tr style="border-top: 2px solid rgba(22,35,59,0.18); font-weight: 700">${td('Jami', 'left')}${td(T.total)}${td(T.junk)}${td(qcell(T))}${td(T.fresh || '—')}${td(T.reached)}${td(T.booked)}${td(T.visited)}${td(T.won)}${td(ccell(T.won, T.total))}${td(pcs(T.won, T.visited))}${td(money(T.revenue))}</tr>`;
+        const sub = (r, name) => `<tr style="border-top: 1px solid rgba(22,35,59,0.07)">${td(name, 'left')}${td(r.total)}${td(qcell(r))}${td(pcs(r.reached, r.quality))}${td(r.booked)}${td(r.visited)}${td(`<b>${r.won}</b>`)}${td(ccell(r.won, r.total))}</tr>`;
+        const subHead = n => th(n, 'left') + th('Lid') + th('Sifat') + th("Bog'l.") + th('Yozildi') + th('Keldi') + th('Sotuv') + th('Konv.');
+        return `<div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center"><div class="g" role="tablist" style="display: flex; gap: 4px; padding: 5px; border-radius: 15px">${ranges.map(([v, l]) => `<a href="#" role="tab" data-tgr="${v}" aria-selected="${v === R}" style="${segS(v === R)}">${l}</a>`).join('')}</div>${R === 'custom' ? `<input type="date" data-tgd="from" value="${esc(S.tgFrom || '')}" class="g" style="height: 40px; border-radius: 12px; padding: 0 10px; border: 0"><input type="date" data-tgd="to" value="${esc(S.tgTo || '')}" class="g" style="height: 40px; border-radius: 12px; padding: 0 10px; border: 0">` : ''}<span style="font-size: 12.5px; color: #4A5873">${from || to ? `${esc(from || '…')} — ${esc(to || '…')} · lid CRM'ga tushgan kun` : 'butun davr'}</span></div>
+<div style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px">${kpi('Target lidlar', T.total, `${T.fresh} tasi hali yangi`, T.fresh ? '#B42318' : '#27519F')}${kpi('Sifatli lid', pcs(T.quality, T.total), `${T.quality} ta · sifatsiz ${T.junk}`, col(pc(T.quality, T.total), 85, 70))}${kpi('Tashrifga keldi', T.visited, `yozilganlardan ${pcs(T.visited, T.booked)}`)}${kpi('Sotuv', T.won, `lid → sotuv ${pcs(T.won, T.total)}`, col(pc(T.won, T.total), 15, 5))}${kpi('Reklama sarfi', d.spend ? '$' + d.spend : '—', d.spend ? `1 lid $${(d.spend / Math.max(1, T.total)).toFixed(2)} · 1 o'quvchi ${T.won ? '$' + (d.spend / T.won).toFixed(2) : '—'}` : 'Marketing → kunlik sarf')}</div>
+${sect('Ekspert xulosalari', `<div style="display: grid; gap: 8px">${ins.map(i => `<div style="display: grid; grid-template-columns: 10px 1fr; gap: 12px; padding: 11px 14px; border-radius: 14px; background: ${IC[i.lvl][1]}"><span style="width: 10px; height: 10px; border-radius: 5px; background: ${IC[i.lvl][0]}; margin-top: 5px"></span><div><b style="font-size: 13.5px; color: #16233B">${esc(i.t)}</b><div style="font-size: 12.5px; color: #33415C; margin-top: 2px">${esc(i.tip)}</div></div></div>`).join('')}</div>`, 'raqamlardan avtomatik')}
+${sect('Kurslar kesimida', tbl(th('Kurs', 'left') + th('Lid') + th('Sifatsiz') + th('Sifat') + th('Yangi') + th("Bog'lanildi") + th('Yozildi') + th('Keldi') + th('Sotuv') + th('Lid→sotuv') + th('Keldi→sotuv') + th('Tushum'), courseRows + (d.byCourse.length > 1 ? totRow : '')), 'qatorni bosing — pastda shu kurs voronkasi')}
+<div style="display: grid; grid-template-columns: 1.1fr 1fr; gap: 14px">${sect(`Voronka · ${esc(sel ? sel.label : 'barcha kurslar')}`, `<div style="display: grid; gap: 9px">${fsteps.map(fbar).join('')}</div>`, sel ? '<a href="#" data-tgc="">hammasi</a>' : 'bosqichdan bosqichga')}${sect('Kunlik oqim', chart, 'oxirgi 31 kun')}</div>
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px">${sect('Kampaniyalar / manbalar', tbl(subHead('Kampaniya'), d.byCampaign.map(c => sub(c, esc(c.name))).join('')), 'utm_campaign yoki manba')}${sect('Menejerlar', tbl(subHead('Menejer'), d.byManager.map(m => sub(m, esc(mname(m.id)))).join('')), 'target lidlar bo\'yicha')}</div>
+${sect('Rad etish sabablari', d.reasons.length ? d.reasons.map(r => `<div style="display: flex; align-items: center; gap: 12px; padding: 6px 0"><span style="width: 190px; font-size: 13px">${esc(r.reason)}</span><div style="flex: 1; height: 10px; border-radius: 5px; background: rgba(180,35,24,0.08)"><div style="width: ${pc(r.count, d.reasons[0].count)}%; height: 10px; border-radius: 5px; background: #D9534A"></div></div><b style="width: 70px; text-align: right; font-size: 13px">${r.count} · ${pcs(r.count, T.total)}</b></div>`).join('') : '<div style="color: #4A5873">—</div>', 'Bekor qilingan target lidlar')}`;
+    }
+    function bindTargetStats(body) {
+        body.querySelectorAll('[data-tgr]').forEach(a => a.onclick = e => { e.preventDefault(); S.tgRange = a.dataset.tgr; paint(); });
+        body.querySelectorAll('[data-tgd]').forEach(i => i.onchange = () => { if (i.dataset.tgd === 'from') S.tgFrom = i.value; else S.tgTo = i.value; paint(); });
+        body.querySelectorAll('[data-tgc]').forEach(r => r.onclick = e => { e.preventDefault(); S.tgCourse = S.tgCourse === r.dataset.tgc ? '' : r.dataset.tgc; paint(); });
+    }
+
     async function statsHtml() {
         // D-S5: kanvas markupi — voronka, lid manbalari, 3 KPI
         const f = await api('/api/leads/funnel?' + query());
@@ -748,7 +848,7 @@ ${canStage() ? `<label class="v2-dr-input"><input data-dcomment placeholder="Izo
 <div style="display: grid; grid-template-columns: repeat(3,1fr); gap: 16px">${kpi('Rad etish sababi #1', r0 ? r0.reason : '—', `Bekor qilgan ${f.dropped.count} ta lid bo'yicha`)}${kpi('Birinchi aloqa tezligi', '—', "lid kelgandan qo'ng'iroqqacha")}${kpi("Lid → to'lov", `${Math.round(f.conversion ?? 0)}%`, `${f.won ?? last.count} / ${f.total}`, 'funnel.png')}</div>`;
     }
     function statsKindChips() {
-        const kinds = [['umumiy', 'Umumiy (hamma lidlar)'], ['2+6', '2+6 dasturi'], ['schools', 'Muassasalar'], ...(['admin', 'rop', 'sotuv'].includes(shell()?.roleKey) ? [['teams', 'Jamoalar']] : [])];
+        const kinds = [['umumiy', 'Umumiy (hamma lidlar)'], ['2+6', '2+6 dasturi'], ['schools', 'Muassasalar'], ...(['admin', 'rop', 'sotuv'].includes(shell()?.roleKey) ? [['teams', 'Jamoalar']] : []), ['target', 'Target']];
         return `<div class="v2-row"><span style="font-size:12px;font-weight:700;color:#4A5873;letter-spacing:.04em">STATISTIKA:</span>${kinds.map(([k, l]) => `<button type="button" class="v2-chip ${S.statsKind === k ? 'on' : ''}" data-sk="${k}" style="${S.statsKind === k ? 'background:#16233B' : ''}">${l}</button>`).join('')}</div>`;
     }
 
@@ -922,7 +1022,7 @@ ${canStage() ? `<label class="v2-dr-input"><input data-dcomment placeholder="Izo
         // Eski «Jamoalar» havolalari → Statistika · Jamoalar
         if (S.view === 'teams') { S.view = 'stats'; S.statsKind = 'teams'; }
         if (S.view === 'stats') {
-            shell().setTitle("Sotuv bo'limi", S.statsKind === 'teams' ? "Jamoalar — ROP va sotuv menejerlari" : S.statsKind === '2+6' ? "Yordamchi ustozlar yechgan testlar → sertifikat zaxirasi → o'quvchilar" : S.statsKind === 'schools' ? "Maktab, texnikum, universitet kesimida — qoʻldagi baza" : "Voronka — lid biriktirilgan kun bo'yicha");
+            shell().setTitle("Sotuv bo'limi", S.statsKind === 'teams' ? "Jamoalar — ROP va sotuv menejerlari" : S.statsKind === '2+6' ? "Yordamchi ustozlar yechgan testlar → sertifikat zaxirasi → o'quvchilar" : S.statsKind === 'schools' ? "Maktab, texnikum, universitet kesimida — qoʻldagi baza" : S.statsKind === 'target' ? "Target (reklama) lidlari — kurs, bosqich, sifat, konversiya, sotuv" : "Voronka — lid biriktirilgan kun bo'yicha");
             const chev = '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
             const fb = (t, id = '') => `<button type="button" class="g" ${id ? `id="${id}"` : ''} style="height: 40px; padding: 0 14px; border-radius: 13px; font-size: 13.5px; font-weight: 600; color: #16233B; display: flex; align-items: center; gap: 6px">${t}${chev}</button>`;
             const MON = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
@@ -933,6 +1033,7 @@ ${canStage() ? `<label class="v2-dr-input"><input data-dcomment placeholder="Izo
             try {
                 if (S.statsKind === 'schools') { body.innerHTML = await schoolStatsHtml(); bindSchoolStats(body); return; }
                 if (S.statsKind === 'teams') { body.innerHTML = await teamsHtml(); bindTeams(body); return; }
+                if (S.statsKind === 'target') { body.innerHTML = await targetStatsHtml(); bindTargetStats(body); return; }
                 body.innerHTML = S.statsKind === '2+6' ? await window.TwoSixV2.statsHtml(S.tsPart || 'certs') : await statsHtml(); window.TwoSixV2?.bindStats?.(body);
                 body.querySelectorAll('[data-tspart]').forEach(a => a.onclick = e => { e.preventDefault(); S.tsPart = a.dataset.tspart; paint(); }); }
             catch (e) { body.innerHTML = `<div class="v2-empty">${esc(e.message)}</div>`; }

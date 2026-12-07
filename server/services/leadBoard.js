@@ -399,7 +399,71 @@ async function funnel(pool, user, query = {}) {
     };
 }
 
+// ── Statistika · Target: reklama lidlari chuqur tahlili (kurs, kampaniya, menejer, kun kesimida) ──
+// Filtr — funnel bilan bir xil (buildFilters, kind=target, ko'rish doirasi). Sarf — Marketing'dagi kunlik sarf ($).
+const T_REACHED = `(COALESCE(status,'') IN ('malumot-berildi','boglanildi') OR stage IN ('tashrif','aylandi'))`;
+const T_VISITED = `(COALESCE(status,'') IN ('test-topshirdi','yonalish-tanlandi','sinov-darsida','qaror-jarayonida','tolov-kutilyapti','tolov-jarayonida','tolov-yopildi'))`;
+function tAgg(q) {
+    return `COUNT(*)::int AS total,
+        COUNT(*) FILTER (WHERE COALESCE(status,'') = 'sifatsiz-lidlar' OR cancel_reason = ${q})::int AS junk,
+        COUNT(*) FILTER (WHERE stage = 'yangi')::int AS fresh,
+        COUNT(*) FILTER (WHERE ${T_REACHED} OR ${LINKED_SQL})::int AS reached,
+        COUNT(*) FILTER (WHERE stage IN ('tashrif','aylandi') OR ${LINKED_SQL})::int AS booked,
+        COUNT(*) FILTER (WHERE ${T_VISITED} OR ${LINKED_SQL})::int AS visited,
+        COUNT(*) FILTER (WHERE ${LINKED_SQL})::int AS won,
+        COUNT(*) FILTER (WHERE stage = 'bekor' AND NOT (COALESCE(status,'') = 'sifatsiz-lidlar' OR cancel_reason = ${q}))::int AS lost,
+        COUNT(*) FILTER (WHERE cancel_reason = 'Javob bermadi')::int AS noanswer`;
+}
+function tRow(r) {
+    const n = k => Number(r[k]) || 0;
+    const o = { total: n('total'), junk: n('junk'), fresh: n('fresh'), reached: n('reached'), booked: n('booked'), visited: n('visited'), won: n('won'), lost: n('lost'), noanswer: n('noanswer') };
+    o.quality = o.total - o.junk;
+    return o;
+}
+async function targetStats(pool, user, query = {}) {
+    const scope = await scopeFor(pool, user);
+    const { params, where } = buildFilters({ from: query.from, to: query.to, basis: query.basis, kind: 'target', course: '' }, scope);
+    const whereSql = where.join(' AND ');
+    params.push(STAGES.QUALITY_REASON);
+    const q = `$${params.length}`;
+    const A = tAgg(q);
+    const camp = `COALESCE(NULLIF(extra_data->>'utmCampaign',''), NULLIF(source,''), '—')`;
+    const safe = p => p.catch(() => ({ rows: [] }));
+    const [tot, byLang, byCamp, byMgr, byDay, reasons, rev] = await Promise.all([
+        pool.query(`SELECT ${A} FROM leads WHERE ${whereSql}`, params),
+        pool.query(`SELECT language, ${A} FROM leads WHERE ${whereSql} GROUP BY 1 ORDER BY total DESC`, params),
+        safe(pool.query(`SELECT ${camp} AS camp, ${A} FROM leads WHERE ${whereSql} GROUP BY 1 ORDER BY total DESC LIMIT 15`, params)),
+        safe(pool.query(`SELECT COALESCE(manager_id,'') AS mgr, ${A} FROM leads WHERE ${whereSql} GROUP BY 1 ORDER BY total DESC LIMIT 30`, params)),
+        safe(pool.query(`SELECT to_char(created_at, 'YYYY-MM-DD') AS d, ${A} FROM leads WHERE ${whereSql} GROUP BY 1 ORDER BY 1`, params)),
+        safe(pool.query(`SELECT cancel_reason, COUNT(*)::int AS n FROM leads WHERE ${whereSql} AND stage = 'bekor' GROUP BY 1 ORDER BY n DESC`, params.slice(0, -1))),
+        safe(pool.query(`SELECT ld.language, COALESCE(SUM(l.amount),0)::bigint AS sum FROM study_ledger l JOIN students s ON s.id = l.student_id
+            JOIN LATERAL (SELECT language FROM leads WHERE ${whereSql} AND (leads.id = s.extra_data->'leadRef'->>'id'
+                OR (length(mavr_phone9(s.phone)) = 9 AND mavr_phone9(leads.phone) = mavr_phone9(s.phone))) LIMIT 1) ld ON true
+            WHERE l.kind = 'payment' AND l.voided_at IS NULL GROUP BY 1`, params)),
+    ]);
+    const revBy = Object.fromEntries(rev.rows.map(r => [r.language, Number(r.sum) || 0]));
+    // Reklama sarfi (Marketing → kunlik sarf, $) shu davr uchun
+    const spendAll = await getJson(pool, 'targetDailyAdSpend', {});
+    const isD = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
+    let spend = 0; const spendDay = {};
+    Object.values(spendAll && typeof spendAll === 'object' ? spendAll : {}).forEach(m => Object.entries(m && typeof m === 'object' ? m : {}).forEach(([d, v]) => {
+        if (!isD(d) || (isD(query.from) && d < query.from) || (isD(query.to) && d > query.to)) return;
+        const b = Number(v?.budget) || 0; spend += b; spendDay[d] = (spendDay[d] || 0) + b;
+    }));
+    spend = Math.round(spend * 100) / 100;
+    const total = tRow(tot.rows[0] || {});
+    total.revenue = Object.values(revBy).reduce((a, n) => a + n, 0);
+    return {
+        total, spend,
+        byCourse: byLang.rows.map(r => ({ id: r.language, label: STAGES.LABELS?.[r.language] || (STAGES.COURSES.find(c => c.id === r.language)?.label) || r.language, ...tRow(r), revenue: revBy[r.language] || 0 })),
+        byCampaign: byCamp.rows.map(r => ({ name: r.camp, ...tRow(r) })),
+        byManager: byMgr.rows.map(r => ({ id: r.mgr, ...tRow(r) })),
+        byDay: byDay.rows.map(r => ({ date: r.d, ...tRow(r), spend: Math.round((spendDay[r.d] || 0) * 100) / 100 })),
+        reasons: mergeReasons(reasons.rows),
+    };
+}
+
 module.exports = {
-    migrate, board, funnel, reasonLabel, scopeFor, leadInScope, buildFilters, TARGET_KIND_SQL, LINKED_SQL,
+    migrate, board, funnel, targetStats, reasonLabel, scopeFor, leadInScope, buildFilters, TARGET_KIND_SQL, LINKED_SQL,
     getCancelReasons, setCancelReasons, getTeams, setTeams, stageCaseSql,
 };

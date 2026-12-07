@@ -44,7 +44,7 @@ route('/sales/stats', async ({ q }) => {
   const chip = (k, l) => `<button type="button" data-lg="${k}" style="background:${k === lang ? C.navy : 'rgba(255,255,255,.6)'};color:${k === lang ? '#fff' : C.navy};border:1px solid ${k === lang ? C.navy : 'rgba(255,255,255,.9)'};height:36px;padding:0 14px;border-radius:18px;font-size:13px;font-weight:600;white-space:nowrap;flex-shrink:0">${l}</button>`;
   const dr = (l, n) => `<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px"><span>${esc(l)}</span><b>${n}</b></div>`;
   return { html: `${wirehead('Sotuv voronkasi', "Lidlarning bosqichdan bosqichga o'tish tahlili", iconbtn('cal', 'Sana', '', false, 'data-cal'))}
-    <div style="display:flex;gap:8px"><a href="#/sales/stats" class="chip on">Voronka</a><a href="#/team" class="chip">Jamoalar</a></div>
+    <div style="display:flex;gap:8px"><a href="#/sales/stats" class="chip on">Voronka</a><a href="#/team" class="chip">Jamoalar</a><a href="#/sales/target" class="chip">Target</a></div>
     <div class="hs" style="flex-shrink:0">${LG.map(([k, l]) => chip(k, l)).join('')}</div>
     <div style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:${C.muted}">Menejer<button type="button" data-mgp style="display:flex;align-items:center;gap:10px;height:50px;padding:0 14px;border-radius:16px;background:rgba(255,255,255,.85);border:1px solid rgba(22,35,59,.10);font-size:15px;font-weight:500;color:${C.navy};text-align:left"><span style="flex:1">${esc((store.state.salesManagers || []).find(m => m.id === mg)?.name || 'Barcha menejerlar')}</span><span style="color:${C.muted};display:flex">${svg('right', 18)}</span></button></div>
     ${seg([['assigned', 'Biriktirilgan kun'], ['crm', "CRM'ga tushgan kun"]], basis, 'bs')}
@@ -293,3 +293,37 @@ function addAsstTeacher(pat = 'mwf') {
   });
 }
 export { fmt, chev };
+
+
+// ── Statistika · Target (desktop «Statistika → Target» bilan bir xil: /api/leads/target-stats) ──
+route('/sales/target', async ({ q }) => {
+  const R = q.r || 'month'; const t = new Date();
+  const rng = R === 'prev' ? [iso(new Date(t.getFullYear(), t.getMonth() - 1, 1)), iso(new Date(t.getFullYear(), t.getMonth(), 0))]
+    : R === '30' ? [iso(new Date(t.getTime() - 29 * 864e5)), iso(t)] : R === 'all' ? ['', ''] : [`${monthKey()}-01`, iso(t)];
+  const d = await api('/api/leads/target-stats?' + new URLSearchParams({ from: rng[0], to: rng[1] })).catch(e => ({ error: e.message }));
+  const pc = (a, b) => b ? Math.round(a / b * 1000) / 10 : 0; const pcs = (a, b) => b ? pc(a, b) + '%' : '—';
+  const colr = (v, g, b) => v >= g ? '#15803D' : v <= b ? '#B42318' : '#B45309';
+  const box = (l, v, sub, c = C.brand) => `<div class="g" style="border-radius:18px;padding:12px"><div style="font-size:11px;font-weight:700;color:${C.muted};text-transform:uppercase">${l}</div><div class="h" style="font-size:22px;font-weight:700">${v}</div><div style="font-size:12px;color:${c};font-weight:600">${sub}</div></div>`;
+  const ln = (l, v) => `<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid rgba(22,35,59,.07);font-size:13px"><span>${l}</span><b style="text-align:right">${v}</b></div>`;
+  const sec = (h, inner) => `<section class="g" style="border-radius:20px;padding:14px;display:flex;flex-direction:column;gap:4px"><b class="h" style="font-size:15px;margin-bottom:4px">${h}</b>${inner}</section>`;
+  if (d.error) return { html: `${wirehead('Target statistikasi', 'Reklama lidlari')}${empty(d.error)}` };
+  const T0 = d.total; const ins = [];
+  if (T0.total) {
+    const jp = pc(T0.junk, T0.total);
+    ins.push([jp >= 30 ? 'bad' : jp >= 15 ? 'mid' : 'good', `Sifatsiz lidlar ${jp}%`]);
+    if (T0.fresh) ins.push(['bad', `${T0.fresh} ta lid hali bog'lanilmagan`]);
+    const st = [["Sifatli → Bog'lanildi", T0.reached, T0.quality], ["Bog'lanildi → Yozildi", T0.booked, T0.reached], ['Yozildi → Keldi', T0.visited, T0.booked], ['Keldi → Sotuv', T0.won, T0.visited]].filter(x => x[2] >= 3);
+    if (st.length) { const w = st.reduce((a, b) => (pc(b[1], b[2]) < pc(a[1], a[2]) ? b : a)); ins.push(['bad', `Eng katta yo'qotish: ${w[0]} (${pc(w[1], w[2])}%)`]); }
+    if (d.spend) ins.push(['mid', `Sarf $${d.spend} · 1 lid $${(d.spend / T0.total).toFixed(2)} · 1 o'quvchi ${T0.won ? '$' + (d.spend / T0.won).toFixed(2) : '—'}`]);
+  }
+  const IC = { bad: '#B42318', mid: '#B45309', good: '#15803D' };
+  const html = `${wirehead('Target statistikasi', 'Reklama lidlari — kurs, sifat, tashrif, sotuv')}
+    <div style="display:flex;gap:8px"><a href="#/sales/stats" class="chip">Voronka</a><a href="#/team" class="chip">Jamoalar</a><a href="#/sales/target" class="chip on">Target</a></div>
+    ${seg([['month', 'Bu oy'], ['prev', "O'tgan oy"], ['30', '30 kun'], ['all', 'Hammasi']], R, 'tr')}
+    <div class="grid2">${box('Target lid', T0.total, `${T0.fresh} tasi yangi`, T0.fresh ? '#B42318' : C.brand)}${box('Sifatli', pcs(T0.quality, T0.total), `sifatsiz ${T0.junk}`, colr(pc(T0.quality, T0.total), 85, 70))}${box('Tashrifga keldi', T0.visited, `yozilgan ${T0.booked}`)}${box('Sotuv', T0.won, `lid→sotuv ${pcs(T0.won, T0.total)}`, colr(pc(T0.won, T0.total), 15, 5))}</div>
+    ${ins.length ? sec('Ekspert xulosalari', ins.map(([l, t2]) => `<div style="display:flex;gap:10px;align-items:flex-start;font-size:13px;padding:4px 0"><span style="width:9px;height:9px;border-radius:5px;background:${IC[l]};margin-top:5px;flex-shrink:0"></span><span>${esc(t2)}</span></div>`).join('') + '<div style="font-size:11.5px;color:#4A5873">Batafsil tavsiyalar — CRM (kompyuter) → Statistika → Target</div>') : ''}
+    ${d.byCourse.map(c => sec(esc(c.label), ln('Lidlar', c.total) + ln('Sifatsiz', `${c.junk} · sifat ${pcs(c.quality, c.total)}`) + ln('Hali yangi', c.fresh || '—') + ln("Bog'lanildi", c.reached) + ln('Tashrifga yozildi / keldi', `${c.booked} / ${c.visited}`) + ln('Sotuv', `<span style="color:${colr(pc(c.won, c.total), 15, 5)}">${c.won} · ${pcs(c.won, c.total)}</span>`) + ln('Tushum', c.revenue ? fmt(c.revenue) + " so'm" : '—'))).join('') || empty("Bu davrda target lid yo'q")}
+    ${d.byCampaign.length ? sec('Kampaniyalar', d.byCampaign.map(c => ln(esc(c.name), `${c.total} lid · sifat ${pcs(c.quality, c.total)} · ${c.won} sotuv`)).join('')) : ''}
+    ${d.reasons.length ? sec('Rad etish sabablari', d.reasons.map(r => ln(esc(r.reason), r.count)).join('')) : ''}`;
+  return { html, mount(el) { el.querySelectorAll('[data-tr]').forEach(b => b.onclick = () => go('/sales/target?r=' + b.dataset.tr, true)); } };
+});

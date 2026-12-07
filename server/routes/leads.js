@@ -362,6 +362,8 @@ router.get('/stale-mine', authRequired, async (req, res) => {
 router.get('/board', authRequired, leadReadRequired, v2Handle('GET /api/leads/board', req => leadBoard.board(pool, req.user, req.query)));
 // Statistika voronkasi: Yangi → Urinilmoqda → Tashrifga yozildi → O'quvchiga aylandi + Bekor sabablari
 router.get('/funnel', authRequired, leadReadRequired, v2Handle('GET /api/leads/funnel', req => leadBoard.funnel(pool, req.user, req.query)));
+// Statistika · Target: reklama lidlari — kurs/kampaniya/menejer/kun kesimida, sifat, tashrif, sotuv, sarf
+router.get('/target-stats', authRequired, leadReadRequired, v2Handle('GET /api/leads/target-stats', req => leadBoard.targetStats(pool, req.user, req.query)));
 
 router.get('/cancel-reasons', authRequired, v2Handle('GET /api/leads/cancel-reasons', async () => ({ reasons: await leadBoard.getCancelReasons(pool) })));
 router.put('/cancel-reasons', authRequired, clientVersionRequired, leadDeleteRequired, v2Handle('PUT /api/leads/cancel-reasons', async req => ({ reasons: await leadBoard.setCancelReasons(pool, req.body?.reasons) })));

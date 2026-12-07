@@ -193,6 +193,19 @@ test('API: doska, bosqich, voronka, ruxsatlar', { skip: !DB && 'DATABASE_URL yo\
     assert.equal(f.body.dropped.label, 'Chiqib ketganlar (Bekor)');
     assert.ok(f.body.dropped.reasons.some(r => r.reason === 'Sifatsiz lid'));
 
+    // Statistika · Target: reklama lidlari kurs kesimida (sifat, tashrif, sotuv)
+    await pool.query(`INSERT INTO leads (id,name,phone,manager_id,language,status,lead_type,source,extra_data) VALUES
+        ('l${P}t1','Lid t1','+998901119901','m${P}1','korean','sifatsiz-lidlar','target','Instagram','{"utmCampaign":"KR-dekabr"}'),
+        ('l${P}t2','Lid t2','+998901119902','m${P}1','korean','test-topshirdi','target','Instagram','{"utmCampaign":"KR-dekabr"}'),
+        ('l${P}t3','Lid t3','+998901119903','m${P}1','english','malumot-berildi','target','Facebook','{}')`);
+    const ts = await call(admin, 'GET', '/api/leads/target-stats');
+    assert.equal(ts.status, 200, JSON.stringify(ts.body));
+    const kr = ts.body.byCourse.find(c => c.id === 'korean');
+    assert.ok(kr && kr.total >= 2 && kr.junk >= 1 && kr.visited >= 1 && kr.booked >= 1, JSON.stringify(kr));
+    assert.ok(ts.body.byCampaign.some(c => c.name === 'KR-dekabr'));
+    assert.equal(typeof ts.body.spend, 'number');
+    assert.equal((await call(clean, 'GET', '/api/leads/target-stats')).status, 403);
+
     // Status doskasi (group=status): har status o'z ustunida, ustunlar yig'indisi = barcha lidlar (hech biri yashirin emas)
     await pool.query(`INSERT INTO leads (id,name,phone,manager_id,language,status) VALUES
         ('l${P}p1','Lid p1','+998901112244','m${P}1','pmt','testga-kelmadi'), ('l${P}p2','Lid p2','+998901112245','m${P}1','pmt','kelmadi'),
