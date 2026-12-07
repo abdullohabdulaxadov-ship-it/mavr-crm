@@ -19,7 +19,9 @@
     const FKEY = 'mv_leads_filters_v2';
     try {
         const saved = JSON.parse(localStorage.getItem(FKEY) || 'null');
-        if (saved && typeof saved === 'object') {
+        // Abdulloh: har kuni sahifa birinchi ochilganda filtrlar tozalangan holda — faqat bugungi tanlov saqlanadi
+        const todayKey = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Tashkent' });
+        if (saved && typeof saved === 'object' && saved.day === todayKey) {
             if (ST.COURSES.some(c => c.id === saved.course)) S.course = saved.course;
             if (typeof saved.toifa === 'string' && TS.CATEGORIES.some(c => c.id === saved.toifa)) S.toifa = saved.toifa;
             if (saved.f && typeof saved.f === 'object') {
@@ -29,7 +31,7 @@
             if (Array.isArray(saved.hiddenCols)) S.hiddenCols = saved.hiddenCols.map(String);
         }
     } catch { /* saqlangan filtr yo'q */ }
-    const saveFilters = () => { try { localStorage.setItem(FKEY, JSON.stringify({ course: S.course, toifa: S.toifa, f: S.f, hiddenCols: S.hiddenCols })); } catch { /* jim */ } };
+    const saveFilters = () => { try { localStorage.setItem(FKEY, JSON.stringify({ day: new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Tashkent' }), course: S.course, toifa: S.toifa, f: S.f, hiddenCols: S.hiddenCols })); } catch { /* jim */ } };
 
     const api = (path, opts) => window.apiFetch(path, opts);
     const shell = () => window.MavrShell;
@@ -185,7 +187,7 @@
             : [multiDd('manager', 'Sotuvchi', managers().map(m => ({ id: String(m.id), label: m.name })).concat([{ id: '-', label: 'Biriktirilmagan' }]), S.f.manager),
                multiDd('source', 'Manba', (S.data?.sources || []).map(x => ({ id: x, label: x })), S.f.source),
                multiDd('type', 'Lid turi', [{ id: 'organic', label: 'Organik' }, { id: 'target', label: 'Target' }, { id: 'promo', label: 'Promo' }], S.f.type),
-               multiDd('cols', 'Ustunlar', (S.data?.columns || []).map(c => ({ id: c.id, label: c.label })), (S.data?.columns || []).map(c => c.id).filter(id => !S.hiddenCols.includes(id)), true),
+               multiDd('cols', 'Ustunlar', displayColumns().map(c => ({ id: c.id, label: c.label })), displayColumns().map(c => c.id).filter(id => !S.hiddenCols.includes(id)), true),
                dateDd()].join('');
         return `<div class="v2-row">${courseDd}${toifaDd}${extra}<span style="flex:1"></span>${modes}${add}</div>`;
     }
@@ -255,6 +257,16 @@
 <div style="display: flex; align-items: center; gap: 6px; min-width: 0">${chips}<span style="margin-left: auto; display: flex; align-items: center; gap: 4px; font-size: 12px; color: #4A5873; white-space: nowrap">${ICON.clock}${esc(dayLabel(it.createdAt))}</span></div></article>`;
     }
     function column(col) {
+        if (col.parts) {
+            const [a, b] = col.parts; const sub = S.aloqa || '';
+            const seg = (v, l, n) => `<button type="button" data-aloqa="${v}" class="${sub === v ? 'on' : ''}">${l}${n != null ? ` <i>${n}</i>` : ''}</button>`;
+            const moreBtns = col.parts.filter(p => (sub === '' || (sub === 'oldi' ? p === b : p === a)) && p.count > p.items.length)
+                .map(p => `<button type="button" class="v2-more" data-more="${p.id}">+ yana ${Math.min(p.count - p.items.length, PAGE)} ta <span style="opacity:.7">(${p === b ? 'oldi' : 'olmadi'}, ${p.count - p.items.length} qoldi)</span></button>`).join('');
+            return `<section class="v2-col" data-col="${ALOQA}" aria-label="Urinilmoqda">
+            <div class="g v2-col-h v2-col-h2"><div style="display:flex;align-items:center;gap:8px;width:100%"><span class="dot" style="background:${colColor(ALOQA_OLMADI)}"></span><b>Urinilmoqda</b><span class="n">${col.count}</span></div>
+              <div class="v2-aloqa-seg" role="group" aria-label="Telefon">${seg('', 'Hammasi')}${seg('oldi', 'Oldi', b.count)}${seg('olmadi', 'Olmadi', a.count)}</div></div>
+            <div class="v2-col-list">${col.items.map(card).join('') || '<div class="v2-empty">Lid yo\'q</div>'}</div>${moreBtns}</section>`;
+        }
         const more = col.count - col.items.length;
         return `<section class="v2-col" data-col="${esc(col.id)}" aria-label="${esc(col.label)}">
             <div class="g v2-col-h"><span class="dot" style="background:${colColor(col.id)}"></span><b title="${esc(col.label)}">${esc(col.label)}</b><span class="n">${col.count}</span></div>
@@ -262,10 +274,23 @@
             ${more > 0 ? `<button type="button" class="v2-more" data-more="${col.id}">+ yana ${Math.min(more, PAGE)} ta <span style="opacity:.7">(${more} qoldi)</span></button>` : ''}
         </section>`;
     }
+    // 2026-12-07 (Abdulloh): «Urinilmoqda» va «Bog'lanildi» — bitta ustun; boshida «Oldi / Olmadi» tanlovi.
+    // Ichkarida statuslar o'zgarmaydi: olmadi = boglanishga-urinilmoqda, oldi = malumot-berildi.
+    const ALOQA = 'aloqa', ALOQA_OLMADI = 'boglanishga-urinilmoqda', ALOQA_OLDI = 'malumot-berildi';
+    function displayColumns() {
+        const cols = S.data?.columns || [];
+        const a = cols.find(c => c.id === ALOQA_OLMADI), b = cols.find(c => c.id === ALOQA_OLDI);
+        if (!a || !b) return cols;
+        const sub = S.aloqa || '';
+        const items = sub === 'oldi' ? b.items : sub === 'olmadi' ? a.items : [...a.items, ...b.items];
+        const merged = { id: ALOQA, label: 'Urinilmoqda', count: sub === 'oldi' ? b.count : sub === 'olmadi' ? a.count : a.count + b.count, items, parts: [a, b] };
+        const out = []; cols.forEach(c => { if (c === a) out.push(merged); else if (c !== b) out.push(c); });
+        return out;
+    }
     function boardHtml() {
         if (!S.data) return '<div class="v2-empty">Yuklanmoqda…</div>';
         const hidden = new Set(S.hiddenCols);
-        return `<div class="v2-kanban">${S.data.columns.filter(c => !hidden.has(c.id)).map(column).join('')}</div>`;
+        return `<div class="v2-kanban">${displayColumns().filter(c => !hidden.has(c.id)).map(column).join('')}</div>`;
     }
 
     async function loadBoard() {
@@ -313,6 +338,18 @@
     // Ustundan ustunga (eski CRM bosqichlari). Eski CRM'ning bosqich qoidalari (so'rovnomalar, sinov darsi,
     // to'lov oynalari, muvaffaqiyatsiz/sifatsiz sabablari) — js/app.js applyLeadStatusDrop orqali, aynan eski
     // Kanbandagidek. U bo'lmasa (yoki lid mahalliy keshda topilmasa) — server /status (sabab modal bilan).
+    // «Urinilmoqda» ustuniga o'tkazishda: avval telefonni oldimi? Oldi → Bog'lanildi savollari, Olmadi → Urinilmoqda savollari
+    function askPhone(it) {
+        return new Promise(resolve => {
+            window.openModal(`${esc(it.name || 'Lid')} — telefonni oldimi?`,
+                `<div class="lead-survey"><div class="lead-survey-options lead-survey-options--compact"><button type="button" class="lead-reason-option" data-ph="oldi" style="cursor:pointer;min-height:56px;padding:0 22px;font-size:15px">📞 Oldi — gaplashdik</button><button type="button" class="lead-reason-option" data-ph="olmadi" style="cursor:pointer;min-height:56px;padding:0 22px;font-size:15px">Olmadi</button></div></div>`,
+                '<button type="button" class="btn-danger-sm" id="v2PhNo">Bekor qilish</button>');
+            let done = false;
+            document.querySelectorAll('[data-ph]').forEach(b => b.onclick = () => { done = true; window.closeModal(); resolve(b.dataset.ph === 'oldi' ? ALOQA_OLDI : ALOQA_OLMADI); });
+            document.getElementById('v2PhNo').onclick = () => { window.closeModal(); resolve(null); };
+            setTimeout(() => { const o = document.getElementById('modalOverlay'); const watch = setInterval(() => { if (done) return clearInterval(watch); if (!o || o.style.display === 'none') { clearInterval(watch); resolve(null); } }, 300); }, 300);
+        });
+    }
     async function moveToStatus(id, toStatus) {
         const it = findItem(id);
         if (!it) return;
@@ -692,6 +729,8 @@ ${!converted && shell()?.can('leads.convert') ? `<button type="button" data-dcon
         const board = el.querySelector('.v2-kanban');
         if (!board) return;
         board.addEventListener('click', async e => {
+            const sg = e.target.closest('[data-aloqa]');
+            if (sg) { S.aloqa = sg.dataset.aloqa; const keepL = board.scrollLeft, keepT = board.scrollTop; paint(); const nb = root.querySelector('.v2-kanban'); if (nb) { nb.scrollLeft = keepL; nb.scrollTop = keepT; } return; }
             const more = e.target.closest('[data-more]');
             if (more) {
                 more.disabled = true;
@@ -722,7 +761,13 @@ ${!converted && shell()?.can('leads.convert') ? `<button type="button" data-dcon
             e.preventDefault(); col.classList.remove('drop');
             const id = e.dataTransfer.getData('text/plain');
             const it = findItem(id);
-            if (it && colOf(it) !== col.dataset.col) moveToStatus(id, col.dataset.col);
+            if (!it) return;
+            if (col.dataset.col === ALOQA) {
+                if ([ALOQA_OLMADI, ALOQA_OLDI].includes(colOf(it))) return; // shu ustun ichida
+                askPhone(it).then(to => { if (to) moveToStatus(id, to); });
+                return;
+            }
+            if (colOf(it) !== col.dataset.col) moveToStatus(id, col.dataset.col);
         });
     }
 

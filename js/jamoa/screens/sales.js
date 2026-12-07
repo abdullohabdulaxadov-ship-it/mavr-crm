@@ -72,7 +72,10 @@ route('/leads', async ({ q }) => {
   const list = (store.state.leads?.[lang] || []).slice().sort((a, b) => new Date(leadDate(b) || 0) - new Date(leadDate(a) || 0));
   const counts = {}; list.forEach(l => counts[l.status] = (counts[l.status] || 0) + 1);
   const cols = COLS(lang);
-  let shown = stage === 'all' ? list.filter(l => !['muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar', 'tolov-yopildi'].includes(l.status)) : list.filter(l => l.status === stage);
+  // CRM bilan bir xil: «Urinilmoqda» va «Bog'lanildi» — bitta «Urinilmoqda» (ichida Oldi / Olmadi)
+  const ALOQA = ['boglanishga-urinilmoqda', 'malumot-berildi'];
+  const ph = q.ph || '';
+  let shown = stage === 'aloqa' ? list.filter(l => ph === 'oldi' ? l.status === ALOQA[1] : ph === 'olmadi' ? l.status === ALOQA[0] : ALOQA.includes(l.status)) : stage === 'all' ? list.filter(l => !['muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar', 'tolov-yopildi'].includes(l.status)) : list.filter(l => l.status === stage);
   const F = await import('./leadflow.js');
   const fOn = Object.values(F.leadFilter()).some(v => Array.isArray(v) ? v.length : v);
   shown = F.applyFilter(shown);
@@ -82,7 +85,8 @@ route('/leads', async ({ q }) => {
   const html = `
     ${tophead('Lidlar', "Sotuv bo'limi", `${iconbtn('filter', 'Filtr', '', fOn, 'data-flt')}${canAdd ? iconbtn('plus', "Lid qo'shish", '#/leads/new?lang=' + lang) : ''}`)}
     ${chips(LC, lang, 'lc')}
-    ${chips(cols.map(([id, l]) => [id, `${l} · ${counts[id] || 0}`]), stage, 'st')}
+    ${chips(cols.filter(([id]) => id !== 'malumot-berildi').map(([id, l]) => id === 'boglanishga-urinilmoqda' && cols.some(c => c[0] === 'malumot-berildi') ? ['aloqa', `Urinilmoqda · ${(counts[ALOQA[0]] || 0) + (counts[ALOQA[1]] || 0)}`] : [id, `${l} · ${counts[id] || 0}`]), ALOQA.includes(stage) ? 'aloqa' : stage, 'st')}
+    ${stage === 'aloqa' ? chips([['', 'Hammasi'], ['oldi', `Oldi · ${counts[ALOQA[1]] || 0}`], ['olmadi', `Olmadi · ${counts[ALOQA[0]] || 0}`]], ph, 'ph') : ''}
     ${search('Ism yoki telefon', q.s || '')}
     ${shown.length ? shown.slice(0, 150).map(leadCard).join('') : empty(term ? 'Hech narsa topilmadi' : "Bu bosqichda lid yo'q", 'rocket')}
     ${shown.length > 150 ? `<div class="empty">Yana ${shown.length - 150} ta — qidiruvdan foydalaning</div>` : ''}
@@ -91,6 +95,7 @@ route('/leads', async ({ q }) => {
     html, mount(el) {
       const nav = p => go('/leads?' + new URLSearchParams({ lang, st: stage, ...p }).toString(), true);
       el.querySelectorAll('[data-st]').forEach(b => b.onclick = () => nav({ st: b.dataset.st, s: '' }));
+      el.querySelectorAll('[data-ph]').forEach(b => b.onclick = () => nav({ ph: b.dataset.ph, s: '' }));
       el.querySelector('[data-search]').oninput = debounce(e => nav({ s: e.target.value }), 350);
       el.querySelector('[data-flt]').onclick = () => F.filterSheet();
       el.querySelector('[data-imp]') && (el.querySelector('[data-imp]').onclick = () => F.importSheet(lang));
