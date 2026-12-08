@@ -63,6 +63,9 @@ async function targets() {
         const chats = await reqChats.resolvedChats().catch(() => []);
         groupId = String(chats.find(c => c.key === 'sotuv')?.chatId || '');
     }
+    // Vaqtincha faqat kanalga (Abdulloh, 2026-12-09): Sotuv bo'limi guruhiga «Men olaman» xabari yuborilmaydi.
+    // Yoqish/o'chirish: Railway env META_LEADS_GROUP_OFF=1 yoki json_data.metaSheetLeads.groupOff = true.
+    if (process.env.META_LEADS_GROUP_OFF === '1' || s.groupOff === true) groupId = '';
     return { channelId, groupId };
 }
 
