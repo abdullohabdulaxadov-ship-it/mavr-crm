@@ -96,7 +96,12 @@ function loginScreen() {
 }
 
 // ── Bot qulfi (CRM bilan bir xil qoida: ulanmagan — kirolmaydi) ─────────────
+// 2026-12-09 (Abdulloh): qulfdan qat'i nazar Face ID ishlaydi — #/myday va #/trip qulf ustida ochiladi
+// (server: /api/face-attendance bot qulfidan ochiq), qulf oynasida «Face ID (Keldim)» tugmasi.
 let lockTimer;
+const FACE_RE = /^\/(myday|trip)(\?|$)/;
+const onFaceRoute = () => FACE_RE.test((location.hash || '#/').slice(1));
+const faceBtn = () => `<button type="button" class="btn s" data-face>${svg('fingerprint', 18)}Face ID (Keldim)</button>`;
 function botDone(s) {
   const t = new Date().toTimeString().slice(0, 5);
   $('#app').innerHTML = `<div class="scr nobar"><div class="lock-hero rise"><div style="width:96px;height:96px;border-radius:48px;background:var(--ok,#15803D);display:grid;place-items:center;color:#fff">${svg('check', 48)}</div><h1 class="h" style="margin:0;font-size:26px">Ulandi!</h1>
@@ -111,6 +116,7 @@ const whoCard = (wide = false) => card(`<div style="font-size:13px;color:var(--m
 const whyNote = `<div style="text-align:center;font-size:12.5px;color:var(--muted);line-height:1.5"><b>Vazifa, eslatma, jarima va maosh xabarlari shu botga keladi.</b><br>Botsiz CRM va ilova ochilmaydi.</div>`;
 async function botLock(info) {
   clearInterval(lockTimer);
+  store.locked = true; store.lockInfo = info;
   const chatsMode = info?.error === 'BOT_CHATS_REQUIRED';
   const app = $('#app');
   if (chatsMode) {
@@ -126,6 +132,7 @@ async function botLock(info) {
       ${card(list.map(c => { const need = miss.has(c.key || c.title); const typ = c.kind ? `${c.kind}${c.audience ? ' · ' + c.audience : ''}` : (need ? "Telegram'da ochish" : '');
         return `<${need ? 'a' : 'div'} class="row" ${need ? `href="${esc(c.invite)}" target="_blank" rel="noopener"` : ''}><div class="tile" style="width:40px;height:40px;background:rgba(39,81,159,.12);color:#27519F">${svg(c.kind === 'guruh' ? 'users' : 'send', 20)}</div><div class="m"><div class="tt">${esc(c.title)}</div>${typ ? `<div class="ss">${esc(typ)}</div>` : ''}</div>${need ? `<span class="pill" style="background:#27519F;color:#fff">Qo'shilish</span>` : `<span class="pill" style="background:rgba(21,128,61,.12);color:var(--ok,#15803D)">${svg('check', 13)} a'zo</span>`}</${need ? 'a' : 'div'}>`; }).join('') || '<div class="empty">Tekshirilmoqda…</div>', 'tight')}
       ${btn("A'zo bo'ldim — tekshirish", 'check', 'p', 'data-chk')}
+      ${faceBtn()}
       <div style="text-align:center;font-size:12.5px;color:var(--muted)">Har 5 soniyada o'zi tekshiriladi · kanaldan chiqilsa CRM yana qulflanadi</div>
       <div id="lh" style="text-align:center;font-size:13px;color:var(--muted)"></div>
       <button type="button" style="font-size:13px;color:var(--muted);text-align:center" data-out>Boshqa hisob bilan kirish</button></div>`;
@@ -142,6 +149,7 @@ async function botLock(info) {
       <a class="btn p" id="tg" href="#" target="_blank" rel="noopener" style="pointer-events:none;opacity:.5">${svg('send', 18)}${blocked ? 'Botni qayta ochish va Start' : wide ? "Telegram'da ochish" : "Telegram'da Start bosish"}</a>
       <div id="lh" style="text-align:center;font-size:12.5px;color:var(--muted)">${wide && !blocked ? 'Bot javobi kutilmoqda…' : ''}</div>
       <button type="button" style="font-size:13px;color:var(--brand);font-weight:600;text-align:center" data-new>Yangi havola</button>
+      ${faceBtn()}
       ${whyNote}</div>
       <button type="button" style="font-size:13px;color:var(--muted);text-align:center;margin-top:10px" data-out>Boshqa hisob bilan kirish</button></div>`;
     let t0 = '';
@@ -170,6 +178,7 @@ async function botLock(info) {
     });
   }
   const check = async manual => {
+    if (onFaceRoute()) return; // Face ID oqimi (kamera) bo'lib turganda qulf oynasi qayta chizilmaydi
     try {
       const s = await api('/api/bot-link/status' + (manual ? '?force=1' : ''));
       if (!s.enabled || (s.linked && s.complete)) { clearInterval(lockTimer); if (!s.enabled) return boot(); return botDone(s); }
@@ -180,10 +189,11 @@ async function botLock(info) {
   };
   app.querySelector('[data-chk]')?.addEventListener('click', () => check(true));
   app.querySelector('[data-out]').onclick = logout;
+  app.querySelectorAll('[data-face]').forEach(b => b.onclick = () => go('/myday'));
   // Kanallar: har 5 s (force — a'zolik yangi tekshirilsin); ulanish: har 3 s
   lockTimer = setInterval(() => check(chatsMode), chatsMode ? 5000 : 3000);
 }
-bus.on('botlock', d => { store.locked = true; botLock(d); });
+bus.on('botlock', d => { store.locked = true; store.lockInfo = d; if (!onFaceRoute()) botLock(d); });
 
 export async function logout() {
   try { await api('/api/auth/logout', { method: 'POST', body: {} }); } catch { /* */ }
@@ -195,7 +205,8 @@ let renderSeq = 0;
 async function render() {
   const path = (location.hash || '#/').slice(1) || '/';
   if (!token()) { loginScreen(); return; }
-  if (!store.user || !store.state) return boot();
+  // Bot qulfi ostida faqat Face ID ekranlari (ular /api/state'siz ishlaydi)
+  if (!store.user || (!store.state && !(store.locked && FACE_RE.test(path)))) return boot();
   const m = match(path.split('?')[0]);
   if (!m) { go('/', true); return; }
   const seq = ++renderSeq;
@@ -225,7 +236,8 @@ async function render() {
   }
 }
 const navStack = []; const scrollMem = {};
-window.addEventListener('hashchange', () => { const cur = navStack[navStack.length - 1]; if (cur) scrollMem[cur] = window.scrollY; $('#sheet-root').innerHTML = ''; if (!store.locked) render(); });
+window.addEventListener('hashchange', () => { const cur = navStack[navStack.length - 1]; if (cur) scrollMem[cur] = window.scrollY; $('#sheet-root').innerHTML = '';
+  if (!store.locked || onFaceRoute()) render(); else botLock(store.lockInfo); });
 export const rerender = () => render();
 
 async function boot() {
@@ -243,7 +255,10 @@ async function boot() {
     await versionP;
     // Bot holati CRM bilan bir xil: avval tekshiriladi
     const bot = await botP;
-    if (bot) { const s = bot.s; if (s.enabled && !(s.linked && s.complete)) return botLock(s.linked ? { error: 'BOT_CHATS_REQUIRED', missing: s.missing, required: s.required } : { error: 'BOT_LINK_REQUIRED', blocked: s.blocked }); }
+    if (bot) { const s = bot.s; if (s.enabled && !(s.linked && s.complete)) { const info = s.linked ? { error: 'BOT_CHATS_REQUIRED', missing: s.missing, required: s.required } : { error: 'BOT_LINK_REQUIRED', blocked: s.blocked };
+      // To'g'ridan-to'g'ri Face ID ekraniga kirilgan bo'lsa — qulf ustida Face ID
+      if (onFaceRoute()) { store.locked = true; store.lockInfo = info; return render(); }
+      return botLock(s.linked ? { error: 'BOT_CHATS_REQUIRED', missing: s.missing, required: s.required } : { error: 'BOT_LINK_REQUIRED', blocked: s.blocked }); } }
     await loadState(true);
     // replaceState — hashchange chiqmaydi: sahifa bir marta chiziladi (avval go() + render() ikki marta
     // chizib, bosh sahifa so'rovlari ikki marta ketardi)
