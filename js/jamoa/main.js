@@ -22,6 +22,7 @@ import './screens/staff.js';
 import './screens/finance.js';
 import './screens/misc.js';
 import './screens/ruxsat.js';
+import './screens/locks.js';
 window.MavrApi = api; // js/ruxsat-lock.js (majburiy izoh / kun oxiri oynasi) shu orqali so'raydi
 
 // Har kabinet pastki menyusi — yagona konfiguratsiyadan (js/roleMenu.js → JAMOA_TABS)

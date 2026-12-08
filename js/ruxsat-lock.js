@@ -2,9 +2,12 @@
 //   J-JarimaIzoh: jarimalangan kelmagan kun uchun xodim izohi MAJBURIY — yozmaguncha ilova ochilmaydi (yopib bo'lmaydi).
 //   D-KunOxiriPopup: admin/boshqaruvchiga kun oxirida «Bugun kelmaganlar: … Javob so'raganmi?» — har xodim uchun
 //   [Ha, ruxsat bergandim] / [Yo'q, javob so'ramagan]; «keyinroq» yo'q, fonni bosib yopilmaydi.
+// 2026-12-09: oynalar Face ID'ga to'sqinlik qilmaydi — Face ID ekranlarida (Jamoa #/myday, #/trip, Face ID so'rovi,
+// desktop Face ID qulfi) chiqmaydi, izoh oynasida «Face ID (Keldim)» tugmasi. Izoh qulfi («so'rovnoma qulfi») rahbar
+// tomonidan vaqtincha ochilishi mumkin (server explain:[] + unlock) — muddat tugagach o'zi qaytadi.
 (function () {
     'use strict';
-    let el = null, timer = null, busy = false, sig = '';
+    let el = null, timer = null, busy = false, sig = '', data = null;
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const money = n => `${String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} so‘m`;
     const MON = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
@@ -12,6 +15,9 @@
     const BTN = 'display:block;width:100%;height:46px;border-radius:14px;border:0;font-weight:700;font-size:14px;cursor:pointer;font-family:inherit';
     const PILL = 'display:inline-block;font-size:12px;font-weight:700;padding:4px 9px;border-radius:8px';
     const isJamoa = () => /\/jamoa/.test(location.pathname);
+    const onFace = () => (isJamoa() && /^#\/(myday|trip)(\?|$)/.test(location.hash)) || Boolean(document.getElementById('faceAsk') || document.getElementById('faceLock'));
+    const FACE_SVG = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"></path><path d="M9 10h.01M15 10h.01M9.5 15a3.5 3.5 0 0 0 5 0"></path></svg>';
+    const goFace = () => { if (isJamoa()) location.hash = '#/myday'; else location.href = '/davomat'; };
     async function call(path, method = 'GET', body) {
         if (window.MavrApi) return window.MavrApi(path, { method, body });
         if (window.apiFetch) return window.apiFetch(path, method === 'GET' ? {} : { method, body: JSON.stringify(body || {}) });
@@ -47,7 +53,9 @@
           <textarea id="rxText" maxlength="1000" placeholder="Sababni yozing" style="height:96px;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.8);border:1px solid rgba(22,35,59,.10);font:400 15px Inter,system-ui,sans-serif;color:#16233B;resize:none;box-sizing:border-box"></textarea></label>
           ${list.length > 1 ? `<div style="font-size:12.5px;color:#4B5870">1 / ${list.length} · yana ${list.length - 1} ta kun bor</div>` : ''}
           <div id="rxErr" role="alert" style="font-size:13px;color:#DC2626;min-height:0"></div>
-          <button type="button" id="rxSend" style="${BTN};background:#27519F;color:#fff">Yuborish</button>`, isJamoa() || innerWidth < 600);
+          <button type="button" id="rxSend" style="${BTN};background:#27519F;color:#fff">Yuborish</button>
+          <button type="button" id="rxFace" style="${BTN};height:42px;background:rgba(22,35,59,0.06);color:#16233B;display:flex;align-items:center;justify-content:center;gap:8px">${FACE_SVG}Face ID (Keldim)</button>`, isJamoa() || innerWidth < 600);
+        el.querySelector('#rxFace').onclick = () => { goFace(); setTimeout(apply, 300); };
         const ta = el.querySelector('#rxText'); setTimeout(() => ta && ta.focus(), 50);
         el.querySelector('#rxSend').onclick = async () => {
             const text = ta.value.trim();
@@ -100,24 +108,36 @@
         b.style.cssText = `position:fixed;${isJamoa() ? 'top:calc(env(safe-area-inset-top) + 8px);right:12px' : 'right:20px;bottom:20px'};z-index:2147481000;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border-radius:12px;background:rgba(194,65,12,0.95);color:#fff;font:700 13px Inter,system-ui,sans-serif;text-decoration:none;box-shadow:0 10px 30px rgba(22,35,59,.18)`;
         b.textContent = `Ruxsat arizalari · ${n}`;
     }
+    // Oxirgi javob bo'yicha oynani chizish (Face ID ekranida — yopiq)
+    function apply() {
+        if (busy || !data) return;
+        if (onFace()) { close(); return; }
+        const { me, adm } = data;
+        if (me.explain && me.explain.length) return showExplain(me.explain);
+        if (adm && adm.dayEnd && adm.dayEnd.length) return showDayEnd(adm.dayEnd);
+        close();
+    }
     async function tick() {
         clearTimeout(timer);
         if (busy) { timer = setTimeout(tick, 5000); return; }
         const hasToken = (localStorage.getItem('mv_token') || '').length > 0;
         if (!hasToken || (!window.MavrApi && !window.apiFetch) || /#\/login/.test(location.hash)) { timer = setTimeout(tick, 15000); return; }
+        let next = 60e3;
         try {
             const me = await call('/api/ruxsat/me');
             window.MavrRuxsat.last = me;
-            if (me.explain && me.explain.length) { showExplain(me.explain); timer = setTimeout(tick, 60e3); return; }
-            if (me.canApprove) {
-                const a = await call('/api/ruxsat/admin');
-                badge(a.pending.length);
-                if (a.dayEnd && a.dayEnd.length) { showDayEnd(a.dayEnd); timer = setTimeout(tick, 60e3); return; }
-            }
-            close();
+            let adm = null;
+            if (!(me.explain && me.explain.length) && me.canApprove) { adm = await call('/api/ruxsat/admin'); badge(adm.pending.length); }
+            data = { me, adm };
+            // So'rovnoma qulfi vaqtincha ochiq — xabar va muddat tugashi bilan qayta tekshirish
+            if (me.unlock) { window.MavrLockNotice?.(me.unlock); if (me.unlockedUntil) next = Math.max(1000, Math.min(next, new Date(me.unlockedUntil) - Date.now() + 1500)); }
+            apply();
         } catch { /* tarmoq — keyinroq */ }
-        timer = setTimeout(tick, 60e3);
+        timer = setTimeout(tick, next);
     }
+    addEventListener('hashchange', () => setTimeout(apply, 50));
+    const watch = () => new MutationObserver(ms => { if (ms.some(m => [...m.addedNodes, ...m.removedNodes].some(n => n.id === 'faceAsk' || n.id === 'faceLock'))) setTimeout(apply, 30); }).observe(document.body, { childList: true });
+    if (document.body) watch(); else document.addEventListener('DOMContentLoaded', watch);
     window.MavrRuxsat = { check: tick, last: null };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { timer = setTimeout(tick, 3000); });
     else timer = setTimeout(tick, 3000);

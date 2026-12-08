@@ -298,6 +298,7 @@ app.use('/api/leads', leadsRoutes);
 const { twoSixRouter, booksRouter, onlineRouter } = require('./routes/twoSixV2');
 app.use('/api/online', onlineRouter);
 app.use('/api/v2', require('./routes/v2Extra'));
+app.use('/api/locks', require('./routes/locks'));
 app.use('/api/admin/migrations', require('./routes/adminMigrations'));
 app.use('/api/twosix', twoSixRouter);
 app.use('/api/books', booksRouter);

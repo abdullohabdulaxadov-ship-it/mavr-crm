@@ -231,6 +231,7 @@ ${isAdmin && r.kind === 'rop' ? `<button type="button" data-roprule style="heigh
         window.V2Ops?.syncLock();
         try {
             if (ctx.v2page === 'kommunal') { el.innerHTML = ''; return await window.V2Ops.kommunal(el); }
+            if (ctx.v2page === 'locks' && window.V2Locks) return await window.V2Locks.page(el); // Qulflangan xodimlar (js/lock-admin.js)
             if (window.V2Stu?.[ctx.v2page]) return await window.V2Stu[ctx.v2page](el, ctx.v2id);
             if (window.V2Set?.[ctx.v2page]) return await window.V2Set[ctx.v2page](el, ctx.v2id);
             const hr = window.V2HR;

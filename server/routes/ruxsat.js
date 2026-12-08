@@ -21,7 +21,8 @@ async function withName(req) {
 }
 const w = [authRequired, clientVersionRequired];
 
-router.get('/me', authRequired, handle('GET /api/ruxsat/me', req => ruxsat.me(pool, req.user)));
+// So'rovnoma qulfi (majburiy izoh) rahbar tomonidan vaqtincha ochilgan bo'lsa — explain bo'sh (services/lockUnlock.js)
+router.get('/me', authRequired, handle('GET /api/ruxsat/me', async req => require('../services/lockUnlock').applySurvey(pool, req.user, await ruxsat.me(pool, req.user))));
 router.post('/me/absent', ...w, handle('POST absent', req => ruxsat.requestAbsent(pool, req.user, req.body)));
 router.post('/me/late', ...w, handle('POST late', req => ruxsat.requestLate(pool, req.user, req.body)));
 router.post('/me/explain', ...w, handle('POST explain', req => ruxsat.explain(pool, req.user, req.body)));
