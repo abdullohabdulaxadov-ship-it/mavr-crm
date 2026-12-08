@@ -342,7 +342,7 @@
             <form class="g v2-panel" id="certForm"><h2>Yangi sertifikat</h2>
                 <label style="display:flex;justify-content:space-between;align-items:center;font-size:14px">Daraja <select id="cLevel" class="g v2-input" style="min-width:0;width:120px;height:40px">${c.levels.map(l => `<option ${l === 'B2' ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
                 <label style="display:flex;justify-content:space-between;align-items:center;font-size:14px">Sertifikat ID <input id="cNo" class="g v2-input" required style="width:200px;min-width:0;height:40px"></label>
-                <label style="display:flex;justify-content:space-between;align-items:center;font-size:14px">Rasm <input id="cPhoto" type="file" accept="image/png,image/jpeg,image/webp" required></label>
+                <label style="display:flex;justify-content:space-between;align-items:center;font-size:14px">Rasm <input id="cPhoto" type="file" accept="image/*" required></label>
                 <div style="font-size:12.5px;color:#4A5873">Har sertifikat alohida ID bilan qoʻshiladi</div>
                 <button type="submit" class="v2-primary">Zaxiraga qoʻshish</button><p id="cErr" role="alert" style="color:#B42318;font-size:13px;margin:0"></p></form>
             <div class="g v2-panel"><h2>Mening zaxiram</h2><div class="v2-list">${Object.keys(lv).length ? Object.entries(lv).map(([l, n]) => `<div><span style="flex:1">${esc(l)}</span><b>${n} ta</b></div>`).join('') : '<div>—</div>'}</div>
@@ -353,7 +353,7 @@
             const file = el.querySelector('#cPhoto').files[0];
             const err = el.querySelector('#cErr');
             if (!file) { err.textContent = 'Rasm majburiy'; return; }
-            const photo = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(file); });
+            let photo; try { photo = await window.mvShrinkImage(file); } catch (x) { err.textContent = x.message; return; }
             try { await api('/api/twosix/certs', { method: 'POST', body: JSON.stringify({ level: el.querySelector('#cLevel').value, certNo: el.querySelector('#cNo').value, photo }) }); window.showMiniToast?.("Zaxiraga qoʻshildi"); renderCertsPage(); }
             catch (x) { err.textContent = x.message; }
         };
