@@ -159,7 +159,7 @@ async function unlock(pool, actor, body = {}, now = new Date()) {
     await ensure(pool);
     const type = String(body.type || '');
     const minutes = Number(body.minutes);
-    if (!TYPES[type]) throw fail(400, 'Qulf turi noto‘g‘ri (lead yoki survey)', 'BAD_TYPE');
+    if (!Object.prototype.hasOwnProperty.call(TYPES, type)) throw fail(400, 'Qulf turi noto‘g‘ri (lead yoki survey)', 'BAD_TYPE');
     if (!MINUTES.includes(minutes)) throw fail(400, 'Muddat faqat 5, 15 yoki 30 daqiqa', 'BAD_MINUTES');
     if (!canManage(actor)) throw fail(403, 'Qulfni faqat admin, boshqaruvchi yoki ROP vaqtincha ocha oladi', 'FORBIDDEN');
     const target = await resolveTarget(pool, body);
