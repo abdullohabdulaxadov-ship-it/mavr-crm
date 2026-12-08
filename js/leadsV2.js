@@ -550,7 +550,8 @@
         // Target/sayt arizasi izohi («Manba: … · Profildagi raqam: … · Instagram username: …») — kalit: qiymat
         const note = {};
         (L.comments || []).filter(c => c.type === 'note').forEach(c => String(c.text || '').split(' · ').forEach(part => { const i = part.indexOf(':'); if (i > 0) note[part.slice(0, i).trim()] = part.slice(i + 1).trim(); }));
-        const school = pi.institutionType ? pi.school : (pi.school && /^\d+$/.test(pi.school) ? pi.school + '-maktab' : pi.school);
+        // institutionType 'none' — maktabda o'qimaydi (ishlaydi / maktabni bitirgan)
+        const school = pi.institutionType === 'none' ? `Maktabda o'qimaydi · ${pi.school || ''}` : pi.institutionType ? pi.school : (pi.school && /^\d+$/.test(pi.school) ? pi.school + '-maktab' : pi.school);
         const html = [
             sec('Aloqa', [['Telefon', fmtPhone(it.phone || L.phone)], ['2-raqam', fmtPhone(L.phone2 || L.parentPhone || '')], ['Profildagi raqam (target)', note['Profildagi raqam']], ['Instagram', note['Instagram username']], ['Menejer', fullManagerName(it.managerId)]]),
             sec("Arizadagi ma'lumot", Object.entries(note).filter(([k]) => !['Profildagi raqam', 'Instagram username'].includes(k))),

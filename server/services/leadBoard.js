@@ -245,7 +245,8 @@ async function board(pool, user, query = {}) {
     const itemsP = pool.query(`SELECT * FROM (
             SELECT id, name, phone, manager_id, source, lead_type, language, stage, status, cancel_reason,
                    comments, created_at, updated_at,
-                   COALESCE(NULLIF(extra_data->'pmtInfo'->>'schoolName', ''), NULLIF(extra_data->'schoolInfo'->>'name', ''),
+                   COALESCE(CASE WHEN extra_data->'pmtInfo'->>'institutionType' = 'none' THEN 'Maktabda o''qimaydi · ' || COALESCE(extra_data->'pmtInfo'->>'school', '') END,
+                            NULLIF(extra_data->'pmtInfo'->>'schoolName', ''), NULLIF(extra_data->'schoolInfo'->>'name', ''),
                             NULLIF(extra_data->'pmtInfo'->>'school', ''), NULLIF(extra_data->>'school', '')) AS school_name,
                    NULLIF(extra_data->>'program', '') AS program, NULLIF(extra_data->>'twoSixStatus', '') AS two_six, NULLIF(extra_data->'englishDirection'->>'direction', '') AS direction, NULLIF(extra_data->'paymentSurvey'->>'paidAmount', '') AS paid_amount,
                    ROW_NUMBER() OVER (PARTITION BY stage ORDER BY created_at DESC, id) AS rn
@@ -300,7 +301,8 @@ async function statusBoard(pool, user, query = {}) {
     const itemsP = pool.query(`SELECT * FROM (
             SELECT id, name, phone, manager_id, source, lead_type, language, stage, status, cancel_reason,
                    comments, created_at, updated_at, ${colSql} AS col,
-                   COALESCE(NULLIF(extra_data->'pmtInfo'->>'schoolName', ''), NULLIF(extra_data->'schoolInfo'->>'name', ''),
+                   COALESCE(CASE WHEN extra_data->'pmtInfo'->>'institutionType' = 'none' THEN 'Maktabda o''qimaydi · ' || COALESCE(extra_data->'pmtInfo'->>'school', '') END,
+                            NULLIF(extra_data->'pmtInfo'->>'schoolName', ''), NULLIF(extra_data->'schoolInfo'->>'name', ''),
                             NULLIF(extra_data->'pmtInfo'->>'school', ''), NULLIF(extra_data->>'school', '')) AS school_name,
                    NULLIF(extra_data->>'program', '') AS program, NULLIF(extra_data->>'twoSixStatus', '') AS two_six, NULLIF(extra_data->'englishDirection'->>'direction', '') AS direction, NULLIF(extra_data->'paymentSurvey'->>'paidAmount', '') AS paid_amount,
                    ROW_NUMBER() OVER (PARTITION BY ${colSql} ORDER BY created_at DESC, id) AS rn

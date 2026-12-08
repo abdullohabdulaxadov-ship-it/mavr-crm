@@ -18,7 +18,7 @@ const canEdit = u => ['admin', 'rop', 'sotuv'].includes(ROLE_MENU.roleKeyOf(u));
 async function list(pool, user) {
     if (!canView(user)) throw httpError(403, "Muassasalarga ruxsat yo'q");
     const { rows } = await pool.query(`SELECT i.*, (SELECT COUNT(*)::int FROM leads l WHERE l.deleted_at IS NULL AND
-        (LOWER(l.extra_data->'pmtInfo'->>'school') = LOWER(i.name) OR LOWER(l.source) = LOWER(i.name))) AS leads
+        ((LOWER(l.extra_data->'pmtInfo'->>'school') = LOWER(i.name) AND COALESCE(l.extra_data->'pmtInfo'->>'institutionType', '') <> 'none') OR LOWER(l.source) = LOWER(i.name))) AS leads
         FROM institutions i WHERE deleted_at IS NULL ORDER BY type, name`);
     const { rows: s } = await pool.query(`SELECT data FROM json_data WHERE key = 'schoolDirectory'`);
     const schools = Object.keys(s[0]?.data?.schools || {}).length;
@@ -45,7 +45,7 @@ async function detail(pool, user, id) {
     if (!i) throw httpError(404, 'Muassasa topilmadi');
     const TS = require('../../js/twoSix');
     const { rows } = await pool.query(`SELECT id, name, manager_id, status, source, extra_data FROM leads WHERE deleted_at IS NULL AND
-        (LOWER(extra_data->'pmtInfo'->>'school') = LOWER($1) OR LOWER(extra_data->>'school') = LOWER($1) OR LOWER(source) = LOWER($1))`, [i.name]);
+        ((LOWER(extra_data->'pmtInfo'->>'school') = LOWER($1) AND COALESCE(extra_data->'pmtInfo'->>'institutionType', '') <> 'none') OR LOWER(extra_data->>'school') = LOWER($1) OR LOWER(source) = LOWER($1))`, [i.name]);
     const { rows: hr } = await pool.query('SELECT id, name FROM hr_employees');
     const { rows: g } = await pool.query(`SELECT m.student_id, gr.data->>'name' AS gname FROM study_group_members m JOIN study_groups gr ON gr.id = m.group_id WHERE m.status = 'active'`);
     const { rows: st } = await pool.query(`SELECT id, extra_data->'leadRef'->>'id' AS lead FROM students WHERE extra_data->'leadRef'->>'id' = ANY($1)`, [rows.map(r => r.id)]);

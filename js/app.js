@@ -17898,6 +17898,15 @@ const PMT_INFO_OPTIONS = {
 // Sinf harfi yashiriladi, «Sinfi» o'rniga «Kursi» (1–3, universitet 1–4) so'raladi.
 // Lidga pmtInfo.school = muassasa nomi, pmtInfo.institutionType = tur yoziladi.
 const INSTITUTION_KINDS = { texnikum: ['Texnikum', 3], kollej: ['Kollej', 3], litsey: ['Litsey', 3], universitet: ['Universitet / institut', 4] };
+// 2026-12-08 (ROP): maktabda o'qimaydigan lid (ishlaydi, maktabni bitirgan) — «Maktabi» ro'yxatida
+// «Maktabda o'qimaydi» guruhi. pmtInfo.institutionType = 'none', pmtInfo.school = variant matni;
+// smena/sinf/sinf harfi/sinf tili so'ralmaydi (qat'iy bosqichlarda ham), faqat Hudud qoladi.
+const NON_SCHOOL_TYPE = 'none';
+const NON_SCHOOL_LABEL = "Maktabda o'qimaydi";
+const NON_SCHOOL_OPTIONS = ['Ishlaydi', "Maktabni bitirgan (o'qimaydi)", 'Boshqa'];
+function isNonSchoolInfo(info) {
+    return pmtInfoText(info?.institutionType) === NON_SCHOOL_TYPE;
+}
 let INSTITUTION_CACHE = null;
 let INSTITUTION_LOADING = null;
 function institutionGrades(type) {
@@ -17922,7 +17931,10 @@ function schoolSelectOptionsHtml(region, selected, selectedType) {
         if (selectedType === type && selected && !names.includes(selected)) names.push(selected);
         return names.length ? `<optgroup label="${escapeHtml(label)}">${names.sort((a, b) => a.localeCompare(b)).map(n => opt(n, n, type)).join('')}</optgroup>` : '';
     }).join('');
-    return `<option value="">— Tanlang —</option>${groups ? `<optgroup label="Maktab">${schools}</optgroup>${groups}` : schools}`;
+    const noneNames = [...NON_SCHOOL_OPTIONS];
+    if (selectedType === NON_SCHOOL_TYPE && selected && !noneNames.includes(selected)) noneNames.push(selected);
+    const noneGroup = `<optgroup label="${escapeHtml(NON_SCHOOL_LABEL)}">${noneNames.map(n => opt(n, n, NON_SCHOOL_TYPE)).join('')}</optgroup>`;
+    return `<option value="">— Tanlang —</option><optgroup label="Maktab">${schools}</optgroup>${groups}${noneGroup}`;
 }
 
 // PMT ma'lumotlari talab qilinadigan birinchi bosqich va talab qilinmaydigan
@@ -17956,6 +17968,10 @@ function validatePmtInfo(info, options = {}) {
     let privateSchoolOther = '';
 
     if (!opts.regions.includes(region)) return fail('region', 'Hududni tanlang');
+    if (pmtInfoText(src.institutionType) === NON_SCHOOL_TYPE) {
+        if (!school) return fail('school', "Maktabda o'qimasa — variantni tanlang");
+        return { ok: true, info: { region, school: school.slice(0, 120), institutionType: NON_SCHOOL_TYPE, privateSchool: '', privateSchoolOther: '', shift: '', grade: '', className: '', classLang: '' } };
+    }
     const institutionType = INSTITUTION_KINDS[pmtInfoText(src.institutionType)] ? pmtInfoText(src.institutionType) : '';
     if (institutionType) {
         if (!school) return fail('school', 'Muassasani tanlang');
@@ -18897,7 +18913,9 @@ function renderEnglishDirectionBadge(value) {
 // yo'nalishda bo'lishidan qat'i nazar, ma'lumot kiritilgan bo'lsa ko'rinadi.
 function renderLeadSchoolBadge(info) {
     if (!info || typeof info !== 'object') return '';
-    const school = getPmtPrivateSchoolLabel(info) || getPmtSchoolLabel(info.school);
+    const school = isNonSchoolInfo(info)
+        ? `${NON_SCHOOL_LABEL} · ${pmtInfoText(info.school)}`
+        : (getPmtPrivateSchoolLabel(info) || getPmtSchoolLabel(info.school));
     const grade = pmtInfoText(info.grade);
     const className = pmtInfoText(info.className);
     const parts = [];
@@ -19128,6 +19146,7 @@ function getPmtPrivateSchoolLabel(info) {
 // Ko'rsatish uchun [yorliq, qiymat] qatorlari (izohlar oynasi, o'quvchi paneli, izoh matni)
 function getPmtInfoRows(info) {
     if (!info || typeof info !== 'object') return [];
+    if (isNonSchoolInfo(info)) return [['Hudud', pmtInfoText(info.region)], [NON_SCHOOL_LABEL, pmtInfoText(info.school)]];
     const instKind = INSTITUTION_KINDS[pmtInfoText(info.institutionType)];
     if (instKind) {
         return [['Hudud', pmtInfoText(info.region)], [instKind[0], pmtInfoText(info.school)], ['Kursi', pmtInfoText(info.grade)], ["Ta'lim tili", pmtInfoText(info.classLang)]];
@@ -19496,7 +19515,9 @@ function renderPmtInfoFields(info, options = {}) {
     const src = info && typeof info === 'object' ? info : {};
     const current = key => pmtInfoText(src[key]);
     const instType = INSTITUTION_KINDS[current('institutionType')] ? current('institutionType') : '';
-    const isPrivate = !instType && current('school') === PMT_INFO_PRIVATE_SCHOOL;
+    const isNone = current('institutionType') === NON_SCHOOL_TYPE;
+    const selType = isNone ? NON_SCHOOL_TYPE : instType;
+    const isPrivate = !selType && current('school') === PMT_INFO_PRIVATE_SCHOOL;
     const isOther = isPrivate && current('privateSchool') === PMT_INFO_PRIVATE_OTHER;
     const required = ' <span style="color:var(--danger)">*</span>';
     const optionsHtml = (list, selected) => ['<option value="">— Tanlang —</option>', ...list
@@ -19518,14 +19539,14 @@ function renderPmtInfoFields(info, options = {}) {
         ${selectField('region', 'Hudud', PMT_INFO_OPTIONS.regions)}
         <div class="form-group" data-pmt-group="school">
             <label for="pmtField_school">Maktabi / muassasa${required}</label>
-            <select id="pmtField_school" class="form-select" data-pmt-field="school"${current('region') ? '' : ' disabled'}>${schoolSelectOptionsHtml(current('region'), current('school'), instType)}</select>
+            <select id="pmtField_school" class="form-select" data-pmt-field="school"${current('region') ? '' : ' disabled'}>${schoolSelectOptionsHtml(current('region'), current('school'), selType)}</select>
         </div>
         ${selectField('privateSchool', "Qaysi xususiy maktabda o'qiydi", PMT_INFO_OPTIONS.privateSchools, !isPrivate)}
         <div class="form-group" data-pmt-group="privateSchoolOther"${isOther ? '' : ' hidden'}>
             <label for="pmtField_privateSchoolOther">Xususiy maktab nomi${required}</label>
             <input type="text" id="pmtField_privateSchoolOther" class="form-control" data-pmt-field="privateSchoolOther" maxlength="${PMT_INFO_PRIVATE_OTHER_MAX}" placeholder="Maktab nomini yozing" value="${escapeHtml(current('privateSchoolOther'))}">
         </div>
-        <div class="pmt-info-grid">
+        <div class="pmt-info-grid"${isNone || (isPrivate && current('privateSchool') === PMT_INFO_PRIVATE_OTHER) ? ' style="display:none"' : ''}>
             ${selectField('shift', 'Smenasi', PMT_INFO_OPTIONS.shifts, Boolean(instType))}
             ${selectField('grade', instType ? 'Kursi' : 'Sinfi', instType ? institutionGrades(instType) : opts.grades)}
             <div class="form-group" data-pmt-group="className"${instType ? ' hidden' : ''}>
@@ -19543,7 +19564,9 @@ function renderPmtInfoFields(info, options = {}) {
 function wirePmtInfoFields(root) {
     const container = root?.querySelector('[data-pmt-fields]');
     if (!container) return;
-    const schoolType = () => container.querySelector('[data-pmt-field="school"]')?.selectedOptions?.[0]?.dataset.inst || '';
+    const rawType = () => container.querySelector('[data-pmt-field="school"]')?.selectedOptions?.[0]?.dataset.inst || '';
+    // «Maktabda o'qimaydi» — kurs/sinf ro'yxati maktabniki bo'lib qoladi, butun sinf bloki yashiriladi
+    const schoolType = () => (rawType() === NON_SCHOOL_TYPE ? '' : rawType());
     const setLabel = (key, text) => { const l = container.querySelector(`[data-pmt-group="${key}"] label`); if (l) l.innerHTML = `${escapeHtml(text)} <span style="color:var(--danger)">*</span>`; };
     let shownType = null;
     const syncKind = () => {
@@ -19567,13 +19590,14 @@ function wirePmtInfoFields(root) {
         syncKind();
         const school = container.querySelector('[data-pmt-field="school"]')?.value || '';
         const privateSchool = container.querySelector('[data-pmt-field="privateSchool"]')?.value || '';
-        const isPrivate = !schoolType() && school === PMT_INFO_PRIVATE_SCHOOL;
+        const isNone = rawType() === NON_SCHOOL_TYPE;
+        const isPrivate = !isNone && !schoolType() && school === PMT_INFO_PRIVATE_SCHOOL;
         const privateGroup = container.querySelector('[data-pmt-group="privateSchool"]');
         const otherGroup = container.querySelector('[data-pmt-group="privateSchoolOther"]');
         if (privateGroup) privateGroup.hidden = !isPrivate;
         if (otherGroup) otherGroup.hidden = !(isPrivate && privateSchool === PMT_INFO_PRIVATE_OTHER);
         // «Boshqa» xususiy maktab — sinf maydonlari yashiriladi
-        const skipClass = isPrivate && privateSchool === PMT_INFO_PRIVATE_OTHER;
+        const skipClass = isNone || (isPrivate && privateSchool === PMT_INFO_PRIVATE_OTHER);
         const grid = container.querySelector('.pmt-info-grid'); if (grid) grid.style.display = skipClass ? 'none' : '';
     };
     // 6-vazifa: tuman o'zgarsa «Maktabi» ro'yxati shu tuman maktablari bilan qayta to'ldiriladi
@@ -33684,7 +33708,8 @@ function getPmtRoadmapSummaryLines(lead) {
     if (pmtInfoText(info.region)) lines.push(`Hudud: ${pmtInfoText(info.region)}`);
     if (pmtInfoText(survey.address)) lines.push(`Yashash hududi: ${pmtInfoText(survey.address)}`);
     const schoolLabel = getPmtPrivateSchoolLabel(info) || getPmtSchoolLabel(info.school);
-    if (schoolLabel) lines.push(`Maktabi: ${schoolLabel}`);
+    if (isNonSchoolInfo(info)) lines.push(`${NON_SCHOOL_LABEL}: ${pmtInfoText(info.school)}`);
+    else if (schoolLabel) lines.push(`Maktabi: ${schoolLabel}`);
     if (pmtInfoText(info.grade)) lines.push(`Sinfi: ${pmtInfoText(info.grade)}`);
     return lines;
 }
