@@ -213,23 +213,82 @@ route('/tashrif', async ({ q }) => {
 route('/me', async () => {
   const { r } = await mySalary();
   const n = salesNums();
-  const me = myManagerId();
   const mi = (t, ic, href, right = '', attrs = '') => `<a href="${href}" class="v3row" ${attrs}>${ic.startsWith('svg:') ? `<span style="width:38px;height:38px;border-radius:12px;background:rgba(74,88,115,.1);color:#4A5873;display:flex;align-items:center;justify-content:center;flex-shrink:0">${svg(ic.slice(4), 18)}</span>` : im(ic, 38)}<span style="flex:1;font-weight:600">${esc(t)}</span>${right}<span style="color:#9AA6BD">${svg('right', 16)}</span></a>`;
   const html = `${CSS}<style>.scr{gap:12px}</style>
     <section class="g" style="border-radius:24px;padding:18px;display:flex;align-items:center;gap:14px"><div style="position:relative">${avatar(store.user?.name, 68, { src: store.user?.avatar })}<a href="#/profile/avatars" aria-label="Avatarni almashtirish" style="position:absolute;right:-4px;bottom:-4px;width:30px;height:30px;border-radius:15px;border:2px solid #fff;background:#27519F;color:#fff;display:flex;align-items:center;justify-content:center">${svg('edit', 14)}</a></div>
       <div style="flex:1;min-width:0"><h1 class="h" style="margin:0;font-size:20px">${esc(store.user?.name || '')}</h1><div class="v3sub">Sotuv menejeri${store.user?.ropName ? ' · ' + esc(store.user.ropName) + ' jamoasi' : ''}</div><a href="#/profile/edit" style="font-size:13px;font-weight:600">Profilni tahrirlash</a></div></section>
     <section class="g" style="border-radius:20px;padding:6px 14px">
-      ${mi('Maoshim', 'wallet', '#/salary', r?.net != null ? `<b style="font-size:13px">${hidden() ? '•••' : fmt(r.net)}</b>` : '')}
-      ${mi('Jarimalarim', 'debt', '#/my-penalties', r?.penalties ? `<b style="font-size:13px;color:#B91C1C">−${fmt(r.penalties)}</b>` : '')}
-      ${mi('Davomatim', 'face', '#/myday')}
-      ${mi("Ruxsat so'rash", 'wait', '#/leave')}
+      ${mi('Maoshim', 'wallet', '#/me/maosh', r?.net != null ? `<b style="font-size:13px">${hidden() ? '•••' : fmt(r.net)}</b>` : '')}
+      ${mi('Face ID davomatim', 'face', '#/me/davomat')}
+      ${mi('Rejam', 'trophy', '#/plan', n.pct != null ? `<span class="v3sub">${n.pct}%</span>` : '')}
       ${mi('Statistika', 'chart', '#/leads/funnel', n.conv != null ? `<span class="v3sub">${String(n.conv).replace('.', ',')}%</span>` : '')}
       ${mi('Suhbat tahlili', 'svg:chat', '#/me', '<span class="pill" style="color:#4A5873;background:#EEF1F6">Tez kunda</span>', 'data-soon')}
-      ${mi("O'quvchilarim", 'stud', `#/students?l=all${me ? '&m=' + encodeURIComponent(me) : ''}`)}</section>
-    <section class="g" style="border-radius:20px;padding:6px 14px">${mi("Boshqa bo'limlar", 'svg:grid', '#/menu', '<span class="v3sub">2+6, kitoblar, reja…</span>')}${mi('Sozlamalar', 'svg:send', '#/settings')}</section>
+      ${mi("O'quvchilarim", 'stud', '#/me/students')}</section>
+    <section class="g" style="border-radius:20px;padding:6px 14px">${mi('Sozlamalar', 'svg:send', '#/settings')}</section>
     <button type="button" data-out style="min-height:50px;border-radius:16px;border:1px solid #FCA5A5;background:rgba(255,255,255,.7);color:#B91C1C;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px">${svg('logout', 18)}Chiqish</button>`;
   return { html, mount(el) {
     el.querySelector('[data-soon]').onclick = e => { e.preventDefault(); sheet(`<h3>Suhbat tahlili</h3><div style="font-size:14px;color:var(--muted);line-height:1.5">Qo'ng'iroqlaringiz tahlili tez kunda shu yerda chiqadi.</div><button type="button" class="btn s" data-x>Yopish</button>`); };
     el.querySelector('[data-out]').onclick = async () => { (await import('../main.js')).logout(); };
+  } };
+});
+
+// ── Profil ichidagi jamlangan sahifalar ─────────────────────────────────────
+const sub = (title, eyebrow) => `<div class="v3h"><a href="#/me" class="ib g" aria-label="Orqaga">${svg('back', 20)}</a><div class="t"><div class="s">${esc(eyebrow)}</div><h1 class="h" style="font-size:22px">${esc(title)}</h1></div></div>`;
+const link = (t, s2, href, right = '') => `<a href="${href}" class="v3row"><span style="flex:1;min-width:0"><b style="font-weight:600">${esc(t)}</b>${s2 ? `<div class="v3sub">${esc(s2)}</div>` : ''}</span>${right}<span style="color:#9AA6BD">${svg('right', 16)}</span></a>`;
+
+// Maosh + jarimalar (bitta joyda)
+route('/me/maosh', async () => {
+  const { r } = await mySalary();
+  const b = r?.breakdown || {};
+  const pen = await api('/api/penalties/me?month=' + monthKey()).catch(() => null);
+  const items = (pen?.penalties || []).filter(p => p.status !== 'cancelled');
+  const html = `${CSS}<style>.scr{gap:12px}</style>${sub('Maoshim', `${cap(monthName())} · hisoblanmoqda`)}
+    <div class="gd" style="border-radius:24px;padding:18px;color:#fff;display:grid;gap:4px"><span class="v3lbl" style="color:rgba(255,255,255,.75)">Qo'lga tegadi</span><div style="display:flex;align-items:baseline;gap:6px"><span class="h" style="font-size:34px;font-weight:700">${r?.net == null ? '—' : fmt(r.net)}</span><span style="color:rgba(255,255,255,.75)">soʻm</span></div><div style="font-size:12.5px;color:rgba(255,255,255,.75)">Oy yopilgach yakuniy summa qotadi</div></div>
+    <section class="g v3c"><b class="h" style="font-size:15px">Hisoblandi</b>
+      <div class="v3row"><span style="flex:1">Fix</span><b>${fmt(b.fix || 0)}</b></div>
+      <div class="v3row"><span style="flex:1">Yangi oʻquvchilar</span><b>${fmt(b.perStudent || 0)}</b></div>
+      <div class="v3row"><span style="flex:1">2+6 ushlab qolish</span><b>${fmt(b.retention || 0)}</b></div>
+      ${b.top ? `<div class="v3row"><span style="flex:1">Top bonus</span><b>${fmt(b.top)}</b></div>` : ''}
+      <div class="v3row"><span style="flex:1;font-weight:700">Jami hisoblandi</span><b>${fmt(r?.gross || 0)}</b></div></section>
+    <section class="g v3c"><div style="display:flex;justify-content:space-between"><b class="h" style="font-size:15px">Jarimalar</b><b style="color:#B91C1C">${r?.penalties ? '−' + fmt(r.penalties) : '0'}</b></div>
+      ${items.length ? items.map(p => `<div class="v3row"><span style="flex:1;min-width:0">${esc(p.kind === 'late' ? `Kechikish${p.minutes ? ` · ${p.minutes} daq` : ''}` : (p.reason || 'Jarima'))}<div class="v3sub">${esc(String(p.date || '').slice(0, 10))}${p.kind === 'late' ? ' · Face ID' : ''}</div></span><b style="color:#B91C1C">−${fmt(p.amount)}</b></div>`).join('') : ''}
+      ${link('Jarimalar tafsiloti va qoidalar', 'qaysi kun, qanday jarima', '#/my-penalties')}</section>
+    <section class="g v3c" style="padding:6px 14px">${link('Batafsil hisob va toʻlovlar tarixi', 'oldingi oylar', '#/salary')}</section>`;
+  return { html };
+});
+
+// Face ID davomati + ruxsat (bitta joyda)
+route('/me/davomat', async () => {
+  const html = `${CSS}<style>.scr{gap:12px}</style>${sub('Face ID davomatim', 'Keldim · Tushlik · Ketdim')}
+    <section class="g v3c" style="padding:6px 14px">
+      ${link('Mening kunim', 'Face ID bilan belgilash, bugungi holat', '#/myday', im('face', 34))}
+      ${link("Ruxsat so'rash", 'kelmaslik · kech qolish · erta ketish', '#/ruxsat', im('wait', 34))}</section>`;
+  return { html };
+});
+
+// O'quvchilarim + har birining kitobi (/api/books — sotuvga faqat o'ziniki)
+route('/me/students', async ({ q }) => {
+  const d = await api('/api/books?tab=all').catch(() => ({ rows: [] }));
+  const rows = d.rows || d.items || [];
+  const by = new Map();
+  rows.forEach(x => { const s = by.get(x.studentId) || { id: x.studentId, name: x.name, group: x.group, given: [], open: null }; if (x.state === 'berildi') s.given.push(x.part); else s.open = x; by.set(x.studentId, s); });
+  const PART = Object.fromEntries((window.MAVR_TWOSIX.BOOK_PARTS || []).map(p => [p.id, p.label.split(' · ')[0]]));
+  const term = String(q.s || '').toLowerCase();
+  const f = q.f || 'all';
+  let list = [...by.values()].filter(s => !term || String(s.name).toLowerCase().includes(term));
+  const noBook = s => s.open && s.open.state === 'tolanmagan';
+  if (f === 'nobook') list = list.filter(noBook);
+  list.sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const bookPill = s => s.open && s.open.state !== 'tolanmagan' ? `<span class="pill" style="color:${C.warn};background:${T.warn}">${esc(PART[s.open.part] || '')} · ${esc(window.MAVR_TWOSIX.BOOK_STATES[s.open.state] || s.open.state)}</span>`
+    : noBook(s) && !s.given.length ? `<span class="pill" style="color:#B91C1C;background:#FEE2E2">Kitob olinmagan</span>`
+    : s.given.length ? `<span class="pill" style="color:${C.ok};background:${T.ok}">${esc(s.given.map(p => PART[p] || p).join(', '))} ✓</span>` : '';
+  const html = `${CSS}<style>.scr{gap:12px}</style>${sub("O'quvchilarim", `Men olib kelganlar · ${by.size}`)}
+    <label class="g" style="display:flex;align-items:center;gap:8px;min-height:46px;padding:0 14px;border-radius:15px;color:#4A5873">${svg('search', 18)}<input type="search" data-s value="${esc(q.s || '')}" placeholder="Ism" aria-label="Ism" style="flex:1;min-width:0;border:0;background:transparent;font-size:15px;outline:0;color:#16233B"></label>
+    <div class="v3chips"><button type="button" class="v3chip ${f === 'all' ? 'on' : ''}" data-f="all">Hammasi · ${by.size}</button><button type="button" class="v3chip ${f === 'nobook' ? 'on' : ''}" data-f="nobook">Kitob olinmagan · ${[...by.values()].filter(noBook).length}</button></div>
+    <section class="g" style="border-radius:20px;padding:6px 14px">${list.map(s => `<a href="#/student/${encodeURIComponent(s.id)}" class="v3row">${avatar(s.name, 38)}<span style="flex:1;min-width:0"><b style="font-weight:600">${esc(s.name)}</b><div class="v3sub">${esc(s.group || '—')}</div></span>${bookPill(s)}<span style="color:#9AA6BD">${svg('right', 16)}</span></a>`).join('') || empty("O'quvchi topilmadi")}</section>
+    <a href="#/bookmoney" class="g" style="display:flex;align-items:center;justify-content:center;min-height:46px;border-radius:14px;font-weight:700;font-size:13.5px">Kitob puli topshirish ›</a>`;
+  return { html, mount(el) {
+    el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => go('/me/students?' + new URLSearchParams({ f: b.dataset.f, s: q.s || '' }), true));
+    let t; el.querySelector('[data-s]').oninput = e => { clearTimeout(t); t = setTimeout(() => go('/me/students?' + new URLSearchParams({ f, s: e.target.value }), true), 400); };
   } };
 });

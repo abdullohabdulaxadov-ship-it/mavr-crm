@@ -296,7 +296,9 @@ async function salesMenu() {
   return { html };
 }
 route('/menu', async () => {
-  if (store.cab === 'sales') return salesMenu();
+  // v3 (2026-12-12, Abdulloh): sotuvda «Ko'proq» yo'q — hammasi Profil ichida
+  if (store.cab === 'sales') return '/me';
+  void salesMenu;
   // Bir xil nomli guruhlar (masalan ikkita «Boshqaruv») bitta kartaga birlashtiriladi
   const groups = menuGroups().reduce((acc, [t, it]) => { const g = acc.find(x => x[0] === t); if (g) g[1].push(...it); else acc.push([t, [...it]]); return acc; }, []);
   const html = `${tophead("Bo'limlar", "Rolingizga ochiq bo'limlar", iconbtn('search', 'Qidirish', '#/search'))}

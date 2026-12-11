@@ -46,7 +46,7 @@ function tabbar(path) {
   tabs.forEach(([, , h0], i) => { const h = h0.split('?')[0]; if ((path === h || pre(h)) && h.length > bestLen) { best = i; bestLen = h.length; } });
   if (best < 0 && path === '/') { best = tabs.findIndex(t => t[2] === '/'); if (best < 0) best = 0; }
   // Shaxsiy ekranlar (Mening kunim, maosh, ruxsat, jarimalar) — Kabinet tabi faol
-  if (best < 0 && /^\/(myday|salary|leave|my-penalties|profile|settings|students|leads\/funnel)(\/|$)/.test(path)) best = tabs.findIndex(t => /cabinet|kabinet|me$/i.test(t[2]) || ['Kabinet', 'Profil'].includes(t[0]));
+  if (best < 0 && /^\/(myday|salary|leave|my-penalties|profile|settings|students|student|leads\/funnel|plan|bookmoney|me|ruxsat)(\/|$)/.test(path)) best = tabs.findIndex(t => /cabinet|kabinet|me$/i.test(t[2]) || ['Kabinet', 'Profil'].includes(t[0]));
   if (best < 0 && /^\/(group|twosix)(\/|$)/.test(path)) best = tabs.findIndex(t => t[2] === (path.startsWith('/group') ? '/jadval' : '/tashrif'));
   // Bosh sahifadan ochiladigan ekranlar (bildirishnoma, qidiruv, tashrif) — Bosh/Bugun tabi faol
   if (best < 0 && /^\/(notif|search|walkin)(\/|$)/.test(path)) best = tabs.findIndex(t => t[2] === '/');
