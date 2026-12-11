@@ -137,6 +137,8 @@
         penaltyRules:{ label: 'Jarima qoidalari', ic: 'alert', desktop: { tab: 'v2page', ctx: { v2page: 'penaltyRules' } }, jamoa: '/hr/penalty-rules' },
         myPenalties: { label: 'Jarimalarim', ic: 'alert', desktop: { tab: 'v2page', ctx: { v2page: 'myPenalties' } }, jamoa: '/my-penalties' },
         mySalary:    { label: 'Maoshim', ic: 'coin', desktop: { tab: 'profile' }, jamoa: '/salary' },
+        jadval:      { label: 'Jadval', ic: 'cal', desktop: { tab: 'v2page', ctx: { v2page: 'jadval' } }, jamoa: '/jadval' },
+        tashrif:     { label: 'Tashrif', ic: 'users', jic: 'users', desktop: { tab: 'v2page', ctx: { v2page: 'tashrif' } }, jamoa: '/tashrif' },
         settings:    { label: 'Sozlamalar', ic: 'send', desktop: { tab: 'settings' }, jamoa: '/settings' },
     };
 
@@ -159,10 +161,10 @@
             ["Ta'lim", ['groups', 'students', 'timetable', 'academic']],
             ['Men', ['cabinet']],
         ],
+        // v3 (2026-12-12): Jamoa App bilan bir xil — Asosiy · Sotuv · Jadval · Tashrif · Reyting · Profil
         sotuv: [
             ['', ['today']],
-            ['Sotuv', ['myLeads', 'rating', 'planShort']],
-            ["Ta'lim", ['myStudents']],
+            ['Sotuv', ['myLeads', 'jadval', 'tashrif', 'rating']],
             ['Men', ['cabinet']],
         ],
         qabulxona: [
@@ -221,7 +223,8 @@
     const MORE = ["Ko'proq", 'grid', '/menu'];
     const tab = (id, label) => [label || (id === 'cabinet' ? 'Kabinet' : ITEMS[id].label), ITEMS[id].jic || ITEMS[id].ic, ITEMS[id].jamoa];
     const JAMOA_TABS = {
-        sotuv: [['Asosiy', 'home', '/'], tab('leads'), tab('twosix'), tab('cabinet'), MORE],
+        // Jamoa App v3 (kanvas N3-*, 2026-12-12): Asosiy · Sotuv · Jadval · Tashrif · Reyting · Profil
+        sotuv: [['Asosiy', 'home', '/'], ['Sotuv', 'trend', '/leads'], tab('jadval'), tab('tashrif'), ['Reyting', 'trophy', '/rating'], ['Profil', 'user', '/me']],
         rop: [['Asosiy', 'home', '/'], tab('leads'), tab('team'), tab('cabinet'), MORE],
         // J2-AsstBookings / J2-AsstCerts (kanvas): Bugun · Bronlar · Sertifikat · Kabinet · Ko'proq (Bo'sh vaqt, O'quvchilar — Ko'proq'da)
         yordamchi: [tab('today'), tab('bookings'), tab('certs'), tab('cabinet'), MORE],

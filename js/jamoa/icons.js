@@ -1,5 +1,7 @@
 // Ikonkalar (kanvasdagi bilan bir xil)
 export const IC = {
+"eyeoff": "<path d=\"M17.9 17.9A10 10 0 0112 19c-6.5 0-10-7-10-7a18 18 0 014.1-5.1M9.9 5.2A9 9 0 0112 5c6.5 0 10 7 10 7a18 18 0 01-2.2 3.2M14.1 14.1a3 3 0 01-4.2-4.2M2 2l20 20\"></path>",
+"edit": "<path d=\"M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z\"></path>",
 "award": "<circle cx=\"12\" cy=\"9\" r=\"6\"></circle><path d=\"M8.5 14L7 22l5-3 5 3-1.5-8\"></path>",
 "checksq": "<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"4\"></rect><path d=\"M8 12l3 3 5-6\"></path>",
 "bookopen": "<path d=\"M4 4h6a3 3 0 013 3v14a2 2 0 00-2-2H4z\"></path><path d=\"M20 4h-6a3 3 0 00-3 3\"></path><path d=\"M20 4v15h-7\"></path>",

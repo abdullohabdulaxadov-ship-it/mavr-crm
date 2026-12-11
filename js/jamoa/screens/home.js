@@ -39,7 +39,7 @@ async function cabHome() {
   const cab = store.cab;
   if (cab === 'admin') return adminHome();
   if (cab === 'rop') return ropHome();
-  if (cab === 'sales') return salesHome();
+  if (cab === 'sales') return (await import('./v3.js')).v3Home();
   if (cab === 'teacher') return teacherHome();
   if (cab === 'asst') return asstHome();
   if (cab === 'rec') return (await import('./twoSixV2.js')).recHome();
@@ -120,7 +120,8 @@ async function ropHome() {
 }
 
 // ── Sotuv menejeri ─────────────────────────────────────────────────────────
-async function salesHome() {
+// v3 dan oldingi sotuv bosh sahifasi (zaxira; v3.js yuklanmasa)
+export async function salesHome() {
   const me = myManagerId(); const L = allLeads().filter(l => !me || l.managerId === me);
   const all = mgrStats(); const s = all.find(m => m.id === me) || { deals: 0, sum: 0 }; const rank = all.findIndex(m => m.id === me) + 1;
   const plans = store.state.individualSalesPlans?.[me] || {}; const mk = monthKey();

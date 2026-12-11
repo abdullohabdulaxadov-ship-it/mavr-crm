@@ -7,6 +7,7 @@ const { randomBytes } = require('crypto');
 const TS = require('../../js/twoSix');
 const ROLE_MENU = require('../../js/roleMenu');
 const leadBoard = require('./leadBoard');
+const LEAD_STAGES = require('../../js/leadStagesV2');
 const sg = require('./studyGroups');
 
 const httpError = (status, message, code) => Object.assign(new Error(message), { status, code });
@@ -167,13 +168,13 @@ function rowFor(lead, ctx, opts) {
     return {
         id: lead.id, name: lead.name, phone: opts.showPhone ? lead.phone : maskPhone(lead.phone),
         school: lead.pmtInfo?.school || lead.school || lead.source || '', managerId: lead.managerId,
-        category: TS.categoryOf(lead), stage: TS.stageOf(lead), sheetStatus: lead.twoSixStatus || '',
+        category: TS.categoryOf(lead), language: lead.language || 'english', stage: TS.stageOf(lead), sheetStatus: lead.twoSixStatus || '',
         registeredAt: reg || '', confirmedAt: confirmed, waitDays: wait,
         test: lead.twoSixTest || null, cert: lead.twoSixCert || null,
         studentId: sid, paid: m ? m.paid : null, debt: m ? m.debt : null, months: m ? m.months : null,
         group: sub ? [sub.groupName, sub.schedule].filter(Boolean).join(' · ') : '', teacherId: sub ? sub.teacherId : '',
         faceRate: sub ? sub.rate : null, risk: sub ? sub.risk : false, subsidyBlocked: sub ? sub.blocked : false,
-        lastComment: (lead.comments || []).filter(c => c?.text).slice(-1)[0]?.text || '', updatedAt: lead.updatedAt,
+        cancelReason: LEAD_STAGES.cancelReasonOf(lead) || '', lastComment: (lead.comments || []).filter(c => c?.text).slice(-1)[0]?.text || '', updatedAt: lead.updatedAt,
     };
 }
 

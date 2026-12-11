@@ -63,7 +63,7 @@ test("menyular kanvas (D-B1, D-R1…R8) va topshiriq bo'yicha", () => {
     for (const banned of ['Qarzdorlar', 'Skriptlar', 'Bonuslar']) assert.ok(!MENU.itemsFor('sotuv').map(id => MENU.ITEMS[id].label).includes(banned));
     // Yon menyu — kanvas bilan aynan
     assert.deepEqual(labels('admin'), ['Bosh sahifa', 'Sotuv', 'Marketing', 'Guruhlar', "O'quvchilar", 'Dars jadvali', 'Akademik', 'Moliya', 'HR', 'Analitika', 'Mobil ilova']);
-    assert.deepEqual(labels('sotuv'), ['Bugun', 'Lidlarim', 'Reyting', 'Reja', "O'quvchilarim", 'Mening kabinetim']);
+    assert.deepEqual(labels('sotuv'), ['Bugun', 'Lidlarim', 'Jadval', 'Tashrif', 'Reyting', 'Mening kabinetim']);
     assert.deepEqual(labels('qabulxona'), ['Bugun', 'Kassa', 'Kitoblar', 'Lidlar (koʻrish)', 'Guruhlar', "O'quvchilar", 'Dars jadvali', 'Davomat', 'Mening kabinetim']);
     assert.deepEqual(labels('boshqaruvchi'), ['Bugun', 'Kassa', 'Kommunal', 'Xodimlar', 'Dars jadvali', 'Mening kabinetim']);
     assert.deepEqual(labels('tozalovchi'), ['Bugun', 'Mening kabinetim']);
@@ -73,10 +73,10 @@ test('Sozlamalar faqat admin; har rol uchun pastki panel', () => {
     for (const key of Object.keys(MENU.ROLES)) {
         assert.equal(MENU.desktopTabsFor(key).has('settings'), key === 'admin', key);
         assert.ok(MENU.JAMOA_TABS[key], key);
-        assert.equal(MENU.JAMOA_TABS[key].at(-1)[0], key === 'tozalovchi' ? 'Kabinet' : "Ko'proq"); // J2-CleanerHome: Bugun · Kabinet
+        assert.equal(MENU.JAMOA_TABS[key].at(-1)[0], key === 'tozalovchi' ? 'Kabinet' : key === 'sotuv' ? 'Profil' : "Ko'proq"); // J2-CleanerHome: Bugun · Kabinet; sotuv — v3 (N3-*)
     }
     const bar = key => MENU.JAMOA_TABS[key].map(t => t[0]).join('·');
-    assert.equal(bar('sotuv'), "Asosiy·Lidlar·2+6·Kabinet·Ko'proq");
+    assert.equal(bar('sotuv'), 'Asosiy·Sotuv·Jadval·Tashrif·Reyting·Profil');
     assert.equal(bar('rop'), "Asosiy·Lidlar·Jamoa·Kabinet·Ko'proq");
     assert.equal(bar('yordamchi'), "Bugun·Bronlar·Sertifikat·Kabinet·Ko'proq");
     assert.equal(bar('qabulxona'), "Bugun·Davomat·Kitob puli·Kassa·Ko'proq");
