@@ -10,6 +10,7 @@ const orphanDemo = require('../services/orphanStaffDemo');
 const loginDupes = require('../services/studentLoginDupes');
 const twoSixFlag = require('../services/twoSixFlagMigration');
 const studentDelete = require('../services/studentDelete');
+const atkazClose = require('../services/atkazClose');
 
 const r = express.Router();
 const adminOnly = (req, res, next) => (req.user?.role === 'admin' && req.user?.realRole !== 'administrator'
@@ -43,5 +44,8 @@ r.get('/student-login-dupes/preview', h('GET student-login-dupes preview', () =>
 // O'quvchini butunlay o'chirish (dublikat/xato yozuv): avval check, keyin ism bilan tasdiqlab apply
 r.get('/student-delete/:id/check', h('GET student-delete check', req => studentDelete.check(pool, req.params.id)));
 r.post('/student-delete/:id/apply', h('POST student-delete apply', req => studentDelete.remove(pool, req.params.id, req.body?.confirmName, req.user)));
+// «Atkaz qildi»: a'zolikni atkaz sanasi bilan yopish, hisoblarni bekor qilish, keyingi davomatni olib tashlash
+r.post('/atkaz-close/preview', h('POST atkaz-close preview', req => atkazClose.run(pool, req.body?.items, req.user, false)));
+r.post('/atkaz-close/apply', h('POST atkaz-close apply', req => atkazClose.run(pool, req.body?.items, req.user, true)));
 
 module.exports = r;
