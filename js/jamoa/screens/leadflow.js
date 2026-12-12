@@ -236,9 +236,9 @@ const SIFATSIZ = ["Noto'g'ri telefon raqami (mavjud emas)", 'Dublikat lid (bir o
 function failSale(l, st0 = 'muvaffaqiyatsiz-sotuv') {
   const ctxSt = { kind: st0 };
   const list = k => k === 'sifatsiz-lidlar' ? [...SIFATSIZ, l.language === 'pmt' ? 'Raqobatchilar ariza qoldirgan' : '21 yoshdan kichik arizachi'] : l.language === 'pmt' ? FAIL_PMT : ['english', 'german', 'korean'].includes(l.language) || l.language !== 'russian' ? FAIL_EN : FAIL_RU;
-  open(`${head(l, stLabel(st0))}<div class="seg" role="tablist"><button type="button" class="${st0 !== 'sifatsiz-lidlar' ? 'on' : ''}" data-kind="muvaffaqiyatsiz-sotuv">Muvaffaqiyatsiz</button><button type="button" class="${st0 === 'sifatsiz-lidlar' ? 'on' : ''}" data-kind="sifatsiz-lidlar">Sifatsiz lid</button></div><div data-rs></div>${foot()}`, ctx => {
+  open(`${head(l, stLabel(st0))}<div class="seg" role="tablist"><button type="button" class="${st0 !== 'sifatsiz-lidlar' ? 'on' : ''}" data-kind="muvaffaqiyatsiz-sotuv">Muvaffaqiyatsiz</button><button type="button" class="${st0 === 'sifatsiz-lidlar' ? 'on' : ''}" data-kind="sifatsiz-lidlar">Sifatsiz lid</button></div><div data-rsbox></div>${foot()}`, ctx => {
     const s = ctx.s; ctx.st = ctxSt;
-    const paint = () => { s.querySelector('[data-rs]').innerHTML = opts('rs', list(ctx.st.kind).map(x => [x, x])); ctx.st.rs = ''; wire(s, 'rs', ctx.st); };
+    const paint = () => { s.querySelector('[data-rsbox]').innerHTML = opts('rs', list(ctx.st.kind).map(x => [x, x])); ctx.st.rs = ''; wire(s, 'rs', ctx.st); };
     s.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => { ctx.st.kind = b.dataset.kind; s.querySelectorAll('[data-kind]').forEach(x => x.classList.toggle('on', x === b)); paint(); });
     paint();
     s.querySelector('[data-ok]').onclick = () => {
