@@ -114,6 +114,30 @@
                 data.permissions?.canManage === true, noteTabButton);
             const archiveButton = root.querySelector('[data-sp-archive]');
             if (archiveButton && archive) archiveButton.onclick = () => archive.open(studentId,data,archiveButton);
+            // Admin: o'quvchini butunlay o'chirish (dublikat/xato yozuv). Pul yoki guruh a'zoligi bo'lsa server rad etadi.
+            try {
+                const me = typeof globalThis.getCurrentUser === 'function' ? globalThis.getCurrentUser() : null;
+                const host = root.querySelector('[data-sp-archive],[data-sp-add],[data-sp-notes]')?.parentElement;
+                if (me?.role === 'admin' && me?.realRole !== 'administrator' && host && !host.querySelector('[data-sp-delete]')
+                    && typeof globalThis.apiFetch === 'function') {
+                    const del = document.createElement('button');
+                    del.type = 'button'; del.className = 'sp-primary'; del.dataset.spDelete = '';
+                    del.style.background = '#c62828'; del.textContent = 'O‘quvchini o‘chirish';
+                    del.onclick = async () => {
+                        const base = `/api/admin/migrations/student-delete/${encodeURIComponent(studentId)}`;
+                        try {
+                            const info = await globalThis.apiFetch(`${base}/check`);
+                            if (!info.canDelete) { globalThis.alert(info.reason || 'O‘chirib bo‘lmaydi'); return; }
+                            const typed = globalThis.prompt(`«${info.name}» butunlay o‘chiriladi (arxivga nusxa qoladi). Tasdiqlash uchun ismini aynan yozing:`);
+                            if (typed === null) return;
+                            await globalThis.apiFetch(`${base}/apply`, { method: 'POST', body: JSON.stringify({ confirmName: typed }) });
+                            globalThis.alert('O‘quvchi o‘chirildi');
+                            if (location.pathname.startsWith('/students/')) location.href = '/index.html'; else globalThis.location.reload();
+                        } catch (err) { globalThis.alert(err.message || 'O‘chirilmadi'); }
+                    };
+                    host.appendChild(del);
+                }
+            } catch (_) { /* tugma ixtiyoriy */ }
             if(archive)root.querySelectorAll('[data-sp-remove]').forEach(button=>{
                 button.onclick=()=>archive.open(studentId,data,button,{groupId:button.dataset.groupId,memberId:button.dataset.memberId});
             });

@@ -9,6 +9,7 @@ const staffLogins = require('../services/staffLogins');
 const orphanDemo = require('../services/orphanStaffDemo');
 const loginDupes = require('../services/studentLoginDupes');
 const twoSixFlag = require('../services/twoSixFlagMigration');
+const studentDelete = require('../services/studentDelete');
 
 const r = express.Router();
 const adminOnly = (req, res, next) => (req.user?.role === 'admin' && req.user?.realRole !== 'administrator'
@@ -38,5 +39,9 @@ r.post('/orphan-staff-demo/apply', h('POST orphan-staff-demo apply', req => orph
 
 // Student App: bir xil login kalitiga ega o'quvchilar (faqat ko'rsatish — apply yo'q)
 r.get('/student-login-dupes/preview', h('GET student-login-dupes preview', () => loginDupes.preview(pool)));
+
+// O'quvchini butunlay o'chirish (dublikat/xato yozuv): avval check, keyin ism bilan tasdiqlab apply
+r.get('/student-delete/:id/check', h('GET student-delete check', req => studentDelete.check(pool, req.params.id)));
+r.post('/student-delete/:id/apply', h('POST student-delete apply', req => studentDelete.remove(pool, req.params.id, req.body?.confirmName, req.user)));
 
 module.exports = r;
