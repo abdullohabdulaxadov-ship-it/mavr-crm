@@ -36146,7 +36146,7 @@ function renderLeaderboardSection() {
                     <tr>
                         <th style="width:48px">#</th>
                         <th>Menejer</th>
-                        <th style="text-align:right">Bitimlar</th>
+                        <th style="text-align:right">Sotuvlar</th>
                         <th style="text-align:right">Bajarildi</th>
                         <th style="text-align:right">Reja</th>
                         <th style="text-align:right">Daromad (10%)</th>
