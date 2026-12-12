@@ -173,6 +173,12 @@ const findLead = id => allLeads().find(l => l.id === id);
 route('/lead/:id', async ({ id }) => {
   const l = findLead(id);
   if (!l) return { html: backhead('Lid') + empty('Lid topilmadi yoki sizga tegishli emas'), nobar: true };
+  // v3 (2026-12-12): sotuv / ROP / admin — yangi lid kartasi (kanvas N3-Lid*)
+  { const V3 = await import('./leadsV3.js');
+    if (V3.useV3Leads()) return V3.leadV3(l, { onStage: x => stageSheet(x), saveComment: async text => {
+      const c = { id: 'c' + Date.now(), text, author: store.user.name, createdAt: new Date().toISOString() };
+      await saveLead(l.language, { ...l, comments: [...(l.comments || []), c] }); toast('Izoh saqlandi'); dispatchEvent(new HashChangeEvent('hashchange'));
+    } }); }
   const lang = l.language;
   const tel = String(l.phone || '').replace(/[^\d+]/g, '');
   const comments = (l.comments || []).slice().sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));

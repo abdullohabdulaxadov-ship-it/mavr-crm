@@ -227,6 +227,9 @@ function slimRow(r) {
         program: r.program || (r.two_six ? '2+6' : ''),
         direction: r.direction || '', // «Yo'nalish tanlandi»da belgilangan yo'nalish (kartada kurs yonida)
         paid: Number(String(r.paid_amount || '').replace(/[^0-9.]/g, '')) || 0, // «To'lov jarayonida»: qisman to'langan (0 — qarzdor)
+        // Jamoa App v3: eng yaqin ochiq eslatma (izohdagi reminderAt) va bosqichga o'tgan vaqt
+        reminderAt: (Array.isArray(comments) ? comments : []).filter(c => c && c.reminderAt && !c.done && !c.reminderDone).map(c => c.reminderAt).sort().pop() || '',
+        statusChangedAt: r.status_changed_at || '',
     };
 }
 
@@ -304,7 +307,7 @@ async function statusBoard(pool, user, query = {}) {
                    COALESCE(CASE WHEN extra_data->'pmtInfo'->>'institutionType' = 'none' THEN 'Maktabda o''qimaydi · ' || COALESCE(extra_data->'pmtInfo'->>'school', '') END,
                             NULLIF(extra_data->'pmtInfo'->>'schoolName', ''), NULLIF(extra_data->'schoolInfo'->>'name', ''),
                             NULLIF(extra_data->'pmtInfo'->>'school', ''), NULLIF(extra_data->>'school', '')) AS school_name,
-                   NULLIF(extra_data->>'program', '') AS program, NULLIF(extra_data->>'twoSixStatus', '') AS two_six, NULLIF(extra_data->'englishDirection'->>'direction', '') AS direction, NULLIF(extra_data->'paymentSurvey'->>'paidAmount', '') AS paid_amount,
+                   NULLIF(extra_data->>'program', '') AS program, NULLIF(extra_data->>'twoSixStatus', '') AS two_six, NULLIF(extra_data->'englishDirection'->>'direction', '') AS direction, NULLIF(extra_data->'paymentSurvey'->>'paidAmount', '') AS paid_amount, NULLIF(extra_data->>'statusChangedAt', '') AS status_changed_at,
                    ROW_NUMBER() OVER (PARTITION BY ${colSql} ORDER BY created_at DESC, id) AS rn
             FROM leads WHERE ${whereSql} AND ${colSql} = ANY($${n + 1})
         ) t WHERE rn > $${n + 2} AND rn <= $${n + 3} ORDER BY col, rn`, [...params, wanted, offset, offset + limit]);

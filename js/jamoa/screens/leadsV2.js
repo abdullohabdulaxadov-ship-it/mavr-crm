@@ -218,6 +218,8 @@ route('/leads/filter', async ({ q }) => {
 // ── Lidlar ro'yxati ─────────────────────────────────────────────────────────
 route('/leads', async ({ q }) => {
   if (!can('leads.view')) return { html: tophead('Lidlar') + empty("Lidlarni ko'rishga ruxsat yo'q", 'lock') };
+  // v3 (2026-12-12): sotuv / ROP / admin — yangi ixcham ro'yxat (desktop bilan bir xil birlashgan ustunlar)
+  { const V3 = await import('./leadsV3.js'); if (V3.useV3Leads()) return V3.leadsV3(); }
   const course = q.c !== undefined ? q.c : ST.DEFAULT_COURSE;
   const f = getF();
   // Bitta so'rov: barcha ustunlar sonlari + kurs sonlari; keyin tanlangan bosqich sahifasi
