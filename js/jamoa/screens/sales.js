@@ -281,49 +281,23 @@ route('/lead/:id/edit', async ({ id }) => {
 
 // ── Reyting ─────────────────────────────────────────────────────────────────
 route('/rating', async ({ q }) => {
-  const mk = monthKey(); const per = q.p || 'm'; const view = 'res'; // Bonus («Merralar») ko'rinishi olib tashlandi
-  const d0 = new Date(); const from = per === 'd' ? iso(d0) : per === 'w' ? iso(new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() - ((d0.getDay() + 6) % 7))) : '';
-  const by = q.s === 'sum' ? 'sum' : 'deals'; // kanvas J-SalesRating: «Aylanma ▾» — saralash mezoni
-  const st = mgrStats(mk, from).sort((a, b) => by === 'sum' ? (b.sum - a.sum || b.deals - a.deals) : (b.deals - a.deals || b.sum - a.sum || b.leads - a.leads));
-  const short = n => { const p = String(n || '').split(/\s+/); return p.length > 1 ? `${p[0]} ${p[1][0]}.` : p[0]; };
-  const top = st.slice(0, 3); const colors = ['#F59E0B', '#94A3B8', '#EA580C'];
-  const order = top.length === 3 ? [top[1], top[0], top[2]] : top;
-  const pod = order.map(m => { const place = top.indexOf(m); const h = [190, 150, 130][place];
-    return `<div style="flex:1;border-radius:22px 22px 14px 14px;padding:12px 6px;background:linear-gradient(180deg,${colors[place]}cc,${colors[place]}55);border:1px solid rgba(255,255,255,.28);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 14px 30px rgba(0,0,0,.25);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);color:#fff;display:flex;flex-direction:column;align-items:center;gap:5px;text-align:center;min-height:${h}px;justify-content:flex-end" class="rise"><div style="font-size:22px;line-height:1">${['🥇', '🥈', '🥉'][place]}</div>${avatar(m.name, 44, { src: m.avatar })}<div style="font-size:12.5px;font-weight:700;line-height:1.2">${esc(short(m.name))}</div><div style="font-size:11px;opacity:.9">${m.deals} ta sotuv · ${m.leads} lid</div></div>`; }).join('');
+  const R = await import('./ratingV3.js');
+  const mk = monthKey(); const per = q.p || 'm';
+  const d0 = new Date(); const today = iso(d0);
+  const from = per === 'd' ? today : per === 'w' ? iso(new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() - ((d0.getDay() + 6) % 7))) : '';
+  const by = q.s === 'sum' ? 'sum' : 'deals';
   const plans = store.state.individualSalesPlans || {};
   const goal = id => { const y = plans[id] || {}; const p = y[mk] || y[Object.keys(y).filter(k => /^\d{4}-\d{2}$/.test(k) && k <= mk).sort().pop()] || {}; const g = Number(p.dealsCount) || 0; return per === 'm' ? g : per === 'w' ? Math.ceil(g / 4) : Math.ceil(g / 26); };
-  const me = myManagerId();
-  const pctOf = m => { const g = goal(m.id); return g ? Math.min(999, Math.round(m.deals / g * 100)) : 0; };
-  const rowR = (m, i) => { const g = goal(m.id), pc = pctOf(m), mine = m.id === me; const medal = ['#F5C451', '#CBD5E1', '#F0A06A'][i];
-    return `<div style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:16px;${mine ? 'background:rgba(94,200,242,.18);border:1px solid rgba(94,200,242,.55)' : 'background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.10)'}">
-      <b style="width:24px;height:24px;border-radius:12px;flex:none;display:grid;place-items:center;font-size:12px;${medal ? `background:${medal};color:#16233B` : 'color:rgba(255,255,255,.7)'}">${i + 1}</b>
-      ${avatar(m.name, 34, { src: m.avatar })}
-      <div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;gap:8px"><span style="font-weight:700;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(short(m.name))}${mine ? ' · siz' : ''}</span><b style="font-size:13.5px;white-space:nowrap">${m.deals}<span style="opacity:.6;font-weight:600">/${g || '—'}</span></b></div>
-        <div style="height:6px;border-radius:3px;background:rgba(255,255,255,.12);margin-top:6px;overflow:hidden"><i style="display:block;height:100%;width:${Math.min(100, pc)}%;border-radius:3px;background:${pc >= 100 ? 'linear-gradient(90deg,#34D399,#A7F3D0)' : 'linear-gradient(90deg,#F5C451,#FDE68A)'}"></i></div></div>
-      <b style="width:42px;text-align:right;font-size:13px;color:${pc >= 100 ? '#6EE7B7' : '#FDE68A'}">${pc}%</b></div>`; };
-  const table = `<div style="display:grid;gap:8px">${st.map(rowR).join('') || `<div style="opacity:.7;text-align:center;padding:16px">Menejerlar yo'q</div>`}</div>`;
-  const myS = st.find(m => m.id === me); const myG = myS ? goal(me) : 0; const myPc = myS ? pctOf(myS) : 0; const myPlace = myS ? st.indexOf(myS) + 1 : 0;
-  const left = Math.max(0, myG - (myS?.deals || 0));
-  const motto = !myG ? 'Reja belgilanmagan' : left === 0 ? 'Reja bajarildi! Endi rekord sari 🚀' : myPc >= 70 ? `Marraga ${left} ta sotuv qoldi — oxirgi zarb!` : myPc >= 30 ? `Yana ${left} ta sotuv — siz uddalaysiz 💪` : `${left} ta sotuv sizni kutmoqda — bugundan boshlang!`;
-  const R = 46, CIR = 2 * Math.PI * R;
-  const heroMe = myS ? `<section style="border-radius:24px;padding:16px;display:flex;gap:14px;align-items:center;background:linear-gradient(135deg,rgba(39,81,159,.55),rgba(22,35,59,.55));border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 18px 40px rgba(0,0,0,.25)">
-      <svg width="104" height="104" viewBox="0 0 104 104" style="flex:none"><circle cx="52" cy="52" r="${R}" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="9"/><circle cx="52" cy="52" r="${R}" fill="none" stroke="url(#rg)" stroke-width="9" stroke-linecap="round" stroke-dasharray="${CIR}" stroke-dashoffset="${CIR * (1 - Math.min(100, myPc) / 100)}" transform="rotate(-90 52 52)"/><defs><linearGradient id="rg"><stop offset="0" stop-color="#F5C451"/><stop offset="1" stop-color="#5EC8F2"/></linearGradient></defs><text x="52" y="58" text-anchor="middle" font-size="22" font-weight="800" fill="#fff" font-family="Inter">${myPc}%</text></svg>
-      <div style="min-width:0"><div style="font-size:12px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:#9FD8F5">Mening natijam${myS.deals ? ` · ${myPlace}-o'rin` : ''}</div><div style="font-size:26px;font-weight:800;margin-top:2px">${myS.deals} <span style="font-size:15px;opacity:.7">/ ${myG || '—'} sotuv</span></div><div style="font-size:13px;margin-top:4px;color:#FDE68A;font-weight:600">${esc(motto)}</div></div></section>` : '';
-  const tr = await api('/api/leads/teams').catch(() => ({ teams: {} }));
-  const teams = Object.entries(tr.teams || {});
-  const anyDeal = st.some(m => m.deals > 0);
+  const tdy = Object.fromEntries(mgrStats(mk, today).map(m => [m.id, m.deals]));
+  const rows = mgrStats(mk, from).filter(m => m.id && (m.deals || goal(m.id) || m.leads)).map(m => ({ id: m.id, name: m.name, avatar: m.avatar || '', deals: m.deals || 0, sum: m.sum || 0, leads: m.leads || 0, goal: goal(m.id), today: tdy[m.id] || 0 }));
   const MN = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
-  const pseg = `<div class="g" style="display:flex;gap:2px;padding:4px;border-radius:13px">${[['d', 'Kunlik'], ['w', 'Haftalik'], ['m', 'Oylik']].map(([v, l]) => `<button type="button" data-p="${v}" style="padding:7px 10px;border-radius:10px;font-size:12px;font-weight:700;${per === v ? 'background:#16233B;color:#fff' : 'color:#33415C'}">${l}</button>`).join('')}</div>`;
-  const sec = (t, inner) => `<section style="border-radius:22px;padding:14px;background:rgba(14,24,44,.45);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:inset 0 1px 0 rgba(255,255,255,.18)">${t ? `<b class="h" style="font-size:15px;display:block;margin-bottom:8px">${esc(t)}</b>` : ''}${inner}</section>`;
-  const teamSec = teams.length ? sec('Jamoa', teams.map(([rop, ids]) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;box-sizing:content-box;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.1);font-size:13px"><span>${esc(mgrName(rop) || 'ROP')} jamoasi<div style="font-size:11.5px;color:rgba(255,255,255,.65)">${esc(ids.map(id => String(mgrName(id) || '').split(/\s+/)[0]).filter(Boolean).slice(0, 3).join(' · '))}</div></span><b style="white-space:nowrap">${ids.length} menejer</b></div>`).join('')) : '';
-  const html = `<div aria-hidden="true" style="position:fixed;inset:0;z-index:-1;background:#16233B url('/images/jamoa/v3/rating-bg.jpg') center bottom/cover no-repeat"></div><style>.rt-dark .sh .e{color:#9FD8F5!important}.rt-dark .sh h1{color:#fff!important}.rt-dark{color:#fff}.rt-dark .ib{color:#fff;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.2)}</style><div class="rt-dark" style="display:flex;flex-direction:column;gap:14px">${subhead(`Sotuv bo'limi · ${MN[d0.getMonth()]}`, 'Reyting', '')}${heroMe}
-    <div style="display:flex;gap:6px;align-items:center">${pseg}<button type="button" class="g" data-by style="flex:1;padding:10px 12px;border-radius:13px;font-size:12px;font-weight:700;color:#16233B;border:0;font-family:inherit;cursor:pointer">${by === 'sum' ? 'Aylanma' : 'Sotuvlar'} ▾</button></div>
-    ${anyDeal || st.some(m => goal(m.id)) ? `${top.length && anyDeal ? `<div style="display:flex;gap:8px;align-items:flex-end">${pod}</div>` : ''}${sec('', table)}`
-    : sec('', `<div style="text-align:center;padding:22px 8px"><div style="width:56px;height:56px;margin:0 auto 10px;border-radius:18px;background:rgba(245,196,81,.18);color:#F5C451;display:grid;place-items:center">${svg('trophy', 26)}</div><b style="font-size:15px">Hali sotuv yo'q</b><div style="font-size:12.5px;color:rgba(255,255,255,.75);margin-top:4px">Shu davrda birorta lid o'quvchiga aylantirilmagan. Birinchi sotuvdan keyin reyting shu yerda chiqadi.</div></div>`)}
-    ${teamSec}</div>`;
-  return { html, mount(el) { const nav = p => go('/rating?' + new URLSearchParams({ p: per, v: view, s: by, ...p }), true);
+  const daysLeft = new Date(d0.getFullYear(), d0.getMonth() + 1, 0).getDate() - d0.getDate() + 1;
+  const team = q.t || 'all';
+  const html = R.ratingHtml({ rows, me: myManagerId(), per, by, month: MN[d0.getMonth()], daysLeft, team });
+  return { html, mount(el) { const nav = p => go('/rating?' + new URLSearchParams({ p: per, s: by, t: team, ...p }), true);
+    el.querySelectorAll('[data-p]').forEach(b => b.onclick = () => nav({ p: b.dataset.p }));
+    el.querySelectorAll('[data-team]').forEach(b => b.onclick = () => nav({ t: b.dataset.team }));
     el.querySelector('[data-by]').onclick = () => sheet(`<h3>Saralash</h3>${[['deals', 'Sotuvlar soni'], ['sum', 'Aylanma (soʻm)']].map(([v, l]) => `<button type="button" class="opt ${v === by ? 'on' : ''}" data-sb="${v}"><span style="flex:1">${l}</span></button>`).join('')}`, { onMount: (s2, close) => s2.querySelectorAll('[data-sb]').forEach(b => b.onclick = () => { close(); nav({ s: b.dataset.sb }); }) });
-    el.querySelectorAll('[data-p]').forEach(b => b.onclick = () => nav({ p: b.dataset.p })); el.querySelectorAll('[data-v]').forEach(b => b.onclick = () => nav({ v: b.dataset.v }));
   } };
 });
 
