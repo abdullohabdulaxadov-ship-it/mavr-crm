@@ -220,7 +220,7 @@ route('/me', async () => {
     <section class="g" style="border-radius:20px;padding:6px 14px">
       ${mi('Maoshim', 'wallet', '#/me/maosh', r?.net != null ? `<b style="font-size:13px">${hidden() ? '•••' : fmt(r.net)}</b>` : '')}
       ${mi('Face ID davomatim', 'face', '#/me/davomat')}
-      ${mi('Rejam', 'trophy', '#/plan', n.pct != null ? `<span class="v3sub">${n.pct}%</span>` : '')}
+      ${store.cab === 'admin' ? '' : mi('Rejam', 'trophy', '#/plan', n.pct != null ? `<span class="v3sub">${n.pct}%</span>` : '')}
       ${mi('Statistika', 'chart', '#/leads/funnel', n.conv != null ? `<span class="v3sub">${String(n.conv).replace('.', ',')}%</span>` : '')}
       ${mi('Suhbat tahlili', 'svg:chat', '#/me', '<span class="pill" style="color:#4A5873;background:#EEF1F6">Tez kunda</span>', 'data-soon')}
       ${mi("O'quvchilarim", 'stud', '#/me/students')}</section>
