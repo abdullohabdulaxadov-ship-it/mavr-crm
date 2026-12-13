@@ -482,7 +482,7 @@ async function faceStats(pool, user, month = sg.todayTashkent().slice(0, 7)) {
 
 
 // ── 2+6 platforma (lc.2plus6.uz) — API yo'q: (a) qo'lda belgilash, (b) ommaviy import, (c) servis importi ──
-const PLATFORM_ROLES = new Set(['admin', 'qabulxona', 'sotuv']);
+const PLATFORM_ROLES = new Set(['admin', 'qabulxona', 'sotuv', 'rop']); // 2026-12-13: Face ID tasdiqlash — admin, boshqaruvchi, ROP
 const nameKey = v => String(v || '').toLowerCase().replace(/[ʻʼ'‘’`]/g, '').replace(/[^a-zа-яё0-9 ]/gi, ' ').split(/\s+/).filter(Boolean).sort().join(' ');
 function parseDay(v) {
     const t = String(v || '').trim();
@@ -510,7 +510,7 @@ async function insertMarks(pool, marks, source, actor) {
 }
 // (a) Platformada ko'rib, o'quvchi kartasi / oy jadvalida dars kunlarini belgilash
 async function platformMark(pool, user, body = {}) {
-    if (!PLATFORM_ROLES.has(roleKey(user))) throw httpError(403, "Platformadan belgilash: admin, qabulxona yoki sotuv menejeri");
+    if (!PLATFORM_ROLES.has(roleKey(user))) throw httpError(403, "Face ID tasdiqlash: admin, boshqaruvchi yoki ROP");
     const sid = String(body.studentId || '');
     const dates = [...new Set((Array.isArray(body.dates) ? body.dates : [body.date]).map(parseDay))];
     if (!dates.length || dates.some(d => !d)) throw httpError(400, "Sana noto'g'ri");

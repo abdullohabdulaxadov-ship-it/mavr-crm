@@ -39497,6 +39497,7 @@ function handleGroupAction(action, el) {
         case 'add-member': return openGroupAddMemberModal(v.groupId);
         case 'pin-group': return toggleStudyGroupPin(v.groupId);
         case 'toggle-archived': v.showArchived = !v.showArchived; return paintGroups();
+        case 'face-approve': return openFaceApproveModal();
         case 'att-legend': return openGroupPopover(el, [['x', '✓ Keldi'], ['y', '✕ Kelmadi'], ['z', 'K — Kechikdi'], ['w', '2+6: sariq ✓ — Face ID tasdiqlanmagan, ✓✓ — tasdiqlangan']]);
         case 'tab':
             v.tab = el.dataset.tab;
@@ -40140,7 +40141,13 @@ function renderGroupProfileHtmlV2() {
     const [my, mm] = month.split('-');
     const monthNav = v.tab === 'attendance' ? `<div style="display:flex;align-items:center;gap:4px;height:32px;padding:0 4px;border-radius:10px;${wbtn}"><button type="button" data-grp-action="att-month" data-delta="-1" aria-label="Oldingi oy" style="border:0;background:transparent;width:24px;height:24px;color:#1D3E7D;cursor:pointer">‹</button><b style="font-size:12.5px;color:#16233B;white-space:nowrap">${MON[Number(mm) - 1]} ${my}</b><button type="button" data-grp-action="att-month" data-delta="1" aria-label="Keyingi oy" style="border:0;background:transparent;width:24px;height:24px;color:#1D3E7D;cursor:pointer">›</button></div>` : '';
     const legend = v.tab === 'attendance' ? '<button type="button" data-grp-action="att-legend" aria-label="Belgilar izohi" title="Belgilar izohi" style="width:32px;height:32px;border-radius:10px;border:1px solid rgba(22,35,59,.10);background:#fff;color:#1D3E7D;font-size:14px;font-weight:700;cursor:pointer">?</button>' : '';
-    const tabsRow = `<div style="display:flex;align-items:center;gap:12px;padding:0 2px"><div class="g" role="tablist" style="display:flex;gap:2px;padding:4px;border-radius:14px">${tabBtn('attendance', 'Davomat')}${tabBtn('exams', 'Imtihonlar')}${tabBtn('history', 'Tarix')}</div><div style="margin-left:auto;display:flex;align-items:center;gap:10px">${legend}${monthNav}</div></div>`;
+    const attD = _groupAtt.key === `${group.id}|${month}` ? _groupAtt.data : null;
+    const faceSet = new Set((attD?.twoSix?.face || []).map(f => `${f.studentId}|${f.date}`));
+    const tsIds = new Set(attD?.twoSix?.studentIds || []);
+    const pendFace = (attD?.marks || []).filter(mk => tsIds.has(mk.studentId) && ['present', 'late'].includes(mk.status) && !faceSet.has(`${mk.studentId}|${mk.date}`));
+    _groupsView.pendFace = pendFace;
+    const faceBtn = v.tab === 'attendance' && tsIds.size && ['admin', 'rop', 'boshliq', 'boshqaruvchi'].includes(getCurrentUser()?.role) ? `<button type="button" data-grp-action="face-approve" style="height:32px;padding:0 12px;border-radius:10px;border:0;background:#16233B;color:#fff;font-size:12.5px;font-weight:700;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;cursor:pointer"><img src="images/v2/twosix-logo.png" alt="" style="height:10px;filter:brightness(0) invert(1)"> tasdiqlash${pendFace.length ? ` <span style="background:#fff;color:#16233B;border-radius:20px;padding:0 7px;font-size:11.5px">${pendFace.length}</span>` : ''}</button>` : '';
+    const tabsRow = `<div style="display:flex;align-items:center;gap:12px;padding:0 2px"><div class="g" role="tablist" style="display:flex;gap:2px;padding:4px;border-radius:14px">${tabBtn('attendance', 'Davomat')}${tabBtn('exams', 'Imtihonlar')}${tabBtn('history', 'Tarix')}</div><div style="margin-left:auto;display:flex;align-items:center;gap:10px">${legend}${faceBtn}${monthNav}</div></div>`;
     const sec = (inner, pad = '20px 22px') => `<section class="g grp-v2sec" style="border-radius: 24px; padding: ${pad}; min-width: 0">${inner}</section>`;
     let panel;
     if (v.tab === 'attendance') panel = sec(renderGroupAttendanceHtmlV2(v.detail), '14px 16px 16px');
@@ -40803,6 +40810,24 @@ const GRP_CELL = 'width:40px;height:26px;border-radius:8px;display:flex;align-it
 const GRP_IC_OK = '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
 const GRP_IC_OK2 = '<svg aria-hidden="true" width="20" height="14" viewBox="0 0 32 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12l5 5 9-10"/><path d="M14 16l1.5 1.5 9-10"/></svg>';
 const GRP_IC_X = '<svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+// D-G2w: 2+6 Face ID tasdiqlash — lc.2plus6.uz da tekshirib, qo'lda tasdiqlanadi (API yo'q)
+function openFaceApproveModal() {
+    const v = _groupsView; const list = v.pendFace || []; const members = v.detail?.members || [];
+    const by = new Map(); list.forEach(mk => { if (!by.has(mk.studentId)) by.set(mk.studentId, []); by.get(mk.studentId).push(mk.date); });
+    const name = sid => grpNameFL(members.find(m => m.studentId === sid)?.name || sid);
+    const MON3 = ['yan', 'fev', 'mar', 'apr', 'may', 'iyun', 'iyul', 'avg', 'sen', 'okt', 'noy', 'dek'];
+    const rows = [...by.entries()].map(([sid, dates]) => `<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid rgba(22,35,59,.06)"><b style="flex:1;font-size:13.5px;color:#16233B">${escapeHtml(name(sid))}</b><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${dates.sort().map(d => `<label style="display:inline-flex;align-items:center;gap:5px;padding:5px 9px;border-radius:10px;background:#FFF1CC;color:#8A5A00;font-size:12px;font-weight:700;cursor:pointer"><input type="checkbox" data-fa="${escapeHtml(sid)}|${d}" checked style="accent-color:#16233B">${Number(d.slice(8, 10))}-${MON3[Number(d.slice(5, 7)) - 1]}</label>`).join('')}</div></div>`).join('');
+    openModal('2+6 Face ID tasdiqlash', `<div style="display:grid;gap:12px"><div style="display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:rgba(22,35,59,.04);font-size:13px;color:#33415C"><span style="flex:1">2+6 platformasida (lc.2plus6.uz) Face ID o‘tganini tekshiring va shu yerda belgilang.</span><a href="https://lc.2plus6.uz" target="_blank" rel="noopener" style="height:32px;padding:0 12px;border-radius:10px;background:#fff;border:1px solid rgba(22,35,59,.1);display:inline-flex;align-items:center;font-weight:700;color:#1D3E7D;text-decoration:none">Platformani ochish ↗</a></div>${rows || '<p style="margin:0;color:#4A5873">Tasdiqlanmagan belgi yo‘q.</p>'}</div>`, rows ? '<button type="button" class="btn-primary-sm" id="faSave" style="background:#16233B">Tanlanganlarni tasdiqlash</button>' : '');
+    document.getElementById('faSave')?.addEventListener('click', async e => {
+        const pick = [...document.querySelectorAll('[data-fa]:checked')].map(i => i.dataset.fa.split('|'));
+        const per = new Map(); pick.forEach(([sid, d]) => { if (!per.has(sid)) per.set(sid, []); per.get(sid).push(d); });
+        e.currentTarget.disabled = true; const errs = [];
+        for (const [sid, dates] of per) { try { await apiFetch('/api/twosix/faceid/platform', { method: 'POST', body: JSON.stringify({ studentId: sid, dates }) }); } catch (x) { errs.push(`${name(sid)}: ${x.message}`); } }
+        closeModal(); showMiniToast(errs.length ? `Ba'zilari saqlanmadi: ${errs.join('; ')}` : 'Face ID tasdiqlandi ✓✓', errs.length ? 7000 : 2500);
+        _groupAtt.key = ''; paintGroups();
+    });
+}
+
 function renderGroupAttendanceHtmlV2(detail) {
     const group = detail.group;
     const month = groupAttMonth(detail);
