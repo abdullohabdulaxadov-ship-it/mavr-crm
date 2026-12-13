@@ -175,10 +175,16 @@
         if (!head || head.querySelector('.v2-title')) return;
         head.insertAdjacentHTML('afterbegin', '<div class="v2-title"><h1 id="v2PageTitle"></h1><p id="v2PageSub"></p></div>');
         const input = document.getElementById('globalSearch');
+        const acts = head.querySelector('.header-actions');
+        if (acts && input && !document.getElementById('v2LupaBtn')) {
+            acts.insertAdjacentHTML('afterbegin', '<button type="button" id="v2LupaBtn" class="v2-lupa-btn" aria-label="Qidiruv (Ctrl K)"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>');
+            document.getElementById('v2LupaBtn').onclick = () => { document.body.classList.add('v2-lupa-open'); input.focus(); };
+            input.addEventListener('blur', () => { if (!input.value) setTimeout(() => document.body.classList.remove('v2-lupa-open'), 150); });
+        }
         if (input) {
             input.placeholder = "Lid, o'quvchi, guruh qidirish";
             input.insertAdjacentHTML('afterend', '<kbd>Ctrl K</kbd>');
-            document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); input.focus(); } });
+            document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); document.body.classList.add('v2-lupa-open'); input.focus(); } });
             bindGlobalSearch(input);
         }
     }
@@ -281,6 +287,10 @@
         });
         document.querySelector('[data-v2-settings]')?.classList.toggle('active', tab === 'settings' || (tab === 'v2page' && ['bot', 'permissions'].includes(ctx.v2page)));
         window.V2Ops?.syncLock();
+        // Yangi dizayn: qulf belgisi faqat Bosh sahifada; qayta chizilgan sahifalarda qidiruv maydoni o'rniga lupa
+        document.body.classList.toggle('v2-home', tab === 'dashboard');
+        document.body.classList.toggle('v2-lupa', ['guruhlar'].includes(tab));
+        document.body.classList.remove('v2-lupa-open');
         if (tab === 'dashboard') setTitle(greeting(), `${dateLine()} · ${ROLE_VIEW[roleKey] || ''}`);
         else if (!['leads2', 'twosix', 'books2', 'v2page'].includes(tab)) setTitle(best ? (MENU.ITEMS[best].dlabel || MENU.ITEMS[best].label) : (tab === 'settings' ? 'Sozlamalar' : tab === 'profile' ? 'Mening kabinetim' : ''), '');
     }

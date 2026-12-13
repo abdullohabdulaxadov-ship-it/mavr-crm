@@ -103,6 +103,7 @@ function normalizeCourse(raw) {
         price: int(Math.round(Number(src.price)), 0, 100000000, 0),
         lessonsPerMonth: int(Number(src.lessonsPerMonth), 1, 31, 12),
         archived: Boolean(src.archived),
+        ...(opening ? { opening: true } : {}),
     };
 }
 
@@ -503,16 +504,18 @@ function normalizeGroupInput(input, settings, { strict = true, requireLink = tru
     const telegramLink = text(src.telegramLink, 200);
     if (telegramLink && !TELEGRAM_LINK_RE.test(telegramLink)) throw badRequest("Telegram havola https://t.me/... ko'rinishida bo'lishi kerak");
     assertNotServiceLink(telegramLink);
+    // D-G1n: ochilayotgan (to'planayotgan) guruh — ochilish sanasi «hali belgilanmagan» bo'lishi mumkin
+    const opening = Boolean(src.opening) && !startDate;
     if (strict) {
-        if (!telegramLink && requireLink) throw badRequest('Guruhning Telegram havolasini kiriting (majburiy)');
+        if (!telegramLink && requireLink && !opening) throw badRequest('Guruhning Telegram havolasini kiriting (majburiy)');
         if (!name) throw badRequest('Guruh nomini kiriting');
         if (!course) throw badRequest('Kursni tanlang');
         if (!teacherId) throw badRequest("O'qituvchini tanlang");
         if (!days) throw badRequest('Dars kunlarini tanlang');
         if (!weekdays.length) throw badRequest('Maxsus grafik uchun hafta kunlarini belgilang');
         if (!timeStart) throw badRequest('Darsning boshlanish vaqtini kiriting');
-        if (!startDate) throw badRequest('Guruh boshlanish sanasini kiriting');
-        if (!endDate) throw badRequest('Guruh tugash sanasini kiriting');
+        if (!startDate && !opening) throw badRequest('Guruh boshlanish sanasini kiriting');
+        if (!endDate && !opening) throw badRequest('Guruh tugash sanasini kiriting');
         if (endDate < startDate) throw badRequest('Tugash sanasi boshlanish sanasidan oldin bo\'lishi mumkin emas');
     }
     // Guruhning Telegram chat'i (bot qo'shilgan guruh) — o'quvchi ilovasida majburiy a'zolik uchun.
@@ -548,6 +551,7 @@ function normalizeGroupInput(input, settings, { strict = true, requireLink = tru
 
 function groupStatus(group, today = todayTashkent()) {
     if (group.archived) return 'finished';
+    if (group.opening) return 'upcoming';
     if (group.endDate && group.endDate < today) return 'finished';
     if (group.startDate && group.startDate > today) return 'upcoming';
     return 'active';
