@@ -129,7 +129,10 @@ async function scopeFor(pool, user) {
             `SELECT id FROM hr_employees WHERE login <> '' AND LOWER(login) = LOWER($1) LIMIT 1`, [String(user.email || '')]);
         const ropId = rows[0]?.id;
         const ids = ropId && Array.isArray(teams[ropId]) ? teams[ropId] : [];
-        return { managerIds: ids, includeUnassigned: true, key, ropId: ropId || null };
+        // So'rovnoma lidlari (biriktirilmagan): faqat tegishli jamoa ROP'i ko'radi — west: texnikumlar + 50-maktab, south: qolgan maktablar
+        let surveyTeam = '';
+        try { const sv = require('./surveyLeads'); if (ropId) { if (ropId === await sv.ropIdOf('west')) surveyTeam = 'west'; else if (ropId === await sv.ropIdOf('south')) surveyTeam = 'south'; } } catch { /* yo'q */ }
+        return { managerIds: ids, includeUnassigned: true, key, ropId: ropId || null, surveyTeam };
     }
     return { none: true, key };
 }
@@ -138,7 +141,7 @@ function leadInScope(scope, lead) {
     if (!scope || scope.none) return false;
     if (scope.all) return true;
     const m = String(lead?.managerId ?? lead?.manager_id ?? '');
-    if (!m) return Boolean(scope.includeUnassigned);
+    if (!m) return Boolean(scope.includeUnassigned) && (String(lead?.source || '') !== "So'rovnoma" || String(lead?.surveyTeam || '') === String(scope.surveyTeam || '-'));
     return scope.managerIds.includes(m);
 }
 
@@ -147,7 +150,12 @@ function scopeWhere(scope, params) {
     if (scope.none) return 'FALSE';
     params.push(scope.managerIds);
     const p = `$${params.length}`;
-    return scope.includeUnassigned ? `(manager_id = ANY(${p}) OR COALESCE(manager_id,'') = '')` : `manager_id = ANY(${p})`;
+    return scope.includeUnassigned ? `(manager_id = ANY(${p}) OR (COALESCE(manager_id,'') = '' AND ${surveyTeamSql(scope, params)}))` : `manager_id = ANY(${p})`;
+}
+// Biriktirilmagan so'rovnoma lidlari faqat o'z jamoasi ROP'iga
+function surveyTeamSql(scope, params) {
+    params.push(String(scope.surveyTeam || '-'));
+    return `(COALESCE(source,'') <> 'So''rovnoma' OR COALESCE(extra_data->>'surveyTeam','') = $${params.length})`;
 }
 
 // ── Doska ───────────────────────────────────────────────────────────────────
@@ -469,6 +477,7 @@ async function targetStats(pool, user, query = {}) {
 }
 
 module.exports = {
+    surveyTeamSql,
     migrate, board, funnel, targetStats, reasonLabel, scopeFor, leadInScope, buildFilters, TARGET_KIND_SQL, LINKED_SQL,
     getCancelReasons, setCancelReasons, getTeams, setTeams, stageCaseSql,
 };

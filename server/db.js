@@ -882,7 +882,9 @@ async function getLeadsDelta({ since = null, limit = 400, full = false, scope = 
     if (full && scope && !scope.all) {
         params.push(scope.managerIds || []);
         const p = `$${params.length}`;
-        where.push(scope.includeUnassigned ? `(manager_id = ANY(${p}) OR COALESCE(manager_id, '') = '')` : `manager_id = ANY(${p})`);
+        let un = "COALESCE(manager_id, '') = ''";
+        if (scope.includeUnassigned) { params.push(String(scope.surveyTeam || '-')); un += ` AND (COALESCE(source,'') <> 'So''rovnoma' OR COALESCE(extra_data->>'surveyTeam','') = $${params.length})`; }
+        where.push(scope.includeUnassigned ? `(manager_id = ANY(${p}) OR (${un}))` : `manager_id = ANY(${p})`);
     }
     params.push(lim + 1);
     const rows = await q(`SELECT *, updated_at::text AS _cursor_ts FROM leads WHERE ${where.join(' AND ')}

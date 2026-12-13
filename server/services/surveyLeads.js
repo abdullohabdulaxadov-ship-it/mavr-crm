@@ -29,11 +29,19 @@ function ensureSchema() {
             seq SERIAL PRIMARY KEY, ext_id TEXT UNIQUE NOT NULL, lead_id TEXT NOT NULL DEFAULT '', team TEXT NOT NULL DEFAULT '',
             summary TEXT NOT NULL DEFAULT '', group_id TEXT NOT NULL DEFAULT '', group_msg_id BIGINT,
             taken_by_tg BIGINT, taken_by_name TEXT NOT NULL DEFAULT '', taken_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`)
+            .then(() => backfillTeams())
             .catch(err => { ready = null; throw err; });
     }
     return ready;
 }
 
+// Jamoa: texnikumlar va 50-maktab — G'arbiy (west), qolgan maktablar — Janubiy (south)
+const TEAM_SQL = `CASE WHEN extra_data->'pmtInfo'->>'institutionType' = 'texnikum' OR extra_data->'pmtInfo'->>'school' = '50' THEN 'west' ELSE 'south' END`;
+async function backfillTeams() {
+    const r = await pool.query(`UPDATE leads SET extra_data = COALESCE(extra_data,'{}'::jsonb) || jsonb_build_object('surveyTeam', ${TEAM_SQL})
+        WHERE source = 'So''rovnoma' AND COALESCE(extra_data->>'surveyTeam','') = ''`);
+    if (r.rowCount) console.log(`[surveyLeads] jamoa belgilandi: ${r.rowCount} ta lid`);
+}
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 async function settings() {
@@ -136,6 +144,7 @@ async function importBatch(rows) {
         await applyPmt(ins.id, b.pmt);
         created++;
     }
+    await backfillTeams();
     return { ok: true, created, existed, skipped };
 }
 
@@ -146,7 +155,7 @@ async function intake(b) {
     if (!ext) return { ok: false, error: 'id yo\'q' };
     const dup = await pool.query('SELECT seq FROM survey_leads WHERE ext_id = $1', [ext]);
     if (dup.rows[0]) return { ok: true, duplicate: true, seq: dup.rows[0].seq };
-    const team = TEAMS[b.team] ? b.team : '';
+    const team = TEAMS[b.team] ? b.team : (b.pmt?.school === '50' || b.pmt?.institutionType === 'texnikum' ? 'west' : '');
     const [langCode, langLabel] = LANG[b.lang] || ['english', '🌐 Til tanlanmagan'];
     const name = String(b.name || 'So\'rovnoma lidi').trim().slice(0, 120);
     const phone = String(b.phone || '').trim().slice(0, 40);
@@ -160,6 +169,7 @@ async function intake(b) {
     if (prev) { res = { id: prev.id, duplicate: true }; await addComment(prev.id, `🔁 Botdan qayta ariza qoldirdi (o'qish niyati jiddiy)\n${note}`); }
     else res = await insertLead({ name, phone, language: langCode, source: "So'rovnoma", externalId: `survey:${ext}`, leadType: 'sorovnoma', note });
     await applyPmt(res.id, b.pmt);
+    await backfillTeams();
     const ownerId = prev?.manager_id ? String(prev.manager_id) : '';
     const summary = [
         `📍 ${esc(origin)}`,
