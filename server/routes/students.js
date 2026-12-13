@@ -102,6 +102,15 @@ function createStudentRouter({ authRequired, profiles, roster, trials, promotion
                 return r.json();
             }));
             // D-O2l: o'quvchiga yuborilgan Bot / Telegram / SMS xabarlar tarixi
+            router.put('/:id/manager',(req,res,next)=>['admin','boshqaruvchi','boshliq'].includes(req.user?.role)?next():res.status(403).json({error:'Ruxsat yo‘q'}),handle(async req=>{
+                const id=String(req.params.id||''), mid=req.body?.managerId==null?'':String(req.body.managerId);
+                if(!/^[A-Za-z0-9_-]{1,100}$/.test(id)||(mid&&!/^[A-Za-z0-9_-]{1,100}$/.test(mid))) throw Object.assign(new Error('ID noto‘g‘ri'),{status:400});
+                const { pool } = require('../db');
+                if(mid){ const { rows } = await pool.query('SELECT id FROM sales_managers WHERE id=$1',[mid]); if(!rows.length) throw Object.assign(new Error('Menejer topilmadi'),{status:404}); }
+                const { rowCount } = await pool.query(`UPDATE students SET extra_data = jsonb_set(COALESCE(extra_data,'{}'::jsonb),'{managerId}',to_jsonb($2::text),true) WHERE id=$1`,[id,mid]);
+                if(!rowCount) throw Object.assign(new Error('O‘quvchi topilmadi'),{status:404});
+                return { ok:true, managerId: mid||null };
+            }));
             router.get('/:id/messages',noteRole,handle(req=>{ if(!/^[A-Za-z0-9_-]{1,100}$/.test(req.params.id)) throw Object.assign(new Error('ID noto‘g‘ri'),{status:400}); return require('../services/studentMessageLog').list(req.params.id).then(items=>({items})); }));
             router.post('/:id/notes',noteRole,currentVersion,
                 handle(req=>notes.add(req.params.id,req.body,req.user,req.headers['idempotency-key'])));
