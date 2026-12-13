@@ -28,7 +28,10 @@ export async function loadClientVersion() {
 
 export class ApiError extends Error { constructor(msg, status, data) { super(msg); this.status = status; this.data = data; } }
 
+// O'zgartiruvchi so'rovlar hisoblagichi — qisqa keshlar shu orqali eskiradi
+export const apiMut = { n: 0 };
 export async function api(path, { method = 'GET', body, timeout = 20000, raw = false, headers: extra = {} } = {}) {
+  if (method !== 'GET') apiMut.n++;
   const headers = { 'Content-Type': 'application/json', ...extra };
   const t = token(); if (t) headers.Authorization = `Bearer ${t}`;
   if (clientVersion) headers['X-Client-Version'] = clientVersion;

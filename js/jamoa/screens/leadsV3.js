@@ -2,7 +2,10 @@
 // Desktop (js/leadsV2.js GROUPS) bilan bir xil birlashgan ustunlar: Yangi · Urinilmoqda · Tashrif · Qarorda · To'lov · Bekor,
 // har birida kichik filtr (Oldi/Olmadi …). Til — bayroqcha toggle. ROP/admin: «Biriktirilmagan», bosib turib tanlash,
 // menejerga biriktirish (bot xabari serverdagi botLiveFeed orqali avtomatik) va ommaviy bosqich.
-import { store, api, esc, toast, sheet, go, phoneMask } from '../core.js';
+import { store, api, apiMut, esc, toast, sheet, go, phoneMask } from '../core.js';
+// Lidlar doskasi so'rovlari 20 s keshlanadi (bosqich/til almashganda qayta yuklanmaydi); har qanday o'zgarishda kesh eskiradi
+const _bc = new Map();
+const boardApi = qs => { const k = qs + '|' + apiMut.n; const c = _bc.get(k); if (c && Date.now() - c.at < 20000) return c.p; const p = api('/api/leads/board?' + qs); p.catch(() => _bc.delete(k)); if (_bc.size > 40) _bc.clear(); _bc.set(k, { at: Date.now(), p }); return p; };
 import { svg, C, empty } from '../ui.js';
 
 const ST = window.MAVR_LEAD_STAGES;
@@ -135,10 +138,10 @@ const chipS = on => `height:36px;padding:0 12px;border-radius:18px;white-space:n
 export async function leadsV3() {
   const f = getF();
   const fCount = ['manager', 'source', 'type', 'reason'].filter(k => f[k]?.length).length + (f.from || f.to ? 1 : 0) + (f.q ? 1 : 0);
-  const data = await api('/api/leads/board?' + query());
+  const [data, unassigned] = await Promise.all([boardApi(query()),
+    isLead() ? boardApi(new URLSearchParams({ group: 'status', course: S.lang, limit: '1', manager: '-', meta: '0' }).toString()).then(r => (r.columns || []).reduce((a, c) => a + c.count, 0)).catch(() => 0) : 0]);
   const cols = display(data.columns || []);
   if (S.g !== 'unassigned' && !cols.some(c => c.id === S.g)) { S.g = cols[0]?.id || 'yangi-lidlar'; S.sub = ''; }
-  const unassigned = isLead() ? await api('/api/leads/board?' + new URLSearchParams({ group: 'status', course: S.lang, limit: '1', manager: '-', meta: '0' })).then(r => (r.columns || []).reduce((a, c) => a + c.count, 0)).catch(() => 0) : 0;
   const curCol = S.g === 'unassigned' ? { id: 'unassigned', items: (data.columns || []).flatMap(c => c.items), count: (data.columns || []).reduce((a, c) => a + c.count, 0), parts: [] } : cols.find(c => c.id === S.g) || cols[0];
   const part = curCol?.parts?.find(p => p.key === S.sub);
   const items = sortItems(part ? part.items : curCol?.items || []);
