@@ -912,7 +912,25 @@ async function setLessonDateOverrides(groupId, month, dates, actor, { client = n
     return client ? run(client) : tx(run);
 }
 
-async function deleteGroup(id, actor) {
+// 2026-12-13: guruh o'chirilmaydi — avval arxivga o'tadi; arxivdagini butunlay o'chirish faqat boshqaruvchi va rahbar
+async function deleteGroup(id, actor, user = null) {
+    const cur = await tx(async client => rowToGroup(await lockGroup(client, id)));
+    if (!cur.archived) {
+        return tx(async client => {
+            const row = await lockGroup(client, id);
+            const data = { ...(row.data || {}), archived: true, archivedAt: new Date().toISOString(), archivedBy: actor };
+            await client.query('UPDATE study_groups SET data = $2, updated_at = now() WHERE id = $1', [id, JSON.stringify(data)]);
+            await client.query(
+                `UPDATE study_group_members SET status = 'archived', end_date = COALESCE(end_date, $2::date),
+                    data = data || $3::jsonb, updated_at = now()
+                 WHERE group_id = $1 AND status <> 'archived'`,
+                [id, todayTashkent(), JSON.stringify({ removal: { reason: 'Guruh arxivlandi', by: actor, at: new Date().toISOString() } })]
+            );
+            await logEvent(client, { groupId: id, kind: 'group-archived', text: `Guruh arxivga o'tkazildi: ${data.name || ''}`, actor });
+            return { archived: true, salesChanges: [] };
+        });
+    }
+    if (user && !['admin', 'boshliq', 'boshqaruvchi'].includes(user.role)) throw badRequest("Arxivdagi guruhni faqat boshqaruvchi yoki rahbar butunlay o'chira oladi", 403);
     let inv = null;
     const out = await tx(async client => {
         const row = await lockGroup(client, id);
@@ -1140,6 +1158,9 @@ const twoSixFaceLockedFor = user => ['teacher', 'assistant', 'yordamchi'].includ
 // ── A'zolik amallari ──
 
 async function roomCapacityCheck(client, group, settings, force) {
+    // 2026-12-13: sig'im hech qachon qo'shishni to'smaydi (ekranda faqat «To'lgan» ko'rinadi)
+    return;
+    // eslint-disable-next-line no-unreachable
     const room = settings.rooms.find(r => r.id === group.roomId);
     if (!room?.capacity || force) return;
     const { rows: [c] } = await client.query(
