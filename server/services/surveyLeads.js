@@ -169,6 +169,7 @@ async function intake(b) {
         ...details.map(d => `• ${esc(d)}`),
         TEAMS[team] && `👥 ${esc(TEAMS[team].label)}`,
     ].filter(Boolean).join('\n');
+    const pub = summary.split('\n').filter(l => !l.startsWith('📞')).join('\n') + '\n📞 <i>Raqam «Men olaman» bosgan menejerga yuboriladi</i>';
     const rec = (await pool.query(`INSERT INTO survey_leads (ext_id, lead_id, team, summary) VALUES ($1,$2,$3,$4) RETURNING *`, [ext, res.id || '', team, summary])).rows[0];
     const gid = await groupId();
     if (ownerId) {
@@ -186,7 +187,7 @@ async function intake(b) {
         return { ok: true, seq: rec.seq, leadId: res.id, autoAssigned: who };
     }
     if (gid) {
-        const m = await tg.sendMessage(gid, `${head(rec)}\n${summary}`, { reply_markup: takeKeyboard(rec.seq) }).catch(err => { console.error('[surveyLeads] guruh:', err.message); return null; });
+        const m = await tg.sendMessage(gid, `${head(rec)}\n${pub}`, { reply_markup: takeKeyboard(rec.seq) }).catch(err => { console.error('[surveyLeads] guruh:', err.message); return null; });
         if (m?.message_id) await pool.query('UPDATE survey_leads SET group_id=$1, group_msg_id=$2 WHERE seq=$3', [gid, m.message_id, rec.seq]);
     }
     console.log(`[surveyLeads] #${rec.seq} team=${team || '-'} lead=${res.id} guruh=${gid ? 'ha' : 'YO\'Q'}`);
@@ -229,7 +230,10 @@ async function handleTake(query, botUser) {
         } catch (err) { console.error('[surveyLeads] CRM biriktirish:', err.message); }
     }
     const time = new Date().toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tashkent' });
-    if (rec.group_id && rec.group_msg_id) await tg.editMessageText(rec.group_id, rec.group_msg_id, `${head(rec)}\n${rec.summary}\n\n✅ <b>${esc(who)}</b> oldi · ${time}`).catch(() => {});
+    const pubT = rec.summary.split('\n').filter(l => !l.startsWith('📞')).join('\n');
+    if (rec.group_id && rec.group_msg_id) await tg.editMessageText(rec.group_id, rec.group_msg_id, `${head(rec)}\n${pubT}\n\n✅ <b>${esc(who)}</b> oldi · ${time}`).catch(() => {});
+    // Menejerga shaxsan — to'liq ma'lumot (raqam, Telegram)
+    await tg.sendMessage(query.from.id, `✅ <b>Siz oldingiz — so'rovnoma lidi</b>\n${rec.summary}\n\nMijozga ismingiz va raqamingiz yuborildi — tezroq qo'ng'iroq qiling.`).catch(() => {});
     notifyClient(rec.ext_id, botUser.employee_id);
     await tg.answerCallbackQuery(query.id, '✅ Lid sizga biriktirildi. CRM\'da ko\'rinadi. Mijozga sizning ismingiz va raqamingiz yuborildi.');
     return null;
