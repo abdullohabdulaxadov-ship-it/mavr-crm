@@ -482,3 +482,9 @@ body.v2:not(.v2-home) #lockAdminBtn { display: none !important; }
 body.v2.v2-lupa .v2-lupa-btn { display: flex; width: 44px; height: 44px; border-radius: 14px; align-items: center; justify-content: center; color: #16233B; border: 1px solid rgba(255,255,255,.7); background: rgba(255,255,255,.55); backdrop-filter: blur(22px) saturate(170%); -webkit-backdrop-filter: blur(22px) saturate(170%); box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 4px 14px rgba(22,35,59,.06); cursor: pointer; }
 body.v2.v2-lupa:not(.v2-lupa-open) .top-header .search-box { display: none !important; }
 body.v2.v2-lupa.v2-lupa-open .v2-lupa-btn { display: none; }
+
+/* D-G2c: sarlavha bir qatorda — ‹ Guruhlar · Guruh tafsilotlari · ko'rsatkichlar */
+.v2-title.v2-title-row { display: flex; align-items: center; gap: 12px; }
+.v2-title.v2-title-row h1 { font-size: 26px; white-space: nowrap; }
+.v2-title.v2-title-row p { display: none; }
+.v2-title.v2-title-row #v2TitleExtra { display: contents; }

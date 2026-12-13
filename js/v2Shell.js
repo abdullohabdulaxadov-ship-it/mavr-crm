@@ -249,10 +249,14 @@
     const dateLine = () => { const d = new Date(); return `${WD[d.getDay()]}, ${d.getDate()}-${MONTHS[d.getMonth()]}`; };
     const ROLE_VIEW = { admin: "rahbariyat ko'rinishi", rop: "ROP ko'rinishi", sotuv: 'sotuv menejeri', qabulxona: 'qabulxona', ustoz: "o'qituvchi", yordamchi: 'yordamchi ustoz', boshqaruvchi: 'boshqaruvchi', hr: 'HR', target: 'targetolog', tozalovchi: 'tozalovchi' };
 
-    function setTitle(title, sub) {
+    function setTitle(title, sub, extraHtml = '') {
         const t = document.getElementById('v2PageTitle'), s = document.getElementById('v2PageSub');
         if (t) t.textContent = title || '';
         if (s) s.textContent = sub || '';
+        // Sarlavha yonidagi qo'shimcha (masalan «‹ Guruhlar» va guruh ko'rsatkichlari — D-G2c)
+        let x = document.getElementById('v2TitleExtra');
+        if (!x && t) { t.insertAdjacentHTML('afterend', '<div id="v2TitleExtra"></div>'); x = document.getElementById('v2TitleExtra'); }
+        if (x) { x.innerHTML = extraHtml || ''; t?.parentElement?.classList.toggle('v2-title-row', !!extraHtml); }
     }
 
     function go(itemId) {

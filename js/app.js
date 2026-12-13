@@ -39497,6 +39497,7 @@ function handleGroupAction(action, el) {
         case 'add-member': return openGroupAddMemberModal(v.groupId);
         case 'pin-group': return toggleStudyGroupPin(v.groupId);
         case 'toggle-archived': v.showArchived = !v.showArchived; return paintGroups();
+        case 'att-legend': return openGroupPopover(el, [['x', '✓ Keldi'], ['y', '✕ Kelmadi'], ['z', 'K — Kechikdi'], ['w', '2+6: sariq ✓ — Face ID tasdiqlanmagan, ✓✓ — tasdiqlangan']]);
         case 'tab':
             v.tab = el.dataset.tab;
             // davomatda qoldirishlar belgilangan bo'lsa — tarix / izohlar yangilanadi
@@ -40115,53 +40116,41 @@ function renderGroupProfileHtmlV2() {
     const activeCount = live.filter(m => m.status === 'active').length;
     const canManage = canManageStudyGroups();
     const memberName = sid => members.find(m => m.studentId === sid)?.name || '';
-    const SUB = { grades: 'baholar va imtihonlar', history: "Kim nima qildi — o'zgarmas tarix", materials: 'onlayn darslar va materiallar', discounts: 'chegirmali narxlar', exams: 'imtihonlar', notes: 'izohlar' };
-    const teacher = groupTeacherName(group.teacherId) || "O'qituvchi tanlanmagan";
-    window.MavrShell?.setTitle(`${group.name} · ${course?.name || 'Kurs tanlanmagan'}`, v.tab === 'attendance' ? `${teacher} · ${groupDaysLabel(group)} ${group.timeStart || ''} · ${activeCount} o'quvchi` : `${teacher} · ${SUB[v.tab] || ''}`);
+    if (!['attendance', 'exams', 'history'].includes(v.tab)) v.tab = 'attendance';
     const month = groupAttMonth(v.detail);
     const att = _groupAtt.key === `${group.id}|${month}` ? _groupAtt.data : null;
     const att2 = att ? (att.marks || []).filter(mk => mk.date <= (att.today || groupToday()) && !(att.offDays || []).includes(mk.date)) : [];
     const attPct = att2.length ? `${Math.round(att2.filter(mk => mk.status === 'present' || mk.status === 'late').length / att2.length * 100)}%` : '—';
     const debtors = live.filter(m => m.hasLedger && Number(m.balance) < 0).length;
-    const MON = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
-    const kpi = (l, val, sub, img, d, col = '#27519F') => `<div class="g rise" style="position: relative; border-radius: 22px; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow: hidden">${img ? `<img src="images/v2/${img}" alt="" class="fl" style="position: absolute; right: 12px; top: 10px; width: 54px; height: 54px; animation-delay: -${d}s">` : ''}<span style="font-size: 12px; font-weight: 600; color: #4A5873; text-transform: uppercase; letter-spacing: .04em; padding-right: 56px">${escapeHtml(l)}</span><span class="h" style="font-size: 28px; font-weight: 700; color: #16233B">${escapeHtml(val)}</span><span style="font-size: 12.5px; color: ${col}; font-weight: 600">${escapeHtml(sub)}</span></div>`;
+    const MON = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
     const cap = room?.capacity || 0;
-    // «Ilovada» — Student App'ga ulangan faol o'quvchilar (appLinked / appLastSeen / login; ilovada tanlangan avatar ham belgi)
-    const localStu = new Map((getItem(STORAGE_KEYS.students, []) || []).map(s => [s.id, s]));
-    const appCount = localStu.size ? live.filter(m => m.status === 'active').filter(m => { const s = localStu.get(m.studentId) || {}; return s.appLinked || s.appLastSeen || s.studentAppLogin || (m.avatarUrl && !/^\/images\/students\//.test(m.avatarUrl)); }).length : null;
-    const kpis = `<div style="display: grid; grid-template-columns: repeat(5,1fr); gap: 12px">
-        ${kpi('Narx', course?.price ? Number(course.price).toLocaleString('ru-RU').replace(/,/g, ' ') : '—', (group.tags || []).includes('2+6') ? '2+6 tarifi' : 'oylik', '', 0)}
-        ${kpi("O'quvchilar", `${activeCount}${cap ? '/' + cap : ''}`, "sig'im", 'cap.png', 1)}
-        ${kpi(`Davomat · ${MON[Number(month.slice(5, 7)) - 1] || ''}`, attPct, 'kelgan / dars', 'calendar.png', 1)}
-        ${kpi('Qarzdorlar', String(debtors), 'kassa jurnali', 'wallet.png', 4, '#B42318')}
-        ${kpi('Ilovada', `${appCount === null ? '—' : appCount}/${activeCount}`, 'Student App', 'phone.png', 17)}
-    </div>`;
-    const TABS = [['attendance', 'Davomat'], ['grades', 'Baholash'], ['materials', 'Materiallar'], ['discounts', 'Chegirmalar'], ['exams', 'Imtihonlar'], ['history', 'Tarix'], ['notes', 'Izohlar']];
-    const tabs = `<div class="g" role="tablist" style="display: flex; gap: 4px; padding: 5px; border-radius: 16px; align-self: flex-start; flex-wrap: wrap; flex: 0 1 auto; min-width: 0">${TABS.map(([id, label]) => `<button type="button" role="tab" aria-selected="${v.tab === id}" data-grp-action="tab" data-tab="${id}" style="height: 36px; padding: 0 14px; border-radius: 12px; border: 0; display: flex; align-items: center; gap: 6px; font-size: 13.5px; ${v.tab === id ? 'font-weight: 700; background: #16233B; color: #FFFFFF' : 'font-weight: 500; background: transparent; color: #33415C'}">${label}</button>`).join('')}</div>`;
-    const acts = v.tab !== 'attendance' ? '' : `<span style="margin-left: auto"></span>
-        ${group.telegramLink ? `<a href="${escapeHtml(group.telegramLink)}" target="_blank" rel="noopener" title="${escapeHtml(group.name)} Telegram guruhiga o'tish" style="display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px 5px 5px; border-radius: 999px; background: rgba(34,158,217,0.10); color: #0B6FA4; font-size: 12.5px; font-weight: 700; text-decoration: none"><span style="width: 22px; height: 22px; border-radius: 11px; background: #229ED9; color: #fff; display: inline-flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.5 3.5 2.8 10.7c-1.3.5-1.3 1.2-.2 1.6l4.8 1.5 1.8 5.6c.2.6.4.8.9.8.4 0 .6-.2.8-.4l2.4-2.3 4.9 3.6c.9.5 1.5.2 1.8-.8L23.4 5c.3-1.3-.5-1.9-1.9-1.5z"/></svg></span>${escapeHtml(group.name)} Telegram guruhi</a>` : `<span style="font-size: 12.5px; font-weight: 700; color: #B42318">Telegram havola yo'q</span>`}
-        <button type="button" class="g" data-grp-action="copy-tg" style="height: 44px; padding: 0 16px; border-radius: 14px; font-weight: 600; font-size: 14px; color: #16233B; display: flex; align-items: center; gap: 8px">Havolani nusxalash</button>
-        ${canManage ? `<button type="button" data-grp-action="add-member" style="flex-shrink: 0; height: 44px; padding: 0 18px; border-radius: 14px; border: 0; background: #27519F; color: #FFFFFF; font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 8px; box-shadow: 0 8px 18px rgba(39,81,159,0.28)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>O'quvchi qo'shish</button>` : ''}`;
+    const localStu = new Map((getItem(STORAGE_KEYS.students, []) || []).map(st => [st.id, st]));
+    const appCount = live.filter(m => m.status === 'active').filter(m => { const st = localStu.get(m.studentId) || {}; return st.appLinked || st.appLastSeen || st.studentAppLogin || (m.avatarUrl && !/^\/images\/students\//.test(m.avatarUrl)); }).length;
+    const hStat = (k, val, red) => `<div style="display:flex;flex-direction:column;gap:1px;padding:0 18px;border-left:1px solid rgba(22,35,59,.08)"><span style="font-size:10.5px;font-weight:700;color:#8A97AE;letter-spacing:.05em">${k}</span><b class="h" style="font-size:18px;color:${red ? '#C24141' : '#16233B'};white-space:nowrap">${val}</b></div>`;
+    const headExtra = `<a href="#" data-grp-action="back" style="order:-1;height:36px;padding:0 12px;border-radius:12px;background:#fff;border:1px solid rgba(22,35,59,.08);font-size:13px;color:#1D3E7D;font-weight:600;text-decoration:none;display:inline-flex;align-items:center;flex:none">‹ Guruhlar</a><span style="margin-left:14px;padding-left:4px;border-left:1px solid rgba(22,35,59,.12);display:flex">${hStat("O'QUVCHILAR", `${activeCount}${cap ? '/' + cap : ''}`)}${hStat('DAVOMAT', attPct)}${hStat('QARZDOR', `${debtors} ta`, debtors > 0)}${hStat('ILOVADA', `${appCount}/${activeCount}`)}</span>`;
+    window.MavrShell?.setTitle('Guruh tafsilotlari', '', headExtra);
+    const lang = grpLangOf(group);
+    const days = { toq: 'Toq kunlari', juft: 'Juft kunlari', daily: 'Har kuni' }[group.days] || groupDaysLabel(group);
+    const wbtn = 'background:#fff;border:1px solid rgba(22,35,59,.08);box-shadow:0 2px 8px rgba(22,35,59,.06)';
+    const meta = `<div style="display:flex;align-items:center"><span style="display:flex;align-items:center;gap:10px"><b class="h" style="font-size:22px;color:#16233B">${escapeHtml(group.name)}</b>${grpFlagDot(lang)}${group.level ? `<span style="font-size:11.5px;font-weight:700;color:#1D3E7D;background:#E6EEFB;padding:3px 9px;border-radius:8px;white-space:nowrap">${escapeHtml(group.level)}</span>` : ''}<span style="display:flex;align-items:center;gap:12px;font-size:13px;color:#4A5873;white-space:nowrap">${grpTeacherChip(group.teacherId)}<span>${escapeHtml(lang === 'pmt' ? 'PMT' : course?.name || '')}</span><span>${escapeHtml(days)} · <b style="color:#16233B">${escapeHtml(groupTimeLabel(group, true))}</b></span>${room ? `<b style="color:#1D3E7D">${escapeHtml(room.name)}</b>` : ''}</span></span>
+<div style="margin-left:auto;display:flex;gap:8px;align-items:center">${group.telegramLink ? `<a href="${escapeHtml(group.telegramLink)}" target="_blank" rel="noopener" style="height:36px;padding:0 13px;border-radius:12px;${wbtn};font-size:12.5px;font-weight:600;color:#33415C;display:inline-flex;align-items:center;gap:7px;text-decoration:none"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="#27A7E7"><path d="M21.5 3.6L2.9 10.8c-1.3.5-1.3 1.2-.2 1.5l4.8 1.5 1.8 5.6c.2.6.1.9.8.9.5 0 .7-.2 1-.5l2.3-2.2 4.8 3.5c.9.5 1.5.2 1.7-.8l3.1-14.7c.3-1.3-.5-1.9-1.5-1.5zM8.9 13.5l9.6-6c.5-.3.9-.1.5.2l-8 7.3-.3 3.3z"/></svg>Chat</a>` : ''}${canManage ? `<button type="button" data-grp-action="sms-group" aria-label="Xabar yuborish" style="width:36px;height:36px;border-radius:12px;${wbtn};color:#1D3E7D;display:flex;align-items:center;justify-content:center;cursor:pointer"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H8l-4 4z"/></svg></button><button type="button" data-grp-action="add-member" style="height:36px;padding:0 14px;border-radius:12px;border:0;background:#16233B;color:#fff;font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer">+ O'quvchi qo'shish</button>` : ''}<button type="button" data-grp-menu="${escapeHtml(group.id)}" aria-label="Amallar" style="width:36px;height:36px;border-radius:12px;background:#fff;border:1px solid rgba(22,35,59,.08);color:#4A5873;display:flex;align-items:center;justify-content:center;cursor:pointer">${GRP_DOTS}</button></div></div>`;
+    const tabBtn = (id, l) => `<button type="button" role="tab" aria-selected="${v.tab === id}" data-grp-action="tab" data-tab="${id}" style="height:36px;padding:0 15px;border-radius:11px;border:0;font-size:13px;cursor:pointer;${v.tab === id ? 'font-weight:700;background:#16233B;color:#fff' : 'font-weight:500;background:transparent;color:#33415C'}">${l}</button>`;
+    const [my, mm] = month.split('-');
+    const monthNav = v.tab === 'attendance' ? `<div style="display:flex;align-items:center;gap:4px;height:32px;padding:0 4px;border-radius:10px;${wbtn}"><button type="button" data-grp-action="att-month" data-delta="-1" aria-label="Oldingi oy" style="border:0;background:transparent;width:24px;height:24px;color:#1D3E7D;cursor:pointer">‹</button><b style="font-size:12.5px;color:#16233B;white-space:nowrap">${MON[Number(mm) - 1]} ${my}</b><button type="button" data-grp-action="att-month" data-delta="1" aria-label="Keyingi oy" style="border:0;background:transparent;width:24px;height:24px;color:#1D3E7D;cursor:pointer">›</button></div>` : '';
+    const legend = v.tab === 'attendance' ? '<button type="button" data-grp-action="att-legend" aria-label="Belgilar izohi" title="Belgilar izohi" style="width:32px;height:32px;border-radius:10px;border:1px solid rgba(22,35,59,.10);background:#fff;color:#1D3E7D;font-size:14px;font-weight:700;cursor:pointer">?</button>' : '';
+    const tabsRow = `<div style="display:flex;align-items:center;gap:12px;padding:0 2px"><div class="g" role="tablist" style="display:flex;gap:2px;padding:4px;border-radius:14px">${tabBtn('attendance', 'Davomat')}${tabBtn('exams', 'Imtihonlar')}${tabBtn('history', 'Tarix')}</div><div style="margin-left:auto;display:flex;align-items:center;gap:10px">${legend}${monthNav}</div></div>`;
     const sec = (inner, pad = '20px 22px') => `<section class="g grp-v2sec" style="border-radius: 24px; padding: ${pad}; min-width: 0">${inner}</section>`;
     let panel;
-    if (v.tab === 'attendance') {
-        panel = sec(renderGroupAttendanceHtmlV2(v.detail), '18px 18px');
-    } else if (v.tab === 'grades') {
-        panel = `<div style="display: grid; grid-template-columns: 1.4fr 1fr; gap: 14px">${sec(renderGroupGradesHtmlV2(v.detail), '16px 18px')}${sec(renderGroupExamsCardV2(v.detail))}</div>${sec(renderGroupMaterialsCardV2(v.detail))}`;
-    } else if (v.tab === 'history') {
-        const h2 = t => `<div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px"><h2 class="h" style="margin: 0; font-size: 18px">${t}</h2></div>`;
-        panel = `<div style="display: grid; grid-template-columns: 1.4fr 1fr; gap: 14px; align-items: start">${sec(h2('Tarix') + renderGroupHistoryHtml(events, memberName))}${sec(renderGroupDiscountsHtml(v.detail).replace('Chegirmali narx', 'Chegirmalar / maxsus narx'))}</div>`;
-    } else {
-        panel = sec(v.tab === 'materials' ? renderGroupMaterialsHtml(v.detail) : v.tab === 'exams' ? renderGroupExamsHtml(v.detail) : v.tab === 'discounts' ? renderGroupDiscountsHtml(v.detail) : renderGroupNotesHtml(events, memberName));
-    }
-    // Eski funksional bloklar (o'quvchilar ro'yxati va ⋮ amallari, pasport, eslatmalar) — har bir tabda, kanvas ostida
+    if (v.tab === 'attendance') panel = sec(renderGroupAttendanceHtmlV2(v.detail), '18px 18px');
+    else if (v.tab === 'exams') panel = `<section class="g" style="border-radius:24px;padding:60px 20px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center"><img src="images/v2/medal.png" alt="" style="width:96px;height:96px;object-fit:contain" onerror="this.remove()"><span style="font-size:12px;font-weight:800;letter-spacing:.14em;color:#3568C4">TEZ KUNDA</span><h2 class="h" style="margin:0;font-size:22px;color:#16233B">Imtihonlar</h2><p style="margin:0;font-size:13.5px;color:#4A5873;max-width:380px">Har 6 darsdan keyingi imtihon natijalari shu yerda ko‘rinadi.</p></section>`;
+    else panel = sec(renderGroupHistoryHtml(events, memberName));
     let extra = '';
-    {
+    if (v.tab === 'attendance') {
         const old = renderGroupProfileHtml();
-        const a = old.indexOf('<div class="grp-profile-grid">'); const b = old.indexOf('<div class="grp-tabs"');
-        if (a >= 0 && b > a) extra = `<div class="grp-wrap grp-v2-extra"><button type="button" class="btn-ghost grp-back" data-grp-action="back">← Guruhlar</button>${old.slice(a, b)}</div>`;
+        const a2 = old.indexOf('<div class="grp-profile-grid">'); const b2 = old.indexOf('<div class="grp-tabs"');
+        if (a2 >= 0 && b2 > a2) extra = `<div class="grp-wrap grp-v2-extra">${old.slice(a2, b2)}</div>`;
     }
-    return `<div class="grp-v2" style="display: flex; flex-direction: column; gap: 14px">${v.tab === 'attendance' ? kpis : ''}<div style="display: flex; gap: 10px; align-items: center">${tabs}${acts}</div>${panel}${extra}</div>`;
+    return `<div class="grp-v2" style="display:flex;flex-direction:column;gap:14px">${meta}${tabsRow}${panel}${extra}</div>`;
 }
 
 function renderGroupHistoryHtml(events, memberName) {
