@@ -535,4 +535,19 @@ router.get('/sheet-lead/status', sheetSecretRequired, async (_req, res) => {
     res.json({ ok: true, targets: await metaSheetLeads.targets(), botChats: rows });
 });
 
+// ── So'rovnoma botlari → CRM/«Sotuv bo'limi» (Men olaman, jamoalar bo'yicha) ──
+const surveyLeads = require('../services/surveyLeads');
+function surveySecretRequired(req, res, next) {
+    const want = process.env.SURVEY_LEADS_SECRET || '';
+    if (want && String(req.headers['x-survey-secret'] || '') === want) return next();
+    return res.status(401).json({ error: 'kalit' });
+}
+router.post('/survey-lead', surveySecretRequired, async (req, res) => {
+    try { res.json(await surveyLeads.intake(req.body || {})); }
+    catch (err) { console.error('POST /api/meta/survey-lead', err); res.status(500).json({ ok: false, error: err.message }); }
+});
+router.get('/survey-lead/status', surveySecretRequired, async (_req, res) => {
+    res.json({ ok: true, groupId: await surveyLeads.groupId(), rops: { west: await surveyLeads.ropIdOf('west'), south: await surveyLeads.ropIdOf('south') } });
+});
+
 module.exports = router;
