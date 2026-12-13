@@ -39016,6 +39016,7 @@ function groupToday() {
 
 function groupStatusOf(group, today = groupToday()) {
     if (group.archived) return 'finished';
+    if (group.opening) return 'upcoming';
     if (group.endDate && group.endDate < today) return 'finished';
     if (group.startDate && group.startDate > today) return 'upcoming';
     return 'active';
@@ -39202,7 +39203,7 @@ function paintGroups() {
     else {
         _groupsView.mode = 'list';
         root.innerHTML = document.body.classList.contains('v2') ? renderGroupsListHtmlV2() : renderGroupsListHtml();
-        if (document.body.classList.contains('v2')) window.MavrShell?.setTitle('Guruhlar', `${GROUP_STATUS_LABELS[_groupsView.status] || 'Barcha'} guruhlar`);
+        if (document.body.classList.contains('v2')) window.MavrShell?.setTitle('Guruhlar', `${_groupsData.groups.length} ta guruh`);
     }
     if (focusSearch) {
         const input = root.querySelector('[data-grp-filter="q"]');
@@ -39325,7 +39326,7 @@ function renderGroupsListHtmlV2() {
         : `<button type="button" data-grp-action="search" aria-label="Qidirish" style="${GRP_PILLBTN};width:34px;display:flex;align-items:center;justify-content:center"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>`;
     const gear = canManage ? `<button type="button" data-grp-action="more" aria-label="Kurslar va xonalar" style="${GRP_PILLBTN};width:34px;display:flex;align-items:center;justify-content:center"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>`
         : (getCurrentUser()?.role === 'teacher' ? `<button type="button" data-grp-action="teachers-report" style="${GRP_PILLBTN};padding:0 12px;font-size:13px;font-weight:600">Dars soatlari</button>` : '');
-    const toolbar = `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div class="g" role="tablist" style="display:flex;gap:4px;padding:4px;border-radius:14px">${tab('active', 'Mavjud')}${tab('upcoming', 'Ochilayotgan')}${tab('all', 'Hammasi')}</div>${canManage ? '<button type="button" data-grp-action="create" style="height:34px;padding:0 14px;border-radius:12px;border:0;background:#16233B;color:#fff;font-size:13px;font-weight:700">+ Guruh ochish</button>' : ''}${gear}<div style="margin-left:auto;display:flex;gap:6px">${search}${teacherSel}<button type="button" data-grp-lang="pmt" aria-pressed="${v.lang === 'pmt'}" aria-label="PMT guruhlari" style="${GRP_PILLBTN};padding:0 14px;font-size:13px;font-weight:800;letter-spacing:.03em;${v.lang === 'pmt' ? 'background:#16233B;color:#fff' : ''}">PMT</button>${langBtn('english')}${langBtn('german')}${langBtn('korean')}</div></div>`;
+    const toolbar = `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div class="g" role="tablist" style="display:flex;gap:4px;padding:4px;border-radius:14px">${tab('active', 'Mavjud')}${tab('upcoming', 'Ochilayotgan')}${tab('all', 'Hammasi')}</div>${canManage ? '<button type="button" data-grp-action="create" style="height:34px;padding:0 14px;border-radius:12px;border:0;background:#16233B;color:#fff;font-size:13px;font-weight:700">+ Guruh ochish</button>' : ''}${gear}<div style="margin-left:auto;display:flex;gap:6px">${v.q ? search : ''}${teacherSel}<button type="button" data-grp-lang="pmt" aria-pressed="${v.lang === 'pmt'}" aria-label="PMT guruhlari" style="${GRP_PILLBTN};padding:0 14px;font-size:13px;font-weight:800;letter-spacing:.03em;${v.lang === 'pmt' ? 'background:#16233B;color:#fff' : ''}">PMT</button>${langBtn('english')}${langBtn('german')}${langBtn('korean')}</div></div>`;
     const menuBtn = g => `<button type="button" data-grp-menu="${escapeHtml(g.id)}" aria-label="Amallar" style="width:30px;height:30px;border-radius:10px;border:0;background:transparent;color:#4A5873;display:flex;align-items:center;justify-content:center">${GRP_DOTS}</button>`;
     const nameCell = g => `<span style="display:flex;align-items:center;gap:8px"><b class="h" style="font-size:15px;color:${groupStatusOf(g) === 'upcoming' ? '#16233B' : '#1D3E7D'}">${escapeHtml(g.name)}</b>${grpFlagDot(grpLangOf(g))}${groupPinned(g) ? '<span title="Mahkamlangan" style="font-size:11px">📌</span>' : ''}</span>`;
     const courseName = g => escapeHtml(grpLangOf(g) === 'pmt' ? 'PMT' : String(groupCourse(g)?.name || '—'));
@@ -39355,12 +39356,12 @@ ${nameCell(g)}<span>${courseName(g)}</span>${grpLevelPill(g)}${grpTeacherChip(g.
 <span style="display:flex;flex-direction:column">${when}</span>
 ${menuBtn(g)}</div>`;
     };
-    const head = cols => `<div style="display:grid;grid-template-columns:${cols};gap:12px;padding:0 16px 4px;font-size:11px;font-weight:700;color:#8A97AE;letter-spacing:.06em">`;
+    const head = cols => `<div style="display:grid;grid-template-columns:${cols};gap:12px;padding:0 16px 4px;position:sticky;top:-16px;z-index:1;background:inherit;font-size:11px;font-weight:700;color:#8A97AE;letter-spacing:.06em">`;
     let body;
     const empty = `<div style="padding:18px 16px;color:#4A5873;font-size:13px">${groups.length ? 'Filtrga mos guruh topilmadi.' : "Hozircha guruh yo'q."}</div>`;
     if (v.status === 'upcoming') body = `${head(OCOLS)}<span>GURUH</span><span>KURS</span><span>DARAJA</span><span>USTOZ</span><span>KUNLAR · VAQT</span><span>XONA</span><span>YOZILGANLAR</span><span>OCHILISH</span><span></span></div>${list.map(openingRow).join('') || empty}`;
     else body = `${head(COLS)}<span>GURUH</span><span>KURS</span><span>DARAJA</span><span>USTOZ</span><span>KUNLAR · VAQT</span><span>XONA</span><span>O'QUVCHILAR</span><span>CHAT</span><span></span></div>${list.map(g => groupStatusOf(g) === 'upcoming' ? openingRow(g) : activeRow(g)).join('') || empty}`;
-    return `<div style="display:flex;flex-direction:column;gap:14px">${toolbar}<section class="g" style="border-radius:24px;padding:16px 16px 18px;display:flex;flex-direction:column;gap:8px">${body}</section></div>`;
+    return `<div style="display:flex;flex-direction:column;gap:14px;height:calc(100vh - 118px);min-height:420px">${toolbar}<section class="g" style="border-radius:24px;padding:16px 16px 18px;display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain">${body}</section></div>`;
 }
 
 // ── Hodisalar ──
@@ -39587,25 +39588,35 @@ async function openStudyGroupForm(groupId, preset = {}) {
     const g3 = !existing && document.body.classList.contains('v2');
     const g3f = (label, ctl) => `<label style="display: grid; gap: 5px; font-size: 12.5px; font-weight: 600; min-width: 0">${label}${ctl}</label>`;
     const g3c = 'height: 44px; border-radius: 12px; border: 1px solid rgba(22,35,59,0.14); padding: 0 12px; font-size: 14px; background: #FFFFFF; color: #16233B; width: 100%; min-width: 0; box-sizing: border-box; font-weight: 400';
-    if (g3) openModal('Guruh ochish', `<form class="grp-form grp-g3" id="grpForm" autocomplete="off" style="display: grid; gap: 14px">
-            <div style="display: flex; justify-content: space-between"><div><h2 class="h" style="margin: 0; font-size: 21px">Guruh ochish</h2><div style="font-size: 13px; color: #4A5873; margin-top: 4px">Faqat boʻsh sinf xonasi va vaqt taklif qilinadi</div></div><button type="button" aria-label="Yopish" data-g3-close style="width: 36px; height: 36px; border: 0; border-radius: 12px; background: rgba(22,35,59,0.06); color: #16233B; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
-            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px">
-                ${g3f('Nomi', `<input name="name" maxlength="40" value="${escapeHtml(g.name)}" placeholder="A-4" style="${g3c}">`)}
-                ${g3f('Kurs', `<select name="courseId" style="${g3c}"><option value="">— Tanlang —</option>${courses.map(c => `<option value="${escapeHtml(c.id)}" data-lang="${escapeHtml(c.lang)}"${c.id === g.courseId ? ' selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}</select>`)}
-                ${g3f('Ustoz', `<select name="teacherId" style="${g3c}">${teacherOpts(course?.lang, g.teacherId)}</select>`)}
-                ${g3f('Kunlar', `<select name="days" style="${g3c}">${GROUP_DAYS_OPTIONS.map(([id, label]) => `<option value="${id}"${id === g.days ? ' selected' : ''}>${({ toq: 'Du-Chor-Ju', juft: 'Se-Pay-Sha', daily: 'Har kuni', custom: 'Maxsus grafik' })[id] || label}</option>`).join('')}</select>`)}
-                ${g3f('Vaqt', `<input type="time" name="timeStart" value="${escapeHtml(g.timeStart)}" list="grpG3Slots" style="${g3c}"><datalist id="grpG3Slots">${['09:00', '10:30', '14:00', '15:30', '17:00'].map(t => `<option value="${t}">`).join('')}</datalist>`)}
-                ${g3f('Davomiyligi', `<select name="duration" style="${g3c}">${GROUP_DURATIONS.map(n => `<option value="${n}"${n === Number(g.duration || GROUP_DEFAULT_DURATION) ? ' selected' : ''}>${n} daq</option>`).join('')}</select>`)}
-                ${g3f('Xona (faqat sinf xonalari)', `<select name="roomId" data-room-select style="${g3c}">${roomOptions({ ...g, id: '' })}</select>`)}
-                ${g3f('Boshlanish', `<input type="date" name="startDate" value="${escapeHtml(g.startDate || '')}" style="${g3c}">`)}
-                ${g3f('Sigʻim', `<input data-g3-cap readonly value="" style="${g3c}">`)}
+    const g1nLab = t => `<div style="font-size:12px;font-weight:600;color:#4A5873;margin-bottom:6px">${t}</div>`;
+    const g1nC = 'height:42px;border-radius:12px;border:1px solid rgba(22,35,59,.12);background:#fff;padding:0 14px;font-size:14px;color:#16233B;width:100%;box-sizing:border-box;font-family:inherit';
+    const g1nF = (t, ctl) => `<label style="display:block;min-width:0">${g1nLab(t)}${ctl}</label>`;
+    const g1nWd = GROUP_DAYS_WEEKDAYS[g.days] || g.weekdays || [];
+    const g1nDays = [[1, 'Du'], [2, 'Se'], [3, 'Cho'], [4, 'Pa'], [5, 'Ju'], [6, 'Sha'], [7, 'Ya']].map(([n, l]) => `<label data-g1n-day style="width:40px;height:36px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;cursor:pointer;${g1nWd.includes(n) ? 'background:#16233B;color:#fff' : 'background:rgba(22,35,59,.05);color:#33415C'}"><input type="checkbox" name="weekday" value="${n}"${g1nWd.includes(n) ? ' checked' : ''} style="display:none">${l}</label>`).join('');
+    const g1nSeg = (on, val, l) => `<button type="button" data-g1n-date="${val}" style="padding:7px 14px;border-radius:9px;border:0;font-size:13px;font-family:inherit;cursor:pointer;${on ? 'background:#fff;font-weight:700;color:#16233B;box-shadow:0 1px 4px rgba(22,35,59,.1)' : 'background:transparent;color:#33415C'}">${l}</button>`;
+    if (g3) openModal('Guruh ochish', `<form class="grp-form grp-g3" id="grpForm" autocomplete="off" style="display:block">
+            <div style="display:flex;align-items:center"><h2 class="h" style="margin:0;font-size:22px;flex:1">Guruh ochish</h2><button type="button" data-g3-close aria-label="Yopish" style="border:0;background:transparent;font-size:20px;color:#4A5873;cursor:pointer">×</button></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:20px">
+                ${g1nF('Kurs', `<select name="courseId" style="${g1nC}"><option value="">— Tanlang —</option>${courses.map(c => `<option value="${escapeHtml(c.id)}" data-lang="${escapeHtml(c.lang)}"${c.id === g.courseId ? ' selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}</select>`)}
+                ${g1nF('Daraja', `<input name="level" maxlength="30" list="grpLevels" value="${escapeHtml(g.level || '')}" placeholder="Boshlang‘ich" style="${g1nC}"><datalist id="grpLevels">${["Boshlang'ich", 'Elementary', 'Pre-Intermediate', 'Intermediate', 'Upper-Intermediate', 'IELTS'].map(x => `<option value="${x}">`).join('')}</datalist>`)}
+                ${g1nF('Guruh nomi', `<input name="name" maxlength="40" value="${escapeHtml(g.name)}" placeholder="A11" style="${g1nC}">`)}
+                ${g1nF('Ustoz', `<select name="teacherId" style="${g1nC}">${teacherOpts(course?.lang, g.teacherId)}</select>`)}
             </div>
-            <div class="form-group grp-weekdays" data-weekdays hidden><label>Hafta kunlari</label><div>${GROUP_WEEKDAYS.map(([n, label]) => `<label class="grp-chip-check"><input type="checkbox" name="weekday" value="${n}"> ${label}</label>`).join('')}</div></div>
-            ${g3f('Telegram guruh havolasi *', `<div style="display: flex; align-items: center; gap: 10px; height: 46px; border-radius: 12px; border: 1px solid rgba(34,158,217,.5); padding: 0 12px; background: #FFFFFF"><span style="width: 22px; height: 22px; border-radius: 11px; background: #229ED9; color: #fff; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.5 3.5 2.8 10.7c-1.3.5-1.3 1.2-.2 1.6l4.8 1.5 1.8 5.6c.2.6.4.8.9.8.4 0 .6-.2.8-.4l2.4-2.3 4.9 3.6c.9.5 1.5.2 1.8-.8L23.4 5c.3-1.3-.5-1.9-1.9-1.5z"/></svg></span><input name="telegramLink" required placeholder="https://t.me/+[havola]" value="${escapeHtml(g.telegramLink || '')}" style="flex: 1; min-width: 0; border: 0; outline: 0; font-size: 14px; background: transparent; color: #16233B"><span data-g3-tg style="font-size: 12px; font-weight: 700; white-space: nowrap"></span></div>`)}
-            <input type="hidden" name="secondTeacherId" value=""><input type="hidden" name="tags" value=""><input type="hidden" name="endDate" value="${escapeHtml(g.endDate || '')}">
-            <div data-g3-ok style="padding: 12px; border-radius: 14px; background: rgba(21,128,61,0.08); color: #15803D; font-size: 13px"></div>
-            <p class="grp-form-warning" data-room-warning hidden></p>
-            <div style="display: flex; justify-content: flex-end; gap: 10px"><button type="button" class="g" data-g3-close style="height: 44px; padding: 0 16px; border-radius: 14px; font-weight: 600; font-size: 14px; color: #16233B; display: flex; align-items: center; gap: 8px; border: 0">Bekor</button><button type="button" id="grpFormSave" style="height: 44px; padding: 0 18px; border-radius: 14px; border: 0; background: #27519F; color: #FFFFFF; font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 8px; box-shadow: 0 8px 18px rgba(39,81,159,0.28)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>Guruh ochish</button></div>
+            <div style="margin-top:14px">${g1nLab('Dars kunlari')}<div style="display:flex;gap:6px">${g1nDays}</div><input type="hidden" name="days" value="${escapeHtml(g.days || 'toq')}"></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-top:14px">
+                ${g1nF('Boshlanish vaqti', `<input type="time" name="timeStart" value="${escapeHtml(g.timeStart)}" list="grpG3Slots" style="${g1nC}"><datalist id="grpG3Slots">${['09:00', '10:30', '14:00', '15:30', '17:00'].map(t => `<option value="${t}">`).join('')}</datalist>`)}
+                ${g1nF('Davomiyligi', `<select name="duration" style="${g1nC}">${GROUP_DURATIONS.map(n => `<option value="${n}"${n === Number(g.duration || GROUP_DEFAULT_DURATION) ? ' selected' : ''}>${n} daqiqa</option>`).join('')}</select>`)}
+                ${g1nF('Xona', `<select name="roomId" data-room-select style="${g1nC}">${roomOptions({ ...g, id: '' })}</select>`)}
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px;align-items:end">
+                <div>${g1nLab('Ochilish sanasi')}<div style="display:flex;gap:4px;padding:4px;border-radius:12px;background:rgba(22,35,59,.05);width:max-content" data-g1n-seg>${g1nSeg(true, 'none', 'Hali belgilanmagan')}${g1nSeg(false, 'pick', 'Sana tanlash')}</div><input type="date" name="startDate" value="" hidden style="${g1nC};margin-top:8px"></div>
+                ${g1nF("O‘quvchilar soni (maqsad)", `<input type="number" name="target" min="1" max="200" value="${escapeHtml(g.target || 12)}" style="${g1nC}">`)}
+            </div>
+            <div style="margin-top:14px">${g1nF('Telegram guruh havolasi', `<input name="telegramLink" value="${escapeHtml(g.telegramLink || '')}" placeholder="t.me/+..." style="${g1nC}">`)}</div>
+            <div class="form-group grp-weekdays" data-weekdays hidden></div>
+            <input type="hidden" name="secondTeacherId" value=""><input type="hidden" name="tags" value=""><input type="hidden" name="endDate" value="">
+            <p class="grp-form-warning" data-room-warning hidden style="margin:12px 0 0"></p>
+            <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:24px"><button type="button" data-g3-close style="height:42px;padding:0 18px;border-radius:12px;border:1px solid rgba(22,35,59,.12);background:#fff;font-size:14px;font-weight:600;color:#16233B;cursor:pointer;font-family:inherit">Bekor qilish</button><button type="button" id="grpFormSave" style="height:42px;padding:0 22px;border-radius:12px;border:0;background:#16233B;color:#fff;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit">Saqlash</button></div>
         </form>`, '', { g3: true });
     if (g3) { document.body.classList.add('g3-open'); window.MavrShell?.setTitle('Guruhlar', 'Yangi guruh'); }
     else openModal(existing ? 'Guruhni tahrirlash' : 'Yangi guruh',
@@ -39670,6 +39681,7 @@ async function openStudyGroupForm(groupId, preset = {}) {
             // Ro'yxat yuklanmagan bo'lsa maydon yuborilmaydi — serverdagi bog'lanish o'zgarmaydi
             ...(form.querySelector('[data-tgchat]')?.dataset.loaded ? { telegramChatId: String(f.get('telegramChatId') || '') } : {}),
             archived: f.get('archived') === 'on',
+            ...(g3 ? { level: String(f.get('level') || '').trim(), target: Number(f.get('target')) || null, opening: !f.get('startDate') } : {}),
         };
     };
     const refresh = () => {
@@ -39770,19 +39782,20 @@ async function openStudyGroupForm(groupId, preset = {}) {
     }
     if (g3) {
         form.querySelectorAll('[data-g3-close]').forEach(b => b.addEventListener('click', () => closeModal()));
-        const okBox = form.querySelector('[data-g3-ok]');
-        const g3upd = () => {
-            const d = read(); const room = groupRoom(d); const conflict = groupRoomConflict(d);
-            form.querySelector('[data-g3-cap]').value = room?.capacity || '';
-            const tg = form.querySelector('[data-g3-tg]'); const okTg = /^https?:\/\/(t\.me|telegram\.me)\/.+/i.test(d.telegramLink);
-            tg.textContent = d.telegramLink ? (okTg ? '✓ tekshirildi' : 't.me havola emas') : ''; tg.style.color = okTg ? '#15803D' : '#B42318';
-            const tBusy = d.teacherId && d.timeStart && (_groupsData.groups || []).some(x => (x.teacherId === d.teacherId || x.secondTeacherId === d.teacherId) && groupRoomConflict({ ...d, roomId: 'z' }, [{ ...x, roomId: 'z' }]));
-            const free = (_groupsData.settings.rooms || []).filter(r => !groupRoomConflict({ ...d, roomId: r.id })).map(r => (r.name || '').replace(/\D+/g, '') || r.name);
-            const tName = (groupTeacherName(d.teacherId) || '').split(' ')[0];
-            okBox.style.background = conflict || tBusy ? 'rgba(180,35,24,0.08)' : 'rgba(21,128,61,0.08)'; okBox.style.color = conflict || tBusy ? '#B42318' : '#15803D';
-            okBox.textContent = [room && d.timeStart ? `${conflict ? '✕' : '✓'} ${room.name} ${groupDaysLabel(d)} ${d.timeStart} da ${conflict ? 'band' : 'boʻsh'}` : '', tName && d.timeStart ? `${tBusy ? '✕' : '✓'} ${tName} bu vaqtda ${tBusy ? 'band' : 'boʻsh'}` : '', `xonalar: ${free.join(', ') || '—'}`, 'vaqtlar: 09:00, 10:30, 14:00, 15:30, 17:00'].filter(Boolean).join(' · ');
+        const syncDays = () => {
+            const wd = [...form.querySelectorAll('[name="weekday"]:checked')].map(i => Number(i.value)).sort();
+            const key = wd.join(',');
+            form.elements.days.value = key === '1,3,5' ? 'toq' : key === '2,4,6' ? 'juft' : key === '1,2,3,4,5,6' || key === '1,2,3,4,5,6,7' ? 'daily' : 'custom';
+            form.querySelectorAll('[data-g1n-day]').forEach(l => { const on = l.querySelector('input').checked; l.style.background = on ? '#16233B' : 'rgba(22,35,59,.05)'; l.style.color = on ? '#fff' : '#33415C'; });
         };
-        form.addEventListener('change', g3upd); form.addEventListener('input', g3upd); g3upd();
+        form.querySelectorAll('[data-g1n-day] input').forEach(i => i.addEventListener('change', syncDays));
+        form.querySelectorAll('[data-g1n-date]').forEach(b => b.addEventListener('click', () => {
+            const pick = b.dataset.g1nDate === 'pick';
+            form.querySelectorAll('[data-g1n-date]').forEach(x => { const on = x === b; x.style.background = on ? '#fff' : 'transparent'; x.style.fontWeight = on ? '700' : '400'; x.style.color = on ? '#16233B' : '#33415C'; x.style.boxShadow = on ? '0 1px 4px rgba(22,35,59,.1)' : 'none'; });
+            const inp = form.elements.startDate; inp.hidden = !pick; if (!pick) inp.value = ''; else { inp.value = inp.value || today; inp.focus(); }
+            inp.dispatchEvent(new Event('change', { bubbles: true }));
+        }));
+        syncDays();
     }
 
     const save = async (force = false) => {
@@ -39792,7 +39805,9 @@ async function openStudyGroupForm(groupId, preset = {}) {
         if (!data.teacherId) return showMiniToast("O'qituvchini tanlang", 2500);
         if (data.days === 'custom' && !data.weekdays.length) return showMiniToast('Hafta kunlarini belgilang', 2500);
         if (!data.timeStart) return showMiniToast('Darsning boshlanish vaqtini kiriting', 2500);
-        if (!data.startDate || !data.endDate) return showMiniToast('Boshlanish va tugash sanasini kiriting', 2500);
+        if (g3 && data.telegramLink && !/^https?:\/\//i.test(data.telegramLink)) data.telegramLink = `https://${data.telegramLink.replace(/^\/+/, '')}`;
+        if (g3 && data.startDate && !data.endDate) { const [y, m, d] = data.startDate.split('-'); data.endDate = `${Number(y) + 1}-${m}-${d}`; }
+        if (!g3 && (!data.startDate || !data.endDate)) return showMiniToast('Boshlanish va tugash sanasini kiriting', 2500);
         const eff = groupScheduleEffective(form, existing, data, today);
         if (eff.changed && !eff.from) return showMiniToast('«Qaysi sanadan?» sanasini tanlang', 2500);
         if (eff.changed && eff.from > today) return showMiniToast("Kelajak sanani tanlab bo'lmaydi — bugun yoki o'tgan sana", 3000);
