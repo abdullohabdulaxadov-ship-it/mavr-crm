@@ -109,7 +109,9 @@ export async function loadState(force = false) {
   store.state = st; store.loadedAt = Date.now();
   store.cab = cabinetOf(store.user, store.state);
   // Lidlar fonda yuklanadi — sahifa ularni kutmasdan darhol chiqadi; tugagach lidga bog'liq sahifa qayta chiziladi
-  if (!leadSync.p) leadSync.p = syncLeads().then(() => bus.emit('leads-ready')).catch(e => { if (e?.status === 403 || e?.status === 401) leadSync.denied = true; }).finally(() => { leadSync.p = null; });
+  // Lidga bog'liq bo'lmagan sahifada lidlar 2 s keyin yuklanadi — server birinchi sahifa so'rovlariga band bo'lmasin
+  const needNow = /^#?\/?($|leads|lead\/|rating|me$|plan|tashrif|manager|marketing|analytics)/.test((location.hash || '#/').slice(1).split('?')[0].replace(/^\//, ''));
+  if (!leadSync.p) leadSync.p = (needNow || leadSync.cursor ? Promise.resolve() : new Promise(r => setTimeout(r, 2000))).then(() => syncLeads()).then(() => bus.emit('leads-ready')).catch(e => { if (e?.status === 403 || e?.status === 401) leadSync.denied = true; }).finally(() => { leadSync.p = null; });
   return store.state;
 }
 // Bir martalik so'rovlar keshi (sahifa almashganda qayta yuklanmasin)
