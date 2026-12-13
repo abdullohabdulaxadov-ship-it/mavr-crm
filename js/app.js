@@ -39423,7 +39423,7 @@ function openGroupPopover(anchor, items) {
     const pop = document.createElement('div');
     pop.className = 'grp-popover';
     pop.setAttribute('role', 'menu');
-    pop.innerHTML = items.map(([key, label, danger]) => `<button type="button" role="menuitem" data-pop="${key}" class="${danger ? 'grp-pop-danger' : ''}">${label}</button>`).join('');
+    pop.innerHTML = items.map(([key, label, danger, icon]) => key === '-' ? '<div class="grp-pop-sep"></div>' : key === '__h' ? `<div class="grp-pop-head">${label}</div>` : `<button type="button" role="menuitem" data-pop="${key}" class="${danger ? 'grp-pop-danger' : ''}">${icon ? `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icon}</svg>` : ''}<span>${label}</span></button>`).join('');
     document.body.appendChild(pop);
     const rect = anchor.getBoundingClientRect();
     const width = pop.offsetWidth;
@@ -39452,11 +39452,13 @@ function openGroupRowMenu(anchor, groupId) {
     if (!group) return;
     const canManage = canManageStudyGroups();
     const v2 = document.body.classList.contains('v2');
+    const IC = {"profile": "<circle cx=\"12\" cy=\"8\" r=\"4\"/><path d=\"M4 21c0-4 4-6 8-6s8 2 8 6\"/>", "pay": "<rect x=\"3\" y=\"6\" width=\"18\" height=\"13\" rx=\"2\"/><path d=\"M3 10h18\"/>", "transfer": "<path d=\"M4 12h14M13 6l6 6-6 6\"/>", "status": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3 3\"/>", "archive": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"5\" rx=\"1\"/><path d=\"M5 9v10h14V9M10 13h4\"/>", "edit": "<path d=\"M4 20h4L19 9l-4-4L4 16z\"/>", "pin": "<path d=\"M12 17v5M5 9l7-7 7 7-4 1-2 5-2-5z\"/>", "del": "<path d=\"M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13\"/>"};
     const items = [];
-    if (canManage) items.push(['edit', v2 ? 'Guruhni tahrirlash' : '✏️ Tahrirlash']);
-    items.push(['pin', groupPinned(group) ? (v2 ? 'Mahkamlashni olib tashlash' : '📌 Mahkamlashni olib tashlash') : (v2 ? 'Mahkamlash' : '📌 Mahkamlash')]);
+    if (canManage) items.push(['edit', v2 ? 'Guruhni tahrirlash' : '✏️ Tahrirlash', false, v2 ? IC.edit : '']);
+    items.push(['pin', groupPinned(group) ? (v2 ? 'Mahkamlashni olib tashlash' : '📌 Mahkamlashni olib tashlash') : (v2 ? 'Mahkamlash' : '📌 Mahkamlash'), false, v2 ? IC.pin : '']);
     if (canManage && !v2) items.push(['sms', '✉️ SMS']);
-    if (canManage) items.push(['delete', v2 ? "Guruhni o'chirish" : "🗑 O'chirish", true]);
+    if (canManage && v2) items.push(['-']);
+    if (canManage) items.push(['delete', v2 ? (group.archived ? "Butunlay o'chirish" : "Guruhni o'chirish") : "🗑 O'chirish", true, v2 ? IC.del : '']);
     openGroupPopover(anchor, items).then(key => {
         if (key === 'pin') toggleStudyGroupPin(groupId);
         if (key === 'edit') openStudyGroupForm(groupId);
@@ -40219,8 +40221,9 @@ function openGroupMemberMenu(anchor, memberId) {
     // D-G2r (yangi dizayn): Profil · To'lov · O'tkazish · Holat ▸ · Arxivlash
     if (document.body.classList.contains('v2')) {
         const act = groupMemberCanAct();
-        const items = [['profile', 'Profilni ochish']];
-        if (act) items.push(['pay', "To'lov qabul qilish"], ['transfer', "Boshqa guruhga o'tkazish"], ['status', 'Holatini o‘zgartirish ›'], ['remove', 'Arxivlash', true]);
+        const IC = {"profile": "<circle cx=\"12\" cy=\"8\" r=\"4\"/><path d=\"M4 21c0-4 4-6 8-6s8 2 8 6\"/>", "pay": "<rect x=\"3\" y=\"6\" width=\"18\" height=\"13\" rx=\"2\"/><path d=\"M3 10h18\"/>", "transfer": "<path d=\"M4 12h14M13 6l6 6-6 6\"/>", "status": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3 3\"/>", "archive": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"5\" rx=\"1\"/><path d=\"M5 9v10h14V9M10 13h4\"/>", "edit": "<path d=\"M4 20h4L19 9l-4-4L4 16z\"/>", "pin": "<path d=\"M12 17v5M5 9l7-7 7 7-4 1-2 5-2-5z\"/>", "del": "<path d=\"M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13\"/>"};
+        const items = [['__h', `<b>${escapeHtml(grpNameFL(member.name))}</b>${member.twoSix ? '<img src="images/v2/twosix-logo.png" alt="2+6" style="height:9px">' : ''}`], ['-'], ['profile', 'Profilni ochish', false, IC.profile]];
+        if (act) items.push(['pay', "To‘lov qabul qilish", false, IC.pay], ['transfer', "Boshqa guruhga o‘tkazish", false, IC.transfer], ['status', 'Holatini o‘zgartirish', false, IC.status], ['-'], ['remove', 'Arxivlash', true, IC.archive]);
         return openGroupPopover(anchor, items).then(key => {
             if (key === 'profile') window.StudentProfiles?.openQuick(member.studentId, _groupsView.groupId, anchor);
             if (key === 'pay') window.StudentCash?.open ? window.StudentCash.open(member.studentId, anchor) : showMiniToast('Kassa oynasi mavjud emas', 4000);
@@ -40228,8 +40231,8 @@ function openGroupMemberMenu(anchor, memberId) {
             if (key === 'remove') openGroupRemoveModal(member);
             if (key === 'status') {
                 const cur = member.status === 'frozen' ? 'frozen' : 'active';
-                const mark = k => (k === cur ? '● ' : '');
-                openGroupPopover(anchor, [['active', `${mark('active')}Faol`], ['frozen', `${mark('frozen')}Muzlatilgan`], ['left', 'Tark etgan'], ['done', 'Tamomlagan']]).then(st => {
+                const ok = '<path d="M5 12l5 5 9-10"/>'; const dot = '<circle cx="12" cy="12" r="3"/>';
+                openGroupPopover(anchor, [['active', 'Faol', false, cur === 'active' ? ok : dot], ['frozen', 'Muzlatilgan', false, cur === 'frozen' ? ok : dot], ['left', 'Tark etgan', false, dot], ['done', 'Tamomlagan', false, dot]]).then(st => {
                     if (st === 'active' && cur === 'frozen') runGroupMemberAction(member, 'unfreeze', {}, `${grpNameFL(member.name)} faol holatga qaytdi`);
                     if (st === 'frozen' && cur !== 'frozen') openGroupFreezeModal(member);
                     if (st === 'left') openGroupRemoveModalV2(member, 'Tark etdi'); if (st === 'done') openGroupRemoveModalV2(member, 'Tamomladi');
