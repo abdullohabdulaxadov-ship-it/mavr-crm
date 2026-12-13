@@ -102,7 +102,7 @@ const trialLiveSql = alias => `NOT EXISTS (SELECT 1 FROM leads trial_lead WHERE 
 const ROSTER_FROM = `FROM students s
                 LEFT JOIN leads l ON l.id = s.extra_data->'leadRef'->>'id'
                     AND l.language = s.extra_data->'leadRef'->>'lang' AND l.deleted_at IS NULL
-                LEFT JOIN sales_managers sm ON sm.id = l.manager_id
+                LEFT JOIN sales_managers sm ON sm.id = COALESCE(l.manager_id, NULLIF(s.extra_data->>'managerId', ''))
                 LEFT JOIN LATERAL (
                     SELECT CASE WHEN bool_or(m.status = 'active') THEN 'active'
                         WHEN bool_or(m.status = 'frozen') THEN 'frozen'
@@ -127,7 +127,7 @@ const ROSTER_FROM = `FROM students s
                         OR g.data->>'secondTeacherId' = ANY($2::text[]))
                 ) life ON TRUE
                 WHERE NOT ${staffDemoSql('s')}
-                  AND ($1::text IS NULL OR l.manager_id = $1)
+                  AND ($1::text IS NULL OR COALESCE(l.manager_id, NULLIF(s.extra_data->>'managerId', '')) = $1)
                   AND ($2::text[] IS NULL OR EXISTS (
                       SELECT 1 FROM study_group_members owned
                       JOIN study_groups owned_group ON owned_group.id = owned.group_id
@@ -167,7 +167,7 @@ const ROSTER_FROM = `FROM students s
                     -- PMT kursi tanlanganda: eski modeldagi PMT o'quvchilari (guruhi group_name'da, study_groups'da emas)
                     OR ($11::boolean IS TRUE AND s.subject = 'pmt' AND s.group_name <> ''
                       AND NOT EXISTS (SELECT 1 FROM study_group_members legacy_m WHERE legacy_m.student_id = s.id)))
-                  AND ($8::text IS NULL OR l.manager_id = $8)
+                  AND ($8::text IS NULL OR COALESCE(l.manager_id, NULLIF(s.extra_data->>'managerId', '')) = $8)
                   AND ($9::text IS NULL OR life.lifecycle = $9)
                   AND ($10::text IS NULL OR COALESCE(NULLIF(s.subject, ''), 'english') = $10)
                   AND ($12::text IS NULL OR (CASE WHEN $12 = '2+6' THEN (${CATEGORY_SQL}) IN ('2+6', 'kasblar', 'ilm-fan')
