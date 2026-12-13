@@ -530,6 +530,8 @@ function normalizeGroupInput(input, settings, { strict = true, requireLink = tru
         courseId: course ? course.id : courseId,
         teacherId,
         secondTeacherId: text(src.secondTeacherId, 100),
+        level: text(src.level, 30),
+        target: src.target == null || src.target === '' ? null : int(Number(src.target), 1, 200, 12),
         days,
         weekdays,
         timeStart,

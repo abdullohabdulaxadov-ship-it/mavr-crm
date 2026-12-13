@@ -38962,7 +38962,7 @@ let _groupTrials = { groupId: '', data: [], loading: false, error: '' };
 let _groupsView = {
     mode: 'list', groupId: null, detail: null, tab: 'attendance', attMonth: '', detailStale: false,
     status: 'active', teacher: 'all', days: 'all', course: 'all', tag: 'all', from: '', to: '', q: '',
-    memberSort: 'az', showArchived: false,
+    memberSort: 'az', showArchived: false, lang: 'all', searchOpen: false,
 };
 
 function canManageStudyGroups(user = getCurrentUser()) {
@@ -39279,32 +39279,88 @@ function renderGroupsListHtml() {
 
 
 // V2 (D-G1): guruhlar ro'yxati — kanvas markupi; amallar mavjud data-grp-* hodisalari orqali
+// D-G1c / D-G1o (kanvas 1:1): Mavjud · Ochilayotgan · Hammasi
+const GRP_FLAGS = {"english": "<svg aria-label=\"Ingliz tili\" role=\"img\" width=\"26\" height=\"18\" viewBox=\"0 0 38 20\" preserveAspectRatio=\"none\" style=\"display:block;border-radius:4px\"><rect width=\"38\" height=\"20\" fill=\"#fff\"/><rect y=\"0.00\" width=\"38\" height=\"1.54\" fill=\"#B22234\"/><rect y=\"3.08\" width=\"38\" height=\"1.54\" fill=\"#B22234\"/><rect y=\"6.15\" width=\"38\" height=\"1.54\" fill=\"#B22234\"/><rect y=\"9.23\" width=\"38\" height=\"1.54\" fill=\"#B22234\"/><rect y=\"12.31\" width=\"38\" height=\"1.54\" fill=\"#B22234\"/><rect y=\"15.38\" width=\"38\" height=\"1.54\" fill=\"#B22234\"/><rect y=\"18.46\" width=\"38\" height=\"1.54\" fill=\"#B22234\"/><rect width=\"15.2\" height=\"10.77\" fill=\"#3C3B6E\"/><circle cx=\"1.6\" cy=\"1.4\" r=\".55\" fill=\"#fff\"/><circle cx=\"4.6\" cy=\"1.4\" r=\".55\" fill=\"#fff\"/><circle cx=\"7.6\" cy=\"1.4\" r=\".55\" fill=\"#fff\"/><circle cx=\"10.6\" cy=\"1.4\" r=\".55\" fill=\"#fff\"/><circle cx=\"13.6\" cy=\"1.4\" r=\".55\" fill=\"#fff\"/><circle cx=\"3.1\" cy=\"3.5\" r=\".55\" fill=\"#fff\"/><circle cx=\"6.1\" cy=\"3.5\" r=\".55\" fill=\"#fff\"/><circle cx=\"9.1\" cy=\"3.5\" r=\".55\" fill=\"#fff\"/><circle cx=\"12.1\" cy=\"3.5\" r=\".55\" fill=\"#fff\"/><circle cx=\"1.6\" cy=\"5.7\" r=\".55\" fill=\"#fff\"/><circle cx=\"4.6\" cy=\"5.7\" r=\".55\" fill=\"#fff\"/><circle cx=\"7.6\" cy=\"5.7\" r=\".55\" fill=\"#fff\"/><circle cx=\"10.6\" cy=\"5.7\" r=\".55\" fill=\"#fff\"/><circle cx=\"13.6\" cy=\"5.7\" r=\".55\" fill=\"#fff\"/><circle cx=\"3.1\" cy=\"7.8\" r=\".55\" fill=\"#fff\"/><circle cx=\"6.1\" cy=\"7.8\" r=\".55\" fill=\"#fff\"/><circle cx=\"9.1\" cy=\"7.8\" r=\".55\" fill=\"#fff\"/><circle cx=\"12.1\" cy=\"7.8\" r=\".55\" fill=\"#fff\"/><circle cx=\"1.6\" cy=\"10.0\" r=\".55\" fill=\"#fff\"/><circle cx=\"4.6\" cy=\"10.0\" r=\".55\" fill=\"#fff\"/><circle cx=\"7.6\" cy=\"10.0\" r=\".55\" fill=\"#fff\"/><circle cx=\"10.6\" cy=\"10.0\" r=\".55\" fill=\"#fff\"/><circle cx=\"13.6\" cy=\"10.0\" r=\".55\" fill=\"#fff\"/></svg>", "german": "<svg aria-label=\"Nemis tili\" role=\"img\" width=\"26\" height=\"18\" preserveAspectRatio=\"none\" viewBox=\"0 0 5 3\" style=\"display:block;border-radius:4px\"><path d=\"M0 0h5v3H0z\" fill=\"#FFCE00\"/><path d=\"M0 0h5v2H0z\" fill=\"#DD0000\"/><path d=\"M0 0h5v1H0z\" fill=\"#000\"/></svg>", "korean": "<svg aria-label=\"Koreys tili\" role=\"img\" width=\"26\" height=\"18\" preserveAspectRatio=\"none\" viewBox=\"0 0 36 24\" style=\"display:block;border-radius:4px\"><path d=\"M0 0h36v24H0z\" fill=\"#fff\"/><g transform=\"translate(18 12) rotate(33.7)\"><path d=\"M-6 0a6 6 0 0 1 12 0z\" fill=\"#CD2E3A\"/><path d=\"M-6 0a6 6 0 0 0 12 0z\" fill=\"#0047A0\"/><circle cx=\"-3\" r=\"3\" fill=\"#CD2E3A\"/><circle cx=\"3\" r=\"3\" fill=\"#0047A0\"/></g><g fill=\"#000\"><path d=\"M4 4.5l4-2.7.6.9-4 2.7zM4.8 5.7l4-2.7.6.9-4 2.7zM5.6 6.9l4-2.7.6.9-4 2.7z\"/><path d=\"M27.4 19.5l4-2.7.6.9-4 2.7zM26.6 18.3l4-2.7.6.9-4 2.7zM25.8 17.1l4-2.7.6.9-4 2.7z\"/><path d=\"M26 4.2l.6-.9 4 2.7-.6.9zM27.6 6.6l.6-.9 4 2.7-.6.9zM24.8 6l.6-.9 4 2.7-.6.9z\"/><path d=\"M4 19.5l.6-.9 4 2.7-.6.9zM5.6 17.1l.6-.9 4 2.7-.6.9zM4.8 18.3l.6-.9 4 2.7-.6.9z\"/></g></svg>"};
+const GRP_FLAGS_SM = {"english": "<svg aria-label=\"Ingliz tili\" role=\"img\" width=\"20\" height=\"14\" viewBox=\"0 0 38 20\" preserveAspectRatio=\"none\" style=\"display:block;border-radius:4px\"><rect width=\"38\" height=\"20\" fill=\"#fff\"/><rect y=\"0.00\" width=\"38\" height=\"1.54\" fill=\"#B22234\"/><rect y=\"3.08\" width=\"38\" height=\"1.54\" fill=\"#B22234\"/><rect y=\"6.15\" width=\"38\" height=\"1.54\" fill=\"#B22234\"/><rect y=\"9.23\" width=\"38\" height=\"1.54\" fill=\"#B22234\"/><rect y=\"12.31\" width=\"38\" height=\"1.54\" fill=\"#B22234\"/><rect y=\"15.38\" width=\"38\" height=\"1.54\" fill=\"#B22234\"/><rect y=\"18.46\" width=\"38\" height=\"1.54\" fill=\"#B22234\"/><rect width=\"15.2\" height=\"10.77\" fill=\"#3C3B6E\"/><circle cx=\"1.6\" cy=\"1.4\" r=\".55\" fill=\"#fff\"/><circle cx=\"4.6\" cy=\"1.4\" r=\".55\" fill=\"#fff\"/><circle cx=\"7.6\" cy=\"1.4\" r=\".55\" fill=\"#fff\"/><circle cx=\"10.6\" cy=\"1.4\" r=\".55\" fill=\"#fff\"/><circle cx=\"13.6\" cy=\"1.4\" r=\".55\" fill=\"#fff\"/><circle cx=\"3.1\" cy=\"3.5\" r=\".55\" fill=\"#fff\"/><circle cx=\"6.1\" cy=\"3.5\" r=\".55\" fill=\"#fff\"/><circle cx=\"9.1\" cy=\"3.5\" r=\".55\" fill=\"#fff\"/><circle cx=\"12.1\" cy=\"3.5\" r=\".55\" fill=\"#fff\"/><circle cx=\"1.6\" cy=\"5.7\" r=\".55\" fill=\"#fff\"/><circle cx=\"4.6\" cy=\"5.7\" r=\".55\" fill=\"#fff\"/><circle cx=\"7.6\" cy=\"5.7\" r=\".55\" fill=\"#fff\"/><circle cx=\"10.6\" cy=\"5.7\" r=\".55\" fill=\"#fff\"/><circle cx=\"13.6\" cy=\"5.7\" r=\".55\" fill=\"#fff\"/><circle cx=\"3.1\" cy=\"7.8\" r=\".55\" fill=\"#fff\"/><circle cx=\"6.1\" cy=\"7.8\" r=\".55\" fill=\"#fff\"/><circle cx=\"9.1\" cy=\"7.8\" r=\".55\" fill=\"#fff\"/><circle cx=\"12.1\" cy=\"7.8\" r=\".55\" fill=\"#fff\"/><circle cx=\"1.6\" cy=\"10.0\" r=\".55\" fill=\"#fff\"/><circle cx=\"4.6\" cy=\"10.0\" r=\".55\" fill=\"#fff\"/><circle cx=\"7.6\" cy=\"10.0\" r=\".55\" fill=\"#fff\"/><circle cx=\"10.6\" cy=\"10.0\" r=\".55\" fill=\"#fff\"/><circle cx=\"13.6\" cy=\"10.0\" r=\".55\" fill=\"#fff\"/></svg>", "german": "<svg aria-label=\"Nemis tili\" role=\"img\" width=\"20\" height=\"14\" preserveAspectRatio=\"none\" viewBox=\"0 0 5 3\" style=\"display:block;border-radius:4px\"><path d=\"M0 0h5v3H0z\" fill=\"#FFCE00\"/><path d=\"M0 0h5v2H0z\" fill=\"#DD0000\"/><path d=\"M0 0h5v1H0z\" fill=\"#000\"/></svg>", "korean": "<svg aria-label=\"Koreys tili\" role=\"img\" width=\"20\" height=\"14\" preserveAspectRatio=\"none\" viewBox=\"0 0 36 24\" style=\"display:block;border-radius:4px\"><path d=\"M0 0h36v24H0z\" fill=\"#fff\"/><g transform=\"translate(18 12) rotate(33.7)\"><path d=\"M-6 0a6 6 0 0 1 12 0z\" fill=\"#CD2E3A\"/><path d=\"M-6 0a6 6 0 0 0 12 0z\" fill=\"#0047A0\"/><circle cx=\"-3\" r=\"3\" fill=\"#CD2E3A\"/><circle cx=\"3\" r=\"3\" fill=\"#0047A0\"/></g><g fill=\"#000\"><path d=\"M4 4.5l4-2.7.6.9-4 2.7zM4.8 5.7l4-2.7.6.9-4 2.7zM5.6 6.9l4-2.7.6.9-4 2.7z\"/><path d=\"M27.4 19.5l4-2.7.6.9-4 2.7zM26.6 18.3l4-2.7.6.9-4 2.7zM25.8 17.1l4-2.7.6.9-4 2.7z\"/><path d=\"M26 4.2l.6-.9 4 2.7-.6.9zM27.6 6.6l.6-.9 4 2.7-.6.9zM24.8 6l.6-.9 4 2.7-.6.9z\"/><path d=\"M4 19.5l.6-.9 4 2.7-.6.9zM5.6 17.1l.6-.9 4 2.7-.6.9zM4.8 18.3l.6-.9 4 2.7-.6.9z\"/></g></svg>"};
+function grpLangOf(g) { const c = groupCourse(g); return c?.lang || g.salesLang || ''; }
+function grpFlagDot(lang) {
+    const f = GRP_FLAGS_SM[lang]; if (!f) return '';
+    return `<span style="width:18px;height:18px;border-radius:50%;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px #fff,0 1px 4px rgba(22,35,59,.25);flex-shrink:0"><span style="display:block;transform:scale(1.15)">${f}</span></span>`;
+}
+function grpTeacherChip(id) {
+    const name = groupTeacherName(id); if (!name) return '<span style="color:#8A97AE">—</span>';
+    const url = window.MavrShell?.avatarUrl?.(id) || window.MavrShell?.avatarUrl?.(name) || '';
+    const first = String(name).trim().split(/\s+/)[0];
+    const av = url ? `<img src="${escapeHtml(url)}" alt="" style="width:18px;height:18px;border-radius:50%;object-fit:cover;flex-shrink:0;box-shadow:0 0 0 1.5px #fff,0 1px 3px rgba(22,35,59,.25)">`
+        : `<span style="width:18px;height:18px;border-radius:50%;flex-shrink:0;background:linear-gradient(135deg,#3568C4,#1D3E7D);color:#fff;font-size:9px;font-weight:700;display:inline-flex;align-items:center;justify-content:center">${escapeHtml(first[0] || '')}</span>`;
+    return `<span style="display:flex;align-items:center;gap:5px;min-width:0">${av}<span style="font-size:11.5px;font-weight:600;color:#16233B;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(first)}</span></span>`;
+}
+function grpDaysPill(g, bg = '#E6EEFB') {
+    const WD = { 1: 'Du', 2: 'Se', 3: 'Chor', 4: 'Pay', 5: 'Ju', 6: 'Sha', 0: 'Ya', 7: 'Ya' };
+    const full = (g.weekdays || []).map(d => WD[d]).join(' · ');
+    const lbl = g.days === 'toq' ? 'Toq' : g.days === 'juft' ? 'Juft' : g.days === 'daily' ? 'Har kuni' : (full || '—');
+    return `<span title="${escapeHtml(full)}" style="font-size:11px;font-weight:700;color:#1D3E7D;background:${bg};padding:3px 9px;border-radius:20px">${escapeHtml(lbl)}</span>`;
+}
+function grpLevelPill(g) {
+    return g.level ? `<span style="justify-self:start;font-size:11.5px;font-weight:700;color:#1D3E7D;background:#E6EEFB;padding:3px 9px;border-radius:8px;white-space:nowrap">${escapeHtml(g.level)}</span>` : '<span style="color:#8A97AE">—</span>';
+}
+const GRP_MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+function grpDayMonth(v) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || '')); return m ? `${Number(m[3])}-${GRP_MONTHS[Number(m[2]) - 1]}` : ''; }
+const GRP_DOTS = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>';
+const GRP_PILLBTN = 'height:34px;border-radius:12px;background:#fff;border:1px solid rgba(22,35,59,.08);box-shadow:0 2px 8px rgba(22,35,59,.06);color:#1D3E7D';
+
 function renderGroupsListHtmlV2() {
     const v = _groupsView;
-    const { settings, groups } = _groupsData;
-    const list = filterStudyGroups(groups);
+    const { groups } = _groupsData;
+    if (!['active', 'upcoming', 'all'].includes(v.status)) v.status = 'active';
+    const list = filterStudyGroups(groups).filter(g => v.lang === 'all' || !v.lang || grpLangOf(g) === v.lang);
     const canManage = canManageStudyGroups();
-    const cnt = st => groups.filter(g => groupStatusOf(g) === st).length;
+    const cnt = st => st === 'all' ? groups.length : groups.filter(g => groupStatusOf(g) === st).length;
     const teacherIds = [...new Set(groups.flatMap(g => [g.teacherId, g.secondTeacherId]).filter(Boolean))];
-    const tags = [...new Set(groups.flatMap(g => g.tags || []))].sort(groupNaturalCompare);
-    const courses = settings.courses.filter(c => !c.archived || groups.some(g => g.courseId === c.id));
-    const WD = { 1: 'Du', 2: 'Se', 3: 'Chor', 4: 'Pay', 5: 'Ju', 6: 'Sha', 0: 'Ya', 7: 'Ya' };
-    const days = g => (g.weekdays || []).map(d => WD[d]).join('-') || groupDaysLabel(g);
-    const tab = (st, l) => `<a href="#" role="tab" data-grp-v2status="${st}" aria-selected="${v.status === st}" style="height: 36px; padding: 0 14px; border-radius: 12px; display: flex; align-items: center; gap: 6px; font-size: 13.5px; ${v.status === st ? 'font-weight: 700; background: #16233B; color: #FFFFFF' : 'font-weight: 500; color: #33415C'}">${l} <span style="font-size: 11px; opacity: .7">${cnt(st)}</span></a>`;
-    const sel = (filter, options, value, label) => `<label class="g" style="height: 40px; padding: 0 14px; border-radius: 13px; font-size: 13.5px; font-weight: 600; color: #16233B; display: flex; align-items: center; gap: 6px; position: relative; white-space: nowrap">${escapeHtml(options.find(o => String(o[0]) === String(value))?.[0] === 'all' || !value ? label : options.find(o => String(o[0]) === String(value))?.[1] || label)}<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg><select class="grp-filter" data-grp-filter="${filter}" aria-label="${escapeHtml(label)}" style="position: absolute; inset: 0; opacity: 0; cursor: pointer">${options.map(([id, t]) => `<option value="${escapeHtml(id)}"${String(id) === String(value) ? ' selected' : ''}>${escapeHtml(t)}</option>`).join('')}</select></label>`;
-    const th = (t, a = 'left') => `<th scope="col" style="padding: 12px 14px; text-align: ${a}; font-size: 11.5px; color: #4A5873; text-transform: uppercase; letter-spacing: .04em">${t}</th>`;
-    const td = v2 => `<td style="padding: 8px 14px">${v2}</td>`;
-    const row = g => {
-        const room = groupRoom(g); const counts = g.counts || { active: 0 }; const cap = room?.capacity || 20;
-        const pct = Math.min(100, Math.round(counts.active / cap * 100)); const over = counts.active > cap;
-        return `<tr data-grp-open="${escapeHtml(g.id)}" tabindex="0" role="button" style="border-top: 1px solid rgba(22,35,59,0.07); height: 48px; cursor: pointer">${td(`<b>${escapeHtml(g.name)}</b>`)}${td(escapeHtml(groupCourse(g)?.name || '—'))}${td(escapeHtml(groupTeacherName(g.teacherId) || '—'))}${td(`${escapeHtml(days(g))} ${escapeHtml(g.timeStart || '')}`)}${td(escapeHtml(room?.name || '—'))}${td(`<div style="display: flex; align-items: center; gap: 10px"><div style="width: 90px; height: 6px; border-radius: 3px; background: rgba(39,81,159,0.10)"><div style="width: ${pct}%; height: 6px; border-radius: 3px; background: ${over || pct >= 100 ? '#B42318' : '#27519F'}"></div></div><b>${counts.active}</b></div>`)}${td(g.telegramLink ? `<a href="${escapeHtml(g.telegramLink)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 8px; background: rgba(39,81,159,0.10); color: #1D3E7D">✈ Telegram</a>` : '<span style="font-size: 12px; color: #4A5873">—</span>')}${td('<a href="#" style="font-weight: 600">Ochish</a>')}</tr>`;
+    const tab = (st, l) => `<button type="button" role="tab" data-grp-v2status="${st}" aria-selected="${v.status === st}" style="height:34px;padding:0 14px;border-radius:10px;border:0;font-size:13px;${v.status === st ? 'font-weight:700;background:#16233B;color:#fff' : 'font-weight:500;background:transparent;color:#33415C'}">${l} <span style="opacity:.6">${cnt(st)}</span></button>`;
+    const langBtn = lang => `<button type="button" data-grp-lang="${lang}" aria-pressed="${v.lang === lang}" aria-label="${lang}" style="display:inline-flex;align-items:center;height:34px;padding:0 5px;border-radius:12px;background:${v.lang === lang ? '#16233B' : '#fff'};border:1px solid rgba(22,35,59,.08);box-shadow:0 2px 8px rgba(22,35,59,.06)"><span style="display:block;padding:2px;border-radius:7px;background:#F3F6FC"><span style="display:block;border-radius:4px;overflow:hidden">${GRP_FLAGS[lang]}</span></span></button>`;
+    const teacherSel = `<label style="${GRP_PILLBTN};position:relative;padding:0 12px 0 10px;font-size:13px;font-weight:700;display:inline-flex;align-items:center;gap:7px"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17" cy="9" r="2.4"/><path d="M16 14.6c2.8.2 5 2 5 4.9"/></svg>${v.teacher === 'all' ? 'Ustozlar' : escapeHtml(String(groupTeacherName(v.teacher)).split(' ')[0])}<svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg><select data-grp-filter="teacher" aria-label="Ustoz bo'yicha filtr" style="position:absolute;inset:0;opacity:0;cursor:pointer"><option value="all">Hamma ustozlar</option>${teacherIds.map(id => `<option value="${escapeHtml(id)}"${v.teacher === id ? ' selected' : ''}>${escapeHtml(groupTeacherName(id))}</option>`).join('')}</select></label>`;
+    const search = v.searchOpen || v.q
+        ? `<input type="search" data-grp-filter="q" value="${escapeHtml(v.q)}" placeholder="Guruh qidirish" autocomplete="off" name="groups-search-not-a-login-field" style="${GRP_PILLBTN};padding:0 12px;font-size:13px;width:180px;outline:none">`
+        : `<button type="button" data-grp-action="search" aria-label="Qidirish" style="${GRP_PILLBTN};width:34px;display:flex;align-items:center;justify-content:center"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>`;
+    const gear = canManage ? `<button type="button" data-grp-action="more" aria-label="Kurslar va xonalar" style="${GRP_PILLBTN};width:34px;display:flex;align-items:center;justify-content:center"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>`
+        : (getCurrentUser()?.role === 'teacher' ? `<button type="button" data-grp-action="teachers-report" style="${GRP_PILLBTN};padding:0 12px;font-size:13px;font-weight:600">Dars soatlari</button>` : '');
+    const toolbar = `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div class="g" role="tablist" style="display:flex;gap:4px;padding:4px;border-radius:14px">${tab('active', 'Mavjud')}${tab('upcoming', 'Ochilayotgan')}${tab('all', 'Hammasi')}</div>${canManage ? '<button type="button" data-grp-action="create" style="height:34px;padding:0 14px;border-radius:12px;border:0;background:#16233B;color:#fff;font-size:13px;font-weight:700">+ Guruh ochish</button>' : ''}${gear}<div style="margin-left:auto;display:flex;gap:6px">${search}${teacherSel}<button type="button" data-grp-lang="pmt" aria-pressed="${v.lang === 'pmt'}" aria-label="PMT guruhlari" style="${GRP_PILLBTN};padding:0 14px;font-size:13px;font-weight:800;letter-spacing:.03em;${v.lang === 'pmt' ? 'background:#16233B;color:#fff' : ''}">PMT</button>${langBtn('english')}${langBtn('german')}${langBtn('korean')}</div></div>`;
+    const menuBtn = g => `<button type="button" data-grp-menu="${escapeHtml(g.id)}" aria-label="Amallar" style="width:30px;height:30px;border-radius:10px;border:0;background:transparent;color:#4A5873;display:flex;align-items:center;justify-content:center">${GRP_DOTS}</button>`;
+    const nameCell = g => `<span style="display:flex;align-items:center;gap:8px"><b class="h" style="font-size:15px;color:${groupStatusOf(g) === 'upcoming' ? '#16233B' : '#1D3E7D'}">${escapeHtml(g.name)}</b>${grpFlagDot(grpLangOf(g))}${groupPinned(g) ? '<span title="Mahkamlangan" style="font-size:11px">📌</span>' : ''}</span>`;
+    const courseName = g => escapeHtml(grpLangOf(g) === 'pmt' ? 'PMT' : String(groupCourse(g)?.name || '—'));
+    const COLS = '120px 105px 100px 145px 1fr 75px 140px 92px 30px';
+    const OCOLS = '100px 100px 100px 135px 200px 70px 1fr 140px 30px';
+    const today = groupToday();
+    const activeRow = g => {
+        const room = groupRoom(g); const n = g.counts?.active || 0; const cap = room?.capacity || 20; const pct = Math.min(100, Math.round(n / cap * 100));
+        return `<div data-grp-open="${escapeHtml(g.id)}" tabindex="0" role="button" style="display:grid;grid-template-columns:${COLS};align-items:center;gap:12px;padding:12px 16px;border-radius:14px;cursor:pointer;background:linear-gradient(180deg,#FFFFFF,#F7F9FE);border:1px solid rgba(39,81,159,.10);box-shadow:0 1px 0 rgba(255,255,255,.9) inset,0 3px 10px rgba(22,35,59,.05)">
+${nameCell(g)}
+<span style="font-size:12.5px;color:#33415C;font-weight:600">${courseName(g)}</span>
+${grpLevelPill(g)}
+${grpTeacherChip(g.teacherId)}
+<span style="display:flex;align-items:center;gap:8px;white-space:nowrap">${grpDaysPill(g)}<b style="font-size:12.5px;color:#16233B;font-variant-numeric:tabular-nums">${escapeHtml(groupTimeLabel(g, true).replace('–', ' – '))}</b></span>
+<span style="font-size:12.5px;font-weight:700;color:#1D3E7D">${escapeHtml(room?.name || '—')}</span>
+<span style="display:flex;align-items:center;gap:8px"><span style="display:inline-flex;align-items:center;gap:3px;font-size:11px;font-weight:700;color:#4A5873;font-variant-numeric:tabular-nums"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="currentColor" style="flex-shrink:0"><circle cx="12" cy="7.5" r="4.5"/><path d="M3.5 21c0-4.7 3.8-8 8.5-8s8.5 3.3 8.5 8z"/></svg>${n}</span><span style="flex:1;height:5px;border-radius:5px;background:rgba(39,81,159,.10);overflow:hidden"><span style="display:block;height:100%;width:${pct}%;background:${n > cap ? '#B42318' : '#3568C4'};border-radius:5px"></span></span><span style="font-size:10.5px;color:#8A97AE">${cap}</span></span>
+${g.telegramLink ? `<a href="${escapeHtml(g.telegramLink)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="height:30px;border-radius:10px;border:1px solid rgba(22,35,59,.08);background:#fff;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:12px;font-weight:600;color:#33415C;text-decoration:none"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="#27A7E7"><path d="M21.5 3.6L2.9 10.8c-1.3.5-1.3 1.2-.2 1.5l4.8 1.5 1.8 5.6c.2.6.1.9.8.9.5 0 .7-.2 1-.5l2.3-2.2 4.8 3.5c.9.5 1.5.2 1.7-.8l3.1-14.7c.3-1.3-.5-1.9-1.5-1.5zM8.9 13.5l9.6-6c.5-.3.9-.1.5.2l-8 7.3-.3 3.3z"/></svg>Chat</a>` : '<span style="text-align:center;color:#8A97AE;font-size:12px">—</span>'}
+${menuBtn(g)}</div>`;
     };
-    return `<div style="display: flex; flex-direction: column; gap: 14px">
-<div style="display: flex; gap: 8px; align-items: center"><div class="g" role="tablist" style="display: flex; gap: 4px; padding: 5px; border-radius: 16px">${tab('active', 'Faol')}${tab('upcoming', 'Ochilishi kutilmoqda')}${tab('finished', 'Tugatilgan')}</div><span style="margin-left: auto"></span>
-${canManage ? `<select class="g grp-v2more" aria-label="Boshqa amallar" style="height: 40px; border-radius: 13px; padding: 0 10px; border: 0; font-size: 13px; color: #33415C"><option value="">Yana…</option><option value="teachers-report">Dars soatlari</option>${window.StudyPayroll?.canManage?.() ? '<option value="payroll-report">Guruhlar maoshi</option>' : ''}${window.StudyDeliveries?.canManage?.() ? '<option value="deliveries">Xabar yuborish nazorati</option>' : ''}<option value="import">Modme'dan import</option></select>
-<button type="button" class="g" data-grp-action="settings" style="height: 44px; padding: 0 16px; border-radius: 14px; font-weight: 600; font-size: 14px; color: #16233B; display: flex; align-items: center; gap: 8px">⚙ Kurslar va xonalar</button><button type="button" data-grp-action="create" style="height: 44px; padding: 0 18px; border-radius: 14px; border: 0; background: #27519F; color: #FFFFFF; font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 8px; box-shadow: 0 8px 18px rgba(39,81,159,0.28)">＋ Guruh ochish</button>` : (getCurrentUser()?.role === 'teacher' ? '<button type="button" class="g" data-grp-action="teachers-report" style="height: 44px; padding: 0 16px; border-radius: 14px; font-weight: 600">Dars soatlari</button>' : '')}</div>
-<div style="display: flex; gap: 8px">${sel('teacher', [['all', 'Ustoz'], ...teacherIds.map(id => [id, groupTeacherName(id)])], v.teacher, 'Ustoz')}${sel('days', [['all', 'Kunlar'], ['toq', 'Toq kunlar'], ['juft', 'Juft kunlar'], ['daily', 'Har kuni'], ['custom', 'Maxsus grafik']], v.days, 'Kunlar')}${sel('course', [['all', 'Kurs'], ...courses.map(c => [c.id, c.name])], v.course, 'Kurs')}${sel('tag', [['all', 'Teg'], ...tags.map(t => [t, `Teg: ${t}`])], v.tag, 'Teg')}<input type="search" class="g grp-filter" data-grp-filter="q" value="${escapeHtml(v.q)}" placeholder="Qidirish" autocomplete="off" name="groups-search-not-a-login-field" style="height: 40px; border-radius: 13px; padding: 0 14px; border: 0; font-size: 13.5px; width: 160px"></div>
-<section class="g" style="border-radius: 24px; padding: 6px 8px; flex: 1; min-height: calc(100vh - 230px); box-sizing: border-box"><table style="width: 100%; border-collapse: collapse; font-size: 13.5px"><thead><tr>${th('Guruh')}${th('Kurs')}${th('Ustoz')}${th('Kunlar · vaqt')}${th('Xona')}${th("O'quvchilar (sig'im 20)")}${th('Guruh chati')}${th('')}</tr></thead><tbody>${list.map(row).join('') || `<tr><td colspan="8" style="padding: 14px; color: #4A5873">${groups.length ? 'Filtrga mos guruh topilmadi.' : "Hozircha guruh yo'q."}</td></tr>`}</tbody></table></section></div>`;
+    const openingRow = g => {
+        const room = groupRoom(g); const n = g.counts?.active || 0; const target = g.target || room?.capacity || 12; const pct = Math.min(100, Math.round(n / target * 100));
+        let when = '<b style="color:#16233B">Sana belgilanmagan</b><span style="font-size:11px;color:#6B7A95">yozilish davom etmoqda</span>';
+        if (g.startDate) { const d = Math.round((new Date(g.startDate) - new Date(today)) / 864e5); when = `<b style="color:#16233B">${escapeHtml(grpDayMonth(g.startDate))}</b><span style="font-size:11px;color:#6B7A95">${d > 0 ? `${d} kun qoldi` : d === 0 ? 'bugun' : ''}</span>`; }
+        return `<div data-grp-open="${escapeHtml(g.id)}" tabindex="0" role="button" style="display:grid;grid-template-columns:${OCOLS};gap:12px;align-items:center;padding:12px 16px;border-radius:16px;background:#E9F7EF;font-size:13px;color:#33415C;cursor:pointer">
+${nameCell(g)}<span>${courseName(g)}</span>${grpLevelPill(g)}${grpTeacherChip(g.teacherId)}<span>${grpDaysPill(g, '#fff')} <b style="color:#16233B;margin-left:8px">${escapeHtml(groupTimeLabel(g, true).replace('–', ' – '))}</b></span><b style="color:#1D3E7D">${escapeHtml(room?.name || '—')}</b>
+<span style="display:flex;flex-direction:column;gap:4px"><span style="font-size:12px"><b style="color:#16233B">${n}</b> / ${target}</span><span style="height:6px;border-radius:3px;background:rgba(31,138,91,.15);overflow:hidden"><span style="display:block;width:${pct}%;height:100%;background:#1F9D55"></span></span></span>
+<span style="display:flex;flex-direction:column">${when}</span>
+${menuBtn(g)}</div>`;
+    };
+    const head = cols => `<div style="display:grid;grid-template-columns:${cols};gap:12px;padding:0 16px 4px;font-size:11px;font-weight:700;color:#8A97AE;letter-spacing:.06em">`;
+    let body;
+    const empty = `<div style="padding:18px 16px;color:#4A5873;font-size:13px">${groups.length ? 'Filtrga mos guruh topilmadi.' : "Hozircha guruh yo'q."}</div>`;
+    if (v.status === 'upcoming') body = `${head(OCOLS)}<span>GURUH</span><span>KURS</span><span>DARAJA</span><span>USTOZ</span><span>KUNLAR · VAQT</span><span>XONA</span><span>YOZILGANLAR</span><span>OCHILISH</span><span></span></div>${list.map(openingRow).join('') || empty}`;
+    else body = `${head(COLS)}<span>GURUH</span><span>KURS</span><span>DARAJA</span><span>USTOZ</span><span>KUNLAR · VAQT</span><span>XONA</span><span>O'QUVCHILAR</span><span>CHAT</span><span></span></div>${list.map(g => groupStatusOf(g) === 'upcoming' ? openingRow(g) : activeRow(g)).join('') || empty}`;
+    return `<div style="display:flex;flex-direction:column;gap:14px">${toolbar}<section class="g" style="border-radius:24px;padding:16px 16px 18px;display:flex;flex-direction:column;gap:8px">${body}</section></div>`;
 }
 
 // ── Hodisalar ──
@@ -39343,6 +39399,8 @@ function bindGroupsRoot(root) {
             event.stopPropagation();
             return openGroupMemberMenu(memberMenu, memberMenu.dataset.grpMemberMenu);
         }
+        const langBtn = event.target.closest('[data-grp-lang]');
+        if (langBtn) { event.preventDefault(); _groupsView.lang = _groupsView.lang === langBtn.dataset.grpLang ? 'all' : langBtn.dataset.grpLang; return paintGroups(); }
         const v2st = event.target.closest('[data-grp-v2status]');
         if (v2st) { event.preventDefault(); _groupsView.status = v2st.dataset.grpV2status; return paintGroups(); }
         const action = event.target.closest('[data-grp-action]');
@@ -39392,8 +39450,12 @@ function openGroupRowMenu(anchor, groupId) {
     const group = _groupsData?.groups.find(g => g.id === groupId);
     if (!group) return;
     const canManage = canManageStudyGroups();
-    const items = [['pin', groupPinned(group) ? '📌 Mahkamlashni olib tashlash' : '📌 Mahkamlash']];
-    if (canManage) items.push(['edit', '✏️ Tahrirlash'], ['sms', '✉️ SMS'], ['delete', "🗑 O'chirish", true]);
+    const v2 = document.body.classList.contains('v2');
+    const items = [];
+    if (canManage) items.push(['edit', v2 ? 'Guruhni tahrirlash' : '✏️ Tahrirlash']);
+    items.push(['pin', groupPinned(group) ? (v2 ? 'Mahkamlashni olib tashlash' : '📌 Mahkamlashni olib tashlash') : (v2 ? 'Mahkamlash' : '📌 Mahkamlash')]);
+    if (canManage && !v2) items.push(['sms', '✉️ SMS']);
+    if (canManage) items.push(['delete', v2 ? "Guruhni o'chirish" : "🗑 O'chirish", true]);
     openGroupPopover(anchor, items).then(key => {
         if (key === 'pin') toggleStudyGroupPin(groupId);
         if (key === 'edit') openStudyGroupForm(groupId);
@@ -39406,6 +39468,13 @@ function handleGroupAction(action, el) {
     const v = _groupsView;
     switch (action) {
         case 'create': return openStudyGroupForm(null);
+        case 'search': v.searchOpen = true; paintGroups(); return document.querySelector('#groupsRoot [data-grp-filter="q"]')?.focus();
+        case 'more': {
+            const items = [['settings', 'Kurslar va xonalar'], ['teachers-report', 'Dars soatlari']];
+            if (window.StudyPayroll?.canManage?.()) items.push(['payroll-report', 'Guruhlar maoshi']);
+            items.push(['import', "Modme'dan import"]);
+            return openGroupPopover(el, items).then(k => k && handleGroupAction(k, el));
+        }
         case 'settings': v.mode = 'settings'; return paintGroups();
         case 'back':
             Object.assign(v, { mode: 'list', groupId: null, detail: null });
