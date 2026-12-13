@@ -466,25 +466,41 @@ ${R('Ustoz', o2Staff(g?.teacher))}${R('Menejer', o2Staff(row.managerName))}${R('
         const cur = mems[0];
         const bal = Number(cur.g.balance?.amount ?? 0);
         const due = bal < 0 ? Math.abs(bal) : 0;
-        const methods = [['cash', 'Naqd'], ['card', 'Karta'], ['clickpayme', 'Click / Payme'], ...(is26 ? [['yonda', 'Yonda (2+6)']] : [])];
+        const methods = [['cash', 'Naqd'], ['card', 'Karta'], ['bank', 'Bank']]; // 2026-12-13: Click/Payme = Karta; 2+6 = Bank
         const mbtn = ([k, l], on) => `<button type="button" data-mt="${k}" style="height: 44px; border-radius: 12px; ${on ? 'border: 2px solid #27519F; background: rgba(39,81,159,0.08)' : 'border: 1px solid rgba(22,35,59,0.12); background: #FFFFFF'}; font-weight: 600; font-size: 13px; color: #16233B">${esc(l)}</button>`;
         const subLine = m => [m.g.name, is26 ? '2+6' : m.g.course, Number(m.g.balance?.amount) < 0 ? `qarz −${fmt(Math.abs(m.g.balance.amount))} so'm` : ''].filter(Boolean).join(' · ');
         const body = `<div style="display: flex; gap: 12px; align-items: center; padding: 12px; border-radius: 16px; background: rgba(22,35,59,0.04)">${avatar(s.name, s.avatarUrl, 40)}<div style="flex: 1"><b>${esc(s.name)}</b><div data-sub style="font-size: 12.5px; color: #4A5873">${esc(subLine(cur))}</div></div></div>
             ${mems.length > 1 ? `<label style="${LBL}">Guruh<select id="o3m" style="${INP}">${mems.map(({ g, m }) => `<option value="${esc(m.id)}">${esc(g.name)} · ${signed(g.balance?.amount ?? 0)}</option>`).join('')}</select></label>` : ''}
             <label style="${LBL}">Summa<input id="o3a" inputmode="numeric" value="${due ? fmt(due) : ''}" placeholder="0" style="height: 52px; border-radius: 14px; border: 1px solid rgba(22,35,59,0.14); padding: 0 16px; font-size: 22px; font-weight: 700; font-family: inherit; box-sizing: border-box"></label>
-            <div style="display: grid; gap: 6px"><span style="font-size: 13px; font-weight: 600">Usul</span><div style="display: grid; grid-template-columns: repeat(${methods.length},1fr); gap: 8px">${methods.map((m, i) => mbtn(m, is26 ? m[0] === 'yonda' && cashOn ? true : !cashOn && i === 0 : i === 0)).join('')}</div><div data-cp style="display: none; gap: 8px"><button type="button" data-cpm="click" style="height: 34px; padding: 0 14px; border-radius: 10px; border: 2px solid #27519F; background: rgba(39,81,159,0.08); font-weight: 600; font-size: 12.5px">Click</button><button type="button" data-cpm="payme" style="height: 34px; padding: 0 14px; border-radius: 10px; border: 1px solid rgba(22,35,59,0.12); background: #FFFFFF; font-weight: 600; font-size: 12.5px">Payme</button></div></div>
+            <div style="display: grid; gap: 6px"><span style="font-size: 13px; font-weight: 600">Usul</span><div style="display: grid; grid-template-columns: repeat(${methods.length},1fr); gap: 8px">${methods.map(m => mbtn(m, is26 ? m[0] === 'bank' : m[0] === 'cash')).join('')}</div><div data-cp style="display: none; gap: 8px"><button type="button" data-cpm="click" style="height: 34px; padding: 0 14px; border-radius: 10px; border: 2px solid #27519F; background: rgba(39,81,159,0.08); font-weight: 600; font-size: 12.5px">Click</button><button type="button" data-cpm="payme" style="height: 34px; padding: 0 14px; border-radius: 10px; border: 1px solid rgba(22,35,59,0.12); background: #FFFFFF; font-weight: 600; font-size: 12.5px">Payme</button></div></div>
             ${needTs ? `<label style="display: grid; gap: 6px; font-size: 13px; font-weight: 600; padding: 10px 12px; border-radius: 14px; background: rgba(39,81,159,0.06); border: 1px solid rgba(39,81,159,0.18)"><span>2+6 loyihasida qaysi sanadan faollashdi? <b style="color: #B42318">*</b></span><input id="o3ts" type="date" required max="${today()}" aria-required="true" style="height: 44px; border-radius: 12px; border: 1px solid rgba(22,35,59,0.14); padding: 0 12px; font-size: 14px; background: #FFFFFF; font-family: inherit"><span style="font-size: 12px; font-weight: 400; color: #4A5873">2+6 platforma sanasi (orqa sana mumkin, kelajak emas). Oʻqituvchi maoshi shu sanadan keyingi darslardan hisoblanadi.</span></label>` : ''}
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px"><label style="${LBL}">Sana<input id="o3d" type="date" value="${today()}" max="${today()}" style="${INP}"></label><label style="${LBL}">Izoh<input id="o3n" placeholder="ixtiyoriy" style="${INP}"></label></div>
             <label style="display: flex; gap: 10px; align-items: center; font-size: 13.5px${cashOn ? '' : '; color: #4A5873'}"><input id="o3r" type="checkbox" ${cashOn ? 'checked' : 'disabled'} style="width: 18px; height: 18px; accent-color: #27519F">Ota-onaga Telegram'da chek yuborish</label>
+            <div data-split style="display:grid;gap:6px"></div>
             <div data-err style="color: #B42318; font-size: 13px; font-weight: 600; display: none"></div>
-            <button type="button" data-ok style="height: 52px; border-radius: 15px; border: 0; background: #27519F; color: #FFFFFF; font-weight: 700; font-size: 15px">${cashOn ? 'Qabul qilish · chek yaratiladi' : 'Qabul qilish'}</button>
+            <button type="button" data-ok style="height: 52px; border-radius: 15px; border: 0; background: #16233B; color: #FFFFFF; font-weight: 700; font-size: 15px">${cashOn ? 'Qabul qilish · chek yaratiladi' : 'Qabul qilish'}</button>
             <p style="margin: 0; font-size: 12px; color: #4A5873">To'lov kassa jurnaliga yoziladi va o'zgartirib bo'lmaydi — xato bo'lsa qaytarish so'rovi orqali.</p>`;
         const { bg, close } = dialog("To'lov qabul qilish", body);
         let method = bg.querySelector('[data-mt][style*="2px solid"]')?.dataset.mt || 'cash', cp = 'click';
         const pick = (sel, attr, v) => bg.querySelectorAll(sel).forEach(b => { const on = b.dataset[attr] === v; b.style.border = on ? '2px solid #27519F' : '1px solid rgba(22,35,59,0.12)'; b.style.background = on ? 'rgba(39,81,159,0.08)' : '#FFFFFF'; });
         bg.querySelectorAll('[data-mt]').forEach(b => b.onclick = () => { method = b.dataset.mt; pick('[data-mt]', 'mt', method); bg.querySelector('[data-cp]').style.display = method === 'clickpayme' ? 'flex' : 'none'; });
         bg.querySelectorAll('[data-cpm]').forEach(b => b.onclick = () => { cp = b.dataset.cpm; pick('[data-cpm]', 'cpm', cp); });
-        const am = bg.querySelector('#o3a'); am.oninput = () => { const v = am.value.replace(/\D/g, ''); am.value = v ? fmt(Number(v)) : ''; };
+        const am = bg.querySelector('#o3a');
+        // D-O2n: summa qaysi oylarga tushishi — eng eski qarzdan boshlab, ortig'i keyingi oy balansiga
+        const MONU = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
+        const split = () => {
+            const amount = Number(am.value.replace(/\D/g, '')) || 0; const box = bg.querySelector('[data-split]'); if (!amount) { box.innerHTML = ''; return; }
+            const z = curMem(); const led = (x.ledgers.find(l => l.m.id === z.m.id)?.r?.entries || []).filter(e2 => !e2.voided);
+            const charges = led.filter(e2 => e2.kind === 'charge').sort((a2, b2) => String(a2.date).localeCompare(String(b2.date)));
+            let pool2 = led.filter(e2 => e2.kind !== 'charge' && plus(e2)).reduce((a2, e2) => a2 + Math.abs(Number(e2.amount)), 0);
+            const open = charges.map(c => { const need = Math.abs(Number(c.amount)); const take = Math.min(need, pool2); pool2 -= take; return { c, rest: need - take }; }).filter(o => o.rest > 0);
+            let left = amount; const lines = [];
+            for (const o of open) { if (!left) break; const t = Math.min(left, o.rest); left -= t; lines.push([MONU[Number(String(o.c.date).slice(5, 7)) - 1], t, t < o.rest ? `qoldi ${fmt(o.rest - t)}` : "to'liq yopiladi"]); }
+            if (left > 0) { const nx = new Date(); nx.setMonth(nx.getMonth() + 1); lines.push([MONU[nx.getMonth()], left, 'balansga (oldindan)']); }
+            box.innerHTML = lines.map(([m2, v2, n2]) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:12px;background:rgba(22,35,59,.04);font-size:13px"><span><b style="color:#16233B">${esc(m2)}</b> <span style="color:#6B7A95">· ${esc(n2)}</span></span><b style="color:#16233B;font-variant-numeric:tabular-nums">${fmt(v2)}</b></div>`).join('');
+        };
+        am.oninput = () => { const v = am.value.replace(/\D/g, ''); am.value = v ? fmt(Number(v)) : ''; split(); };
+        setTimeout(split, 0);
         const curMem = () => mems.find(z => z.m.id === (bg.querySelector('#o3m')?.value || mems[0].m.id));
         bg.querySelector('#o3m')?.addEventListener('change', () => { const z = curMem(); bg.querySelector('[data-sub]').textContent = subLine(z); const b2 = Number(z.g.balance?.amount ?? 0); am.value = b2 < 0 ? fmt(Math.abs(b2)) : ''; });
         const err = t => { const e = bg.querySelector('[data-err]'); e.textContent = t; e.style.display = t ? 'block' : 'none'; };
@@ -503,7 +519,7 @@ ${R('Ustoz', o2Staff(g?.teacher))}${R('Menejer', o2Staff(row.managerName))}${R('
                     await api(`/api/students/${encodeURIComponent(id)}/payments`, { method: 'POST', headers: { 'X-Cash-Actor-Id': opts.actorId || window.getCurrentUser?.()?.id || '', 'Idempotency-Key': crypto.randomUUID() },
                         body: JSON.stringify({ groupId: z.g.id, memberId: om.memberId || z.m.id, amount, method: real, date: opts.today || date, ...(note ? { note } : {}), ...(ts ? { twoSixActivatedAt: ts } : {}) }) });
                 } else {
-                    if (real === 'yonda') throw new Error("Yonda (2+6) to'lovi yangi kassa orqali kiritiladi");
+
                     await api(`/api/groups/${encodeURIComponent(z.g.id)}/members/${encodeURIComponent(z.m.id)}/payments`, { method: 'POST', body: JSON.stringify({ amount, method: real, date, note, ...(ts ? { twoSixActivatedAt: ts } : {}) }) });
                 }
                 close(); toast(`${fmt(amount)} so'm qabul qilindi ✓`); done?.();
