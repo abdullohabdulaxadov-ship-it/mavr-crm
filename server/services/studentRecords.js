@@ -14,9 +14,18 @@ function authorize(id, user, query = {}) {
 function parsePatch(body) {
     if (!object(body) || Object.keys(body).some(k => !['expectedRevision', 'fields'].includes(k))
         || typeof body.expectedRevision !== 'string' || !/^sr1_[a-f0-9]{64}$/.test(body.expectedRevision) || !object(body.fields)
-        || !Object.keys(body.fields).length || Object.keys(body.fields).some(k => !['name', 'phone', 'parentPhone'].includes(k))) throw error('Tahrirlash ma’lumotlari noto‘g‘ri');
+        || !Object.keys(body.fields).length || Object.keys(body.fields).some(k => !['name', 'phone', 'parentPhone', 'phone2', 'address', 'parents'].includes(k))) throw error('Tahrirlash ma’lumotlari noto‘g‘ri');
     const fields = {};
+    const normPhone = value => { if (!value) return ''; if (!/^[+\d ()-]+$/.test(value)) throw error('Telefon raqami noto‘g‘ri'); const digits = value.replace(/\D/g, ''); if (!/^(?:998)?\d{9}$/.test(digits)) throw error('Telefon raqami noto‘g‘ri'); return '+' + (digits.length === 9 ? '998' : '') + digits; };
+    // D-O2e: ota-ona ro'yxati (otasi / onasi / boshqa) va manzil — hammasi ixtiyoriy
+    if (Object.hasOwn(body.fields, 'parents')) {
+        const list = body.fields.parents;
+        if (!Array.isArray(list) || list.length > 6) throw error('Ota-ona ro‘yxati noto‘g‘ri');
+        fields.parents = list.map(p => ({ role: String(p?.role || '').trim().slice(0, 30), name: String(p?.name || '').trim().slice(0, 80), phone: normPhone(String(p?.phone || '').trim()) })).filter(p => p.name || p.phone);
+    }
+    if (Object.hasOwn(body.fields, 'address')) { if (typeof body.fields.address !== 'string' || body.fields.address.length > 200) throw error('Manzil noto‘g‘ri'); fields.address = body.fields.address.trim(); }
     for (const [key, raw] of Object.entries(body.fields)) {
+        if (key === 'parents' || key === 'address') continue;
         if (typeof raw !== 'string' || raw.length > 200 || /[\x00-\x1f\x7f]/.test(raw)) throw error('Maydon qiymati noto‘g‘ri');
         const value = raw.trim();
         if (key === 'name') {
@@ -34,6 +43,9 @@ function parsePatch(body) {
 }
 function snapshot(row) {
     return { id: row.id, name: row.name, phone: row.phone || '', parentPhone: object(row.extra_data) ? legacyPhone(row.extra_data.parentPhone) : '',
+        phone2: object(row.extra_data) && typeof row.extra_data.phone2 === 'string' ? row.extra_data.phone2 : '',
+        address: object(row.extra_data) && typeof row.extra_data.address === 'string' ? row.extra_data.address : '',
+        parents: object(row.extra_data) && Array.isArray(row.extra_data.parents) ? row.extra_data.parents : [],
         recordRevision: 'sr1_' + createHash('sha256').update(JSON.stringify([row.id, row.name, row.phone, row.extra_data, row.row_version])).digest('hex') };
 }
 function createService({ pool }) {
@@ -70,7 +82,7 @@ function createService({ pool }) {
                 const old = row.extra_data?.parentPhone;
                 if (row.extra_data != null && !object(row.extra_data) || old != null && typeof old !== 'string' && !(Number.isSafeInteger(old) && old > 0)) throw error('Eski kontakt formati tekshirilishi kerak.', 409, 'LEGACY_CONTACT_UNKNOWN');
             }
-            const changed = Object.keys(fields).filter(key => fields[key] !== current[key]);
+            const changed = Object.keys(fields).filter(key => JSON.stringify(fields[key]) !== JSON.stringify(current[key]));
             if (!changed.length) { await client.query('COMMIT'); return { ...current, auditId: null }; }
             const has = key => changed.includes(key);
             if (has('parentPhone')) {
@@ -92,12 +104,16 @@ function createService({ pool }) {
                 phone=CASE WHEN $4::boolean THEN $5::text ELSE phone END,
                 extra_data=CASE WHEN $6::boolean THEN jsonb_set(COALESCE(extra_data,'{}'::jsonb),'{parentPhone}',to_jsonb($7::text),true) ELSE extra_data END
                 WHERE id=$1 RETURNING ${columns}`, [id, has('name'), fields.name || '', has('phone'), fields.phone || '', has('parentPhone'), fields.parentPhone || '']);
+            const extraPatch = {};
+            for (const k of ['phone2', 'address', 'parents']) if (has(k)) extraPatch[k] = fields[k];
+            let updated2 = updated;
+            if (Object.keys(extraPatch).length) ({ rows: [updated2] } = await client.query(`UPDATE students SET extra_data = COALESCE(extra_data,'{}'::jsonb) || $2::jsonb WHERE id=$1 RETURNING ${columns}`, [id, JSON.stringify(extraPatch)]));
             const before = {}, after = {};
             for (const key of changed) { before[key] = current[key]; after[key] = fields[key]; }
             const { rows: [event] } = await client.query(`INSERT INTO study_group_events (student_id,kind,data,actor)
                 VALUES ($1,'profile-edit',$2::jsonb,$3) RETURNING id::text`,
             [id, JSON.stringify({ actorId: user.id, before, after }), typeof actor?.name === 'string' ? actor.name.slice(0, 120) : '']);
-            const result = { ...snapshot(updated), auditId: event.id };
+            const result = { ...snapshot(updated2), auditId: event.id };
             await client.query('COMMIT'); return result;
         } catch (err) { await client.query('ROLLBACK').catch(() => {}); throw err; }
         finally { client.release(); }

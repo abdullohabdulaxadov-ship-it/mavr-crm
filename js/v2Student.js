@@ -511,12 +511,31 @@ ${R('Ustoz', o2Staff(g?.teacher))}${R('Menejer', o2Staff(row.managerName))}${R('
         };
     }
     // Tahrirlash: F.I.Sh., telefon, ota-ona telefoni (/records — revision bilan)
+    // D-O2e: Tahrirlash — Ism, Familiya, Telefon majburiy; qolgani (2-telefon, manzil, ota-ona) ixtiyoriy
     async function editModal(id, x, done) {
         let r; try { r = await api(`/api/students/${encodeURIComponent(id)}/records`); } catch (e) { return toast(e.message); }
-        const { bg, close } = dialog("O'quvchini tahrirlash", `<label style="${LBL}">F.I.Sh.<input id="e1" value="${esc(r.name || '')}" style="${INP}"></label><label style="${LBL}">Talaba telefoni<input id="e2" value="${esc(r.phone || '')}" placeholder="+998" style="${INP}"></label><label style="${LBL}">Ota-ona telefoni<input id="e3" value="${esc(r.parentPhone || '')}" placeholder="+998" style="${INP}"></label><div data-err style="color: #B42318; font-size: 13px; font-weight: 600"></div><button type="button" data-ok style="height: 52px; border-radius: 15px; border: 0; background: #27519F; color: #FFFFFF; font-weight: 700; font-size: 15px">Saqlash</button>`, 460);
+        const parts = String(r.name || '').trim().split(/\s+/); const sur = /(ov|ova|ev|eva|yev|yeva|iy|aya)$/i;
+        const [fam, ism] = parts.length > 1 && sur.test(parts[0]) ? [parts[0], parts.slice(1).join(' ')] : [parts.slice(1).join(' '), parts[0] || ''];
+        const F = 'height:42px;border-radius:12px;border:1px solid rgba(22,35,59,.12);background:#fff;padding:0 14px;font-size:14px;color:#16233B;width:100%;box-sizing:border-box;font-family:inherit';
+        const L = (t, req) => `<div style="font-size:12px;font-weight:600;color:#4A5873;margin-bottom:6px">${t}${req ? ' <b style="color:#C24141">*</b>' : ''}</div>`;
+        const par = r.parents && r.parents.length ? r.parents : [{ role: 'Otasi', name: '', phone: r.parentPhone || '' }, { role: 'Onasi', name: '', phone: '' }];
+        const prow = (p0, i) => `<div data-par style="display:grid;grid-template-columns:110px 1fr 1fr;gap:8px;margin-top:8px"><select data-pr style="${F}">${['Otasi', 'Onasi', 'Boshqa'].map(o => `<option${o === p0.role ? ' selected' : ''}>${o}</option>`).join('')}</select><input data-pn placeholder="Ismi" value="${esc(p0.name || '')}" style="${F}"><input data-pp placeholder="+998" value="${esc(p0.phone || '')}" style="${F}"></div>`;
+        const body = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px"><label>${L('Ism', 1)}<input id="eI" value="${esc(ism)}" style="${F}"></label><label>${L('Familiya', 1)}<input id="eF" value="${esc(fam)}" style="${F}"></label><label>${L('Telefon', 1)}<input id="eP" value="${esc(r.phone || '')}" placeholder="+998" style="${F}"></label><label>${L('2-telefon')}<input id="eP2" value="${esc(r.phone2 || '')}" placeholder="+998" style="${F}"></label></div>
+<label style="display:block">${L('Manzil')}<input id="eA" value="${esc(r.address || '')}" style="${F}"></label>
+<div><div style="font-size:11px;font-weight:700;color:#8A97AE;letter-spacing:.05em">OTA-ONA</div><div data-parlist>${par.map(prow).join('')}</div><button type="button" data-paradd style="margin-top:8px;border:0;background:transparent;color:#3568C4;font-weight:700;font-size:13px;cursor:pointer;padding:0">+ Yana qo'shish</button></div>
+<div data-err style="color:#C24141;font-size:13px"></div>
+<div style="display:flex;gap:10px;justify-content:flex-end"><button type="button" data-cancel style="height:42px;padding:0 18px;border-radius:12px;border:1px solid rgba(22,35,59,.12);background:#fff;font-size:14px;font-weight:600;color:#16233B;cursor:pointer">Bekor qilish</button><button type="button" data-ok style="height:42px;padding:0 22px;border-radius:12px;border:0;background:#16233B;color:#fff;font-size:14px;font-weight:700;cursor:pointer">Saqlash</button></div>`;
+        const { bg, close } = dialog("O'quvchini tahrirlash", body, 620);
+        bg.querySelector('[data-cancel]').onclick = close;
+        bg.querySelector('[data-paradd]').onclick = () => bg.querySelector('[data-parlist]').insertAdjacentHTML('beforeend', prow({ role: 'Boshqa' }));
         bg.querySelector('[data-ok]').onclick = async e => {
-            const v = { name: bg.querySelector('#e1').value.trim(), phone: bg.querySelector('#e2').value.trim(), parentPhone: bg.querySelector('#e3').value.trim() };
-            const fields = Object.fromEntries(Object.entries(v).filter(([k, val]) => val !== (r[k] || '')));
+            const ismV = bg.querySelector('#eI').value.trim(), famV = bg.querySelector('#eF').value.trim(), phone = bg.querySelector('#eP').value.trim();
+            if (!ismV || !famV || !phone) return (bg.querySelector('[data-err]').textContent = 'Ism, familiya va telefon majburiy');
+            const parents = [...bg.querySelectorAll('[data-par]')].map(rw => ({ role: rw.querySelector('[data-pr]').value, name: rw.querySelector('[data-pn]').value.trim(), phone: rw.querySelector('[data-pp]').value.trim() })).filter(p0 => p0.name || p0.phone);
+            const v = { name: `${famV} ${ismV}`, phone, phone2: bg.querySelector('#eP2').value.trim(), address: bg.querySelector('#eA').value.trim(), parents };
+            const curP = JSON.stringify(r.parents || []);
+            const fields = Object.fromEntries(Object.entries(v).filter(([k, val]) => k === 'parents' ? JSON.stringify(val) !== curP : val !== (r[k] || '')));
+            if (fields.parents && !r.parents?.length && parents[0]?.phone && parents[0].phone !== (r.parentPhone || '')) fields.parentPhone = parents[0].phone;
             if (!Object.keys(fields).length) return close();
             e.currentTarget.disabled = true;
             try { await api(`/api/students/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ expectedRevision: r.recordRevision, fields }) }); close(); toast('Saqlandi'); done?.(); }
