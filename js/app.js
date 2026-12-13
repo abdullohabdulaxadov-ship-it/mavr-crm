@@ -40232,7 +40232,7 @@ function openGroupMemberMenu(anchor, memberId) {
                 openGroupPopover(anchor, [['active', `${mark('active')}Faol`], ['frozen', `${mark('frozen')}Muzlatilgan`], ['left', 'Tark etgan'], ['done', 'Tamomlagan']]).then(st => {
                     if (st === 'active' && cur === 'frozen') runGroupMemberAction(member, 'unfreeze', {}, `${grpNameFL(member.name)} faol holatga qaytdi`);
                     if (st === 'frozen' && cur !== 'frozen') openGroupFreezeModal(member);
-                    if (st === 'left' || st === 'done') openGroupRemoveModal(member);
+                    if (st === 'left') openGroupRemoveModalV2(member, 'Tark etdi'); if (st === 'done') openGroupRemoveModalV2(member, 'Tamomladi');
                 });
             }
         });
@@ -40288,7 +40288,30 @@ async function runGroupMemberAction(member, action, body, okText) {
     }
 }
 
+// D-G2u/f/l (kanvas 1:1): o'quvchi amallari oynasi — avatar, sarlavha, ichki maydonlar, pastda Bekor / asosiy tugma
+function grpDialog({ member, title, sub, width = 560, body, okLabel, danger = false, onOk }) {
+    document.querySelectorAll('.grp-dlg').forEach(x => x.remove());
+    const bg = document.createElement('div'); bg.className = 'grp-dlg';
+    bg.style.cssText = 'position:fixed;inset:0;background:rgba(22,35,59,.28);backdrop-filter:blur(3px);z-index:1300;display:flex;align-items:center;justify-content:center';
+    bg.innerHTML = `<div class="g" role="dialog" aria-label="${escapeHtml(title)}" style="width:${width}px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);overflow:auto;border-radius:24px;padding:22px 24px;background:rgba(255,255,255,.97);display:flex;flex-direction:column;gap:14px;box-sizing:border-box"><div style="display:flex;align-items:center;gap:12px">${member ? groupAttStudentAvatar(member, 44) : ''}<div style="flex:1"><b class="h" style="font-size:18px;color:#16233B">${escapeHtml(title)}</b><div style="font-size:12px;color:#6B7A95">${escapeHtml(sub || '')}</div></div><button type="button" data-x aria-label="Yopish" style="width:34px;height:34px;border-radius:10px;border:0;background:rgba(22,35,59,.06);color:#4A5873;cursor:pointer">✕</button></div>${body}<div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;border-top:1px solid rgba(22,35,59,.08);padding-top:12px"><span data-err style="margin-right:auto;font-size:12px;color:#C24141"></span><button type="button" data-x style="height:40px;padding:0 18px;border-radius:12px;border:1px solid rgba(22,35,59,.12);background:#fff;font-size:13px;font-weight:600;color:#33415C;cursor:pointer">Bekor qilish</button><button type="button" data-ok style="height:40px;padding:0 20px;border-radius:12px;border:0;background:${danger ? '#C24141' : '#16233B'};color:#fff;font-size:13px;font-weight:700;cursor:pointer">${escapeHtml(okLabel)}</button></div></div>`;
+    document.body.appendChild(bg);
+    const close = () => bg.remove();
+    bg.querySelectorAll('[data-x]').forEach(b => b.onclick = close);
+    bg.addEventListener('mousedown', e => { if (e.target === bg) close(); });
+    bg.querySelector('[data-ok]').onclick = async e => { e.currentTarget.disabled = true; try { await onOk(bg); close(); } catch (err) { bg.querySelector('[data-err]').textContent = err.message || String(err); e.currentTarget.disabled = false; } };
+    return bg;
+}
+const GRP_LBL = t => `<span style="font-size:11.5px;font-weight:700;color:#6B7A95">${t}</span>`;
+const GRP_IN = 'height:40px;border-radius:11px;border:1px solid rgba(22,35,59,.12);background:#fff;padding:0 12px;font-size:13.5px;color:#16233B;font-weight:600;font-family:inherit;width:100%;box-sizing:border-box';
+const grpField = (t, ctl) => `<label style="display:flex;flex-direction:column;gap:5px;flex:1">${GRP_LBL(t)}${ctl}</label>`;
+async function grpMemberAction(member, action, body, okText) {
+    const res = await groupsApi('POST', `/${encodeURIComponent(_groupsView.groupId)}/members/${encodeURIComponent(member.id)}/${action}`, { ...body, force: true });
+    applyGroupStudentPatch(res.studentPatch);
+    showMiniToast(okText); await refreshGroupDetail();
+}
+
 function openGroupFreezeModal(member) {
+    if (document.body.classList.contains('v2')) return openGroupFreezeModalV2(member);
     openModal(`${member.name} — muzlatish`,
         `<p class="grp-hint">Muzlatilgan davrda o'quvchi darsga kelmaydi va to'lov hisoblanmaydi.</p>
          <div class="grp-form-grid">
@@ -40305,6 +40328,7 @@ function openGroupFreezeModal(member) {
 }
 
 function openGroupRemoveModal(member) {
+    if (document.body.classList.contains('v2')) return openGroupRemoveModalV2(member);
     openModal(`${member.name} — guruhdan olib tashlash`,
         `<p class="grp-hint">O'quvchi arxivga o'tadi («Arxivlangan talabalarni ko'rsatish»da ko'rinadi). Boshqa guruhi bo'lmasa, o'qishni to'xtatgan deb belgilanadi.</p>
          <div class="form-group"><label>Sababi</label><select class="form-select" id="grpRemoveReason">${GROUP_REMOVAL_REASONS.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('')}</select></div>
@@ -40319,6 +40343,7 @@ function openGroupRemoveModal(member) {
 }
 
 function openGroupTransferModal(member) {
+    if (document.body.classList.contains('v2')) return openGroupTransferModalV2(member);
     const current = _groupsView.detail.group;
     const targets = (_groupsData?.groups || [])
         .filter(g => g.id !== current.id && groupStatusOf(g) !== 'finished')
@@ -40336,6 +40361,34 @@ function openGroupTransferModal(member) {
         toGroupId: document.getElementById('grpTransferTo').value,
         date: document.getElementById('grpTransferDate').value,
     }, `${member.name} o'tkazildi`);
+}
+
+function openGroupFreezeModalV2(member) {
+    const g = _groupsView.detail.group;
+    grpDialog({ member, title: 'Muzlatish', sub: `${grpNameFL(member.name)} · ${g.name}`, okLabel: 'Muzlatish',
+        body: `<div style="display:flex;gap:12px">${grpField('Qaysi sanadan', `<input type="date" data-f="from" value="${groupToday()}" style="${GRP_IN}">`)}${grpField('Qaysi sanagacha', `<input type="date" data-f="until" style="${GRP_IN}">`)}</div>${grpField('Sababi', `<input data-f="reason" maxlength="300" placeholder="Masalan: kasal, safarda" style="${GRP_IN};font-weight:500">`)}<div style="padding:10px 12px;border-radius:12px;background:rgba(22,35,59,.04);font-size:12.5px;color:#33415C">Muzlatilgan kunlarda dars puli hisoblanmaydi va davomat belgilanmaydi. Muddati tugagach o‘quvchi avtomatik «Faol» bo‘ladi.</div>`,
+        onOk: bg => grpMemberAction(member, 'freeze', { from: bg.querySelector('[data-f=from]').value, until: bg.querySelector('[data-f=until]').value, reason: bg.querySelector('[data-f=reason]').value }, `${grpNameFL(member.name)} muzlatildi`) });
+}
+function openGroupRemoveModalV2(member, title = 'Tark etdi') {
+    const g = _groupsView.detail.group; const debt = member.hasLedger && Number(member.balance) < 0 ? Math.abs(Number(member.balance)) : 0;
+    grpDialog({ member, title, sub: `${grpNameFL(member.name)} · ${g.name}`, okLabel: 'Tasdiqlash', danger: true,
+        body: `<div style="display:flex;gap:12px">${grpField('Oxirgi dars sanasi', `<input type="date" data-f="date" value="${groupToday()}" style="${GRP_IN}">`)}${grpField('Sababi', `<select data-f="reason" style="${GRP_IN}">${GROUP_REMOVAL_REASONS.map(r => `<option${title === 'Tamomladi' && /tamom|bitir/i.test(r) ? ' selected' : ''}>${escapeHtml(r)}</option>`).join('')}</select>`)}</div>${grpField('Izoh', `<input data-f="note" maxlength="500" placeholder="Masalan: boshqa markazga o‘tdi" style="${GRP_IN};font-weight:500">`)}<div style="padding:10px 12px;border-radius:12px;background:#FDEEEE;font-size:12.5px;color:#9B2C2C">Shu sanadan keyingi hisoblar bekor qilinadi.${debt ? ` Qarz: <b>−${groupMoney(debt)}</b> — qarzdorlar ro‘yxatida qoladi.` : ''}</div>`,
+        onOk: bg => grpMemberAction(member, 'remove', { reason: bg.querySelector('[data-f=reason]').value, note: bg.querySelector('[data-f=note]').value, date: bg.querySelector('[data-f=date]').value }, `${grpNameFL(member.name)} guruhdan chiqarildi`) });
+}
+function openGroupTransferModalV2(member) {
+    const cur = _groupsView.detail.group; const lang = grpLangOf(cur);
+    const all = (_groupsData?.groups || []).filter(g => g.id !== cur.id && groupStatusOf(g) !== 'finished').sort((a, b) => groupNaturalCompare(a.name, b.name));
+    if (!all.length) return showMiniToast("O'tkazish uchun boshqa faol guruh yo'q", 3000);
+    const days = g => ({ toq: 'Toq kunlari', juft: 'Juft kunlari', daily: 'Har kuni' }[g.days] || groupDaysLabel(g));
+    const COLS = 'grid-template-columns:22px 56px 1fr 210px 70px 110px';
+    const row = g => { const room = groupRoom(g); const n = g.counts?.active || 0; const cap = g.target || room?.capacity || 0; const full = cap && n >= cap;
+        return `<label data-tg="${escapeHtml(g.id)}" data-q="${escapeHtml(`${g.name} ${groupTeacherName(g.teacherId)}`.toLowerCase())}" data-l="${escapeHtml(grpLangOf(g))}" style="display:grid;${COLS};gap:10px;align-items:center;padding:10px 12px;border-radius:12px;background:#fff;border:1.5px solid rgba(22,35,59,.06);font-size:12.5px;color:#33415C;cursor:pointer"><input type="radio" name="tg" value="${escapeHtml(g.id)}" style="width:18px;height:18px;accent-color:#3568C4;margin:0"><b class="h" style="font-size:15px;color:#16233B">${escapeHtml(g.name)}</b>${grpTeacherChip(g.teacherId)}<span>${escapeHtml(days(g))} · <b style="color:#16233B">${escapeHtml(groupTimeLabel(g, true))}</b></span><span>${escapeHtml(room?.name || '—')}</span><span style="font-weight:600;color:${full ? '#C24141' : '#1F8A5B'}">${full ? `To‘lgan · ${n}/${cap}` : `${n}${cap ? '/' + cap : ''}`}</span></label>`; };
+    const bg = grpDialog({ member, title: 'Boshqa guruhga o‘tkazish', width: 760, sub: `Hozir: ${cur.name} · ${String(groupTeacherName(cur.teacherId)).split(' ')[0]} · ${days(cur)} ${groupTimeLabel(cur, true)}`, okLabel: "O'tkazish",
+        body: `<div style="display:flex;align-items:center;gap:8px;font-size:12px;color:#6B7A95">${escapeHtml(groupCourse(cur)?.name || '')}${cur.level ? ` · ${escapeHtml(cur.level)}` : ''} guruhlari<label style="margin-left:12px;display:inline-flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" data-allc> boshqa kurslar ham</label><input data-tq placeholder="Guruh yoki ustoz qidirish…" style="margin-left:auto;height:34px;width:220px;border-radius:10px;border:1px solid rgba(22,35,59,.12);background:#fff;padding:0 10px;font-family:inherit"></div><div data-list style="display:flex;flex-direction:column;gap:6px;max-height:340px;overflow:auto">${all.map(row).join('')}</div>${grpField('Qaysi sanadan', `<input type="date" data-f="date" value="${groupToday()}" style="${GRP_IN};max-width:220px">`)}`,
+        onOk: b => { const to = b.querySelector('input[name=tg]:checked')?.value; if (!to) throw new Error('Guruhni tanlang'); return grpMemberAction(member, 'transfer', { toGroupId: to, date: b.querySelector('[data-f=date]').value }, `${grpNameFL(member.name)} o'tkazildi`); } });
+    const filt = () => { const q = bg.querySelector('[data-tq]').value.trim().toLowerCase(); const allc = bg.querySelector('[data-allc]').checked; bg.querySelectorAll('[data-tg]').forEach(r => { r.style.display = (!q || r.dataset.q.includes(q)) && (allc || r.dataset.l === lang) ? '' : 'none'; }); };
+    bg.querySelector('[data-tq]').oninput = filt; bg.querySelector('[data-allc]').onchange = filt; filt();
+    bg.querySelectorAll('[data-tg]').forEach(r => r.addEventListener('change', () => bg.querySelectorAll('[data-tg]').forEach(x => { const on = x.querySelector('input').checked; x.style.background = on ? '#F2F6FE' : '#fff'; x.style.borderColor = on ? '#3568C4' : 'rgba(22,35,59,.06)'; })));
 }
 
 function openGroupCommentModal(member) {
