@@ -619,8 +619,23 @@ ${bal}<button type="button" data-stu-act="${esc(st.id)}" aria-label="Amallar" st
         try { const r = await api(url, { method: 'PUT', body: JSON.stringify(body) }); toast('Saqlandi'); return r; }
         catch (e) { toast(e.message || 'Saqlab bo\'lmadi', 3500); return null; }
     }
+    // So'rovnomalar paneli (talim-sorovnoma) — faqat rahbar (admin/boshliq) kabinetida, yangi oynada ochiladi
+    const SURVEY_ADMIN_URL = 'https://talim-sorovnoma-production.up.railway.app/admin/';
+    function addSurveyTab(el) {
+        const u = window.getCurrentUser?.() || {};
+        if (!['admin', 'boshliq'].includes(String(u.realRole || u.role || '').toLowerCase())) return;
+        const bar = el.querySelector('[role=tablist]'); const ref = bar?.querySelector('[role=tab]');
+        if (!bar || !ref || bar.querySelector('[data-survey-tab]')) return;
+        const a = ref.cloneNode(false); a.dataset.surveyTab = '1'; setTab(a, false);
+        a.href = SURVEY_ADMIN_URL; a.target = '_blank'; a.rel = 'noopener';
+        a.innerHTML = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6v3H9z"/><path d="M7 5H5v15h14V5h-2"/><path d="M8.5 12l2 2 4-4M8.5 17h7"/></svg>So\'rovnomalar<svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5"/></svg>';
+        a.title = "So'rovnoma natijalari paneli (yangi oynada)";
+        a.onclick = e => { e.stopPropagation(); };
+        bar.appendChild(a);
+    }
     async function target() {
         const el = mount('tab-marketing', 'M1'); if (!el) return;
+        addSurveyTab(el);
         tabs(el, { 'SMS va Telegram xabarlar': () => messages() });
         el.querySelector(':scope > p')?.remove(); // kanvasdagi dizayn izohi
         const mon = MKT.month || curMonth(); MKT.month = mon;
@@ -674,6 +689,7 @@ ${bal}<button type="button" data-stu-act="${esc(st.id)}" aria-label="Amallar" st
         el.innerHTML = M2_TPL;
         const [top, audT, chT] = el.querySelectorAll('[role=tablist]');
         top.querySelectorAll('[role=tab]').forEach(a => { setTab(a, a.textContent.trim() === 'SMS va Telegram xabarlar'); a.onclick = e => { e.preventDefault(); if (a.textContent.trim() === 'Target monitoringi') target(); }; });
+        addSurveyTab(el);
         let list = msgList(MSG.aud);
         // Qarzdorlar — O'quvchilar ro'yxatidagi bilan bir xil balans (guruh kassasi, /api/students?balanceState=debt)
         if (MSG.aud === 'Qarzdorlar') { let r = null; for (let pg = 1; pg <= 10; pg++) { const x = await api(`/api/students?balanceState=debt&lifecycle=active&pageSize=50&page=${pg}`).catch(() => null); if (!x?.data) break; r = { data: [...(r?.data || []), ...x.data] }; if (x.data.length < 50) break; } if (!el.isConnected) return;
