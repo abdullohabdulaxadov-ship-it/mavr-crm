@@ -328,6 +328,19 @@
         return `<div style="display:flex;gap:12px">${ledger}${start}</div>${att}`;
     }
 
+// D-O2o: Ilova › Darslar bo'yicha (uy vazifa / natija / so'zlar) — ma'lumot Student App'dan keladi
+    function appLessonsBody(x) {
+        const ls = x.local || {}; const rows = Array.isArray(ls.lessonStats) ? ls.lessonStats : [];
+        const f = ST.lesF || 'all';
+        const seg = (k, l) => `<button type="button" data-o2-lf="${k}" style="padding:0 12px;height:30px;border-radius:9px;border:0;font-size:12.5px;cursor:pointer;white-space:nowrap;${f === k ? 'font-weight:600;background:#fff;color:#16233B;box-shadow:0 1px 4px rgba(22,35,59,.12)' : 'font-weight:500;background:transparent;color:#16233B'}">${l}</button>`;
+        const stat = (dot, l, v) => `<div style="flex:1;display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:#fff;border:1px solid rgba(22,35,59,.06)"><span style="width:8px;height:8px;border-radius:50%;background:${dot}"></span><span style="font-size:12.5px;color:#6B7A95;flex:1">${l}</span><b class="h" style="font-size:20px;white-space:nowrap;color:#16233B">${v}</b></div>`;
+        const hwDone = rows.filter(r => r.homeworkDone).length; const avg = rows.length ? Math.round(rows.reduce((a, r) => a + (Number(r.score) || 0), 0) / rows.length) : null;
+        const COLS = 'grid-template-columns:170px 72px 1fr 1fr 1fr 58px 58px 100px';
+        const list = rows.filter(r => f === 'all' || (f === 'miss' && !r.homeworkDone) || (f === 'low' && Number(r.score) < 60));
+        const body = list.map(r => `<div style="display:grid;${COLS};gap:8px;align-items:center;justify-items:center;padding:9px 12px;border-radius:12px;background:#fff;border:1px solid rgba(22,35,59,.06);font-size:12.5px"><b style="justify-self:start">${esc(r.title || `${r.n}-dars`)}</b><span>${esc(r.date || '')}</span><span>${r.homeworkDone ? '✓' : '—'}</span><span>${r.score != null ? r.score + '%' : '—'}</span><span>${r.words != null ? r.words : '—'}</span><span>${r.coins != null ? r.coins : '—'}</span><span>${r.time || '—'}</span><span>${esc(r.status || '')}</span></div>`).join('');
+        return `<section class="g" style="border-radius:22px;padding:18px;display:flex;flex-direction:column;gap:12px"><div style="display:flex;align-items:center;justify-content:space-between"><span style="display:flex;align-items:center;gap:10px"><button type="button" data-o2-tab="app" style="height:30px;padding:0 12px;border-radius:10px;background:#fff;border:1px solid rgba(22,35,59,.08);font-size:12.5px;color:#1D3E7D;font-weight:600;cursor:pointer">‹ Ilova</button><b class="h" style="font-size:17px;color:#16233B">Darslar bo‘yicha</b></span><div style="display:flex;gap:4px;padding:4px;border-radius:12px;background:rgba(22,35,59,.05)">${seg('all', 'Hammasi')}${seg('miss', 'Bajarilmagan')}${seg('low', 'Past natija')}</div></div><div style="display:flex;gap:10px">${stat('#16233B', 'Uy vazifa', rows.length ? `${hwDone} / ${rows.length}` : '—')}${stat('#2E9E6A', 'O‘rtacha natija', avg != null ? avg + '%' : '—')}${stat('#3568C4', 'So‘zlar', ls.wordsLearned != null ? fmt(ls.wordsLearned) : '—')}${stat('#D64545', 'Bajarilmagan', rows.length ? rows.length - hwDone : '—')}</div><div style="display:grid;${COLS};gap:8px;justify-items:center;padding:0 12px;font-size:10.5px;font-weight:600;color:#6B7A95"><span style="justify-self:start">DARS</span><span>SANA</span><span>UY VAZIFA</span><span>NATIJA</span><span>SO‘ZLAR</span><span>COIN</span><span>VAQT</span><span>HOLAT</span></div>${body || '<div style="padding:12px;color:#8A97AE;font-size:12.5px">Darslar bo‘yicha natijalar Student App’dan hali kelmayapti.</div>'}</section>`;
+    }
+
     function attBody(x) {
         const months = [[x.prev, shiftMonth(today().slice(0, 7), -1)], [x.d, today().slice(0, 7)]];
         return `<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px">${months.map(([p, mk]) => { const ls = (p?.groups || []).flatMap(g => (g.attendance?.lessons || []).filter(l => l.status !== 'future')); const c = ls.filter(l => ['present', 'late'].includes(l.status)).length;
@@ -420,7 +433,7 @@ ${R('Ustoz', o2Staff(g?.teacher))}${R('Menejer', o2Staff(row.managerName))}${R('
             if (ST.attM && ST.attM !== today().slice(0, 7) && !(x.attD && x.attD.__m === ST.attM)) { const r0 = await api(`/api/students/${encodeURIComponent(id)}?month=${ST.attM}`).catch(() => null); if (r0) { r0.__m = ST.attM; x.attD = r0; } }
             body = attBody2(x);
         }
-        else if (ST.tab === 'app') body = appBody2(x);
+        else if (ST.tab === 'app') body = ST.appSub === 'lessons' ? appLessonsBody(x) : appBody2(x);
         else if (ST.tab === 'book') body = bookBody2(x);
         else if (ST.tab === 'notes') body = await notesBody2(id);
         else body = await histBody2(id);
@@ -430,7 +443,8 @@ ${R('Ustoz', o2Staff(g?.teacher))}${R('Menejer', o2Staff(row.managerName))}${R('
         el.innerHTML = `<div class="v2-page" style="display:flex;flex-direction:row;gap:14px;align-items:flex-start">${o2Aside(x)}<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:12px"><div style="display:flex;align-items:center;gap:8px"><div class="g" role="tablist" style="display:flex;gap:2px;padding:4px;border-radius:14px;align-self:flex-start">${O2_TABS.map(tabBtn).join('')}</div>${tools}</div>${body}</div></div>`;
         bind(el, id, x);
         document.querySelector('[data-o2-back]')?.addEventListener('click', () => window.switchTab('students'));
-        el.querySelector('[data-o2-applessons]')?.addEventListener('click', e => { e.preventDefault(); toast("Darslar bo'yicha batafsil ma'lumot Student App ulangach chiqadi"); });
+        el.querySelector('[data-o2-applessons]')?.addEventListener('click', e => { e.preventDefault(); ST.appSub = 'lessons'; student(el, id); });
+        el.querySelectorAll('[data-o2-lf]').forEach(b => b.onclick = () => { ST.lesF = b.dataset.o2Lf; student(el, id); });
         el.querySelectorAll('[data-o2-nf]').forEach(b => b.onclick = () => { ST.noteF = b.dataset.o2Nf; student(el, id); });
         el.querySelectorAll('[data-o2-hf]').forEach(b => b.onclick = () => { ST.histF = b.dataset.o2Hf; student(el, id); });
         el.querySelectorAll('[data-o2-bookmenu]').forEach(b => b.onclick = () => window.switchTab('books2'));
@@ -442,7 +456,7 @@ ${R('Ustoz', o2Staff(g?.teacher))}${R('Menejer', o2Staff(row.managerName))}${R('
     }
     function bind(el, id, x) {
         const re = () => student(el, id);
-        el.querySelectorAll('[data-o2-tab]').forEach(a => a.onclick = e => { e.preventDefault(); ST.tab = a.dataset.o2Tab; re(); });
+        el.querySelectorAll('[data-o2-tab]').forEach(a => a.onclick = e => { e.preventDefault(); ST.tab = a.dataset.o2Tab; ST.appSub = ''; re(); });
         el.querySelector('[data-o2-pay]')?.addEventListener('click', () => payModal(id, x, re));
         // Lid → o'quvchi (D-O4) dan keyin: to'lov oynasi darhol
         if (window.V2Stu?.payNext === id) { window.V2Stu.payNext = null; if (document.querySelector('[data-o2-pay]')) payModal(id, x, re); }
