@@ -39620,7 +39620,7 @@ async function openStudyGroupForm(groupId, preset = {}) {
             <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-top:14px">
                 ${g1nF('Boshlanish vaqti', `<input type="time" name="timeStart" value="${escapeHtml(g.timeStart)}" list="grpG3Slots" style="${g1nC}"><datalist id="grpG3Slots">${['09:00', '10:30', '14:00', '15:30', '17:00'].map(t => `<option value="${t}">`).join('')}</datalist>`)}
                 ${g1nF('Davomiyligi', `<select name="duration" style="${g1nC}">${GROUP_DURATIONS.map(n => `<option value="${n}"${n === Number(g.duration || GROUP_DEFAULT_DURATION) ? ' selected' : ''}>${n} daqiqa</option>`).join('')}</select>`)}
-                ${g1nF('Xona', `<select name="roomId" data-room-select style="${g1nC}">${roomOptions({ ...g, id: '' })}</select>`)}
+                ${g1nF('Xona', `<select name="roomId" data-room-select style="${g1nC}">${roomOptions({ ...g, id: existing?.id || '' })}</select>`)}
             </div>
             ${existing ? `<div data-effective-wrap hidden style="margin-top:14px">${g1nF('Kunlar o‘zgarsa — qaysi sanadan?', `<input type="date" name="effectiveFrom" value="${escapeHtml(today)}" max="${escapeHtml(today)}" style="${g1nC}">`)}<p class="grp-form-warning" data-effective-warn hidden></p></div>
             <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-top:14px">${g1nF('Boshlanish sanasi', `<input type="date" name="startDate" value="${escapeHtml(g.startDate || '')}" style="${g1nC}">`)}${g1nF('Tugash sanasi', `<input type="date" name="endDate" value="${escapeHtml(g.endDate || '')}" style="${g1nC}">`)}${g1nF("O‘quvchilar soni (maqsad)", `<input type="number" name="target" min="1" max="200" value="${escapeHtml(g.target || '')}" style="${g1nC}">`)}</div>` : ''}
@@ -39634,7 +39634,7 @@ async function openStudyGroupForm(groupId, preset = {}) {
             <p class="grp-form-warning" data-room-warning hidden style="margin:12px 0 0"></p>
             <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:24px"><button type="button" data-g3-close style="height:42px;padding:0 18px;border-radius:12px;border:1px solid rgba(22,35,59,.12);background:#fff;font-size:14px;font-weight:600;color:#16233B;cursor:pointer;font-family:inherit">Bekor qilish</button><button type="button" id="grpFormSave" style="height:42px;padding:0 22px;border-radius:12px;border:0;background:#16233B;color:#fff;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit">Saqlash</button></div>
         </form>`, '', { g3: true });
-    if (g3) { document.body.classList.add('g3-open'); window.MavrShell?.setTitle('Guruhlar', 'Yangi guruh'); }
+    if (g3) { document.body.classList.add('g3-open'); if (!existing) window.MavrShell?.setTitle('Guruhlar', 'Yangi guruh'); }
     else openModal(existing ? 'Guruhni tahrirlash' : 'Yangi guruh',
         `<form class="grp-form" id="grpForm" autocomplete="off">
             <div class="form-group"><label>Nomi</label><input class="form-control" name="name" maxlength="40" value="${escapeHtml(g.name)}" placeholder="Masalan: A-4">

@@ -488,3 +488,6 @@ body.v2.v2-lupa.v2-lupa-open .v2-lupa-btn { display: none; }
 .v2-title.v2-title-row h1 { font-size: 26px; white-space: nowrap; }
 .v2-title.v2-title-row p { display: none; }
 .v2-title.v2-title-row #v2TitleExtra { display: contents; }
+/* D-G1n / D-G2y: guruh oynasi 640px, ekranga sig'adi */
+.modal.modal--g3{max-height:calc(100vh - 32px);overflow:auto}
+.modal.modal--g3:has(.grp-g3){width:640px}
