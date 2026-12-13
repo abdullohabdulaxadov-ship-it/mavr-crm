@@ -39356,7 +39356,7 @@ ${nameCell(g)}<span>${courseName(g)}</span>${grpLevelPill(g)}${grpTeacherChip(g.
 <span style="display:flex;flex-direction:column">${when}</span>
 ${menuBtn(g)}</div>`;
     };
-    const head = cols => `<div style="display:grid;grid-template-columns:${cols};gap:12px;padding:0 16px 4px;position:sticky;top:-16px;z-index:1;background:inherit;font-size:11px;font-weight:700;color:#8A97AE;letter-spacing:.06em">`;
+    const head = cols => `<div style="display:grid;grid-template-columns:${cols};gap:12px;padding:16px 32px 6px;margin:-16px -16px 0;border-radius:24px 24px 0 0;position:sticky;top:-16px;z-index:1;background:#F6F9FE;font-size:11px;font-weight:700;color:#8A97AE;letter-spacing:.06em">`;
     let body;
     const empty = `<div style="padding:18px 16px;color:#4A5873;font-size:13px">${groups.length ? 'Filtrga mos guruh topilmadi.' : "Hozircha guruh yo'q."}</div>`;
     if (v.status === 'upcoming') body = `${head(OCOLS)}<span>GURUH</span><span>KURS</span><span>DARAJA</span><span>USTOZ</span><span>KUNLAR · VAQT</span><span>XONA</span><span>YOZILGANLAR</span><span>OCHILISH</span><span></span></div>${list.map(openingRow).join('') || empty}`;
