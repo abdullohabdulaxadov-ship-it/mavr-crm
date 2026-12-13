@@ -39335,7 +39335,7 @@ function renderGroupsListHtmlV2() {
     const today = groupToday();
     const activeRow = g => {
         const room = groupRoom(g); const n = g.counts?.active || 0; const cap = room?.capacity || 20; const pct = Math.min(100, Math.round(n / cap * 100));
-        return `<div data-grp-open="${escapeHtml(g.id)}" tabindex="0" role="button" style="display:grid;grid-template-columns:${COLS};align-items:center;gap:12px;padding:12px 16px;border-radius:14px;cursor:pointer;background:linear-gradient(180deg,#FFFFFF,#F7F9FE);border:1px solid rgba(39,81,159,.10);box-shadow:0 1px 0 rgba(255,255,255,.9) inset,0 3px 10px rgba(22,35,59,.05)">
+        return `<div data-grp-open="${escapeHtml(g.id)}" tabindex="0" role="button" style="flex:none;display:grid;grid-template-columns:${COLS};align-items:center;gap:12px;padding:12px 16px;border-radius:14px;cursor:pointer;background:linear-gradient(180deg,#FFFFFF,#F7F9FE);border:1px solid rgba(39,81,159,.10);box-shadow:0 1px 0 rgba(255,255,255,.9) inset,0 3px 10px rgba(22,35,59,.05)">
 ${nameCell(g)}
 <span style="font-size:12.5px;color:#33415C;font-weight:600">${courseName(g)}</span>
 ${grpLevelPill(g)}
@@ -39350,7 +39350,7 @@ ${menuBtn(g)}</div>`;
         const room = groupRoom(g); const n = g.counts?.active || 0; const target = g.target || room?.capacity || 12; const pct = Math.min(100, Math.round(n / target * 100));
         let when = '<b style="color:#16233B">Sana belgilanmagan</b><span style="font-size:11px;color:#6B7A95">yozilish davom etmoqda</span>';
         if (g.startDate) { const d = Math.round((new Date(g.startDate) - new Date(today)) / 864e5); when = `<b style="color:#16233B">${escapeHtml(grpDayMonth(g.startDate))}</b><span style="font-size:11px;color:#6B7A95">${d > 0 ? `${d} kun qoldi` : d === 0 ? 'bugun' : ''}</span>`; }
-        return `<div data-grp-open="${escapeHtml(g.id)}" tabindex="0" role="button" style="display:grid;grid-template-columns:${OCOLS};gap:12px;align-items:center;padding:12px 16px;border-radius:16px;background:#E9F7EF;font-size:13px;color:#33415C;cursor:pointer">
+        return `<div data-grp-open="${escapeHtml(g.id)}" tabindex="0" role="button" style="flex:none;display:grid;grid-template-columns:${OCOLS};gap:12px;align-items:center;padding:12px 16px;border-radius:16px;background:#E9F7EF;font-size:13px;color:#33415C;cursor:pointer">
 ${nameCell(g)}<span>${courseName(g)}</span>${grpLevelPill(g)}${grpTeacherChip(g.teacherId)}<span>${grpDaysPill(g, '#fff')} <b style="color:#16233B;margin-left:8px">${escapeHtml(groupTimeLabel(g, true).replace('–', ' – '))}</b></span><b style="color:#1D3E7D">${escapeHtml(room?.name || '—')}</b>
 <span style="display:flex;flex-direction:column;gap:4px"><span style="font-size:12px"><b style="color:#16233B">${n}</b> / ${target}</span><span style="height:6px;border-radius:3px;background:rgba(31,138,91,.15);overflow:hidden"><span style="display:block;width:${pct}%;height:100%;background:#1F9D55"></span></span></span>
 <span style="display:flex;flex-direction:column">${when}</span>
