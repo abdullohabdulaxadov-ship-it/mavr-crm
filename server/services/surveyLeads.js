@@ -74,6 +74,60 @@ const LANG = { en: ['english', '🇬🇧 Ingliz tili'], de: ['german', '🇩🇪
 const takeKeyboard = seq => ({ inline_keyboard: [[{ text: '✅ Men olaman', callback_data: `${CB_PREFIX}${seq}` }]] });
 const head = (rec) => `🎓 <b>So'rovnoma lidi</b>${TEAMS[rec.team] ? ` · <b>${esc(TEAMS[rec.team].short)}</b> uchun` : ''}`;
 
+const digits9 = p => String(p || '').replace(/\D/g, '').slice(-9);
+// Raqam bo'yicha mavjud lid (o'chirilmagan): eng yangisi
+async function findLeadByPhone(phone) {
+    const k = digits9(phone); if (k.length < 9) return null;
+    const { rows } = await pool.query(
+        `SELECT id, manager_id FROM leads WHERE deleted_at IS NULL AND (RIGHT(regexp_replace(COALESCE(phone,''), '\\D', '', 'g'), 9) = $1 OR RIGHT(regexp_replace(COALESCE(phone2,''), '\\D', '', 'g'), 9) = $1)
+         ORDER BY created_at DESC NULLS LAST LIMIT 1`, [k]);
+    return rows[0] || null;
+}
+async function addComment(leadId, text) {
+    try {
+        const lead = await getLeadById(leadId); if (!lead) return;
+        const c = { id: require('crypto').randomUUID(), type: 'note', text, author: 'Tizim', ts: Date.now(), date: new Date().toLocaleDateString('uz-UZ') };
+        await upsertLead({ ...lead, comments: [...(lead.comments || []), c] }, lead.language, { id: '', name: "So'rovnoma boti" });
+    } catch (err) { console.error('[surveyLeads] izoh:', err.message); }
+}
+// Lidga o'qish joyi (pmtInfo) — bo'sh bo'lsa to'ldiriladi; texnikum Muassasalar ro'yxatida yo'q bo'lsa qo'shiladi
+async function ensureInstitution(pmt) {
+    if (!pmt?.institutionType || pmt.institutionType === 'none' || !pmt.school) return;
+    await pool.query(`INSERT INTO institutions (id, type, name, region, created_by)
+        SELECT $1, $2, $3, $4, 'So''rovnoma' WHERE NOT EXISTS (SELECT 1 FROM institutions WHERE deleted_at IS NULL AND type = $2 AND LOWER(name) = LOWER($3))`,
+        ['in_' + require('crypto').randomBytes(8).toString('hex'), pmt.institutionType, String(pmt.school).slice(0, 120), String(pmt.region || '').slice(0, 80)]).catch(err => console.error('[surveyLeads] muassasa:', err.message));
+}
+async function applyPmt(leadId, pmt) {
+    if (!pmt || !pmt.school) return;
+    try {
+        await ensureInstitution(pmt);
+        const lead = await getLeadById(leadId); if (!lead) return;
+        const cur = lead.pmtInfo || {};
+        if (cur.school) return;
+        const clean = {}; for (const k of ['region', 'school', 'institutionType', 'shift', 'grade', 'className', 'classLang']) if (pmt[k]) clean[k] = String(pmt[k]).slice(0, 120);
+        await upsertLead({ ...lead, pmtInfo: { ...cur, ...clean } }, lead.language, { id: '', name: "So'rovnoma boti" });
+    } catch (err) { console.error('[surveyLeads] pmtInfo:', err.message); }
+}
+const mgrName = async id => (await pool.query('SELECT name FROM hr_employees WHERE id = $1', [String(id)])).rows[0]?.name || '';
+
+// Ommaviy ko'chirish: so'rovnomadagi raqam qoldirganlar → «Yangi lidlar» (guruhga xabarsiz).
+// rows: [{ id, name, phone, lang, origin, details[], note }]
+async function importBatch(rows) {
+    let created = 0, existed = 0, skipped = 0;
+    for (const b of rows || []) {
+        const phone = String(b.phone || '').trim();
+        if (!b.id || digits9(phone).length < 9) { skipped++; continue; }
+        const dup = await pool.query(`SELECT id FROM leads WHERE external_id = $1 LIMIT 1`, [`survey:${b.id}`]);
+        if (dup.rows[0] || await findLeadByPhone(phone)) { existed++; continue; }
+        const [langCode] = LANG[b.lang] || [null];
+        const note = [`Manba: ${String(b.origin || "So'rovnoma").slice(0, 200)}`, ...(Array.isArray(b.details) ? b.details : []).map(x => String(x).slice(0, 300))].filter(Boolean).join(' · ');
+        const ins = await insertLead({ name: String(b.name || "So'rovnoma lidi").slice(0, 120), phone: phone.slice(0, 40), phone2: String(b.phone2 || '').slice(0, 40), language: langCode, source: "So'rovnoma", externalId: `survey:${b.id}`, leadType: 'sorovnoma', note });
+        await applyPmt(ins.id, b.pmt);
+        created++;
+    }
+    return { ok: true, created, existed, skipped };
+}
+
 // body: { id, team, name, phone, lang, origin, details[], tgUsername }
 async function intake(b) {
     await ensureSchema();
@@ -88,7 +142,14 @@ async function intake(b) {
     const origin = String(b.origin || "So'rovnoma").trim().slice(0, 200);
     const details = (Array.isArray(b.details) ? b.details : []).map(x => String(x || '').trim().slice(0, 200)).filter(Boolean).slice(0, 12);
     const note = [`Manba: ${origin}`, langLabel.replace(/^\S+\s/, ''), ...details, TEAMS[team] && `Jamoa: ${TEAMS[team].short}`].filter(Boolean).join(' · ');
-    const res = await insertLead({ name, phone, language: langCode, source: "So'rovnoma", externalId: `survey:${ext}`, leadType: 'sorovnoma', note });
+    // Shu raqam (yoki shu so'rovnoma) CRM'da bormi — bo'lsa yangi lid ochilmaydi, o'sha lid ishlatiladi
+    const prevBySurvey = (await pool.query(`SELECT id, manager_id FROM leads WHERE deleted_at IS NULL AND external_id = $1 LIMIT 1`, [`survey:${ext}`])).rows[0];
+    const prev = prevBySurvey || await findLeadByPhone(phone);
+    let res;
+    if (prev) { res = { id: prev.id, duplicate: true }; await addComment(prev.id, `🔁 Botdan qayta ariza qoldirdi (o'qish niyati jiddiy)\n${note}`); }
+    else res = await insertLead({ name, phone, language: langCode, source: "So'rovnoma", externalId: `survey:${ext}`, leadType: 'sorovnoma', note });
+    await applyPmt(res.id, b.pmt);
+    const ownerId = prev?.manager_id ? String(prev.manager_id) : '';
     const summary = [
         `📍 ${esc(origin)}`,
         `👤 ${esc(name)}`,
@@ -99,6 +160,19 @@ async function intake(b) {
     ].filter(Boolean).join('\n');
     const rec = (await pool.query(`INSERT INTO survey_leads (ext_id, lead_id, team, summary) VALUES ($1,$2,$3,$4) RETURNING *`, [ext, res.id || '', team, summary])).rows[0];
     const gid = await groupId();
+    if (ownerId) {
+        // Lid allaqachon menejerda — avtomatik o'sha menejerga; guruhga belgi albatta boradi
+        const who = await mgrName(ownerId) || 'menejer';
+        await pool.query('UPDATE survey_leads SET taken_by_tg = 0, taken_by_name = $1, taken_at = NOW() WHERE seq = $2', [who, rec.seq]);
+        if (gid) {
+            const m = await tg.sendMessage(gid, `🔁 <b>Qayta ariza</b>${TEAMS[team] ? ` · ${esc(TEAMS[team].short)}` : ''}\n${summary}\n\n➡️ Bu raqam CRM'da bor — avtomatik <b>${esc(who)}</b>ga biriktirildi`).catch(() => null);
+            if (m?.message_id) await pool.query('UPDATE survey_leads SET group_id=$1, group_msg_id=$2 WHERE seq=$3', [gid, m.message_id, rec.seq]);
+        }
+        const bu = (await pool.query('SELECT chat_id FROM bot_users WHERE employee_id = $1 AND active = TRUE LIMIT 1', [ownerId]).catch(() => ({ rows: [] }))).rows[0];
+        if (bu?.chat_id) await tg.sendMessage(bu.chat_id, `🔁 <b>Sizning lidingiz qayta ariza qoldirdi!</b>\n${summary}\n\nTezroq qo'ng'iroq qiling.`).catch(() => {});
+        console.log(`[surveyLeads] #${rec.seq} qayta ariza → ${who}`);
+        return { ok: true, seq: rec.seq, leadId: res.id, autoAssigned: who };
+    }
     if (gid) {
         const m = await tg.sendMessage(gid, `${head(rec)}\n${summary}`, { reply_markup: takeKeyboard(rec.seq) }).catch(err => { console.error('[surveyLeads] guruh:', err.message); return null; });
         if (m?.message_id) await pool.query('UPDATE survey_leads SET group_id=$1, group_msg_id=$2 WHERE seq=$3', [gid, m.message_id, rec.seq]);
@@ -148,4 +222,4 @@ async function handleTake(query, botUser) {
     return null;
 }
 
-module.exports = { intake, isOurCallback, handleTake, settings, groupId, ropIdOf, ensureSchema, TEAMS };
+module.exports = { importBatch, findLeadByPhone, intake, isOurCallback, handleTake, settings, groupId, ropIdOf, ensureSchema, TEAMS };

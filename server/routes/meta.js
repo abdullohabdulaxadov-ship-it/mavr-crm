@@ -546,6 +546,10 @@ router.post('/survey-lead', surveySecretRequired, async (req, res) => {
     try { res.json(await surveyLeads.intake(req.body || {})); }
     catch (err) { console.error('POST /api/meta/survey-lead', err); res.status(500).json({ ok: false, error: err.message }); }
 });
+router.post('/survey-import', surveySecretRequired, async (req, res) => {
+    try { res.json(await surveyLeads.importBatch(Array.isArray(req.body?.rows) ? req.body.rows.slice(0, 300) : [])); }
+    catch (err) { console.error('POST /api/meta/survey-import', err); res.status(500).json({ ok: false, error: err.message }); }
+});
 router.get('/survey-lead/status', surveySecretRequired, async (_req, res) => {
     res.json({ ok: true, groupId: await surveyLeads.groupId(), rops: { west: await surveyLeads.ropIdOf('west'), south: await surveyLeads.ropIdOf('south') } });
 });
