@@ -166,6 +166,79 @@
         const all = entries(x);
         return `<div style="display: grid; grid-template-columns: 1.2fr 1fr; gap: 14px">${SECT("To'lovlar va hisob", all.map(entRow).join('') || `<div style="padding: 11px 0; ${LINE}; font-size: 13px; color: #4A5873">Hali yozuv yo'q</div>`)}${SECT('Guruhlar balansi', (x.d.groups || []).map(g => `<div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 0; ${LINE}; font-size: 13.5px"><span><b>${esc(g.name)}</b><div style="font-size: 12px; color: #4A5873">Oylik narx ${fmt(g.price?.effective ?? g.price)}</div></span><b style="color: ${(g.balance?.amount ?? 0) < 0 ? '#B42318' : (g.balance?.amount ?? 0) > 0 ? '#15803D' : '#16233B'}">${signed(g.balance?.amount ?? 0)} so'm</b></div>`).join('') || `<div style="font-size: 13px; color: #4A5873">Guruhga biriktirilmagan</div>`)}</div>`;
     }
+// D-O2h: To'lovlar — 6 ko'rsatkich va oylar jadvali (Oy · Summa · Chegirma · Holat · To'landi · Kech. · Qabul qildi · Menejer · Qoldiq)
+    function payBody2(x) {
+        const MONU = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
+        const all = x.ledgers.flatMap(({ g, r }) => (r?.entries || []).map(e => ({ ...e, groupName: g.name }))).filter(e => !e.voided && Number(e.amount));
+        const charges = all.filter(e => e.kind === 'charge').sort((a, b) => String(a.date).localeCompare(String(b.date)));
+        const credits = all.filter(e => e.kind !== 'charge' && plus(e)).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+        const discounts = all.filter(e => /discount/i.test(e.kind));
+        let pool = credits.map(c => ({ ...c, left: Math.abs(Number(c.amount)) }));
+        const t0 = today();
+        const rowsData = charges.map(c => {
+            const amt = Math.abs(Number(c.amount)); let need = amt; const by = [];
+            for (const p0 of pool) { if (!need) break; if (p0.left <= 0) continue; const take = Math.min(need, p0.left); p0.left -= take; need -= take; by.push(p0); }
+            const paid = amt - need; const last = by[by.length - 1];
+            const late = need > 0 ? Math.max(0, Math.round((new Date(t0) - new Date(c.date)) / 864e5)) : 0;
+            return { c, amt, paid, rest: need, last, late };
+        }).reverse();
+        const totalPaid = credits.reduce((a, c) => a + Math.abs(Number(c.amount)), 0);
+        const debt = rowsData.reduce((a, r0) => a + r0.rest, 0);
+        const g0 = x.d.groups?.[0]; const price = g0?.price || x.ledgers[0]?.r?.price?.effective || x.ledgers[0]?.r?.price?.course || 0;
+        const lessonsM = (g0?.attendance?.lessons || []).length || 12;
+        const m0 = (g0?.memberships || [])[0];
+        const kpi = (k, v, sub, bg = 'rgba(255,255,255,.6)', col = '#16233B') => `<div style="flex:1;border-radius:14px;padding:10px 12px;background:${bg}"><div style="font-size:10.5px;font-weight:700;color:#8A97AE">${k}</div><b style="font-size:15px;font-weight:600;white-space:nowrap;color:${col}">${v}</b>${sub ? `<div style="font-size:10.5px;color:#8A97AE">${sub}</div>` : ''}</div>`;
+        const dLong = v => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || '')); return m ? `${Number(m[3])}-${MONU[Number(m[2]) - 1].toLowerCase()} ${m[1]}` : '—'; };
+        const bal = (x.d.balance?.amount ?? -debt);
+        const kpis = `<div style="display:flex;gap:10px">${kpi('BOSHLAGAN SANA', dLong(m0?.startDate))}${kpi('OYLIK NARX', fmt(price))}${kpi('1 DARS NARXI', price ? fmt(Math.round(price / lessonsM)) : '—', `${MONU[Number(t0.slice(5, 7)) - 1].toLowerCase()} · ${lessonsM} dars`)}${kpi('TO‘LANGAN', fmt(totalPaid), 'shu kungacha', '#E3F5EA', '#1F8A5B')}${kpi('UMUMIY QARZ', debt ? '−' + fmt(debt) : '0', '', '#FCE7E7', '#D64545')}${kpi('BALANS', bal > 0 ? '+' + fmt(bal) : bal < 0 ? '0' : '0', bal < 0 ? 'qarzdor' : bal > 0 ? 'avans' : '', '#E6EEFB', '#3568C4')}</div>`;
+        const COLS = 'grid-template-columns:112px 58px 60px 74px 60px 52px 76px 76px 1fr';
+        const head = `<div style="display:grid;${COLS};gap:8px;justify-items:center;font-size:10.5px;font-weight:600;color:#6B7A95;letter-spacing:.02em;padding:0 12px"><span style="justify-self:start">OY</span><span>SUMMA</span><span>CHEGIRMA</span><span>HOLAT</span><span>TO‘LANDI</span><span>KECH.</span><span>QABUL QILDI</span><span>MENEJER</span><span>QOLDIQ</span></div>`;
+        const dash = '<span style="color:#C5CEDD">—</span>';
+        const mgr = x.row?.managerName;
+        const row = (r0, i) => {
+            const m = Number(String(r0.c.date).slice(5, 7)); const day = Number(String(r0.c.date).slice(8, 10));
+            const disc = discounts.find(d0 => String(d0.date).slice(0, 7) === String(r0.c.date).slice(0, 7));
+            const st = r0.rest === 0 ? ['#1F9D55', "To'langan"] : r0.paid > 0 ? ['#E0A400', 'Qisman'] : ['#D64545', 'Qarzdor'];
+            const first = i === rowsData.length - 1;
+            return `<div style="display:grid;${COLS};gap:8px;align-items:center;justify-items:center;text-align:center;padding:9px 12px;border-radius:12px;background:rgba(255,255,255,.55);font-size:12.5px"><span style="justify-self:start;text-align:left;display:flex;flex-direction:column;gap:1px"><span style="font-size:13.5px;font-weight:600;color:#16233B">${MONU[m - 1]}</span><span style="font-size:11px;color:#8A97AE">${day}-${MONU[m - 1].toLowerCase()}dan · ${esc(r0.c.groupName || '')}</span></span><span style="font-weight:600;color:#33415C;font-variant-numeric:tabular-nums">${fmt(r0.amt)}</span>${disc ? `<span style="color:#33415C;font-variant-numeric:tabular-nums">−${fmt(Math.abs(disc.amount))}</span>` : dash}<span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;color:#33415C"><span style="width:6px;height:6px;border-radius:50%;background:${st[0]}"></span>${st[1]}</span>${r0.paid ? `<span style="font-variant-numeric:tabular-nums;color:#1F8A5B;font-weight:600">${fmt(r0.paid)}</span>` : dash}${r0.late ? `<span style="color:#8A97AE;font-variant-numeric:tabular-nums">${r0.late} kun</span>` : dash}${r0.last ? `<span style="font-size:11.5px;color:#16233B;font-weight:600">${esc(String(r0.last.createdBy || '').split(' ')[0] || '—')}</span>` : dash}${first && mgr ? `<span style="font-size:11.5px;font-weight:600;color:#16233B">${esc(String(mgr).split(' ')[0])}</span>` : dash}<span style="white-space:nowrap;font-weight:600;color:${r0.rest ? '#C24141' : '#1F8A5B'};font-variant-numeric:tabular-nums">${r0.rest ? '−' + fmt(r0.rest) : '0'}</span></div>`;
+        };
+        return `<section class="g" style="border-radius:22px;padding:18px;display:flex;flex-direction:column;gap:12px"><div style="display:flex;align-items:center;justify-content:space-between"><b class="h" style="font-size:16px">To‘lovlar</b></div>${kpis}${head}${rowsData.map(row).join('') || '<div style="padding:12px;color:#4A5873;font-size:13px">Hali hisob yozilmagan</div>'}</section>`;
+    }
+
+// D-O2i: Davomat — 8 oy tugmalari, kurs progressi, kalendar, sabab
+    function attBody2(x) {
+        const MONU = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
+        const g0 = x.d.groups?.[0]; const m0 = (g0?.memberships || [])[0];
+        const cur = today().slice(0, 7);
+        const start = String(m0?.startDate || g0?.startDate || cur).slice(0, 7);
+        const months = Array.from({ length: 8 }, (_, i) => shiftMonth(start, i));
+        const sel = ST.attM && months.includes(ST.attM) ? ST.attM : (months.includes(cur) ? cur : months[months.length - 1]);
+        const src = sel === cur ? x.d : (x.attD && x.attD.__m === sel ? x.attD : null);
+        const lessons = src ? (src.groups || []).flatMap(g => (g.attendance?.lessons || []).map(l => ({ ...l, gname: g.name }))) : [];
+        const curIdx = months.indexOf(cur);
+        const came = lessons.filter(l => ['present', 'late'].includes(l.status)).length;
+        const miss = lessons.filter(l => ['absent', 'excused'].includes(l.status)).length;
+        const left = lessons.filter(l => l.status === 'future' || (l.date > today())).length;
+        const pct = came + miss ? Math.round(came / (came + miss) * 100) : null;
+        const prog = months.map((_, i) => `<span style="width:18px;height:5px;border-radius:3px;background:${i <= curIdx ? '#16233B' : 'rgba(22,35,59,.12)'}"></span>`).join('');
+        const mBtn = (mk, i) => { const on = mk === sel; const fut = mk > cur; const nm = MONU[Number(mk.slice(5)) - 1];
+            return fut ? `<button type="button" disabled style="flex:1;height:52px;border-radius:12px;border:0;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px"><span style="font-size:13px;color:#B3BDCE">${nm}</span><span style="width:4px;height:4px;border-radius:50%;background:#D5DCE7"></span></button>`
+                : `<button type="button" data-o2-attm="${mk}" style="flex:1;height:52px;border-radius:12px;border:0;cursor:pointer;${on ? 'background:#fff;box-shadow:0 2px 8px rgba(22,35,59,.10)' : 'background:transparent'};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px"><b style="font-size:13px;${on ? 'color:#16233B' : 'font-weight:600;color:#33415C'}">${nm}</b><span style="font-size:10.5px;${on ? 'color:#3568C4;font-weight:600' : 'color:#8A97AE'}">${on ? `${came} / ${came + miss}` : ''}</span></button>`; };
+        const stat = (dot, l, v, col = '#16233B') => `<div style="flex:1;display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:#fff;border:1px solid rgba(22,35,59,.06)">${dot ? `<span style="width:8px;height:8px;border-radius:50%;background:${dot}"></span>` : ''}<span style="font-size:12.5px;color:#6B7A95;flex:1">${l}</span><b class="h" style="font-size:20px;color:${col}">${v}</b></div>`;
+        const [y, m] = sel.split('-').map(Number); const days = new Date(y, m, 0).getDate(); const first = (new Date(y, m - 1, 1).getDay() + 6) % 7;
+        const byDate = new Map(lessons.map(l => [l.date, l]));
+        const REASON = { sick: 'Kasal', family: 'Oilaviy', none: 'Sababsiz' };
+        const cells = Array.from({ length: first }, () => '<div></div>').join('') + Array.from({ length: days }, (_, i) => {
+            const dt = `${sel}-${String(i + 1).padStart(2, '0')}`; const l = byDate.get(dt);
+            if (!l) return `<div style="height:62px;border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;justify-content:space-between"><div><span style="font-size:13px;font-weight:500;color:#B3BDCE">${i + 1}</span></div></div>`;
+            const ok = ['present', 'late'].includes(l.status), no = ['absent', 'excused'].includes(l.status);
+            const ic = ok ? '<span style="width:18px;height:18px;border-radius:50%;background:#E6F4EC;color:#2E9E6A;font-size:11px;display:flex;align-items:center;justify-content:center">✓</span>' : no ? '<span style="width:18px;height:18px;border-radius:50%;background:#FBEAEA;color:#D64545;font-size:11px;display:flex;align-items:center;justify-content:center">✕</span>' : '';
+            const why = no ? (REASON[l.reason] || l.note || 'Sababsiz') : '';
+            return `<div title="${esc([l.gname, why, l.markedBy].filter(Boolean).join(' · '))}" style="height:62px;border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;justify-content:space-between;background:#fff;border:1px solid rgba(22,35,59,.06)"><div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:13px;font-weight:600;color:#16233B">${i + 1}</span>${ic}</div><span style="font-size:10.5px;color:#8A97AE;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc([l.gname, why].filter(Boolean).join(' · '))}</span></div>`;
+        }).join('');
+        return `<section class="g" style="border-radius:22px;padding:18px;display:flex;flex-direction:column;gap:12px"><div style="display:flex;align-items:center;justify-content:space-between"><b class="h" style="font-size:17px;color:#16233B">Davomat</b><div style="display:flex;align-items:center;gap:10px"><span style="font-size:12px;color:#8A97AE">Kurs</span><div style="display:flex;gap:3px">${prog}</div><b style="font-size:12.5px;color:#16233B">${Math.max(1, curIdx + 1)}-oy <span style="color:#8A97AE;font-weight:500">/ 8</span></b></div></div><div role="tablist" aria-label="Kurs oylari" style="display:flex;gap:2px;padding:4px;border-radius:16px;background:rgba(22,35,59,.045)">${months.map(mBtn).join('')}</div>${src ? `<div style="display:flex;gap:10px">${stat('#2E9E6A', 'Keldi', came)}${stat('#D64545', 'Kelmadi', miss)}${stat('#B3BDCE', 'Qoldi', left)}${stat('', 'Davomat', pct == null ? '—' : pct + '%', '#1D3E7D')}</div><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px">${['Du', 'Se', 'Chor', 'Pay', 'Ju', 'Sha', 'Ya'].map(w => `<span style="text-align:center;font-size:11px;font-weight:600;color:#8A97AE">${w}</span>`).join('')}${cells}</div>` : '<div style="padding:14px;color:#4A5873;font-size:13px">Yuklanmoqda…</div>'}</section>`;
+    }
+
     function attBody(x) {
         const months = [[x.prev, shiftMonth(today().slice(0, 7), -1)], [x.d, today().slice(0, 7)]];
         return `<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px">${months.map(([p, mk]) => { const ls = (p?.groups || []).flatMap(g => (g.attendance?.lessons || []).filter(l => l.status !== 'future')); const c = ls.filter(l => ['present', 'late'].includes(l.status)).length;
@@ -253,8 +326,11 @@ ${R('Ustoz', o2Staff(g?.teacher))}${R('Menejer', o2Staff(row.managerName))}${R('
         shell()?.setTitle("O'quvchi profili", '', back);
         let body;
         if (ST.tab === 'main') body = mainBody(x);
-        else if (ST.tab === 'pay') body = payBody(x);
-        else if (ST.tab === 'att') body = attBody(x);
+        else if (ST.tab === 'pay') body = payBody2(x);
+        else if (ST.tab === 'att') {
+            if (ST.attM && ST.attM !== today().slice(0, 7) && !(x.attD && x.attD.__m === ST.attM)) { const r0 = await api(`/api/students/${encodeURIComponent(id)}?month=${ST.attM}`).catch(() => null); if (r0) { r0.__m = ST.attM; x.attD = r0; } }
+            body = attBody2(x);
+        }
         else if (ST.tab === 'app') { const av = appView(x); const k = av.indexOf('<div style="display: grid; grid-template-columns: repeat(5,1fr)'); body = k >= 0 ? av.slice(k) : av; }
         else if (ST.tab === 'book') { const bk = bookInfo(x); body = SECT('Kitob', `<div style="padding:10px 0;font-size:13.5px">${esc(bk.label || '—')}</div>${bk.canGive ? `<button type="button" data-o2-book="${esc(bk.giveOrderId)}" style="margin-top:10px;height:40px;padding:0 16px;border-radius:12px;border:0;background:#16233B;color:#fff;font-weight:700">Berildi deb belgilash</button>` : ''}`); }
         else if (ST.tab === 'notes') body = await notesBody(id);
@@ -265,6 +341,7 @@ ${R('Ustoz', o2Staff(g?.teacher))}${R('Menejer', o2Staff(row.managerName))}${R('
         el.innerHTML = `<div class="v2-page" style="display:flex;flex-direction:row;gap:14px;align-items:flex-start">${o2Aside(x)}<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:12px"><div style="display:flex;align-items:center;gap:8px"><div class="g" role="tablist" style="display:flex;gap:2px;padding:4px;border-radius:14px;align-self:flex-start">${O2_TABS.map(tabBtn).join('')}</div>${tools}</div>${body}</div></div>`;
         bind(el, id, x);
         document.querySelector('[data-o2-back]')?.addEventListener('click', () => window.switchTab('students'));
+        el.querySelectorAll('[data-o2-attm]').forEach(b => b.onclick = () => { ST.attM = b.dataset.o2Attm; student(el, id); });
         document.querySelector('[data-o2-pay]')?.addEventListener('click', () => payModal(id, x, () => student(el, id)));
         el.querySelector('[data-o2-msg]')?.addEventListener('click', () => { if (typeof window.openStudentMessage === 'function') window.openStudentMessage(id); else toast('Xabar yuborish: Telegram bot orqali'); });
         el.querySelector('[data-o2-more]')?.addEventListener('click', () => { const rb = document.querySelector(`#studentRosterRoot [data-roster-action][data-id="${CSS.escape(id)}"]`); if (rb) rb.click(); else toast("Amallar ro'yxati yuklanmadi"); });
