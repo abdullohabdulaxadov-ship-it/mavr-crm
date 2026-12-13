@@ -49,7 +49,7 @@
         bannerEl.id = 'crmUpdateBanner';
         bannerEl.setAttribute('role', 'alert');
         bannerEl.style.cssText = [
-            'position:fixed', 'left:12px', 'right:12px', 'top:calc(12px + env(safe-area-inset-top, 0px))',
+            'position:fixed', 'left:12px', 'right:12px', (window.innerWidth >= 900 ? 'bottom:18px' : 'top:calc(12px + env(safe-area-inset-top, 0px))'),
             'z-index:2147483000', 'display:flex', 'align-items:center', 'gap:12px',
             'max-width:792px', 'margin:0 auto', 'padding:12px 14px 12px 18px', 'box-sizing:border-box',
             'border-radius:20px', 'background:rgba(22,35,59,0.94)', 'color:#FFFFFF', 'border:1px solid rgba(255,255,255,.14)',
@@ -68,7 +68,7 @@
             e.preventDefault();
             if (document.getElementById('crmWhatsNew')) return document.getElementById('crmWhatsNew').remove();
             const p = document.createElement('div'); p.id = 'crmWhatsNew';
-            p.style.cssText = 'position:fixed;top:calc(84px + env(safe-area-inset-top, 0px));left:50%;transform:translateX(-50%);z-index:2147483000;width:420px;max-width:calc(100vw - 24px);box-sizing:border-box;background:#fff;color:#16233B;border-radius:22px;padding:18px 20px;box-shadow:0 20px 50px rgba(22,35,59,.22);font:500 13.5px/1.4 Inter,system-ui,sans-serif';
+            p.style.cssText = 'position:fixed;'+(window.innerWidth >= 900 ? 'bottom:96px' : 'top:calc(84px + env(safe-area-inset-top, 0px))')+';left:50%;transform:translateX(-50%);z-index:2147483000;width:420px;max-width:calc(100vw - 24px);box-sizing:border-box;background:#fff;color:#16233B;border-radius:22px;padding:18px 20px;box-shadow:0 20px 50px rgba(22,35,59,.22);font:500 13.5px/1.4 Inter,system-ui,sans-serif';
             p.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b style="font:700 17px 'Space Grotesk',Inter,sans-serif">Nima yangi${r.label ? ' · ' + esc(r.label) : ''}</b>${r.date ? `<span style="font-size:12px;font-weight:700;padding:4px 9px;border-radius:8px;background:rgba(39,81,159,.10);color:#1D3E7D">${esc(r.date)}</span>` : ''}</div>${items.map(([e, t]) => `<div style="display:flex;gap:10px;padding:10px 0;border-top:1px solid rgba(22,35,59,.07)"><span aria-hidden="true">${esc(e)}</span><span>${esc(t)}</span></div>`).join('')}<div style="font-size:12px;color:#4A5873;margin-top:6px">Mavr Updates kanalida ham eʼlon qilindi</div>`;
             document.body.appendChild(p);
         });
