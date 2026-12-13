@@ -103,7 +103,6 @@ function normalizeCourse(raw) {
         price: int(Math.round(Number(src.price)), 0, 100000000, 0),
         lessonsPerMonth: int(Number(src.lessonsPerMonth), 1, 31, 12),
         archived: Boolean(src.archived),
-        ...(opening ? { opening: true } : {}),
     };
 }
 
@@ -546,6 +545,7 @@ function normalizeGroupInput(input, settings, { strict = true, requireLink = tru
         telegramLink,
         ...(hasChat ? { telegramChatId } : {}),
         archived: Boolean(src.archived),
+        ...(opening ? { opening: true } : {}),
     };
 }
 
