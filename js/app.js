@@ -39506,7 +39506,7 @@ function handleGroupAction(action, el) {
             items.push(['sms', 'SMS — hammaga']);
             return openGroupPopover(el, items).then(k => { if (k === 'tg') window.open(g.telegramLink, '_blank', 'noopener'); if (k === 'sms') openGroupSmsModal(v.groupId); });
         }
-        case 'att-legend': return openGroupPopover(el, [['x', '✓ Keldi'], ['y', '✕ Kelmadi'], ['z', 'K — Kechikdi'], ['w', '2+6: sariq ✓ — Face ID tasdiqlanmagan, ✓✓ — tasdiqlangan']]);
+        case 'att-legend': return openGroupLegend(el);
         case 'tab':
             v.tab = el.dataset.tab;
             // davomatda qoldirishlar belgilangan bo'lsa — tarix / izohlar yangilanadi
@@ -40901,6 +40901,24 @@ function renderGroupHistoryV2(events) {
     if (!list.length) return '<p class="grp-empty">Hali yozuv yo‘q.</p>';
     return list.map((e, i) => { const dt = new Date(e.createdAt || e.at); const ok = !Number.isNaN(dt.getTime()); const who = String(e.actor || '').trim(); const url = window.MavrShell?.avatarUrl?.(who) || '';
         return `<div style="position:relative;display:grid;grid-template-columns:12px 96px 1fr auto;gap:14px;align-items:start;padding-bottom:12px">${i < list.length - 1 ? '<span style="position:absolute;left:5px;top:16px;bottom:-12px;width:2px;background:rgba(22,35,59,.08)"></span>' : ''}<span style="width:12px;height:12px;margin-top:3px;border-radius:50%;background:#fff;border:2.5px solid #3568C4;position:relative;z-index:1"></span><span style="display:flex;flex-direction:column;font-size:12px"><b style="color:#16233B;font-weight:600">${ok ? `${dt.getDate()}-${MON3[dt.getMonth()]}` : ''}</b><span style="color:#8A97AE;font-size:11px">${ok ? `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}` : ''}</span></span><span style="display:flex;flex-direction:column;gap:3px;min-width:0"><b style="font-size:13px;color:#16233B;font-weight:600">${escapeHtml(TITLE[e.kind] || (GROUP_EVENT_META[e.kind] || [])[1] || e.kind || '')}</b><span style="font-size:12px;color:#6B7A95">${escapeHtml(e.text || '')}</span></span><span style="display:flex;align-items:center;gap:5px;min-width:0">${url ? `<img src="${escapeHtml(url)}" alt="" style="width:16px;height:16px;border-radius:50%;object-fit:cover">` : `<span style="width:16px;height:16px;border-radius:50%;background:linear-gradient(135deg,#3568C4,#1D3E7D);color:#fff;font-size:8px;font-weight:700;display:inline-flex;align-items:center;justify-content:center">${escapeHtml(who[0] || '')}</span>`}<span style="font-size:11.5px;font-weight:600;color:#16233B;white-space:nowrap">${escapeHtml(who.split(' ')[0] || '—')}</span></span></div>`; }).join('');
+}
+
+// D-G2q: davomat belgilari izohi
+function openGroupLegend(anchor) {
+    document.querySelectorAll('.grp-legend').forEach(x => x.remove());
+    const LOGO = '<img src="images/v2/twosix-logo.png" alt="2+6" style="height:9px;vertical-align:0">';
+    const row = (cell, t, sub = '') => `<div style="display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid rgba(22,35,59,.06)">${cell}<div style="display:flex;flex-direction:column"><b style="font-size:13px;color:#16233B;font-weight:600">${t}</b>${sub ? `<span style="font-size:11.5px;color:#6B7A95">${sub}</span>` : ''}</div></div>`;
+    const pop = document.createElement('div'); pop.className = 'grp-legend';
+    pop.style.cssText = 'position:fixed;width:330px;padding:14px 16px;border-radius:18px;background:#fff;border:1px solid rgba(22,35,59,.06);box-shadow:0 20px 50px rgba(22,35,59,.2);z-index:1200';
+    pop.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px"><b style="font-size:14px;color:#16233B">Belgilar</b><button type="button" data-x aria-label="Yopish" style="border:0;background:transparent;color:#8A97AE;font-size:16px;cursor:pointer">×</button></div>
+${row(`<span style="${GRP_CELL};background:#E3F5EA;color:#1F9D55">${GRP_IC_OK}</span>`, 'Keldi')}${row(`<span style="${GRP_CELL};background:#FCE7E7;color:#D64545">${GRP_IC_X}</span>`, 'Kelmadi', 'sabab ichida: kasal, oilaviy, sababsiz…')}${row(`<span style="${GRP_CELL};background:#FFF1CC;color:#B7791F">${GRP_IC_OK}</span>`, `Keldi · ${LOGO} Face ID kutilmoqda`, 'ustoz, sotuv yoki qabulxona belgilagan')}${row(`<span style="${GRP_CELL};background:#D6F0E0;color:#137A43">${GRP_IC_OK2}</span>`, 'Face ID tasdiqlangan', 'admin, boshqaruvchi yoki ROP')}${row(`<span style="${GRP_CELL};background:#F1F4F9;border:1px dashed #D5DCE8"></span>`, 'Belgilanmagan')}${row(`<span style="${GRP_CELL};background:#EEF3FB;color:#3568C4">❄</span>`, 'Muzlatilgan')}`;
+    document.body.appendChild(pop);
+    const b = anchor.getBoundingClientRect();
+    pop.style.top = `${b.bottom + 8}px`; pop.style.left = `${Math.max(8, Math.min(innerWidth - 340, b.right - 330))}px`;
+    const close = () => { pop.remove(); document.removeEventListener('mousedown', out, true); };
+    const out = e => { if (!pop.contains(e.target)) close(); };
+    setTimeout(() => document.addEventListener('mousedown', out, true), 0);
+    pop.querySelector('[data-x]').onclick = close;
 }
 
 function renderGroupAttendanceHtmlV2(detail) {
