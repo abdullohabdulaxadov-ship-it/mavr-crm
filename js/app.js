@@ -39503,8 +39503,8 @@ function handleGroupAction(action, el) {
         case 'msg-menu': {
             const g = v.detail?.group; const items = [];
             if (g?.telegramLink) items.push(['tg', 'Telegram guruhga']);
-            items.push(['sms', 'SMS — hammaga']);
-            return openGroupPopover(el, items).then(k => { if (k === 'tg') window.open(g.telegramLink, '_blank', 'noopener'); if (k === 'sms') openGroupSmsModal(v.groupId); });
+            items.push(['bot', 'Bot — har bir o‘quvchiga'], ['sms', 'SMS — hammaga']);
+            return openGroupPopover(el, items).then(k => { if (k === 'tg') window.open(g.telegramLink, '_blank', 'noopener'); if (k === 'sms') openGroupSmsModal(v.groupId); if (k === 'bot') openGroupBotMessage(g); });
         }
         case 'att-legend': return openGroupLegend(el);
         case 'tab':
@@ -40921,6 +40921,13 @@ ${row(`<span style="${GRP_CELL};background:#E3F5EA;color:#1F9D55">${GRP_IC_OK}</
     const out = e => { if (!pop.contains(e.target)) close(); };
     setTimeout(() => document.addEventListener('mousedown', out, true), 0);
     pop.querySelector('[data-x]').onclick = close;
+}
+
+// D-G2x: Bot orqali har bir o'quvchiga shaxsiy xabar
+function openGroupBotMessage(g) {
+    grpDialog({ title: 'Bot — har bir o‘quvchiga', sub: `${g.name} · @mavriy_bot orqali shaxsiy xabar`, okLabel: 'Yuborish', width: 560,
+        body: `<textarea data-f="text" maxlength="3000" rows="5" placeholder="Xabar matni" style="border-radius:12px;border:1px solid rgba(22,35,59,.12);padding:12px;font-size:14px;font-family:inherit;resize:vertical"></textarea><div style="padding:10px 12px;border-radius:12px;background:rgba(22,35,59,.04);font-size:12.5px;color:#33415C">Botga ulangan har bir o‘quvchiga alohida boradi. PMT guruhlarida ota-onaga ham yuboriladi. Har bir xabar o‘quvchi profilidagi «Izohlar va xabarlar»da saqlanadi.</div>`,
+        onOk: async bg => { const text = bg.querySelector('[data-f=text]').value.trim(); if (!text) throw new Error('Xabar matnini kiriting'); const r = await groupsApi('POST', `/${encodeURIComponent(g.id)}/bot-message`, { text }); showMiniToast(`Yuborildi: ${r.sent}${r.noBot ? ` · botga ulanmagan: ${r.noBot}` : ''}${r.failed ? ` · yetmadi: ${r.failed}` : ''}`, 5000); } });
 }
 
 function renderGroupAttendanceHtmlV2(detail) {

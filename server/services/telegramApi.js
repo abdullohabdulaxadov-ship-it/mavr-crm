@@ -175,6 +175,8 @@ async function sendMessage(chatId, text, extra = {}) {
         };
         last = await enqueue(chatId, () => transport.call('sendMessage', payload));
     }
+    // O'quvchi/ota-onaga yuborilgan xabar CRM tarixiga (D-O2l) — xato yuborishga ta'sir qilmaydi
+    try { setImmediate(() => require('./studentMessageLog').logTelegram(chatId, text, true, 'Bot')); } catch { /* ixtiyoriy */ }
     return last;
 }
 
