@@ -1,6 +1,6 @@
 // Admin · Akademik (kanvas «Jamoa App v3» → M-Oquvchilar, M-Guruhlar): O'quvchilar · Guruhlar · Jadval · Kitoblar.
 // Ma'lumot CRM desktop bilan bir xil: /api/students (15 tadan), /api/students/counts, /api/groups.
-import { route, store, api, esc, fmt } from '../core.js';
+import { route, store, api, esc, fmt, loadState } from '../core.js';
 import { svg, avatar } from '../ui.js';
 import { groupsList, daysLabel, staffName } from './teach.js';
 
@@ -23,7 +23,9 @@ const SEG = on => `<nav class="ak-seg" aria-label="Akademik bo'limlari">${[["O'q
 const HEAD = (t, extra = '') => `<div class="ak-h"><h1 class="h">${esc(t)}</h1>${extra}</div>`;
 const staffChip = (name, sz = 16) => {
   if (!name) return `<span style="display:inline-flex;align-items:center;gap:5px"><span style="width:${sz}px;height:${sz}px;border-radius:50%;background:rgba(22,35,59,.08);color:#8A97AE;display:inline-flex;align-items:center;justify-content:center"><svg aria-hidden="true" width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4.2"/><path d="M3.8 21c0-4.6 3.7-7.6 8.2-7.6s8.2 3 8.2 7.6z"/></svg></span><span style="font-size:11.5px;font-weight:600;color:#8A97AE">Noma'lum</span></span>`;
-  const url = window.MavrShell?.avatarUrl?.(name) || '';
+  const k = String(name).trim().toLowerCase(); const L = store.state?.hrEmployees || [];
+  const e = L.find(x => String(x.name || '').trim().toLowerCase() === k) || L.find(x => String(x.name || '').toLowerCase().split(/\s+/)[0] === k.split(/\s+/)[0]);
+  const url = e?.avatar || e?.photo || e?.photoUrl || '';
   return `<span style="display:inline-flex;align-items:center;gap:5px;min-width:0">${url ? `<img src="${esc(url)}" alt="" style="width:${sz}px;height:${sz}px;border-radius:50%;object-fit:cover;flex:none">` : ''}<span style="font-size:11.5px;font-weight:600;color:#33415C;white-space:nowrap">${esc(String(name).split(' ')[0])}</span></span>`;
 };
 const mgrName = id => id ? ((store.state?.salesManagers || []).find(m => m.id === id)?.name || '') : '';
@@ -32,6 +34,7 @@ const LC = [['active', 'Faol'], ['trial', 'Sinovda'], ['frozen', 'Muzlatilgan'],
 const PS = 15;
 
 route('/ak', async ({ q }) => {
+  await loadState().catch(() => {});
   const lc = q.lc || 'active'; const page = Math.max(1, Number(q.p) || 1); const all = q.all === '1'; const debt = q.debt === '1';
   const base = { lifecycle: lc, ...(debt ? { balanceState: 'debt' } : {}) };
   const qs = o => new URLSearchParams({ ...base, ...o }).toString();
@@ -71,6 +74,7 @@ route('/ak', async ({ q }) => {
 });
 
 route('/ak/groups', async ({ q }) => {
+  await loadState().catch(() => {});
   const d = await groupsList();
   const st = q.st || 'active';
   const all = (d.groups || []).filter(g => !g.archived);

@@ -103,6 +103,7 @@ const ROSTER_FROM = `FROM students s
                 LEFT JOIN leads l ON l.id = s.extra_data->'leadRef'->>'id'
                     AND l.language = s.extra_data->'leadRef'->>'lang' AND l.deleted_at IS NULL
                 LEFT JOIN sales_managers sm ON sm.id = COALESCE(l.manager_id, NULLIF(s.extra_data->>'managerId', ''))
+                LEFT JOIN hr_employees hm ON hm.id = COALESCE(l.manager_id, NULLIF(s.extra_data->>'managerId', ''))
                 LEFT JOIN LATERAL (
                     SELECT CASE WHEN bool_or(m.status = 'active') THEN 'active'
                         WHEN bool_or(m.status = 'frozen') THEN 'frozen'
@@ -265,7 +266,7 @@ function createService({ pool, groups }) {
                 s.extra_data->>'status' AS status,
                 s.extra_data->'leadRef'->>'id' AS lead_id,
                 s.extra_data->'leadRef'->>'lang' AS lead_lang,
-                sm.name AS manager_name, COALESCE(l.manager_id, NULLIF(s.extra_data->>'managerId', '')) AS manager_ref, ${CATEGORY_SQL} AS category, life.lifecycle ${from}
+                COALESCE(sm.name, hm.name) AS manager_name, COALESCE(l.manager_id, NULLIF(s.extra_data->>'managerId', '')) AS manager_ref, ${CATEGORY_SQL} AS category, life.lifecycle ${from}
                 ORDER BY s.name COLLATE "C", s.id LIMIT $13 OFFSET $14`,
             [...base, filters.balanceState ? Math.max(1, totalItems) : filters.pageSize,
                 filters.balanceState ? 0 : (filters.page - 1) * filters.pageSize]);
