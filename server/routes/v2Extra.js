@@ -44,9 +44,11 @@ r.get('/home-summary', authRequired, h('GET home summary', async req => {
     const { start, end } = sg.monthBounds(today.slice(0, 7));
     const scope = await leadBoard.scopeFor(pool, req.user);
     const sp = [];
-    const scopeOn = col => scope.all ? 'TRUE' : scope.none ? 'FALSE'
-        : scope.includeUnassigned ? `(${col} = ANY($1) OR COALESCE(${col},'') = '')` : `${col} = ANY($1)`;
     if (!scope.all && !scope.none) sp.push(scope.managerIds);
+    // Biriktirilmagan so'rovnoma lidlari — faqat o'z jamoasi ROP'iga ($2)
+    if (!scope.all && !scope.none && scope.includeUnassigned) sp.push(String(scope.surveyTeam || '-'));
+    const scopeOn = col => { const t = col.includes('.') ? col.split('.')[0] + '.' : ''; return scope.all ? 'TRUE' : scope.none ? 'FALSE'
+        : scope.includeUnassigned ? `(${col} = ANY($1) OR (COALESCE(${col},'') = '' AND (COALESCE(${t}source,'') <> 'So''rovnoma' OR COALESCE(${t}extra_data->>'surveyTeam','') = $2)))` : `${col} = ANY($1)`; };
     const scopeSql = scopeOn('manager_id');
     sp.push(today);
     const d = `$${sp.length}`;
