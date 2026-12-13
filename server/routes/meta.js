@@ -550,6 +550,11 @@ router.post('/survey-import', surveySecretRequired, async (req, res) => {
     try { res.json(await surveyLeads.importBatch(Array.isArray(req.body?.rows) ? req.body.rows.slice(0, 300) : [])); }
     catch (err) { console.error('POST /api/meta/survey-import', err); res.status(500).json({ ok: false, error: err.message }); }
 });
+router.post('/survey-rename', surveySecretRequired, async (req, res) => {
+    const from = String(req.body?.from || '').trim(), to = String(req.body?.to || '').trim();
+    if (!from || !to) return res.status(400).json({ error: 'from/to' });
+    try { res.json({ ok: true, ...(await surveyLeads.renameInstitution(from, to)) }); } catch (err) { res.status(500).json({ ok: false, error: err.message }); }
+});
 router.get('/survey-lead/status', surveySecretRequired, async (_req, res) => {
     res.json({ ok: true, groupId: await surveyLeads.groupId(), rops: { west: await surveyLeads.ropIdOf('west'), south: await surveyLeads.ropIdOf('south') } });
 });

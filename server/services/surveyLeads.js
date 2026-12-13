@@ -239,4 +239,13 @@ async function handleTake(query, botUser) {
     return null;
 }
 
-module.exports = { importBatch, findLeadByPhone, intake, isOurCallback, handleTake, settings, groupId, ropIdOf, ensureSchema, TEAMS };
+// Muassasa nomini tuzatish (so'rovnoma lidlarida): pmtInfo.school, izohlar va Muassasalar ro'yxati
+async function renameInstitution(from, to) {
+    const a = await pool.query(`UPDATE leads SET extra_data = jsonb_set(extra_data, '{pmtInfo,school}', to_jsonb($2::text)), comments = replace(comments, $1, $2), updated_at = NOW()
+        WHERE source = 'So''rovnoma' AND extra_data->'pmtInfo'->>'school' = $1`, [from, to]);
+    const b = await pool.query(`UPDATE institutions SET name = $2 WHERE LOWER(name) = LOWER($1) AND deleted_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM institutions WHERE LOWER(name) = LOWER($2) AND deleted_at IS NULL)`, [from, to]);
+    await pool.query(`UPDATE institutions SET deleted_at = NOW() WHERE LOWER(name) = LOWER($1) AND deleted_at IS NULL`, [from]);
+    return { leads: a.rowCount, institutions: b.rowCount };
+}
+module.exports = { renameInstitution, importBatch, findLeadByPhone, intake, isOurCallback, handleTake, settings, groupId, ropIdOf, ensureSchema, TEAMS };
