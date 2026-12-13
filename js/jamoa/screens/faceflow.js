@@ -107,7 +107,7 @@ async function check(kind, me, extra = {}) {
     const ch = await F('/me/challenge', {}); st.alive();
     await countdown(3, "Kameraga to'g'ri qarang"); st.alive(); const front = grab(st.cam.v);
     const t = root.querySelector('.trn'); t.hidden = false; t.dataset.dir = ch.direction; t.textContent = ch.direction === 'left' ? '⟵' : '⟶';
-    await countdown(2, ch.direction === 'left' ? 'Endi boshingizni sekin CHAPGA buring' : "Endi boshingizni sekin O'NGGA buring"); st.alive(); const turned = grab(st.cam.v);
+    await countdown(2, 'Yana bir rasm — kameraga qarab turing'); st.alive(); const turned = grab(st.cam.v);
     st.cam.stop(); st.cam = null; busy('Joylashuv aniqlanmoqda…'); const loc = await geo;
     busy('Yuz tekshirilmoqda — 10–20 soniya…');
     const body = { kind, challenge: ch.id, frame: front, turned, location: loc.error ? null : loc, ...extra }; let res;
@@ -139,6 +139,19 @@ function shrink(file) {
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u); res(c.toDataURL('image/jpeg', 0.72)); };
     img.onerror = () => rej(new Error('Rasmni o\'qib bo\'lmadi')); img.src = u; });
 }
+function liveShot() {
+  return new Promise(async (resolve, reject) => {
+    if (!navigator.mediaDevices?.getUserMedia) return reject(new Error("Bu brauzer kamerani qo'llab-quvvatlamaydi"));
+    let s; try { s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 960 } } }); }
+    catch (e) { return reject(new Error(e?.name === 'NotAllowedError' ? 'Kameraga ruxsat berilmagan' : 'Kamerani ochib bo\'lmadi')); }
+    const ov = document.createElement('div'); ov.style.cssText = 'position:fixed;inset:0;z-index:9500;background:#000;display:flex;flex-direction:column';
+    ov.innerHTML = '<video playsinline muted autoplay style="flex:1;width:100%;object-fit:cover"></video><div style="display:flex;gap:10px;padding:14px 14px calc(14px + env(safe-area-inset-bottom))"><button type="button" data-x style="flex:1;height:52px;border-radius:16px;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:15px;font-weight:700">Bekor</button><button type="button" data-shot style="flex:2;height:52px;border-radius:16px;border:0;background:#fff;color:#16233B;font-size:15px;font-weight:800">Rasmga olish</button></div>';
+    document.body.appendChild(ov); const v = ov.querySelector('video'); v.srcObject = s;
+    const end = () => { s.getTracks().forEach(t => t.stop()); ov.remove(); };
+    ov.querySelector('[data-x]').onclick = () => { end(); reject(new Error('Bekor qilindi')); };
+    ov.querySelector('[data-shot]').onclick = () => { const c = document.createElement('canvas'); const w = v.videoWidth || 1280, h = v.videoHeight || 960, k = Math.min(1, 1024 / Math.max(w, h)); c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); end(); resolve(c.toDataURL('image/jpeg', 0.8)); };
+  });
+}
 function tripForm(mode) {
   const needScene = mode === 'trip' || mode === 'moved', needNote = needScene || mode === 'leave';
   scene = '';
@@ -147,13 +160,14 @@ function tripForm(mode) {
       <textarea id="tNote" rows="2" maxlength="300" style="border-radius:16px;border:1px solid rgba(22,35,59,0.07);background:rgba(255,255,255,0.85);font-size:14px;padding:10px 12px;resize:none" placeholder="${mode === 'leave' ? 'Masalan: kasal bo\'lib qoldim' : 'Masalan: 21-maktab, Bobur ko\'chasi'}"></textarea>
       <div style="font-size:12.5px;color:${C.muted}">${mode === 'leave' ? 'Rahbariyat ko\'radi' : 'Qaysi maktab / kollej / universitet, qayerdasiz?'}</div>`, '', 'gap:8px') : ''}
     ${needScene ? card(`<div style="font-size:15px;font-weight:700">Atrofni rasmga oling</div>
-      <label style="height:150px;border-radius:16px;background:linear-gradient(135deg,#3568C4,#5EC8F2);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-weight:700;cursor:pointer;overflow:hidden;position:relative"><span data-sc style="display:contents"><span style="font-size:30px">◉</span>Orqa kamera</span><input type="file" accept="image/*" capture="environment" data-file style="position:absolute;opacity:0;inset:0"></label>
+      <label style="height:150px;border-radius:16px;background:linear-gradient(135deg,#3568C4,#5EC8F2);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-weight:700;cursor:pointer;overflow:hidden;position:relative"><span data-sc style="display:contents"><span style="font-size:30px">◉</span>Orqa kamera</span><button type="button" data-file aria-label="Orqa kamera bilan rasmga olish" style="position:absolute;inset:0;opacity:0;border:0;background:transparent"></button></label>
       <div style="font-size:12.5px;color:${C.muted}">O'zingizni emas, atrofni rasmga oling</div>`, '', 'gap:8px') : ''}
     <div style="font-size:12.5px;color:${C.muted};text-align:center">${mode === 'return' ? 'Face ID + Mavr binosi joylashuvi tekshiriladi' : 'Face ID (bino tekshiruvisiz) va GPS joylashuv olinadi'}</div>
     <div data-err role="alert" style="font-size:13px;color:${C.bad};text-align:center"></div>
     ${btn(mode === 'trip' ? 'Safarda — Keldim · Face ID' : mode === 'leave' ? 'Face ID va yuborish' : "Face ID'dan o'tish", 'check', 'p', 'data-go')}${btn('Orqaga', '', 's', 'data-bk')}`);
   const f = root.querySelector('[data-file]');
-  if (f) f.onchange = async () => { try { scene = await shrink(f.files[0]); root.querySelector('[data-sc]').innerHTML = `<img src="${scene}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">`; } catch (e) { toast(e.message, true); } };
+  // Faqat jonli kamera (galereyadan rasm tanlab bo'lmaydi)
+  if (f) f.onclick = async () => { try { scene = await liveShot(); root.querySelector('[data-sc]').innerHTML = `<img src="${scene}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">`; } catch (e) { toast(e.message, true); } };
   wire({ bk: () => go('/'), go: () => {
     const note = root.querySelector('#tNote')?.value.trim() || '';
     const err = root.querySelector('[data-err]');
@@ -169,7 +183,7 @@ async function faceFlow(mode, payload) {
     const ch = await F('/me/challenge', {}); st.alive();
     await countdown(3, "Kameraga to'g'ri qarang"); st.alive(); const front = grab(st.cam.v);
     const t = root.querySelector('.trn'); t.hidden = false; t.dataset.dir = ch.direction; t.textContent = ch.direction === 'left' ? '⟵' : '⟶';
-    await countdown(2, ch.direction === 'left' ? 'Endi boshingizni sekin CHAPGA buring' : "Endi boshingizni sekin O'NGGA buring"); st.alive(); const turned = grab(st.cam.v);
+    await countdown(2, 'Yana bir rasm — kameraga qarab turing'); st.alive(); const turned = grab(st.cam.v);
     st.cam.stop(); st.cam = null; busy('Joylashuv aniqlanmoqda…'); const loc = await geo;
     if (loc.error) return fail(loc.error, () => tripForm(mode), 'geo');
     busy('Yuz tekshirilmoqda — 10–20 soniya…');

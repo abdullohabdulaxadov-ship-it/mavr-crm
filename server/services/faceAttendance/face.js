@@ -15,7 +15,8 @@ const MODEL_DIR = path.join(VENDOR_DIR, 'model');
 
 // Bir xil odam: descriptorlar orasidagi Evklid masofasi shu chegaradan kichik.
 // face-api tavsiyasi 0.6; xodim almashtirib yuborilmasligi uchun qattiqroq.
-const MATCH_THRESHOLD = Number(process.env.STAFF_FACE_THRESHOLD || 0.5);
+// 2026-12-14 (Abdulloh): tanish ~3 barobar yengillashtirildi — asosiy nazorat joylashuv (GPS/ofis IP)
+const MATCH_THRESHOLD = Number(process.env.STAFF_FACE_THRESHOLD || 0.62);
 
 let loading = null;
 let queue = Promise.resolve();
@@ -95,7 +96,7 @@ async function analyzeLocal(pngBuffer, opts = {}) {
         const input = faceapi.tf.tensor3d(rgb, [height, width, 3], 'int32');
         try {
             // 320 — aniqlik va tezlik muvozanati (CPU'da ~2-3 s).
-            const det = new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.4 });
+            const det = new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.25 });
             let q = faceapi.detectAllFaces(input, det).withFaceLandmarks();
             if (withDescriptor) q = q.withFaceDescriptors();
             const all = await q;
