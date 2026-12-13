@@ -186,6 +186,8 @@ const memberAction = {
     remove: (req) => sg.removeMember(req.params.id, req.params.mid, req.body || {}, actorName(req)),
     freeze: (req) => sg.freezeMember(req.params.id, req.params.mid, req.body || {}, actorName(req)),
     unfreeze: (req) => sg.unfreezeMember(req.params.id, req.params.mid, actorName(req), { force: Boolean(req.body?.force) }),
+    trial: (req) => sg.trialMember(req.params.id, req.params.mid, { from: req.body?.from, on: true }, actorName(req)),
+    'trial-end': (req) => sg.trialMember(req.params.id, req.params.mid, { on: false }, actorName(req)),
     transfer: (req) => sg.transferMember(req.params.id, req.params.mid, req.body || {}, actorName(req)),
 };
 router.post('/:id/members/:mid/:action', manage, clientVersionRequired, handle('POST /api/groups/:id/members/:mid/:action', async req => {

@@ -1355,6 +1355,23 @@ async function freezeMember(groupId, memberId, { from, until, reason }, actor) {
     });
 }
 
+async function trialMember(groupId, memberId, { from, on = true }, actor) {
+    return tx(async client => {
+        const m = await lockMember(client, groupId, memberId);
+        if (!['active', 'frozen'].includes(m.status)) throw badRequest("Faqat jonli a’zolik uchun");
+        const today = todayTashkent();
+        const hist = Array.isArray(m.data?.trialHistory) ? m.data.trialHistory : [];
+        const open = hist.length && !hist[hist.length - 1].endedAt;
+        let next;
+        if (on) { if (open) throw badRequest("O'quvchi allaqachon «Sinovda»"); next = [...hist, { from: isDate(from) ? from : today, by: actor, at: new Date().toISOString() }]; }
+        else { if (!open) throw badRequest("O'quvchi «Sinovda» emas"); next = hist.map((f, i) => (i === hist.length - 1 ? { ...f, endedAt: today, endedBy: actor } : f)); }
+        const { rows: [row] } = await client.query(`UPDATE study_group_members SET data = data || $2::jsonb, updated_at = now() WHERE id = $1 RETURNING *`,
+            [memberId, JSON.stringify({ trialHistory: next, trial: on ? next[next.length - 1] : null })]);
+        await logEvent(client, { groupId, studentId: m.student_id, kind: on ? 'member-trial' : 'member-trial-end', text: `${m.student_name}: ${on ? '«Sinovda» (oylik hisoblanmaydi)' : '«Faol» — sinov tugadi'}`, actor });
+        return { member: rowToMember({ ...m, ...row }) };
+    });
+}
+
 async function unfreezeMember(groupId, memberId, actor, { force = false } = {}) {
     const settings = await getSettings();
     return tx(async client => {
@@ -1680,6 +1697,12 @@ function isFrozenOn(member, date) {
     return history.some(f => f?.from && date >= f.from && (!f.until || date <= f.until) && (!f.endedAt || date < f.endedAt));
 }
 
+// 2026-12-13: «Sinovda» — guruhdagi o'quvchi sinov davrida; shu kunlar uchun oylik hisoblanmaydi (davomat belgilanadi)
+function isTrialOn(member, date) {
+    const history = Array.isArray(member?.data?.trialHistory) ? member.data.trialHistory : [];
+    return history.some(f => f?.from && date >= f.from && (!f.endedAt || date < f.endedAt));
+}
+
 function memberCoversDate(member, date) {
     if (member.endDate && member.data?.transferTo && date >= member.endDate) return false;
     return (!member.startDate || member.startDate <= date) && (!member.endDate || member.endDate >= date);
@@ -1945,7 +1968,7 @@ function chargeSchedule(member, first, last) {
     if (!first || !last || first > last) return out;
     let active = 0;
     for (let d = first; d <= last; d = shiftDate(d, 1)) {
-        if (isFrozenOn(member, d)) continue;
+        if (isFrozenOn(member, d) || isTrialOn(member, d)) continue;
         if (active % BILLING_PERIOD_DAYS === 0) out.push({ periodIndex: active / BILLING_PERIOD_DAYS, date: d });
         active++;
     }
@@ -1954,7 +1977,7 @@ function chargeSchedule(member, first, last) {
 
 function activeDaysBetween(member, first, last) {
     let active = 0;
-    for (let d = first; d <= last; d = shiftDate(d, 1)) if (!isFrozenOn(member, d)) active++;
+    for (let d = first; d <= last; d = shiftDate(d, 1)) if (!isFrozenOn(member, d) && !isTrialOn(member, d)) active++;
     return active;
 }
 
@@ -2975,7 +2998,7 @@ module.exports = {
     dailySummary,
     getBalances, getMemberLedger, recordPayment, voidEntry, voidEntryInTx, setDiscount, removeDiscount,
     ATTENDANCE_STATUSES, ATTENDANCE_MISSED, RISK_WINDOW_DAYS, RISK_THRESHOLD, MARK_ROLES,
-    dateWeekday, shiftDate, monthBounds, lessonDates, isFrozenOn, memberCoversDate, checkLessonDate,
+    dateWeekday, shiftDate, monthBounds, lessonDates, isFrozenOn, isTrialOn, trialMember, memberCoversDate, checkLessonDate,
     normalizeScheduleHistory, scheduleHistoryOf, scheduleOn, daysOn, isLessonWeekday, isLessonDate, scheduleChange, setScheduleHistory, weekdaysText, scheduleLockedUntil, canBackdateSchedule, firstScheduleDiff, lessonDateOverride, setLessonDateOverrides,
     getAttendance, markAttendance, markAllPresent, getAlerts,
     LEAD_LANGS, SALES_PREFIXES, GROUP_DAYS, DAYS_WEEKDAYS, MEMBER_STATUSES, REMOVAL_REASONS, DEFAULT_COURSES, DEFAULT_ROOMS,
