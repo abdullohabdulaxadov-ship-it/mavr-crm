@@ -76,8 +76,24 @@ const emptyLeads = () => Object.fromEntries(LEAD_LANGS.map(l => [l, []]));
 const langOf = l => (LEAD_LANGS.includes(l?.language) ? l.language : 'english');
 // Boshlang'ich yuklash: sahifa 1000 ta (server ruxsat bergan eng katta qiymat) — sekin internetda har sahifa
 // alohida kutish (~1 s) bo'lgani uchun 400 talik 10 sahifa o'rniga 4 ta so'rov. Ma'lumot bir xil.
+// Lidlar telefonda (IndexedDB) saqlanadi: keyingi ochilishda butun ro'yxat emas, faqat o'zgarganlari yuklanadi
+const LDB = { name: 'mavr-jamoa', store: 'leads' };
+function idb() { return new Promise((res, rej) => { if (!self.indexedDB) return rej(new Error('no idb')); const r = indexedDB.open(LDB.name, 1); r.onupgradeneeded = () => r.result.createObjectStore(LDB.store); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+const leadKey = () => `${store.user?.id || store.user?.email || 'u'}|${String(store.user?.role || '')}`;
+async function idbGet(k) { const db = await idb(); return new Promise(res => { const t = db.transaction(LDB.store).objectStore(LDB.store).get(k); t.onsuccess = () => res(t.result || null); t.onerror = () => res(null); }); }
+async function idbPut(k, v) { const db = await idb(); return new Promise(res => { const tx = db.transaction(LDB.store, 'readwrite'); tx.objectStore(LDB.store).put(v, k); tx.oncomplete = () => res(true); tx.onerror = () => res(false); }); }
+let saveT = 0;
+function saveLeadsSoon() { clearTimeout(saveT); saveT = setTimeout(() => { if (leadSync.cursor && store.state?.leads) idbPut(leadKey(), { cursor: leadSync.cursor, leads: store.state.leads, at: Date.now() }).catch(() => {}); }, 1500); }
+async function restoreLeads() {
+  if (leadSync.cursor || leadSync.tried) return; leadSync.tried = true;
+  try { const v = await idbGet(leadKey()); if (v?.cursor && v.leads && Date.now() - (v.at || 0) < 7 * 864e5) { store.state.leads = v.leads; leadSync.cursor = v.cursor; } } catch { /* IndexedDB yo'q — oddiy yuklash */ }
+}
 async function syncLeads() {
   if (leadSync.denied) return;
+  await restoreLeads();
+  try { await syncLeadsNet(); } finally { saveLeadsSoon(); }
+}
+async function syncLeadsNet() {
   if (!leadSync.cursor) {
     const fresh = emptyLeads(); let cursor = '';
     for (let more = true; more;) {
