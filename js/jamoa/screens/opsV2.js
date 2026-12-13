@@ -1,12 +1,12 @@
 // Mavr Jamoa — 8-bosqich: J2-Kommunal, J2-ManagerHome, J2-CleanerHome, Onlayn ofis (D-K9m/D-K9f, to'liq ekran
 // landshaft va portret). Desktop bilan bir xil API (/api/v2/*) va qoidalar.
-import { route, store, api, esc, toast, go } from '../core.js';
+import { route, store, api, esc, toast, go, tk } from '../core.js';
 
 const fmt = n => n == null ? '—' : String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 const fmt2 = n => n == null ? '[n]' : Number(n).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
 const mName = ym => MONTHS[Number(String(ym).slice(5, 7)) - 1] || '';
-const hm = iso => iso ? new Date(iso).toLocaleTimeString('en-GB', { timeZone: 'Asia/Tashkent', hour: '2-digit', minute: '2-digit' }) : '';
+const hm = iso => { if (!iso) return ''; const d = tk(iso); return isNaN(d) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const refresh = () => dispatchEvent(new HashChangeEvent('hashchange'));
 const RB = 'box-sizing:content-box;width:44px;height:44px;border-radius:22px;color:#16233B;display:flex;align-items:center;justify-content:center;text-decoration:none;flex-shrink:0';
 const bell = `<a href="#/notif" class="g" aria-label="Bildirishnomalar" style="${RB}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 003.4 0"></path></svg></a>`;

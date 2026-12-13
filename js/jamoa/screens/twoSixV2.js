@@ -189,8 +189,9 @@ export async function recHome() {
 // «Kelishi kutilmoqda» (J-RecHome): bugungi level test, sinov darsi va to'lov kutilayotgan lidlar
 async function expectedToday() {
   const { allLeads } = await import('./sales.js');
-  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Tashkent' });
-  const isT = v => v && new Date(v).toLocaleDateString('sv-SE', { timeZone: 'Asia/Tashkent' }) === today;
+  const dk = v => { const d = tk(v); return isNaN(d) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const today = dk(new Date());
+  const isT = v => v && dk(v) === today;
   const hm = v => { const d = tk(v); return isNaN(d) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
   const first = n => String(n || '').trim().split(/\s+/)[0] || '';
   const at = l => l.trialLessonAt || l.trialAt || l.trial?.date || l.trialDate;
