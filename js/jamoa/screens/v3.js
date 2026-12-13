@@ -216,7 +216,7 @@ route('/me', async () => {
   const mi = (t, ic, href, right = '', attrs = '') => `<a href="${href}" class="v3row" ${attrs}>${ic.startsWith('svg:') ? `<span style="width:38px;height:38px;border-radius:12px;background:rgba(74,88,115,.1);color:#4A5873;display:flex;align-items:center;justify-content:center;flex-shrink:0">${svg(ic.slice(4), 18)}</span>` : im(ic, 38)}<span style="flex:1;font-weight:600">${esc(t)}</span>${right}<span style="color:#9AA6BD">${svg('right', 16)}</span></a>`;
   const html = `${CSS}<style>.scr{gap:12px}</style>
     <section class="g" style="border-radius:24px;padding:18px;display:flex;align-items:center;gap:14px"><div style="position:relative">${avatar(store.user?.name, 68, { src: store.user?.avatar })}<a href="#/profile/avatars" aria-label="Avatarni almashtirish" style="position:absolute;right:-4px;bottom:-4px;width:30px;height:30px;border-radius:15px;border:2px solid #fff;background:#27519F;color:#fff;display:flex;align-items:center;justify-content:center">${svg('edit', 14)}</a></div>
-      <div style="flex:1;min-width:0"><h1 class="h" style="margin:0;font-size:20px">${esc(store.user?.name || '')}</h1><div class="v3sub">Sotuv menejeri${store.user?.ropName ? ' · ' + esc(store.user.ropName) + ' jamoasi' : ''}</div><a href="#/profile/edit" style="font-size:13px;font-weight:600">Profilni tahrirlash</a></div></section>
+      <div style="flex:1;min-width:0"><h1 class="h" style="margin:0;font-size:20px">${esc(store.user?.name || '')}</h1><div class="v3sub">${store.cab === 'admin' ? 'Rahbar · admin' : 'Sotuv menejeri'}${store.user?.ropName ? ' · ' + esc(store.user.ropName) + ' jamoasi' : ''}</div><a href="#/profile/edit" style="font-size:13px;font-weight:600">Profilni tahrirlash</a></div></section>
     <section class="g" style="border-radius:20px;padding:6px 14px">
       ${mi('Maoshim', 'wallet', '#/me/maosh', r?.net != null ? `<b style="font-size:13px">${hidden() ? '•••' : fmt(r.net)}</b>` : '')}
       ${mi('Face ID davomatim', 'face', '#/me/davomat')}
@@ -224,6 +224,7 @@ route('/me', async () => {
       ${mi('Statistika', 'chart', '#/leads/funnel', n.conv != null ? `<span class="v3sub">${String(n.conv).replace('.', ',')}%</span>` : '')}
       ${mi('Suhbat tahlili', 'svg:chat', '#/me', '<span class="pill" style="color:#4A5873;background:#EEF1F6">Tez kunda</span>', 'data-soon')}
       ${mi("O'quvchilarim", 'stud', '#/me/students')}</section>
+    ${store.cab === 'admin' ? `<section class="g" style="border-radius:20px;padding:6px 14px">${mi('Bildirishnomalar', 'bell', '#/notif')}${mi('Onlayn ofis', 'office', '#/office')}${mi("Yo'riqnomalar", 'svg:book', '#/guides')}${mi("Barcha bo'limlar", 'svg:grid', '#/menu')}</section>` : ''}
     <section class="g" style="border-radius:20px;padding:6px 14px">${mi('Sozlamalar', 'svg:send', '#/settings')}</section>
     <button type="button" data-out style="min-height:50px;border-radius:16px;border:1px solid #FCA5A5;background:rgba(255,255,255,.7);color:#B91C1C;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px">${svg('logout', 18)}Chiqish</button>`;
   return { html, mount(el) {

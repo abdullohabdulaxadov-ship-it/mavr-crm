@@ -232,7 +232,8 @@
         ustoz: [tab('today'), tab('attendance'), tab('groups'), tab('cabinet'), MORE],
         boshqaruvchi: [tab('today'), tab('cash'), tab('kommunal'), tab('cabinet'), MORE],
         hr: [['Asosiy', 'home', '/'], tab('staff'), ['Davomat', 'checksq', '/hr/attendance'], ['Vakansiya', 'idcard', '/hr/vacancy'], MORE],
-        admin: [['Asosiy', 'home', '/'], ['Sotuv', 'trend', '/leads'], ['Moliya', 'cardw', '/finance'], ['HR', 'idcard', '/hr'], MORE],
+        // Admin (Abdulloh, 2026-12-13; kanvas M-*): Bosh sahifa · Sotuv · Akademik · Moliya · HR · Profil
+        admin: [['Bosh sahifa', 'home', '/'], ['Sotuv', 'trend', '/leads'], ['Akademik', 'grad', '/ak'], ['Moliya', 'cardw', '/finance'], ['HR', 'idcard', '/hr'], ['Profil', 'user', '/me']],
         target: [['Asosiy', 'home', '/'], tab('marketing'), tab('leads'), tab('sms'), MORE],
         tozalovchi: [tab('today'), tab('cabinet')],
     };
