@@ -41,6 +41,7 @@ async function backfillTeams() {
     const r = await pool.query(`UPDATE leads SET extra_data = COALESCE(extra_data,'{}'::jsonb) || jsonb_build_object('surveyTeam', ${TEAM_SQL})
         WHERE source = 'So''rovnoma' AND COALESCE(extra_data->>'surveyTeam','') = ''`);
     if (r.rowCount) console.log(`[surveyLeads] jamoa belgilandi: ${r.rowCount} ta lid`);
+    await pool.query(`UPDATE leads SET lead_type = 'sorovnoma' WHERE source = 'So''rovnoma' AND COALESCE(lead_type,'') <> 'sorovnoma'`);
 }
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 

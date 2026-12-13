@@ -552,7 +552,7 @@ export function filterSheet() {
   const f = leadFilter();
   sheet(`<h3>Filtr</h3>${store.cab !== 'sales' ? select('Sotuv menejeri', [['', 'Hammasi'], ['-', 'Biriktirilmagan'], ...managers().map(m => [m.id, m.name])], f.mg || '', 'id="fm"') : ''}
     <div class="fld"><label>Sana oralig'i</label><div style="display:flex;align-items:center;gap:6px"><input class="inp" id="ff" type="date" aria-label="Sanadan" value="${esc(f.from || '')}" style="flex:1;min-width:0"><span style="color:${C.muted}">–</span><input class="inp" id="ft" type="date" aria-label="Sanagacha" value="${esc(f.to || '')}" style="flex:1;min-width:0"></div></div>
-    <div style="font-size:13px;font-weight:700">Manba</div>${chipRow('src', ['Target', 'Organik', 'Promo', 'Qabulxona', 'Tavsiya'].map(x => [x, x]))}
+    <div style="font-size:13px;font-weight:700">Manba</div>${chipRow('src', ['Target', 'Organik', 'Promo', "So'rovnoma", 'Qabulxona', 'Tavsiya'].map(x => [x, x]))}
     <div style="font-size:13px;font-weight:700">Holat</div>${chipRow('flag', [['rem', 'Eslatmasi bor'], ['nores', 'Javobsiz'], ['today', 'Bugungi'], ['free', 'Biriktirilmagan']], f.flag || '')}
     <div class="grid2">${btn('Tozalash', '', 's', 'data-clr')}${btn("Qo'llash", 'check', 'p', 'data-ok')}</div>`, {
     onMount: (s, close) => {
@@ -574,7 +574,7 @@ function parseCsv(text) {
   rows.push(cur); return rows.filter(r => r.some(c => c.trim()));
 }
 export function importSheet(lang = 'english') {
-  sheet(`<h3>Lidlarni import qilish</h3>${select("Yo'nalish", LANGS, lang, 'id="il"')}${select('Lid turi', [['target', 'Target'], ['organic', 'Organik'], ['promo', 'Promo']], 'target', 'id="it"')}
+  sheet(`<h3>Lidlarni import qilish</h3>${select("Yo'nalish", LANGS, lang, 'id="il"')}${select('Lid turi', [['target', 'Target'], ['organic', 'Organik'], ['promo', 'Promo'], ['sorovnoma', "So'rovnoma"]], 'target', 'id="it"')}
     ${select('Sotuv menejeri (ixtiyoriy)', [['', 'Biriktirilmagan'], ...managers().map(m => [m.id, m.name])], '', 'id="im"')}
     <label class="opt" style="cursor:pointer;justify-content:center;border:1.5px dashed ${C.brand}">${svg('file', 18)}<span data-fn>Excel faylni tanlang</span><input type="file" id="if" accept=".xlsx,.xls,.csv,text/csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden></label>
     <div style="font-size:12.5px;color:${C.muted}">Ustunlar: ism, telefon, manba, izoh (.xlsx yoki CSV). <a href="#" data-sample style="color:${C.brand}">Namuna faylni yuklab olish</a></div><div data-pv></div>

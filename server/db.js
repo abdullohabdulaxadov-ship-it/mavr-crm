@@ -1466,7 +1466,7 @@ function normalizeStoredLeadLanguage(value) {
 
 // Lid turi: organik, target (reklama) yoki promo (4-vazifa). Noma'lum yoki
 // bo'sh qiymat — organik.
-const LEAD_TYPES = ['organic', 'target', 'promo'];
+const LEAD_TYPES = ['organic', 'target', 'promo', 'sorovnoma'];
 
 function normalizeLeadType(value) {
     const v = String(value || '').trim().toLowerCase();

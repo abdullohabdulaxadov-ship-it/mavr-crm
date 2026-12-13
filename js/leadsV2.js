@@ -186,7 +186,7 @@
         const extra = S.toifa ? `<button type="button" class="g v2-btn" id="v2FilterBtn">Filtr${n ? `<span class="n">${n}</span>` : ''}</button>`
             : [multiDd('manager', 'Sotuvchi', managers().map(m => ({ id: String(m.id), label: m.name })).concat([{ id: '-', label: 'Biriktirilmagan' }]), S.f.manager),
                multiDd('source', 'Manba', (S.data?.sources || []).map(x => ({ id: x, label: x })), S.f.source),
-               multiDd('type', 'Lid turi', [{ id: 'organic', label: 'Organik' }, { id: 'target', label: 'Target' }, { id: 'promo', label: 'Promo' }], S.f.type),
+               multiDd('type', 'Lid turi', [{ id: 'organic', label: 'Organik' }, { id: 'target', label: 'Target' }, { id: 'promo', label: 'Promo' }, { id: 'sorovnoma', label: "So'rovnoma" }], S.f.type),
                multiDd('cols', 'Ustunlar', displayColumns().map(c => ({ id: c.id, label: c.label })), displayColumns().map(c => c.id).filter(id => !S.hiddenCols.includes(id)), true),
                dateDd()].join('');
         return `<div class="v2-row">${courseDd}${toifaDd}${extra}<span style="flex:1"></span>${modes}${add}</div>`;
@@ -221,7 +221,7 @@
         const t = window.tkDate ? window.tkDate(d) : d;
         return `${t.getDate()}-${MON3[t.getMonth()]}`;
     }
-    const TYPE_LABEL = { target: 'Target', promo: 'Promo', organic: 'Organik' };
+    const TYPE_LABEL = { target: 'Target', promo: 'Promo', organic: 'Organik', sorovnoma: "So'rovnoma" };
     const CHIP_BLUE = 'font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; background: rgba(39,81,159,0.10); color: #1D3E7D; white-space: nowrap';
     const CHIP_GREY = 'font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; background: rgba(22,35,59,0.06); color: #33415C; white-space: nowrap';
     const CHIP_RED = 'font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; background: rgba(180,35,24,0.10); color: #B42318; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0';
@@ -689,7 +689,7 @@ ${canStage() ? `<label class="v2-dr-input"><input data-dcomment placeholder="Izo
             root.innerHTML = `
                 <h4 style="margin-top:0">Menejer</h4><div class="v2-chips"><button type="button" class="v2-chip ${draft.manager.length ? '' : 'on'}" data-fall="manager">Hammasi</button>${ms.map(m => chip('manager', String(m.id), m.name.split(' ')[0])).join('')}${chip('manager', '-', 'Biriktirilmagan')}</div>
                 <h4>Manba</h4><div class="v2-chips">${(S.data?.sources || []).map(s => chip('source', s, s)).join('') || '<span class="v2-empty">—</span>'}</div>
-                <h4>Lid turi</h4><div class="v2-chips">${[['organic', 'Organik'], ['target', 'Target'], ['promo', 'Promo']].map(([v, l]) => chip('type', v, l)).join('')}</div>
+                <h4>Lid turi</h4><div class="v2-chips">${[['organic', 'Organik'], ['target', 'Target'], ['promo', 'Promo'], ['sorovnoma', "So'rovnoma"]].map(([v, l]) => chip('type', v, l)).join('')}</div>
                 <h4>Bekor sababi</h4><div class="v2-chips">${reasons.map(r => chip('reason', r, r)).join('')}</div>
                 <h4>Holat</h4><div class="v2-chips"><button type="button" class="v2-chip ${draft.converted ? 'on' : ''}" data-fconv>${esc(ST.LABELS.aylandi)}</button></div>
                 <h4>Sana</h4><div class="v2-chips">${ranges.map(([l, v]) => `<button type="button" class="v2-chip ${draft.from === v && !draft.to ? 'on' : ''}" data-frange="${v}">${l}</button>`).join('')}<button type="button" class="v2-chip ${draft.to || (draft.from && !ranges.some(r => r[1] === draft.from)) ? 'on' : ''}" data-fcustom>Oraliq…</button></div>

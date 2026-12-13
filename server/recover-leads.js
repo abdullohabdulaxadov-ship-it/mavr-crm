@@ -157,7 +157,7 @@ async function main() {
                 [id, l.name || '', l.phone || '', l.phone2 || '', l.email || '',
                  l.managerId || '', l.source || 'Organik', c.lang, l.date || '',
                  l.externalId || null, l.status || 'yangi-lidlar',
-                 ['target', 'promo'].includes(l.leadType) ? l.leadType : 'organic',
+                 ['target', 'promo', 'sorovnoma'].includes(l.leadType) ? l.leadType : 'organic',
                  JSON.stringify(l.comments || []), JSON.stringify([]),
                  JSON.stringify(extra),
                  c.createdAt ? new Date(c.createdAt) : new Date()]

@@ -14807,7 +14807,7 @@ function renderAnalitikaSotuvMarketing() {
     const convRate = total > 0 ? (closed.length / total * 100) : 0;
     const totalRevenue = closed.reduce((sum, l) => sum + anLeadRevenue(l), 0);
 
-    const sources = ['Organik', 'Target', 'Promo'];
+    const sources = ['Organik', 'Target', 'Promo', "So'rovnoma"];
     const bySource = sources.map(src => {
         const leadsForSrc = periodLeads.filter(l => (l.source || 'Organik') === src);
         const closedForSrc = leadsForSrc.filter(l => normalizeLeadStatus(l.status) === 'tolov-yopildi');
@@ -29391,7 +29391,7 @@ function markLeadSlaAlertsRead(alerts) {
 
 function leadKindLabel(lead) {
     const kind = getLeadKind(lead);
-    return kind === 'target' ? 'Target' : kind === 'promo' ? 'Promo' : 'Organik';
+    return kind === 'target' ? 'Target' : kind === 'promo' ? 'Promo' : kind === 'sorovnoma' ? "So'rovnoma" : 'Organik';
 }
 
 let _leadsLangFilter = (() => {
@@ -29678,6 +29678,7 @@ function leadInitials(name) {
 function getLeadKind(lead) {
     if (lead.leadType === 'target') return 'target';
     if (lead.leadType === 'promo') return 'promo';
+    if (lead.leadType === 'sorovnoma' || /so.?rovnoma/i.test(lead.source || '')) return 'sorovnoma';
     const s = (lead.source || '').toLowerCase();
     if (s.includes('target') || s.includes('reklama') || s.includes('ads')) return 'target';
     if (s.includes('promo')) return 'promo';
@@ -29703,6 +29704,7 @@ function leadSourceName(source) {
     if (s.includes('homework')) return 'Homework';
     if (s.includes('target') || s.includes('reklama')) return 'Target';
     if (s.includes('promo')) return 'Promo';
+    if (/so.?rovnoma/.test(s)) return "So'rovnoma";
     return source || 'Organik';
 }
 
@@ -31803,6 +31805,7 @@ function openAddLeadModal() {
         const leadType = document.getElementById('mLeadType').value;
         const sourceLabel = leadType === 'target' ? 'Target (reklama)'
             : leadType === 'promo' ? 'Promo'
+            : leadType === 'sorovnoma' ? "So'rovnoma"
             : 'Organik';
 
         const leads = getLeadBuckets();
@@ -31856,6 +31859,7 @@ const LEAD_IMPORT_TYPES = [
     { id: 'organic', label: 'Organik' },
     { id: 'target', label: 'Target (reklama)' },
     { id: 'promo', label: 'Promo' },
+    { id: 'sorovnoma', label: "So'rovnoma" },
 ];
 const LEAD_IMPORT_COLUMNS_BASE = [
     { key: 'name', header: 'Ismi', required: true, aliases: ['ism', 'ism-familiya', 'ism familiya'] },
@@ -33768,7 +33772,7 @@ function autoSyncLeadToBookRoadmap(lang, lead) {
         region: lead.region || (lead.connectedSurvey?.region ? '' : ''),
         managerId: lead.managerId || '',
         managerPhoto: lead.managerPhoto || null,
-        kind: lead.leadType === 'target' ? 'target' : lead.leadType === 'promo' ? 'promo' : 'organik',
+        kind: lead.leadType === 'target' ? 'target' : lead.leadType === 'promo' ? 'promo' : lead.leadType === 'sorovnoma' ? 'sorovnoma' : 'organik',
         date: new Date().toLocaleDateString('uz-UZ'),
         status: 'yangi-oquvchi',
         lang,
@@ -34062,7 +34066,7 @@ function renderBookRoadmapCard(item) {
                     <span>${commentCount}</span>
                 </button>
             </div>
-            <span class="lead-card-kind">${item.kind === 'target' ? 'Target' : item.kind === 'promo' ? 'Promo' : 'Organik'}</span>
+            <span class="lead-card-kind">${item.kind === 'target' ? 'Target' : item.kind === 'promo' ? 'Promo' : item.kind === 'sorovnoma' ? "So'rovnoma" : 'Organik'}</span>
         </div>
     </article>`;
 }
@@ -34267,9 +34271,10 @@ function openBookRoadmapModal(existing = null) {
                 <div class="form-group">
                     <label>Lid turi</label>
                     <select id="brKind" class="form-control">
-                        <option value="organik"${d.kind !== 'target' && d.kind !== 'promo' ? ' selected' : ''}>Organik</option>
+                        <option value="organik"${d.kind !== 'target' && d.kind !== 'promo' && d.kind !== 'sorovnoma' ? ' selected' : ''}>Organik</option>
                         <option value="target"${d.kind === 'target' ? ' selected' : ''}>Target</option>
                         <option value="promo"${d.kind === 'promo' ? ' selected' : ''}>Promo</option>
+                        <option value="sorovnoma"${d.kind === 'sorovnoma' ? ' selected' : ''}>So'rovnoma</option>
                     </select>
                 </div>
                 <div class="form-group">

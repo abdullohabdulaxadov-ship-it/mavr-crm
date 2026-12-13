@@ -207,7 +207,7 @@ route('/lead/:id', async ({ id }) => {
       ['file', "Ulangan so'rovnoma", '#/lead/' + encodeURIComponent(id) + '/survey', C.warn, T.warn],
       store.cab === 'admin' && !l.activeStudentId && !['tolov-jarayonida', 'tolov-yopildi'].includes(l.status) ? ['x', "Lidni o'chirish", 'del', C.bad, T.bad] : null
     ].filter(Boolean).map(([ic, t, a, c, b]) => row(tile(ic, c, b, 36), t, '', chev(), a.startsWith('#') ? a : '', a.startsWith('#') ? '' : `data-act="${a}"`)).join(''), 'tight')}
-    ${card(sect("Ma'lumotlar") + kv('Telefon', phoneMask(l.phone)) + (l.phone2 ? kv('2-telefon', phoneMask(l.phone2)) : '') + kv('Kelgan sana', dateLabel(leadDate(l))) + kv('Turi', l.leadType === 'target' ? 'Target (reklama)' : l.leadType === 'promo' ? 'Promo' : 'Organik')
+    ${card(sect("Ma'lumotlar") + kv('Telefon', phoneMask(l.phone)) + (l.phone2 ? kv('2-telefon', phoneMask(l.phone2)) : '') + kv('Kelgan sana', dateLabel(leadDate(l))) + kv('Turi', l.leadType === 'target' ? 'Target (reklama)' : l.leadType === 'promo' ? 'Promo' : l.leadType === 'sorovnoma' ? "So'rovnoma" : 'Organik')
       + (l.pmtInfo?.school ? kv('Maktab', l.pmtInfo.institutionType === 'none' ? `Maktabda o'qimaydi · ${l.pmtInfo.school}` : l.pmtInfo.school) : '') + (l.pmtInfo?.grade ? kv('Sinf', l.pmtInfo.grade) : '')
       + (pay ? kv("To'lov", `${fmt(pay.actualAmount ?? pay.paidAmount ?? 0)} / ${fmt(pay.totalAmount || 0)}`, C.ok) : ''), '', 'gap:8px')}
     ${card(sect('Izohlar', canEdit ? "Qo'shish" : '', '', 'data-cm') + (comments.length ? comments.slice(0, 30).map(c => `<div style="padding:9px 0;border-bottom:1px solid rgba(22,35,59,.07)"><div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;color:${C.muted}"><b style="color:${C.navy}">${esc(c.author || '—')}</b><span>${dateLabel(c.createdAt)}</span></div><div style="font-size:14px;margin-top:3px;line-height:1.45;white-space:pre-wrap">${esc(c.text || '')}</div></div>`).join('') : `<div style="font-size:13px;color:${C.muted}">Hali izoh yo'q</div>`), '', 'gap:4px')}
@@ -247,7 +247,7 @@ function leadForm(l, lang) {
     ${field('Telefon', 'id="ph" inputmode="tel" placeholder="+998"', l?.phone || '')}
     ${field("Qo'shimcha telefon", 'id="ph2" inputmode="tel"', l?.phone2 || '')}
     ${select("Yo'nalish", LANGS, l?.language || lang, 'id="lg"')}
-    ${select('Lid turi', [['organic', 'Organik'], ['target', 'Target (reklama)'], ['promo', 'Promo']], l?.leadType || 'organic', 'id="lt"')}
+    ${select('Lid turi', [['organic', 'Organik'], ['target', 'Target (reklama)'], ['promo', 'Promo'], ['sorovnoma', "So'rovnoma"]], l?.leadType || 'organic', 'id="lt"')}
     ${store.cab !== 'sales' ? select('Sotuv menejeri', [['', 'Biriktirilmagan'], ...mgrs.map(m => [m.id, m.name])], l?.managerId || '', 'id="mg"') : ''}`;
 }
 route('/leads/new', async ({ q }) => ({
@@ -259,7 +259,7 @@ route('/leads/new', async ({ q }) => ({
       const mg = store.cab === 'sales' ? myManagerId() : (el.querySelector('#mg')?.value || '');
       const now = new Date().toISOString();
       const lead = { id: 'l' + Date.now(), name, phone: el.querySelector('#ph').value.trim(), phone2: el.querySelector('#ph2').value.trim(), managerId: mg,
-        source: lt === 'target' ? 'Target (reklama)' : lt === 'promo' ? 'Promo' : 'Organik', leadType: lt, status: 'yangi-lidlar', comments: [], attachments: [], managerPhoto: null,
+        source: lt === 'target' ? 'Target (reklama)' : lt === 'promo' ? 'Promo' : lt === 'sorovnoma' ? "So'rovnoma" : 'Organik', leadType: lt, status: 'yangi-lidlar', comments: [], attachments: [], managerPhoto: null,
         createdAt: now, slaStageEnteredAt: now, managerAssignedAt: mg ? now : null, date: new Date().toLocaleDateString('uz-UZ') };
       try { const s = await saveLead(lang, lead); toast("Lid qo'shildi"); go(`/lead/${encodeURIComponent(s.id)}`, true); } catch (e) { toast(e.message, true); }
     };
@@ -272,7 +272,7 @@ route('/lead/:id/edit', async ({ id }) => {
       el.querySelector('[data-ok]').onclick = async () => {
         const lang = el.querySelector('#lg').value, lt = el.querySelector('#lt').value;
         const patch = { name: el.querySelector('#nm').value.trim() || l.name, phone: el.querySelector('#ph').value.trim(), phone2: el.querySelector('#ph2').value.trim(), leadType: lt,
-          source: lt === 'target' ? 'Target (reklama)' : lt === 'promo' ? 'Promo' : 'Organik' };
+          source: lt === 'target' ? 'Target (reklama)' : lt === 'promo' ? 'Promo' : lt === 'sorovnoma' ? "So'rovnoma" : 'Organik' };
         if (store.cab !== 'sales') { const mg = el.querySelector('#mg').value; if (mg !== l.managerId) { patch.managerId = mg; patch.managerAssignedAt = new Date().toISOString(); } }
         try { await saveLead(lang, { ...l, ...patch }); toast('Saqlandi'); history.back(); } catch (e) { toast(e.message, true); }
       };
