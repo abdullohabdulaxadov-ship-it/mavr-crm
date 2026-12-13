@@ -1,5 +1,7 @@
 'use strict';
 
+const TS = require('../../js/twoSix');
+
 const { randomBytes } = require('node:crypto');
 
 const LANGUAGES = new Set(['english', 'russian', 'pmt', 'german', 'korean', 'math', 'native', 'homework', 'programming']);
@@ -51,12 +53,21 @@ function createService({ pool, groups, upsertLeadWithClient, ensure = () => {} }
                 }
             }
             const { rows } = await client.query(`SELECT t.lead_id,t.student_id,t.trial_date::text,t.time_start,t.attendance,
-                s.name,s.phone FROM study_trial_slots t JOIN students s ON s.id=t.student_id
+                s.name,s.phone,s.extra_data AS s_extra,l.extra_data AS l_extra,l.manager_id,l.language AS lead_language,l.updated_at AS lead_updated_at
+                FROM study_trial_slots t JOIN students s ON s.id=t.student_id LEFT JOIN leads l ON l.id=t.lead_id
                 WHERE t.group_id=$1 AND t.status='scheduled' ORDER BY t.trial_date,t.time_start,s.name,t.lead_id`, [groupId]);
             await client.query('COMMIT');
-            return { groupId, data: rows.map(row => ({ leadId: row.lead_id, studentId: row.student_id,
-                name: row.name, phone: row.phone || '', date: row.trial_date, time: row.time_start,
-                attendance: row.attendance || null })) };
+            const obj = v => { if (!v) return {}; if (typeof v === 'object') return v; try { return JSON.parse(v); } catch { return {}; } };
+            return { groupId, data: rows.map(row => {
+                const se = obj(row.s_extra); const le = obj(row.l_extra);
+                return { leadId: row.lead_id, studentId: row.student_id,
+                    name: row.name, phone: row.phone || '', date: row.trial_date, time: row.time_start,
+                    attendance: row.attendance || null,
+                    // D-G2o: toifa, menejer, ilova
+                    category: TS.categoryOf(le), managerId: row.manager_id || '', language: row.lead_language || '',
+                    leadUpdatedAt: row.lead_updated_at ? new Date(row.lead_updated_at).toISOString() : null,
+                    appConnected: Boolean(se.appConnectedAt || se.appLastLoginAt) };
+            }) };
         } catch (error) {
             await client.query('ROLLBACK').catch(() => {});
             throw error;
