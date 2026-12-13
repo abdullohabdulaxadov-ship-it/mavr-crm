@@ -92,6 +92,15 @@ function createStudentRouter({ authRequired, profiles, roster, trials, promotion
             const noteRole = (req,res,next) => ['admin','rop','boshliq','teacher'].includes(req.user?.role)
                 ? next() : res.status(403).json({error:'Eslatmalarga ruxsat yo‘q'});
             router.get('/:id/notes',noteRole,handle(req=>notes.list(req.params.id,req.user,req.query)));
+            // D-O2j/D-O2o: Student App statistikasi (mavr-app /api/crm-stats, CRM_STATS_KEY bilan)
+            router.get('/:id/app-stats',(req,res,next)=>['admin','rop','boshliq','teacher','sales_manager','administrator'].includes(req.user?.role)||req.user?.realRole==='administrator'?next():res.status(403).json({error:'Ruxsat yo‘q'}),handle(async req=>{
+                if(!/^[A-Za-z0-9_-]{1,100}$/.test(req.params.id)) throw Object.assign(new Error('ID noto‘g‘ri'),{status:400});
+                const base=String(process.env.STUDENT_APP_URL||'').replace(/\/+$/,''); const key=String(process.env.CRM_STATS_KEY||'');
+                if(!base||!key) return {connected:null,reason:'not-configured'};
+                const r=await fetch(`${base}/api/crm-stats/student/${encodeURIComponent(req.params.id)}`,{headers:{'x-crm-key':key},signal:AbortSignal.timeout(8000)});
+                if(!r.ok) return {connected:null,reason:`app ${r.status}`};
+                return r.json();
+            }));
             // D-O2l: o'quvchiga yuborilgan Bot / Telegram / SMS xabarlar tarixi
             router.get('/:id/messages',noteRole,handle(req=>{ if(!/^[A-Za-z0-9_-]{1,100}$/.test(req.params.id)) throw Object.assign(new Error('ID noto‘g‘ri'),{status:400}); return require('../services/studentMessageLog').list(req.params.id).then(items=>({items})); }));
             router.post('/:id/notes',noteRole,currentVersion,
