@@ -61,6 +61,7 @@ const bk = express.Router();
 bk.get('/', authRequired, h('GET books', req => books.list(pool, req.user, req.query)));
 bk.post('/take', ...w, h('POST books/take', req => books.take(pool, req.user, req.body)));
 bk.post('/handover', ...w, h('POST books/handover', req => books.handover(pool, req.user, req.body?.ids)));
+bk.post('/record-given', ...w, h('POST books/record-given', req => books.recordGiven(pool, req.user, req.body)));
 bk.post('/:id/accept', ...w, h('POST books/accept', req => books.accept(pool, req.user, req.params.id)));
 bk.post('/:id/reject', ...w, h('POST books/reject', req => books.reject(pool, req.user, req.params.id, req.body?.reason)));
 bk.post('/:id/give', ...w, h('POST books/give', req => books.give(pool, req.user, req.params.id)));
