@@ -39174,7 +39174,7 @@ function filterStudyGroups(groups, view = _groupsView, today = groupToday()) {
         .filter(g => !view.to || (g.endDate && g.endDate <= view.to))
         .filter(g => !q || [g.name, groupTeacherName(g.teacherId), groupTeacherName(g.secondTeacherId), groupRoom(g)?.name, groupCourse(g)?.name]
             .some(v => normalizeLeadImportText(v).includes(q)))
-        .sort((a, b) => Number(groupPinned(b)) - Number(groupPinned(a)) || groupNaturalCompare(a.name, b.name));
+        .sort((a, b) => Number(groupPinned(b)) - Number(groupPinned(a)) || groupNaturalCompare(String(a.name).replace(/[\s\-–_.]+/g, ''), String(b.name).replace(/[\s\-–_.]+/g, '')));
 }
 
 // ── Asosiy chizish ──
