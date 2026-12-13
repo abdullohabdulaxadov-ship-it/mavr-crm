@@ -192,7 +192,8 @@ const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avg
 const WD = ['Yakshanba', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba'];
 // Asia/Tashkent devor soati: qaytgan Date ning getHours/getDate/... maydonlari Toshkent vaqtini beradi
 // (telefon/brauzer boshqa zonada bo'lsa ham). Barcha "bugun", "hozir" hisoblari shu orqali.
-export const tk = (v = new Date()) => { const d = new Date(v); if (isNaN(d)) return d; const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Tashkent', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(d).map(x => [x.type, x.value])); return new Date(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second); };
+// Toshkent — doimiy UTC+5 (yozgi vaqt yo'q): Intl har chaqiruvda yaratilmaydi (minglab lidda sekinlashtirardi)
+export const tk = (v = new Date()) => { const d = new Date(v); if (isNaN(d)) return d; const u = new Date(d.getTime() + 5 * 3600e3); return new Date(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate(), u.getUTCHours(), u.getUTCMinutes(), u.getUTCSeconds()); };
 export const todayStr = () => { const d = tk(); return `${WD[d.getDay()]}, ${d.getDate()}-${MONTHS[d.getMonth()]}`; };
 export const iso = (d = new Date()) => { const t = tk(d); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
 export const monthKey = (d = new Date()) => iso(d).slice(0, 7);
