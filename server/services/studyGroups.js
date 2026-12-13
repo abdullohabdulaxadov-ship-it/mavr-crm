@@ -2299,8 +2299,33 @@ async function setDiscount(groupId, memberId, { price, from, until, reason }, ac
             groupId, studentId: m.student_id, kind: 'discount',
             text: `${m.student_name}: chegirmali narx ${fmtSum(sum)} so'm (${from} dan${until ? ` ${until} gacha` : ''})${discount.reason ? ` — ${discount.reason}` : ''}`, actor,
         });
-        return { member: rowToMember({ ...m, ...row }), discount };
+        // Allaqachon yozilgan hisoblar ham yangi narxga keltiriladi (yozuv o'zi qoladi — xabar yuborilgani, id saqlanadi)
+        const repriced = await repriceMemberCharges(client, groupId, { ...m, ...row }, from, until || '', actor);
+        return { member: rowToMember({ ...m, ...row }), discount, repriced };
     });
+}
+
+async function repriceMemberCharges(client, groupId, memberRow, from, until, actor) {
+    const { rows: [g] } = await client.query('SELECT * FROM study_groups WHERE id = $1', [groupId]);
+    const settings = await getSettings(client);
+    const course = (settings.courses || []).find(c => c.id === g?.data?.courseId);
+    const member = rowToMember(memberRow);
+    const { rows } = await client.query(`SELECT id, amount, date FROM study_ledger WHERE member_id = $1 AND kind = 'charge' AND voided_at IS NULL`, [member.id]);
+    let n = 0;
+    for (const r of rows) {
+        const date = rowToMark({ date: r.date }).date;
+        if (date < from || (until && date > until)) continue;
+        const amount = effectivePrice(member, course?.price || 0, date);
+        if (Number(r.amount) === amount) continue;
+        await client.query(`UPDATE study_ledger SET amount = $2, note = COALESCE(note, '') || $3 WHERE id = $1`, [r.id, amount, ` · narx ${fmtSum(amount)} ga yangilandi`]);
+        n++;
+    }
+    if (n) await logEvent(client, { groupId, studentId: memberRow.student_id, kind: 'discount', text: `${memberRow.student_name || ''}: ${n} ta hisob yangi narxga keltirildi`, actor });
+    return n;
+}
+
+async function repriceMember(groupId, memberId, actor) {
+    return tx(async client => { const m = await lockMember(client, groupId, memberId); return { repriced: await repriceMemberCharges(client, groupId, m, '0000-01-01', '', actor) }; });
 }
 
 async function removeDiscount(groupId, memberId, discountId, actor) {
@@ -2985,7 +3010,7 @@ async function setTelegramLinksReport(map, client = pool, opts = {}) {
     return out;
 }
 
-module.exports = {
+module.exports = { repriceMember,
     canLinkTelegramChat,
     setGroupSlot,
     V2_ROOM_NUMBERS, ROOM_CAPACITY, LESSON_SLOTS, TELEGRAM_LINK_RE, migrateRoomsV2, setTelegramLinks, setTelegramLinksReport, telegramNameKey,
