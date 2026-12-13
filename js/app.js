@@ -39409,6 +39409,7 @@ function bindGroupsRoot(root) {
         const row = event.target.closest('[data-grp-open]');
         if (row) openStudyGroupProfile(row.dataset.grpOpen);
     });
+    if (!window.__grpBackBound) { window.__grpBackBound = true; document.addEventListener('click', event => { const b = event.target.closest('[data-grp-action="back"]'); if (!b || root.contains(b)) return; event.preventDefault(); handleGroupAction('back', b); }); }
     root.addEventListener('keydown', event => {
         if (event.key === 'Enter' && event.target.matches('[data-grp-open]')) openStudyGroupProfile(event.target.dataset.grpOpen);
     });

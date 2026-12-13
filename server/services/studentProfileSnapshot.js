@@ -99,7 +99,7 @@ function createReader({ pool, groups, scopedBalance, timestamp, validateQuick, l
             // Student App login maydonlari faqat loginni boshqara oladiganlarga (PUT/GET app-login bilan bir xil qaror)
             const canAppLogin = await require('./studentAppLogin').canManageRow(client, pool, user, student);
             const result = { student: { id: student.id, name: student.name, phone: student.phone || '', createdAt: timestamp(student.extra_data?.createdAt),
-                avatarUrl: effectiveStudentAvatar(student.extra_data, student.id, student.name) }, month, today, groups: visible, trials,
+                avatarUrl: effectiveStudentAvatar(student.extra_data, student.id, student.name), parents: Array.isArray(student.extra_data?.parents) ? student.extra_data.parents.slice(0, 6) : [], phone2: String(student.extra_data?.phone2 || ''), address: String(student.extra_data?.address || ''), parentPhone: String(student.extra_data?.parentPhone || '') }, month, today, groups: visible, trials,
                 // Student App holati bazadan (lokal kesh eskirgan bo'lsa ham profil darhol to'g'ri: «Login berildi ✓», «Ulangan · sana · qurilma»).
                 // Parol/hash yo'q — faqat login va belgilar (CRM holatida ham shu ko'rinadi).
                 app: !canAppLogin ? null : { login: String(student.extra_data?.login || ''), hasAppPassword: !!student.extra_data?.passwordHash,
