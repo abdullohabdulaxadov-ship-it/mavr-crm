@@ -190,6 +190,28 @@ const memberAction = {
     'trial-end': (req) => sg.trialMember(req.params.id, req.params.mid, { on: false }, actorName(req)),
     transfer: (req) => sg.transferMember(req.params.id, req.params.mid, req.body || {}, actorName(req)),
 };
+// D-G2x: «Bot — har bir o'quvchiga» — guruhning faol o'quvchilariga @mavriy_bot orqali shaxsiy xabar.
+// 2026-12-13: Ingliz tili va boshqa kurslarda faqat o'quvchining o'ziga; PMT (va Kids) da ota-onaga ham.
+router.post('/:id/bot-message', manage, clientVersionRequired, handle('POST /api/groups/:id/bot-message', async req => {
+    const text = String(req.body?.text || '').trim();
+    if (!text || text.length > 3000) { const e = new Error('Xabar matnini kiriting'); e.status = 400; throw e; }
+    const { pool } = require('../db');
+    const tg = require('../services/telegramApi');
+    const detail = await sg.getGroupDetail(req.params.id, req.user);
+    const g = detail.group || {};
+    const settings = await sg.getSettings();
+    const lang = (settings.courses || []).find(c => c.id === g.courseId)?.lang || g.salesLang || '';
+    const toParents = lang === 'pmt' || /kids/i.test(String((settings.courses || []).find(c => c.id === g.courseId)?.name || ''));
+    const ids = [...new Set((detail.members || []).filter(m => m.status === 'active' || m.status === 'frozen').map(m => m.studentId))];
+    const { rows: su } = ids.length ? await pool.query("SELECT student_id, chat_id FROM bot_users WHERE student_id = ANY($1) AND active AND NOT blocked", [ids]) : { rows: [] };
+    const { rows: pl } = ids.length && toParents ? await pool.query('SELECT student_id, chat_id FROM study_parent_links WHERE student_id = ANY($1) AND active', [ids]).catch(() => ({ rows: [] })) : { rows: [] };
+    const safe = tg.escapeHtml(text);
+    let sent = 0, failed = 0;
+    for (const r of [...su, ...pl]) { try { await tg.sendMessage(String(r.chat_id), safe); sent++; } catch { failed++; } }
+    const noBot = ids.filter(id => !su.some(r => r.student_id === id)).length;
+    return { ok: true, sent, failed, noBot, total: ids.length, parents: toParents };
+}));
+
 router.post('/:id/members/:mid/:action', manage, clientVersionRequired, handle('POST /api/groups/:id/members/:mid/:action', async req => {
     const fn = memberAction[req.params.action];
     if (!fn) {

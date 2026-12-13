@@ -85,7 +85,9 @@ async function sendSms(phone, message) {
         message,
         from: process.env.ESKIZ_SENDER_NICKNAME || '4546',
     });
-    return eskizFetch('/message/sms/send', form);
+    const res = await eskizFetch('/message/sms/send', form);
+    try { setImmediate(() => require('./studentMessageLog').logSms(digits, message, true)); } catch { /* ixtiyoriy */ }
+    return res;
 }
 
 async function getBalance() {
