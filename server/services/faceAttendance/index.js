@@ -24,7 +24,7 @@ const MAX_CHECKS_PER_DAY = 20;
 const MAX_FACE_ATTEMPTS_PER_DAY = 8;
 const REPLAY_DISTANCE = 0.02;           // yuz belgilari deyarli aynan bir xil — qayta yuborilgan rasm
 const REPLAY_HAMMING = 12;              // rasm xeshi (256 bit) deyarli bir xil — qayta yuborilgan rasm
-const TURNED_MATCH_THRESHOLD = 0.6;     // burilgan yuz to'g'ri yuzdan biroz farq qiladi
+const TURNED_MATCH_THRESHOLD = 0.7;     // burilgan yuz to'g'ri yuzdan biroz farq qiladi
 const KIND_LABELS = { in: 'Keldim', out: 'Ketdim', break: 'Tushlikka chiqdim' };
 const inFlight = new Set();
 
@@ -384,7 +384,7 @@ async function checkLocked(pool, analyzer, emp, kind, body, meta) {
     let frontResult = null;
     if (!reason) {
         frontResult = await analyzeSafe(analyzer, front.buf);
-        if (frontResult.faces !== 1) reason = frontResult.faces > 1 ? 'many_faces' : 'no_face';
+        if (!frontResult.faces || !frontResult.descriptor) reason = 'no_face';
     }
     if (!reason) {
         record.descriptor = frontResult.descriptor;
@@ -398,10 +398,10 @@ async function checkLocked(pool, analyzer, emp, kind, body, meta) {
             || (r.frame_hash && png.hamming(frameHash, r.frame_hash) <= REPLAY_HAMMING))) reason = 'replay';
     }
     if (!reason) {
+        // Ikkinchi kadr: faqat shu odam ekanini taniydi (bosh burilishi/yo'nalishi endi talab qilinmaydi)
         const turned = await analyzeSafe(analyzer, turnedFrame.buf);
-        const live = rules.checkLiveness(frontResult, turned, settings.checkTurnDirection ? ch.direction : null);
-        record.yawDelta = Number.isFinite(live.yawDelta) ? live.yawDelta : null;
-        if (!live.ok) reason = live.reason;
+        record.yawDelta = Number.isFinite(turned?.yaw) && Number.isFinite(frontResult?.yaw) ? Math.abs(turned.yaw - frontResult.yaw) : null;
+        if (!turned?.faces || !turned.descriptor) reason = 'no_face_turned';
         else if (!(analyzer.bestDistance(turned.descriptor, face.descriptors) <= TURNED_MATCH_THRESHOLD)) reason = 'mismatch';
     }
 
@@ -542,7 +542,7 @@ async function verifyFaceOnly(pool, analyzer, emp, body, now = new Date()) {
     if (!used.rowCount) throw error(409, 'Urinish vaqti tugadi. Qaytadan boshlang', 'challenge');
     const out = { reason: '', front, frameHash: png.dhash(front.img), descriptor: null, faceDistance: null, yawDelta: null };
     const fr = await analyzeSafe(analyzer, front.buf);
-    if (fr.faces !== 1) { out.reason = fr.faces > 1 ? 'many_faces' : 'no_face'; return out; }
+    if (!fr.faces || !fr.descriptor) { out.reason = 'no_face'; return out; }
     out.descriptor = fr.descriptor;
     out.faceDistance = analyzer.bestDistance(fr.descriptor, face.descriptors);
     if (!(out.faceDistance <= analyzer.MATCH_THRESHOLD)) { out.reason = 'mismatch'; return out; }
@@ -551,9 +551,8 @@ async function verifyFaceOnly(pool, analyzer, emp, body, now = new Date()) {
     if (recent.some(r => (r.descriptor && analyzer.distance(fr.descriptor, r.descriptor) < REPLAY_DISTANCE)
         || (r.frame_hash && png.hamming(out.frameHash, r.frame_hash) <= REPLAY_HAMMING))) { out.reason = 'replay'; return out; }
     const turned = await analyzeSafe(analyzer, turnedFrame.buf);
-    const live = rules.checkLiveness(fr, turned, settings.checkTurnDirection ? ch.direction : null);
-    out.yawDelta = Number.isFinite(live.yawDelta) ? live.yawDelta : null;
-    if (!live.ok) out.reason = live.reason;
+    out.yawDelta = Number.isFinite(turned?.yaw) && Number.isFinite(fr?.yaw) ? Math.abs(turned.yaw - fr.yaw) : null;
+    if (!turned?.faces || !turned.descriptor) out.reason = 'no_face_turned';
     else if (!(analyzer.bestDistance(turned.descriptor, face.descriptors) <= TURNED_MATCH_THRESHOLD)) out.reason = 'mismatch';
     return out;
 }

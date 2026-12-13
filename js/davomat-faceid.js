@@ -242,7 +242,7 @@
             // Ekran ko'zgudek: xodimning chap tomoni ekranning chap tomonida.
             const turn = app.querySelector('.turn');
             turn.hidden = false; turn.dataset.dir = ch.direction; turn.textContent = ch.direction === 'left' ? '⟵' : '⟶';
-            await countdown(2, ch.direction === 'left' ? 'Endi boshingizni sekin CHAPGA buring' : 'Endi boshingizni sekin O‘NGGA buring');
+            await countdown(2, 'Yana bir rasm — kameraga qarab turing');
             st.alive();
             const turned = grab(st.cam.video);
             st.cam.stop(); st.cam = null;
