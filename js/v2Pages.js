@@ -230,6 +230,7 @@ ${isAdmin && r.kind === 'rop' ? `<button type="button" data-roprule style="heigh
         window.__v2page = ctx.v2page;
         window.V2Ops?.syncLock();
         try {
+            if (ctx.v2page === 'debtors' && window.V2Screens?.debtors) return await window.V2Screens.debtors(el);
             if (ctx.v2page === 'kommunal') { el.innerHTML = ''; return await window.V2Ops.kommunal(el); }
             if (ctx.v2page === 'locks' && window.V2Locks) return await window.V2Locks.page(el); // Qulflangan xodimlar (js/lock-admin.js)
             if (window.V2V3?.[ctx.v2page]) return await window.V2V3[ctx.v2page](el); // v3: Jadval, Tashrif (js/v3Desktop.js)

@@ -104,7 +104,7 @@
         plan:        { label: 'Sotuv rejasi', ic: 'target', desktop: { tab: 'sales', ctx: { salesSection: 'sales-plan' } }, jamoa: '/plan' },
         teams:       { label: 'Jamoalar', ic: 'users', desktop: { tab: 'leads2', ctx: { leadsView: 'teams' } }, jamoa: '/team' },
         team:        { label: 'Jamoa', ic: 'users', desktop: { tab: 'leads2', ctx: { leadsView: 'teams' } }, jamoa: '/team' },
-        debtors:     { label: 'Qarzdorlar', ic: 'alert', desktop: { tab: 'sales', ctx: { salesSection: 'debtors' } }, jamoa: '/debtors' },
+        debtors:     { label: 'Qarzdorlar', ic: 'alert', desktop: { tab: 'v2page', ctx: { v2page: 'debtors' } }, jamoa: '/debtors' },
         scripts:     { label: 'Skriptlar', ic: 'file', desktop: { tab: 'sales', ctx: { salesSection: 'scripts' } }, jamoa: '/scripts' },
         twosix:      { label: '2+6', ic: 'grad', desktop: { tab: 'twosix' }, jamoa: '/twosix' },
         marketing:   { label: 'Marketing', ic: 'mega', desktop: { tab: 'marketing' }, jamoa: '/marketing' },
