@@ -39598,7 +39598,7 @@ async function openStudyGroupForm(groupId, preset = {}) {
         return `<option value="${escapeHtml(r.id)}"${r.id === candidate.roomId ? ' selected' : ''}>${escapeHtml(label)}</option>`;
     })].join('');
     // D-G3 (V2, yangi guruh): kanvas — 780px karta, 3 ustunli maydonlar, Telegram havola, bo'sh xona/vaqt holati
-    const g3 = !existing && document.body.classList.contains('v2');
+    const g3 = document.body.classList.contains('v2'); // D-G1n (yangi) va D-G2y (tahrirlash) — bir xil kanvas uslubi
     const g3f = (label, ctl) => `<label style="display: grid; gap: 5px; font-size: 12.5px; font-weight: 600; min-width: 0">${label}${ctl}</label>`;
     const g3c = 'height: 44px; border-radius: 12px; border: 1px solid rgba(22,35,59,0.14); padding: 0 12px; font-size: 14px; background: #FFFFFF; color: #16233B; width: 100%; min-width: 0; box-sizing: border-box; font-weight: 400';
     const g1nLab = t => `<div style="font-size:12px;font-weight:600;color:#4A5873;margin-bottom:6px">${t}</div>`;
@@ -39607,13 +39607,14 @@ async function openStudyGroupForm(groupId, preset = {}) {
     const g1nWd = GROUP_DAYS_WEEKDAYS[g.days] || g.weekdays || [];
     const g1nDays = [[1, 'Du'], [2, 'Se'], [3, 'Cho'], [4, 'Pa'], [5, 'Ju'], [6, 'Sha'], [7, 'Ya']].map(([n, l]) => `<label data-g1n-day style="width:40px;height:36px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;cursor:pointer;${g1nWd.includes(n) ? 'background:#16233B;color:#fff' : 'background:rgba(22,35,59,.05);color:#33415C'}"><input type="checkbox" name="weekday" value="${n}"${g1nWd.includes(n) ? ' checked' : ''} style="display:none">${l}</label>`).join('');
     const g1nSeg = (on, val, l) => `<button type="button" data-g1n-date="${val}" style="padding:7px 14px;border-radius:9px;border:0;font-size:13px;font-family:inherit;cursor:pointer;${on ? 'background:#fff;font-weight:700;color:#16233B;box-shadow:0 1px 4px rgba(22,35,59,.1)' : 'background:transparent;color:#33415C'}">${l}</button>`;
-    if (g3) openModal('Guruh ochish', `<form class="grp-form grp-g3" id="grpForm" autocomplete="off" style="display:block">
-            <div style="display:flex;align-items:center"><h2 class="h" style="margin:0;font-size:22px;flex:1">Guruh ochish</h2><button type="button" data-g3-close aria-label="Yopish" style="border:0;background:transparent;font-size:20px;color:#4A5873;cursor:pointer">×</button></div>
+    if (g3) openModal(existing ? 'Guruhni tahrirlash' : 'Guruh ochish', `<form class="grp-form grp-g3" id="grpForm" autocomplete="off" style="display:block">
+            <div style="display:flex;align-items:center"><h2 class="h" style="margin:0;font-size:22px;flex:1">${existing ? 'Guruhni tahrirlash' : 'Guruh ochish'}</h2><button type="button" data-g3-close aria-label="Yopish" style="border:0;background:transparent;font-size:20px;color:#4A5873;cursor:pointer">×</button></div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:20px">
                 ${g1nF('Kurs', `<select name="courseId" style="${g1nC}"><option value="">— Tanlang —</option>${courses.map(c => `<option value="${escapeHtml(c.id)}" data-lang="${escapeHtml(c.lang)}"${c.id === g.courseId ? ' selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}</select>`)}
                 ${g1nF('Daraja', `<input name="level" maxlength="30" list="grpLevels" value="${escapeHtml(g.level || '')}" placeholder="Boshlang‘ich" style="${g1nC}"><datalist id="grpLevels">${["Boshlang'ich", 'Elementary', 'Pre-Intermediate', 'Intermediate', 'Upper-Intermediate', 'IELTS'].map(x => `<option value="${x}">`).join('')}</datalist>`)}
                 ${g1nF('Guruh nomi', `<input name="name" maxlength="40" value="${escapeHtml(g.name)}" placeholder="A11" style="${g1nC}">`)}
                 ${g1nF('Ustoz', `<select name="teacherId" style="${g1nC}">${teacherOpts(course?.lang, g.teacherId)}</select>`)}
+                ${existing ? g1nF('Ikkinchi ustoz', `<select name="secondTeacherId" style="${g1nC}">${teacherOpts(course?.lang, g.secondTeacherId)}</select>`) : ''}
             </div>
             <div style="margin-top:14px">${g1nLab('Dars kunlari')}<div style="display:flex;gap:6px">${g1nDays}</div><input type="hidden" name="days" value="${escapeHtml(g.days || 'toq')}"></div>
             <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-top:14px">
@@ -39621,13 +39622,15 @@ async function openStudyGroupForm(groupId, preset = {}) {
                 ${g1nF('Davomiyligi', `<select name="duration" style="${g1nC}">${GROUP_DURATIONS.map(n => `<option value="${n}"${n === Number(g.duration || GROUP_DEFAULT_DURATION) ? ' selected' : ''}>${n} daqiqa</option>`).join('')}</select>`)}
                 ${g1nF('Xona', `<select name="roomId" data-room-select style="${g1nC}">${roomOptions({ ...g, id: '' })}</select>`)}
             </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px;align-items:end">
-                <div>${g1nLab('Ochilish sanasi')}<div style="display:flex;gap:4px;padding:4px;border-radius:12px;background:rgba(22,35,59,.05);width:max-content" data-g1n-seg>${g1nSeg(true, 'none', 'Hali belgilanmagan')}${g1nSeg(false, 'pick', 'Sana tanlash')}</div><input type="date" name="startDate" value="" hidden style="${g1nC};margin-top:8px"></div>
-                ${g1nF("O‘quvchilar soni (maqsad)", `<input type="number" name="target" min="1" max="200" value="${escapeHtml(g.target || 12)}" style="${g1nC}">`)}
+            ${existing ? `<div data-effective-wrap hidden style="margin-top:14px">${g1nF('Kunlar o‘zgarsa — qaysi sanadan?', `<input type="date" name="effectiveFrom" value="${escapeHtml(today)}" max="${escapeHtml(today)}" style="${g1nC}">`)}<p class="grp-form-warning" data-effective-warn hidden></p></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-top:14px">${g1nF('Boshlanish sanasi', `<input type="date" name="startDate" value="${escapeHtml(g.startDate || '')}" style="${g1nC}">`)}${g1nF('Tugash sanasi', `<input type="date" name="endDate" value="${escapeHtml(g.endDate || '')}" style="${g1nC}">`)}${g1nF("O‘quvchilar soni (maqsad)", `<input type="number" name="target" min="1" max="200" value="${escapeHtml(g.target || '')}" style="${g1nC}">`)}</div>` : ''}
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px;align-items:end${existing ? ';display:none' : ''}">
+                <div>${g1nLab('Ochilish sanasi')}<div style="display:flex;gap:4px;padding:4px;border-radius:12px;background:rgba(22,35,59,.05);width:max-content" data-g1n-seg>${g1nSeg(true, 'none', 'Hali belgilanmagan')}${g1nSeg(false, 'pick', 'Sana tanlash')}</div><input type="date" name="${existing ? 'x_startDate' : 'startDate'}" value="" hidden style="${g1nC};margin-top:8px"></div>
+                ${g1nF("O‘quvchilar soni (maqsad)", `<input type="number" name="${existing ? 'x_target' : 'target'}" min="1" max="200" value="${escapeHtml(g.target || 12)}" style="${g1nC}">`)}
             </div>
             <div style="margin-top:14px">${g1nF('Telegram guruh havolasi', `<input name="telegramLink" value="${escapeHtml(g.telegramLink || '')}" placeholder="t.me/+..." style="${g1nC}">`)}</div>
             <div class="form-group grp-weekdays" data-weekdays hidden></div>
-            <input type="hidden" name="secondTeacherId" value=""><input type="hidden" name="tags" value=""><input type="hidden" name="endDate" value="">
+            ${existing ? `<input type="hidden" name="tags" value="${escapeHtml((g.tags || []).join(', '))}">` : '<input type="hidden" name="secondTeacherId" value=""><input type="hidden" name="tags" value=""><input type="hidden" name="endDate" value="">'}
             <p class="grp-form-warning" data-room-warning hidden style="margin:12px 0 0"></p>
             <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:24px"><button type="button" data-g3-close style="height:42px;padding:0 18px;border-radius:12px;border:1px solid rgba(22,35,59,.12);background:#fff;font-size:14px;font-weight:600;color:#16233B;cursor:pointer;font-family:inherit">Bekor qilish</button><button type="button" id="grpFormSave" style="height:42px;padding:0 22px;border-radius:12px;border:0;background:#16233B;color:#fff;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit">Saqlash</button></div>
         </form>`, '', { g3: true });
@@ -39694,7 +39697,7 @@ async function openStudyGroupForm(groupId, preset = {}) {
             // Ro'yxat yuklanmagan bo'lsa maydon yuborilmaydi — serverdagi bog'lanish o'zgarmaydi
             ...(form.querySelector('[data-tgchat]')?.dataset.loaded ? { telegramChatId: String(f.get('telegramChatId') || '') } : {}),
             archived: f.get('archived') === 'on',
-            ...(g3 ? { level: String(f.get('level') || '').trim(), target: Number(f.get('target')) || null, opening: !f.get('startDate') } : {}),
+            ...(g3 ? { level: String(f.get('level') || '').trim(), target: Number(f.get('target')) || null, opening: existing ? Boolean(existing.opening && !f.get('startDate')) : !f.get('startDate') } : {}),
         };
     };
     const refresh = () => {
