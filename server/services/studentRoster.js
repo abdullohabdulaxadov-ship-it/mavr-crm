@@ -317,6 +317,15 @@ function createService({ pool, groups }) {
             const ledgerMap = new Map(ids.map(id => [id, []]));
             for (const entry of ledger) ledgerMap.get(entry.student_id)?.push(entry);
             const today = groups.todayTashkent();
+            // D-O1c: shu oy davomati (keldi / yo'q / qoldi), ilova va login belgilari
+            const month = today.slice(0, 7);
+            const { rows: attRows } = ids.length ? await client.query(`SELECT student_id, group_id, status FROM study_attendance
+                WHERE student_id = ANY($1::text[]) AND date BETWEEN $2::date AND $3::date`, [ids, `${month}-01`, `${month}-31`]).catch(() => ({ rows: [] })) : { rows: [] };
+            const { rows: exRows } = ids.length ? await client.query(`SELECT id, extra_data->>'appConnectedAt' AS app, extra_data->>'appLastLoginAt' AS app2,
+                extra_data->>'login' AS login FROM students WHERE id = ANY($1::text[])`, [ids]).catch(() => ({ rows: [] })) : { rows: [] };
+            const exMap = new Map(exRows.map(r => [r.id, r]));
+            const attStat = (sid, gid) => { const a = attRows.filter(r => r.student_id === sid && (!gid || r.group_id === gid)); return { came: a.filter(r => ['present', 'late'].includes(r.status)).length, missed: a.filter(r => ['absent', 'excused'].includes(r.status)).length }; };
+            const leftIn = gd => { try { return typeof groups.lessonDates === 'function' ? groups.lessonDates(gd, month).filter(d => d > today).length : null; } catch { return null; } };
             const data = students.map(student => {
                 const own = memberMap.get(student.id) || [];
                 // Eski guruhdagi (PMT) o'quvchida unutilgan sinov slot'i ko'rsatilmaydi — holat SQL'dagi bilan bir xil
@@ -330,11 +339,13 @@ function createService({ pool, groups }) {
                     managerName: student.manager_name || null, category: student.category || 'naqd', lifecycle: student.lifecycle || lifecycle(own, trial, student.status),
                     groups: own.map(member => ({ id: member.group_id, memberId: member.id, name: member.group_data?.name || null,
                         courseId: member.group_data?.courseId || null, teacherName: member.teacher_name || null,
-                        time: member.group_data?.timeStart || null, status: member.status }))
+                        time: member.group_data?.timeStart || null, status: member.status, level: member.group_data?.level || '' }))
                         .concat(trial ? [{ id: trial.group_id, name: trial.group_data?.name || null,
                             courseId: trial.group_data?.courseId || null, teacherName: trial.teacher_name || null,
                             time: trial.time_start, status: 'trial', trialDate: trial.trial_date }] : []),
                     latestNote: notePreview(latestNotes.get(student.id)),
+                    attendance: (() => { const g0 = own.find(m => m.status !== 'archived') || own[0]; const st = attStat(student.id, g0?.group_id); return { ...st, left: g0 ? leftIn(g0.group_data || {}) : null }; })(),
+                    app: Boolean(exMap.get(student.id)?.app || exMap.get(student.id)?.app2), login: Boolean(exMap.get(student.id)?.login),
                     balance: trial && !own.some(member => member.status !== 'archived')
                         ? { amount: null, state: 'not-applicable', basis: 'trial' }
                         : rosterBalance(student, own, ledgerMap.get(student.id) || [], settings, groups, today) };
