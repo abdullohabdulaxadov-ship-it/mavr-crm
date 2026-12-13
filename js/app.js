@@ -40161,11 +40161,11 @@ function renderGroupProfileHtmlV2() {
     const tabsRow = `<div style="display:flex;align-items:center;gap:12px;padding:0 2px"><div class="g" role="tablist" style="display:flex;gap:2px;padding:4px;border-radius:14px">${tabBtn('attendance', 'Davomat')}${tabBtn('exams', 'Imtihonlar')}${tabBtn('history', 'Tarix')}</div><div style="margin-left:auto;display:flex;align-items:center;gap:10px">${legend}${faceBtn}${monthNav}</div></div>`;
     const sec = (inner, pad = '20px 22px') => `<section class="g grp-v2sec" style="border-radius: 24px; padding: ${pad}; min-width: 0">${inner}</section>`;
     let panel;
-    if (v.tab === 'attendance') panel = sec(renderGroupAttendanceHtmlV2(v.detail), '14px 16px 16px');
+    if (v.tab === 'attendance') panel = `<section class="g grp-v2sec" style="border-radius:24px;padding:4px 16px 12px;min-width:0;flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden">${renderGroupAttendanceHtmlV2(v.detail)}</section>`;
     else if (v.tab === 'exams') panel = `<section class="g" style="border-radius:24px;padding:60px 20px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center"><img src="images/v2/medal.png" alt="" style="width:96px;height:96px;object-fit:contain" onerror="this.remove()"><span style="font-size:12px;font-weight:800;letter-spacing:.14em;color:#3568C4">TEZ KUNDA</span><h2 class="h" style="margin:0;font-size:22px;color:#16233B">Imtihonlar</h2><p style="margin:0;font-size:13.5px;color:#4A5873;max-width:380px">Har 6 darsdan keyingi imtihon natijalari shu yerda ko‘rinadi.</p></section>`;
     else panel = `<section class="g" style="border-radius:24px;padding:18px 22px">${renderGroupHistoryV2(events)}</section>`;
     const extra = '';
-    return `<div class="grp-v2" style="display:flex;flex-direction:column;gap:14px">${meta}${tabsRow}${panel}${extra}</div>`;
+    return `<div class="grp-v2" style="display:flex;flex-direction:column;gap:14px;${v.tab === 'attendance' ? 'height:calc(100vh - 118px);min-height:420px' : ''}">${meta}${tabsRow}${panel}${extra}</div>`;
 }
 
 function renderGroupHistoryHtml(events, memberName) {
@@ -40961,7 +40961,7 @@ function renderGroupAttendanceHtmlV2(detail) {
         const inner = canMark && d <= today && !offDays.has(d) ? `<button type="button" data-grp-action="att-all" data-date="${d}" title="${n}: belgilanmaganlarning hammasi «Keldi»" style="border:0;background:transparent;padding:0;font:inherit;width:100%;cursor:pointer">${num}</button>` : num;
         return `<div style="width:40px;text-align:center;line-height:1.15;flex:none" title="${offDays.has(d) ? 'dars kuni emas' : ''}">${inner}<div style="font-size:10px;color:#6B7A95;font-weight:600">${wd}</div></div>`;
     }).join('');
-    const head = `<div style="display:flex;align-items:flex-end;padding:0 10px 4px"><div style="width:270px;flex-shrink:0;display:flex;font-size:11px;font-weight:700;color:#8A97AE;letter-spacing:.06em"><span style="flex:1">O'QUVCHI</span><span style="width:34px;text-align:center">2+6</span></div><div style="display:flex;gap:6px">${dateHead}</div><span style="margin-left:6px;display:flex;font-size:11px;font-weight:700;color:#8A97AE;letter-spacing:.06em"><span style="width:16px"></span><span style="width:56px;text-align:center">DAVOMAT</span><span style="width:82px;text-align:center">COIN</span><span style="width:32px"></span></span></div>`;
+    const head = `<div style="display:flex;align-items:flex-end;padding:10px 10px 6px;position:sticky;top:0;z-index:2;background:#F6F9FE;min-width:max-content"><div style="width:270px;flex-shrink:0;display:flex;font-size:11px;font-weight:700;color:#8A97AE;letter-spacing:.06em"><span style="flex:1">O'QUVCHI</span><span style="width:34px;text-align:center;margin-right:10px">2+6</span></div><div style="display:flex;gap:6px">${dateHead}</div><span style="margin-left:auto;padding-left:10px;display:flex;font-size:11px;font-weight:700;color:#8A97AE;letter-spacing:.06em"><span style="width:56px;text-align:center">DAVOMAT</span><span style="width:82px;text-align:center">COIN</span><span style="width:32px"></span></span></div>`;
     const cell = (m, d) => {
         const dash = `<span style="${GRP_CELL};background:#F1F4F9;border:1px dashed #D5DCE8"></span>`;
         if (!groupMemberCoversDate(m, d) && !marks.has(`${m.studentId}|${d}`)) return `<span style="${GRP_CELL}"></span>`;
@@ -40992,13 +40992,13 @@ function renderGroupAttendanceHtmlV2(detail) {
             : `<span style="width:82px;display:flex;align-items:center;gap:6px;padding-left:12px;font-size:12.5px;font-weight:700;color:#8A5A00;font-variant-numeric:tabular-nums"><img src="images/v2/mavr-coin.png" alt="" style="width:16px;height:16px;flex-shrink:0" onerror="this.style.display='none'">${coins.toLocaleString('ru-RU').replace(/,/g, ' ')}</span>`;
         const risk = m.missed30 > (detail.risk?.threshold ?? 3);
         return `<div style="display:flex;align-items:center;padding:4px 10px;border-radius:12px;background:rgba(255,255,255,.55)${gone ? ';opacity:.6' : ''}">
-<div style="width:270px;flex-shrink:0;display:flex;align-items:center;gap:9px">${groupAttStudentAvatar(m, 30)}<button type="button" data-grp-action="open-student" data-sid="${escapeHtml(m.studentId)}" style="flex:1;min-width:0;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:0;background:transparent;padding:0;text-align:left;color:#16233B;cursor:pointer;font-family:inherit">${escapeHtml(grpNameFL(m.name))}</button><span style="width:34px;flex-shrink:0;display:flex;justify-content:center">${is26(m) ? LOGO : m.data?.trial ? '<span title="Sinovda — oylik hisoblanmaydi" style="font-size:9.5px;font-weight:700;color:#3568C4;background:#E6EEFB;padding:1px 5px;border-radius:6px">Sinov</span>' : ''}</span></div>
+<div style="width:270px;flex-shrink:0;display:flex;align-items:center;gap:9px">${groupAttStudentAvatar(m, 30)}<button type="button" data-grp-action="open-student" data-sid="${escapeHtml(m.studentId)}" style="flex:1;min-width:0;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:0;background:transparent;padding:0;text-align:left;color:#16233B;cursor:pointer;font-family:inherit">${escapeHtml(grpNameFL(m.name))}</button><span style="width:34px;flex-shrink:0;display:flex;justify-content:center;margin-right:10px">${is26(m) ? LOGO : m.data?.trial ? '<span title="Sinovda — oylik hisoblanmaydi" style="font-size:9.5px;font-weight:700;color:#3568C4;background:#E6EEFB;padding:1px 5px;border-radius:6px">Sinov</span>' : ''}</span></div>
 <div style="display:flex;gap:6px">${lessons.map(d => cell(m, d)).join('')}</div>
-<span style="margin-left:6px;display:flex;align-items:center"><span style="width:16px;display:flex;justify-content:flex-end">${risk ? `<span title="Oxirgi ${detail.risk?.windowDays ?? 30} kunda ${m.missed30} ta dars qoldirgan" style="color:#D14343;font-size:12px">⚠</span>` : ''}</span><b style="width:56px;text-align:center;font-size:13px;color:${pctCol};font-variant-numeric:tabular-nums">${pct == null ? '—' : pct + '%'}</b>${coinCell}${gone ? '<span style="width:32px"></span>' : `<button type="button" data-grp-member-menu="${escapeHtml(m.id)}" aria-label="O‘quvchi amallari" style="width:26px;height:28px;margin-left:2px;margin-right:4px;border:0;background:transparent;color:#4A5873;display:flex;align-items:center;justify-content:center;cursor:pointer">${DOTS}</button>`}</span></div>`;
+<span style="margin-left:auto;padding-left:10px;display:flex;align-items:center"><b style="width:56px;text-align:center;font-size:13px;color:${pctCol};font-variant-numeric:tabular-nums">${pct == null ? '—' : pct + '%'}</b>${coinCell}${gone ? '<span style="width:32px"></span>' : `<button type="button" data-grp-member-menu="${escapeHtml(m.id)}" aria-label="O‘quvchi amallari" style="width:26px;height:28px;margin-left:2px;margin-right:4px;border:0;background:transparent;color:#4A5873;display:flex;align-items:center;justify-content:center;cursor:pointer">${DOTS}</button>`}</span></div>`;
     }).join('');
     const trialBody = trials.map(t => `<div style="display:flex;align-items:center;padding:4px 10px;border-radius:12px;background:rgba(53,104,196,.06)"><div style="width:270px;flex-shrink:0;display:flex;align-items:center;gap:9px">${groupAttStudentAvatar(t)}<span style="flex:1;min-width:0;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(grpNameFL(t.name))}</span><span style="width:34px;font-size:10.5px;font-weight:700;color:#3568C4;text-align:center">Sinov</span></div><div style="display:flex;gap:6px">${lessons.map(d => d !== t.date ? `<span style="${GRP_CELL}"></span>` : (canMark && d <= today ? `<span style="${GRP_CELL};gap:2px"><button type="button" data-grp-action="trial-attendance" data-lead="${escapeHtml(t.leadId)}" data-status="present" aria-pressed="${t.attendance === 'present'}" style="border:0;border-radius:6px;width:18px;height:22px;background:${t.attendance === 'present' ? '#E3F5EA' : '#F1F4F9'};color:#1F9D55;cursor:pointer;padding:0">✓</button><button type="button" data-grp-action="trial-attendance" data-lead="${escapeHtml(t.leadId)}" data-status="absent" aria-pressed="${t.attendance === 'absent'}" style="border:0;border-radius:6px;width:18px;height:22px;background:${t.attendance === 'absent' ? '#FCE7E7' : '#F1F4F9'};color:#D64545;cursor:pointer;padding:0">×</button></span>` : `<span style="${GRP_CELL};background:${t.attendance === 'present' ? '#E3F5EA' : t.attendance === 'absent' ? '#FCE7E7' : '#F1F4F9'}"></span>`)).join('')}</div></div>`).join('');
     if (!rows.length && !trials.length) return "<p class=\"grp-empty\">Bu oyda guruhda o'quvchi bo'lmagan.</p>";
-    return `<div style="overflow-x:auto;display:flex;flex-direction:column;gap:6px">${head}${body}${trialBody}</div>`;
+    return `<div class="grp-att-scroll" style="overflow:auto;flex:1;min-height:0;display:flex;flex-direction:column;gap:6px;overscroll-behavior:contain;padding:0 0 6px">${head}${body}${trialBody}</div>`;
 }
 
 // ── D-G4 (V2 kanvas): «Dars baholari · <oy>» — faqat baho qo'yilgan kunlar (+ baholash uchun oxirgi dars), «—» bo'sh,
@@ -41094,11 +41094,57 @@ function renderGroupMaterialsCardV2(detail) {
 }
 
 function openGroupAttendanceMenu(el) {
+    if (document.body.classList.contains('v2')) return openGroupAttMenuV2(el);
     // A'zolik davri tashqarisidagi «dars kuni emas» belgisi — faqat o'chirish (server ham faqat shunga ruxsat beradi)
     const items = el.dataset.clearOnly ? [] : GROUP_ATT_STATUSES.map(([id, label, icon]) => [id, `${icon} ${label}`]);
     if (el.className.includes('grp-att-mark--')) items.push(['clear', '✕ Belgini o\'chirish', true]);
     openGroupPopover(el, items).then(key => {
         if (key) setGroupAttendance(el.dataset.sid, el.dataset.date, key === 'clear' ? '' : key);
+    });
+}
+
+// D-G2q uslubida: katakni bosganda belgilar oynasi (Keldi / Kelmadi+sabab / Face ID / Belgilanmagan)
+function openGroupAttMenuV2(el) {
+    document.querySelectorAll('.grp-att-pop').forEach(x => x.remove());
+    const sid = el.dataset.sid, date = el.dataset.date;
+    const d = _groupAtt.data || {}; const mk = (d.marks || []).find(m => m.studentId === sid && m.date === date);
+    const is26 = new Set(d.twoSix?.studentIds || []).has(sid);
+    const faced = (d.twoSix?.face || []).some(f => f.studentId === sid && f.date === date);
+    const canFace = is26 && ['admin', 'rop', 'boshliq', 'boshqaruvchi'].includes(getCurrentUser()?.role);
+    const cur = !mk ? 'none' : ['present', 'late'].includes(mk.status) ? (faced ? 'face' : 'present') : 'absent';
+    const ic = (bg, col, svg, bd = '') => `<span style="width:40px;height:28px;border-radius:8px;background:${bg};color:${col};display:flex;align-items:center;justify-content:center;flex:none;${bd}">${svg}</span>`;
+    const row = (k, icon, t, sub) => `<button type="button" data-k="${k}" style="display:flex;align-items:center;gap:12px;width:100%;padding:9px 6px;border:0;border-top:1px solid rgba(22,35,59,.07);background:${cur === k ? 'rgba(53,104,196,.07)' : 'transparent'};border-radius:10px;text-align:left;cursor:pointer;font-family:inherit">${icon}<span style="flex:1"><b style="display:block;font-size:13px;color:#16233B">${t}</b>${sub ? `<span style="font-size:11px;color:#8A97AE">${sub}</span>` : ''}</span>${cur === k ? '<b style="color:#1D3E7D">✓</b>' : ''}</button>`;
+    const items = el.dataset.clearOnly ? [] : [
+        row('present', ic('#E3F5EA', '#1F9D55', GRP_IC_OK), is26 ? `Keldi · <img src="images/v2/twosix-logo.png" alt="2+6" style="height:9px"> Face ID kutilmoqda` : 'Keldi', is26 ? 'ustoz, sotuv yoki qabulxona belgilaydi' : ''),
+        row('absent', ic('#FCE7E7', '#D64545', GRP_IC_X), 'Kelmadi', 'sabab: kasal, oilaviy, sababsiz'),
+        ...(canFace ? [row('face', ic('#D6F0E0', '#137A43', GRP_IC_OK2), 'Face ID tasdiqlangan', 'admin, boshqaruvchi yoki ROP')] : []),
+    ];
+    if (mk) items.push(row('none', ic('#F1F4F9', '#A3AEC2', '', 'border:1px solid #D5DCE8'), 'Belgilanmagan', 'belgini olib tashlash'));
+    const pop = document.createElement('div'); pop.className = 'grp-att-pop g'; pop.setAttribute('role', 'dialog');
+    pop.style.cssText = 'position:fixed;z-index:1300;width:320px;padding:14px 14px 10px;border-radius:20px;background:rgba(255,255,255,.98);box-shadow:0 24px 60px rgba(22,35,59,.22);box-sizing:border-box';
+    pop.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;padding:0 6px 8px"><b class="h" style="font-size:15px;color:#16233B">Belgilar</b><button type="button" data-x aria-label="Yopish" style="border:0;background:transparent;color:#8A97AE;font-size:16px;cursor:pointer">×</button></div><div data-list>${items.join('')}</div>`;
+    document.body.appendChild(pop);
+    const r = el.getBoundingClientRect();
+    pop.style.left = `${Math.max(8, Math.min(window.innerWidth - 328, r.left - 140))}px`;
+    pop.style.top = `${r.bottom + pop.offsetHeight + 8 > window.innerHeight ? Math.max(8, r.top - pop.offsetHeight - 6) : r.bottom + 6}px`;
+    const close = () => { pop.remove(); document.removeEventListener('mousedown', onDoc, true); };
+    const onDoc = e => { if (!pop.contains(e.target)) close(); };
+    setTimeout(() => document.addEventListener('mousedown', onDoc, true), 0);
+    pop.querySelector('[data-x]').onclick = close;
+    pop.querySelectorAll('[data-k]').forEach(b => b.onclick = async () => {
+        const k = b.dataset.k;
+        if (k === 'absent') {
+            pop.querySelector('[data-list]').innerHTML = `<div style="padding:2px 6px 8px;font-size:12px;color:#6B7A95">Kelmaganlik sababi</div>${[['excused', 'Kasal'], ['excused', 'Oilaviy'], ['absent', 'Sababsiz']].map(([st, l]) => `<button type="button" data-st="${st}" style="display:flex;align-items:center;gap:12px;width:100%;padding:9px 6px;border:0;border-top:1px solid rgba(22,35,59,.07);background:transparent;text-align:left;cursor:pointer;font-family:inherit">${ic(st === 'absent' ? '#FCE7E7' : '#FFF1CC', st === 'absent' ? '#D64545' : '#B7791F', GRP_IC_X)}<b style="font-size:13px;color:#16233B">${l}</b></button>`).join('')}`;
+            pop.querySelectorAll('[data-st]').forEach(x => x.onclick = () => { close(); setGroupAttendance(sid, date, x.dataset.st); });
+            return;
+        }
+        close();
+        if (k === 'none') return setGroupAttendance(sid, date, '');
+        if (k === 'present') { if (cur !== 'present' && cur !== 'face') await setGroupAttendance(sid, date, 'present'); return; }
+        if (k === 'face') {
+            if (cur !== 'present' && cur !== 'face') await setGroupAttendance(sid, date, 'present');
+            try { await apiFetch('/api/twosix/faceid/platform', { method: 'POST', body: JSON.stringify({ studentId: sid, dates: [date] }) }); showMiniToast('Face ID tasdiqlandi'); _groupAtt.key = ''; await refreshGroupDetail(); } catch (x) { showMiniToast(x.message || 'Tasdiqlanmadi', 4000); }
+        }
     });
 }
 
