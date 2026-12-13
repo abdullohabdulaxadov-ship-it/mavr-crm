@@ -40163,7 +40163,7 @@ function renderGroupProfileHtmlV2() {
     let panel;
     if (v.tab === 'attendance') panel = sec(renderGroupAttendanceHtmlV2(v.detail), '14px 16px 16px');
     else if (v.tab === 'exams') panel = `<section class="g" style="border-radius:24px;padding:60px 20px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center"><img src="images/v2/medal.png" alt="" style="width:96px;height:96px;object-fit:contain" onerror="this.remove()"><span style="font-size:12px;font-weight:800;letter-spacing:.14em;color:#3568C4">TEZ KUNDA</span><h2 class="h" style="margin:0;font-size:22px;color:#16233B">Imtihonlar</h2><p style="margin:0;font-size:13.5px;color:#4A5873;max-width:380px">Har 6 darsdan keyingi imtihon natijalari shu yerda ko‘rinadi.</p></section>`;
-    else panel = sec(renderGroupHistoryHtml(events, memberName));
+    else panel = `<section class="g" style="border-radius:24px;padding:18px 22px">${renderGroupHistoryV2(events)}</section>`;
     const extra = '';
     return `<div class="grp-v2" style="display:flex;flex-direction:column;gap:14px">${meta}${tabsRow}${panel}${extra}</div>`;
 }
@@ -40226,7 +40226,7 @@ function openGroupMemberMenu(anchor, memberId) {
         if (act) items.push(['pay', "To‘lov qabul qilish", false, IC.pay], ['transfer', "Boshqa guruhga o‘tkazish", false, IC.transfer], ['status', 'Holatini o‘zgartirish', false, IC.status], ['-'], ['remove', 'Arxivlash', true, IC.archive]);
         return openGroupPopover(anchor, items).then(key => {
             if (key === 'profile') window.StudentProfiles?.openQuick(member.studentId, _groupsView.groupId, anchor);
-            if (key === 'pay') window.StudentCash?.open ? window.StudentCash.open(member.studentId, anchor) : showMiniToast('Kassa oynasi mavjud emas', 4000);
+            if (key === 'pay') { if (window.V2Stu) window.V2Stu.payNext = member.studentId; window.switchTab('v2page', { v2page: 'student', v2id: member.studentId }); }
             if (key === 'transfer') openGroupTransferModal(member);
             if (key === 'remove') openGroupRemoveModal(member);
             if (key === 'status') {
@@ -40891,6 +40891,16 @@ function openFaceApproveModal() {
         closeModal(); showMiniToast(errs.length ? `Ba'zilari saqlanmadi: ${errs.join('; ')}` : 'Face ID tasdiqlandi ✓✓', errs.length ? 7000 : 2500);
         _groupAtt.key = ''; paintGroups();
     });
+}
+
+// D-G2t: guruh tarixi — eskidan yangiga, kim qilgani avatar bilan
+function renderGroupHistoryV2(events) {
+    const MON3 = ['yan', 'fev', 'mar', 'apr', 'may', 'iyun', 'iyul', 'avg', 'sen', 'okt', 'noy', 'dek'];
+    const TITLE = { 'group-created': 'Guruh ochildi', 'group-updated': 'Guruh o‘zgartirildi', 'group-archived': 'Guruh arxivlandi', 'group-deleted': "Guruh o'chirildi", 'member-added': 'O‘quvchi qo‘shildi', 'member-removed': 'O‘quvchi chiqdi', transfer: 'O‘tkazildi', freeze: 'Muzlatildi', unfreeze: 'Muzlatishdan chiqdi', payment: "To'lov", attendance: 'Davomat', note: 'Izoh', comment: 'Izoh' };
+    const list = (events || []).slice().sort((a, b) => String(a.createdAt || a.at).localeCompare(String(b.createdAt || b.at)));
+    if (!list.length) return '<p class="grp-empty">Hali yozuv yo‘q.</p>';
+    return list.map((e, i) => { const dt = new Date(e.createdAt || e.at); const ok = !Number.isNaN(dt.getTime()); const who = String(e.actor || '').trim(); const url = window.MavrShell?.avatarUrl?.(who) || '';
+        return `<div style="position:relative;display:grid;grid-template-columns:12px 96px 1fr auto;gap:14px;align-items:start;padding-bottom:12px">${i < list.length - 1 ? '<span style="position:absolute;left:5px;top:16px;bottom:-12px;width:2px;background:rgba(22,35,59,.08)"></span>' : ''}<span style="width:12px;height:12px;margin-top:3px;border-radius:50%;background:#fff;border:2.5px solid #3568C4;position:relative;z-index:1"></span><span style="display:flex;flex-direction:column;font-size:12px"><b style="color:#16233B;font-weight:600">${ok ? `${dt.getDate()}-${MON3[dt.getMonth()]}` : ''}</b><span style="color:#8A97AE;font-size:11px">${ok ? `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}` : ''}</span></span><span style="display:flex;flex-direction:column;gap:3px;min-width:0"><b style="font-size:13px;color:#16233B;font-weight:600">${escapeHtml(TITLE[e.kind] || (GROUP_EVENT_META[e.kind] || [])[1] || e.kind || '')}</b><span style="font-size:12px;color:#6B7A95">${escapeHtml(e.text || '')}</span></span><span style="display:flex;align-items:center;gap:5px;min-width:0">${url ? `<img src="${escapeHtml(url)}" alt="" style="width:16px;height:16px;border-radius:50%;object-fit:cover">` : `<span style="width:16px;height:16px;border-radius:50%;background:linear-gradient(135deg,#3568C4,#1D3E7D);color:#fff;font-size:8px;font-weight:700;display:inline-flex;align-items:center;justify-content:center">${escapeHtml(who[0] || '')}</span>`}<span style="font-size:11.5px;font-weight:600;color:#16233B;white-space:nowrap">${escapeHtml(who.split(' ')[0] || '—')}</span></span></div>`; }).join('');
 }
 
 function renderGroupAttendanceHtmlV2(detail) {
