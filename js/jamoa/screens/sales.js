@@ -11,7 +11,14 @@ export const stLabel = s => ALL_LABELS[s] || s || '—';
 export const ST_COLOR = s => ({ 'yangi-lidlar': [C.brand, T.brand], 'tolov-yopildi': [C.ok, T.ok], 'tolov-jarayonida': [C.warn, T.warn], 'tolov-kutilyapti': [C.warn, T.warn], 'qaror-jarayonida': ['#C2410C', 'rgba(234,88,12,0.12)'], 'sinov-darsida': ['#166534', 'rgba(22,163,74,0.12)'], 'muvaffaqiyatsiz-sotuv': [C.bad, T.bad], 'sifatsiz-lidlar': [C.muted, T.grey], 'kelmadi': ['#9F1239', 'rgba(225,29,72,0.10)'], 'testga-kelmadi': ['#9F1239', 'rgba(225,29,72,0.10)'] }[s] || ['#1D3E7D', 'rgba(53,104,196,0.12)']);
 export const stPill = s => { const [c, b] = ST_COLOR(s); return pill(stLabel(s), c, b); };
 
-export const allLeads = () => Object.entries(store.state?.leads || {}).flatMap(([lang, arr]) => (arr || []).map(l => ({ ...l, language: l.language || lang })));
+// Kesh: lidlar o'zgarmaguncha bir xil massiv qaytadi (har chaqiruvda minglab obyektni qayta nusxalamaydi)
+let _alC = { src: null, sig: '', v: [] };
+export const allLeads = () => {
+  const src = store.state?.leads || {}; const sig = Object.entries(src).map(([k, a]) => `${k}:${(a || []).length}:${a?.[0]?.id || ''}:${a?.[0]?.updatedAt || ''}`).join('|');
+  if (_alC.src === src && _alC.sig === sig) return _alC.v;
+  _alC = { src, sig, v: Object.entries(src).flatMap(([lang, arr]) => (arr || []).map(l => (l.language ? l : { ...l, language: lang }))) };
+  return _alC.v;
+};
 // Sotuv menejerlari — desktop (leadsV2 managers()) bilan bir manba: HR xodimlari (sotuv-menejeri), salesManagers jadvali qo'shimcha
 export const managers = () => {
   const st = store.state || {}; const out = []; const seen = new Set();
