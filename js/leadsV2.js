@@ -31,6 +31,13 @@
             if (Array.isArray(saved.hiddenCols)) S.hiddenCols = saved.hiddenCols.map(String);
         }
     } catch { /* saqlangan filtr yo'q */ }
+    // 2026-12-13 (Abdulloh): sahifa ochilganda rolga qarab boshlang'ich tanlov — rahbar: kurs «Hammasi», lid turi «Target»; ROP: kurs «Ingliz tili»
+    try {
+        const u = window.getCurrentUser?.() || JSON.parse(localStorage.getItem('mv_currentUser') || 'null') || {};
+        const r = String(u.realRole || u.role || '').toLowerCase();
+        if (r === 'admin' || r === 'boshliq') { S.course = ''; S.toifa = ''; S.f.type = ['target']; }
+        else if (r === 'rop') { S.course = 'english'; }
+    } catch { /* jim */ }
     const saveFilters = () => { try { localStorage.setItem(FKEY, JSON.stringify({ day: new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Tashkent' }), course: S.course, toifa: S.toifa, f: S.f, hiddenCols: S.hiddenCols })); } catch { /* jim */ } };
 
     const api = (path, opts) => window.apiFetch(path, opts);
