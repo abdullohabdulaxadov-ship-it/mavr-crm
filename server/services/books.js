@@ -198,6 +198,35 @@ async function give(pool, user, id) {
     return { ok: true };
 }
 
+// Admin: qog'oz ro'yxatdan o'tgan sanaga «kitob berildi» (pul olindi → kassa kirimi → berildi) bitta yozuv bilan
+async function recordGiven(pool, user, body = {}) {
+    if (roleKey(user) !== 'admin') throw httpError(403, 'Faqat admin');
+    const part = String(body.part || 'p1'); if (!PART_IDS.includes(part)) throw httpError(400, "Kitob qismi noto'g'ri");
+    const date = String(body.date || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw httpError(400, "Sana noto'g'ri");
+    const method = body.method === 'click' ? 'click' : 'naqd';
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const { rows: st } = await client.query(`SELECT s.id, s.name, COALESCE(l.manager_id, NULLIF(s.extra_data->>'managerId','')) AS mid FROM students s LEFT JOIN leads l ON l.id = s.extra_data->'leadRef'->>'id' WHERE s.id = $1`, [String(body.studentId || '')]);
+        if (!st[0]) throw httpError(404, "O'quvchi topilmadi");
+        const { rows: ex } = await client.query('SELECT id, state FROM book_orders WHERE student_id = $1 AND part = $2', [st[0].id, part]);
+        if (ex[0]) throw httpError(409, `Bu qism allaqachon bor (${ex[0].state})`);
+        const { rows: hr } = await client.query('SELECT name FROM hr_employees WHERE id = $1', [st[0].mid || '']);
+        const id = 'bk_' + randomUUID().slice(0, 18); const at = `${date}T12:00:00+05:00`; const by = actorName(user);
+        const h = [hist('berildi', user, `Qog'oz ro'yxatdan kiritildi · ${date} · ${method}`)];
+        await client.query(`INSERT INTO book_orders (id, student_id, part, amount, state, manager_id, manager_name, taken_at, handed_at, accepted_at, accepted_by, given_at, given_by, history)
+            VALUES ($1,$2,$3,$4,'berildi',$5,$6,$7,$7,$7,$8,$7,$8,$9)`, [id, st[0].id, part, TS.BOOK_PRICE, st[0].mid || '', hr[0]?.name || '', at, by, JSON.stringify(h)]);
+        const receiptId = randomUUID();
+        const snapshot = { version: 1, kind: 'book', fiscal: false, issuerName: 'Mavriyat', studentId: st[0].id, studentName: st[0].name || '',
+            item: TS.BOOK_PARTS.find(p => p.id === part)?.label || part, amount: TS.BOOK_PRICE, method, paidDate: date,
+            managerName: hr[0]?.name || '', cashierId: String(user.id || ''), cashierName: by.slice(0, 120), receiptId, capturedAt: new Date().toISOString() };
+        await client.query(`INSERT INTO book_cash (order_id, student_id, amount, date, cashier_id, cashier_name, receipt_id, receipt, receipt_hash)
+            VALUES ($1,$2,$3,$4::date,$5,$6,$7,$8::jsonb,$9)`, [id, st[0].id, TS.BOOK_PRICE, date, String(user.id || ''), by, receiptId, receiptSnapshot.canonicalJson(snapshot), receiptSnapshot.digest(snapshot)]);
+        await client.query('COMMIT');
+        return { ok: true, id };
+    } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
+}
+
 // O'quvchi profili uchun yagona manba: shu o'quvchining Kitoblar oqimidagi holati (har qism) va «Kitob berildi»
 // amali kimga va qaysi buyurtmada mumkinligi (give() bilan bir xil qoida: CASHIER_ROLES, holat 'qabul').
 // Eski profil belgisi (students.extra_data.bookGiven, oqimdan oldin qo'yilgan) — oqimda «berildi» bo'lmasa hisobga olinadi.
@@ -248,4 +277,4 @@ async function receipt(pool, user, orderId) {
     return rows[0].receipt;
 }
 
-module.exports = { migrate, list, take, handover, accept, reject, give, reminders, receipt, forStudent, givenSet };
+module.exports = { recordGiven, migrate, list, take, handover, accept, reject, give, reminders, receipt, forStudent, givenSet };
