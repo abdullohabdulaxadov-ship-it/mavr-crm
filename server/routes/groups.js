@@ -136,7 +136,7 @@ router.patch('/:id/slot', manage, clientVersionRequired,
     handle('PATCH /api/groups/:id/slot', async req => ({ ok: true, ...(await sg.setGroupSlot(req.params.id, req.body || {}, actorName(req))) })));
 
 router.delete('/:id', manage, clientVersionRequired,
-    handle('DELETE /api/groups/:id', async req => ({ ok: true, ...(await sg.deleteGroup(req.params.id, actorName(req))) })));
+    handle('DELETE /api/groups/:id', async req => ({ ok: true, ...(await sg.deleteGroup(req.params.id, actorName(req), req.user)) })));
 
 // Mahkamlash — har bir foydalanuvchining o'z ro'yxati uchun
 router.post('/:id/pin', view, clientVersionRequired, handle('POST /api/groups/:id/pin', async req => {

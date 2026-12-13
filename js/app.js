@@ -39551,14 +39551,16 @@ async function deleteStudyGroup(groupId) {
     if (!group) return;
     const count = (group.counts?.active || 0) + (group.counts?.frozen || 0);
     const warn = count ? `\n\nGuruhda ${count} ta o'quvchi bor — ular guruhdan chiqarilgan deb belgilanadi.` : '';
-    if (!confirm(`«${group.name}» guruhini o'chirasizmi?${warn}${group.salesLang ? '\nSotuvdagi guruh ham o\'chiriladi.' : ''}`)) return;
+    const toArchive = !group.archived;
+    if (!confirm(toArchive ? `«${group.name}» guruhi arxivga o'tadi.${warn}\n\nButunlay o'chirish faqat arxivdan — boshqaruvchi va rahbar.` : `«${group.name}» guruhini butunlay o'chirasizmi?${group.salesLang ? '\nSotuvdagi guruh ham o\'chiriladi.' : ''}`)) return;
     try {
         const res = await groupsApi('DELETE', `/${encodeURIComponent(groupId)}`);
         applyGroupSalesChanges(res.salesChanges);
-        _groupsData.groups = _groupsData.groups.filter(g => g.id !== groupId);
+        if (res.archived) { const g = _groupsData.groups.find(x => x.id === groupId); if (g) g.archived = true; }
+        else _groupsData.groups = _groupsData.groups.filter(g => g.id !== groupId);
         Object.assign(_groupsView, { mode: 'list', groupId: null, detail: null });
         paintGroups();
-        showMiniToast("Guruh o'chirildi");
+        showMiniToast(res.archived ? "Guruh arxivga o'tkazildi" : "Guruh butunlay o'chirildi");
     } catch (err) {
         showMiniToast("O'chirilmadi: " + err.message, 3500);
     }
