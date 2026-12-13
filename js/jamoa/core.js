@@ -98,6 +98,7 @@ async function syncLeads() {
     if (!p.more) break;
   }
 }
+export const leadsReady = () => leadSync.p || Promise.resolve();
 export async function loadState(force = false) {
   if (!force && store.state && Date.now() - store.loadedAt < 60000) return store.state;
   const prevLeads = store.state?.leads;
@@ -107,7 +108,8 @@ export async function loadState(force = false) {
   else leadSync.denied = true; // eski server — lidlar holat ichida
   store.state = st; store.loadedAt = Date.now();
   store.cab = cabinetOf(store.user, store.state);
-  try { await syncLeads(); } catch (e) { if (e?.status === 403 || e?.status === 401) leadSync.denied = true; /* aks holda jim — keyingi safar */ }
+  // Lidlar fonda yuklanadi — sahifa ularni kutmasdan darhol chiqadi; tugagach lidga bog'liq sahifa qayta chiziladi
+  if (!leadSync.p) leadSync.p = syncLeads().then(() => bus.emit('leads-ready')).catch(e => { if (e?.status === 403 || e?.status === 401) leadSync.denied = true; }).finally(() => { leadSync.p = null; });
   return store.state;
 }
 // Bir martalik so'rovlar keshi (sahifa almashganda qayta yuklanmasin)

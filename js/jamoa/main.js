@@ -1,5 +1,5 @@
 // Mavr Jamoa — ilova qobig'i: kirish, bot qulfi, pastki menyu, sahifalar
-import { $, esc, api, token, setSession, clearSession, store, loadMe, loadState, loadClientVersion, route, go, match, bus, toast, CAB_NAMES, CAB_TO_ROLE } from './core.js';
+import { leadsReady, $, esc, api, token, setSession, clearSession, store, loadMe, loadState, loadClientVersion, route, go, match, bus, toast, CAB_NAMES, CAB_TO_ROLE } from './core.js';
 import { svg, logo, IMG, btn, card, ifield } from './ui.js';
 import './screens/hrV2.js';
 import './screens/opsV2.js';
@@ -196,6 +196,7 @@ async function botLock(info) {
   // Kanallar: har 5 s (force — a'zolik yangi tekshirilsin); ulanish: har 3 s
   lockTimer = setInterval(() => check(chatsMode), chatsMode ? 5000 : 3000);
 }
+bus.on('leads-ready', () => { const p = (location.hash || '#/').slice(1).split('?')[0] || '/'; if (/^\/($|leads|lead\/|rating|me$|plan|tashrif|manager|marketing|analytics)/.test(p) && !document.querySelector('input:focus,textarea:focus,.sheet,[role="dialog"]')) render(); });
 bus.on('botlock', d => { store.locked = true; store.lockInfo = d; if (!onFaceRoute()) botLock(d); });
 
 export async function logout() {
@@ -216,6 +217,8 @@ async function render() {
   const app = $('#app');
   const q = Object.fromEntries(new URLSearchParams(path.split('?')[1] || ''));
   try {
+    // Bitta lid sahifasi lidlar to'liq kelishini kutadi (ro'yxatlar esa darhol chiqib, keyin yangilanadi)
+    if (/^\/lead\//.test(path)) await leadsReady();
     const res = await m.r.handler({ ...m.p, q, path });
     if (seq !== renderSeq) return;
     if (typeof res === 'string') { go(res, true); return; }
