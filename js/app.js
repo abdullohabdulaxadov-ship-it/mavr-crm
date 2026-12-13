@@ -1056,7 +1056,7 @@ function switchTab(tab, ctx = {}) {
     if (el) el.classList.add('active');
     document.getElementById('rightPanel').classList.toggle('hidden', tab !== 'dashboard');
     if (tab === 'profile') _profileEditing = {};
-    renderTab(tab);
+    renderTab(tab, ctx);
     persistCurrentTab();
 }
 
@@ -1354,7 +1354,7 @@ document.querySelectorAll('[data-goto]').forEach(link => {
     });
 });
 
-function renderTab(tab) {
+function renderTab(tab, ctx = {}) {
     switch (tab) {
         case 'dashboard': renderDashboard(); break;
         case 'timetable':
@@ -1387,7 +1387,7 @@ function renderTab(tab) {
         case 'finance': renderFinance(); break;
         case 'guides': renderMyGuides(); break;
         case 'assistant-sessions': renderAssistantSessions(); break;
-        case 'guruhlar': renderGuruhlar(); break;
+        case 'guruhlar': if (ctx?.groupId) Object.assign(_groupsView, { mode: 'profile', groupId: ctx.groupId, tab: 'attendance' }); else if (_groupsView.mode === 'profile' && !ctx?.keep) Object.assign(_groupsView, { mode: 'list', groupId: null, detail: null }); renderGuruhlar(); break;
     }
     if (typeof renderNotificationPanel === 'function') renderNotificationPanel();
 }
