@@ -205,30 +205,77 @@
     }
 
     // ── D-O2: sahifa ───────────────────────────────────────────────────────
+    // D-O2c (kanvas 1:1): chapda ma'lumot paneli, o'ngda 7 tab; sarlavhada «‹ O'quvchilar» va «To'lov qabul qilish»
+    const O2_TABS = [['main', 'Umumiy'], ['pay', "To'lovlar"], ['att', 'Davomat'], ['app', 'Ilova'], ['book', 'Kitob'], ['notes', 'Izohlar'], ['hist', 'Tarix']];
+    const O2_BTN = 'border-radius:12px;background:#fff;border:1px solid rgba(22,35,59,.08);box-shadow:0 2px 8px rgba(22,35,59,.06)';
+    const o2FL = n => { const p = String(n || '').trim().split(/\s+/); if (p.length < 2) return p.join(' '); const sur = /(ov|ova|ev|eva|yev|yeva|iy|aya)$/i; return sur.test(p[0]) && !sur.test(p[1]) ? `${p[1]} ${p[0]}` : `${p[0]} ${p[1]}`; };
+    const o2Phone = p => { const d0 = String(p || '').replace(/\D/g, ''); const d1 = d0.length === 9 ? '998' + d0 : d0; return d1.length === 12 ? `+${d1.slice(0, 3)} ${d1.slice(3, 5)} ${d1.slice(5, 8)} ${d1.slice(8, 10)} ${d1.slice(10)}` : ''; };
+    const O2_MON = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+    const o2Date = v => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || '')); return m ? `${Number(m[3])}-${O2_MON[Number(m[2]) - 1]}` : ''; };
+    function o2Staff(name) {
+        if (!name) return '<span style="color:#A3AEC2">—</span>';
+        const url = shell()?.avatarUrl?.(name) || '';
+        return `<span style="display:flex;align-items:center;gap:5px;min-width:0">${url ? `<img src="${esc(url)}" alt="" style="width:18px;height:18px;border-radius:50%;object-fit:cover;flex-shrink:0;box-shadow:0 0 0 1.5px #fff,0 1px 3px rgba(22,35,59,.25)">` : ''}<span style="font-size:11.5px;font-weight:600;color:#16233B;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(String(name).split(' ')[0])}</span></span>`;
+    }
+    function o2Aside(x) {
+        const d = x.d, s = d.student || {}, row = x.row || {}, ls = x.local || {};
+        const g = (d.groups || []).find(z => (z.memberships || []).some(m => m.status !== 'archived')) || d.groups?.[0];
+        const m0 = (g?.memberships || []).find(m => m.status !== 'archived') || g?.memberships?.[0];
+        const life = LIFE[row.lifecycle] || LIFE[g ? 'active' : 'unassigned'];
+        const lifeCol = { green: '#1F8A5B', blue: '#1D3E7D', red: '#C24141', grey: '#6B7A95' }[life[1]] || '#16233B';
+        const CAT = { '2+6': '2+6 dasturi', naqd: "Naqd to'lovchi", 'ilm-fan': 'Ilm-fan', kasblar: 'Kelajak kasblari' };
+        const cat = d.twoSix ? '2+6' : (row.category || 'naqd');
+        const R = (k, v) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid rgba(22,35,59,.06);font-size:12.5px"><span style="color:#8A97AE;font-weight:600">${k}</span><span style="font-weight:600;color:#16233B;text-align:right">${v}</span></div>`;
+        const dash = '<span style="color:#A3AEC2">—</span>';
+        const lang = /pmt/.test(g?.courseId || s.subject || '') ? 'PMT' : /german/.test(g?.courseId || s.subject || '') ? 'Nemis tili' : /korean/.test(g?.courseId || s.subject || '') ? 'Koreys tili' : 'Ingliz tili';
+        const days = g ? ({ '1,3,5': 'Toq', '2,4,6': 'Juft' }[(g.weekdays || []).slice().sort().join(',')] || (g.weekdays || []).map(w => WD[w]).join('-')) : '';
+        const app = appOn(ls);
+        const parents = Array.isArray(ls.parents) && ls.parents.length ? ls.parents.map(p0 => `${esc(p0.role || p0.label || '')} ${esc(o2Phone(p0.phone) || p0.phone || '')}`).join('<br>') : (ls.parentPhone ? esc(o2Phone(ls.parentPhone) || ls.parentPhone) : dash);
+        return `<aside class="g" style="width:300px;flex-shrink:0;border-radius:24px;padding:20px;display:flex;flex-direction:column;gap:4px;align-self:flex-start">
+<div style="display:flex;align-items:flex-start;gap:14px;padding-bottom:14px"><button type="button" data-o2-avatar style="position:relative;flex-shrink:0;border:0;background:transparent;padding:0;cursor:zoom-in">${avatar(s.name, s.avatarUrl, 68)}${app ? '<span style="position:absolute;right:0;bottom:2px;width:14px;height:14px;border-radius:50%;background:#1F9D55;border:3px solid #fff"></span>' : ''}</button>
+<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:5px"><h1 class="h" style="margin:0;font-size:17px;line-height:1.2">${esc(o2FL(s.name))}</h1><div style="font-size:12px;color:#6B7A95">Holat: <b style="color:${lifeCol}">${esc(life[0])}</b></div><div style="font-size:12px;color:#6B7A95">Toifa: <b style="color:#1D3E7D">${esc(CAT[cat] || cat)}</b></div><div style="font-size:11px;color:#A3AEC2">ID ${esc(String(row.serialCode || s.id || '').slice(0, 6))}…</div></div></div>
+${R('Telefon', s.phone ? `<span style="font-variant-numeric:tabular-nums">${esc(o2Phone(s.phone) || s.phone)}</span>` : dash)}${R('2-telefon', s.phone2 || ls.phone2 ? esc(o2Phone(s.phone2 || ls.phone2) || s.phone2 || ls.phone2) : dash)}
+${R('Guruh', g ? `<a href="#" data-o2-grp="${esc(g.id)}" style="color:#1D3E7D;text-decoration:none"><b class="h">${esc(g.name)}</b></a>` : dash)}${R('Kurs · daraja', esc([lang, g?.level].filter(Boolean).join(' · ')))}${R('Dars vaqti', g ? esc(`${days} · ${g.time || ''}`) : dash)}${R('Xona', g?.room ? esc(g.room) : dash)}
+${R('Ustoz', o2Staff(g?.teacher))}${R('Menejer', o2Staff(row.managerName))}${R('Manzil', ls.address ? esc(ls.address) : dash)}${R('O‘qish joyi', ls.school || ls.schoolName ? esc(ls.school || ls.schoolName) : dash)}${R('Sinf / kurs', ls.grade || ls.schoolGrade ? esc(ls.grade || ls.schoolGrade) : dash)}${R("Guruhga qo'shilgan", m0?.startDate ? esc(o2Date(m0.startDate)) : dash)}${R('Chegirma', '<span style="color:#A3AEC2">Yo‘q</span>')}
+<div style="font-size:11px;font-weight:700;color:#8A97AE;letter-spacing:.05em;margin-top:12px">BOG‘LIQ</div>${R('Ota-ona', parents)}</aside>`;
+    }
     async function student(el, id) {
         if (ST.id !== id) { ST.id = id; ST.tab = 'main'; }
-        const sub = ST.tab === 'app' ? "Student App'dagi har bir harakat — real vaqtda" : "Lid, guruh, kassa, davomat va ilova — bitta kartada";
-        shell()?.setTitle("O'quvchi profili", sub);
-        if (!id) { el.innerHTML = '<div class="g v2-placeholder"><b>—</b>O\'quvchi tanlanmagan</div>'; return; }
+        if (!O2_TABS.some(t0 => t0[0] === ST.tab)) ST.tab = 'main';
+        if (!id) { shell()?.setTitle("O'quvchi profili", ''); el.innerHTML = '<div class="g v2-placeholder"><b>—</b>O\'quvchi tanlanmagan</div>'; return; }
         const x = await load(id);
         if (!el.isConnected) return;
         ST.cache = x;
-        let left;
-        if (ST.tab === 'app') { el.innerHTML = `<div class="v2-page" style="display: flex; flex-direction: column; gap: 14px">${appView(x)}</div>`; return bind(el, id, x); }
-        if (ST.tab === 'main') left = mainBody(x);
-        else if (ST.tab === 'pay') left = payBody(x);
-        else if (ST.tab === 'att') left = attBody(x);
-        else if (ST.tab === 'notes') left = await notesBody(id);
-        else left = await histBody(id);
-        el.innerHTML = `<div class="v2-page" style="display: flex; flex-direction: row; gap: 16px; flex: 1; min-height: 0"><div style="flex: 1; display: flex; flex-direction: column; gap: 14px; min-width: 0">${header(x)}${tabs(ST.tab)}${left}</div>${aside(x)}</div>`;
+        const d = x.d;
+        const canPay = ['admin', 'rop', 'qabulxona'].includes(roleKey()) && (d.groups || []).some(z => (z.memberships || []).some(m => m.status !== 'archived'));
+        const canEdit = ['admin', 'rop'].includes(roleKey());
+        const back = `<button type="button" data-o2-back aria-label="O'quvchilarga qaytish" style="order:-1;${O2_BTN};height:36px;padding:0 12px 0 8px;font-size:13px;font-weight:600;color:#1D3E7D;display:inline-flex;align-items:center;gap:4px;cursor:pointer;flex:none"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>O'quvchilar</button>${canPay ? `<button type="button" data-o2-pay style="margin-left:auto;height:44px;padding:0 18px;border-radius:14px;border:0;background:#16233B;color:#fff;font-size:13.5px;font-weight:700;white-space:nowrap;display:inline-flex;align-items:center;gap:8px;cursor:pointer;flex:none"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/></svg>To'lov qabul qilish</button>` : ''}`;
+        shell()?.setTitle("O'quvchi profili", '', back);
+        let body;
+        if (ST.tab === 'main') body = mainBody(x);
+        else if (ST.tab === 'pay') body = payBody(x);
+        else if (ST.tab === 'att') body = attBody(x);
+        else if (ST.tab === 'app') { const av = appView(x); const k = av.indexOf('<div style="display: grid; grid-template-columns: repeat(5,1fr)'); body = k >= 0 ? av.slice(k) : av; }
+        else if (ST.tab === 'book') { const bk = bookInfo(x); body = SECT('Kitob', `<div style="padding:10px 0;font-size:13.5px">${esc(bk.label || '—')}</div>${bk.canGive ? `<button type="button" data-o2-book="${esc(bk.giveOrderId)}" style="margin-top:10px;height:40px;padding:0 16px;border-radius:12px;border:0;background:#16233B;color:#fff;font-weight:700">Berildi deb belgilash</button>` : ''}`); }
+        else if (ST.tab === 'notes') body = await notesBody(id);
+        else body = await histBody(id);
+        const tabBtn = ([k, l]) => `<button type="button" role="tab" data-o2-tab="${k}" aria-selected="${k === ST.tab}" style="height:36px;padding:0 15px;border-radius:11px;border:0;font-size:13px;cursor:pointer;${k === ST.tab ? 'font-weight:700;background:#16233B;color:#fff' : 'font-weight:500;background:transparent;color:#33415C'}">${l}</button>`;
+        const ib = (attr, label, path, col = '#1D3E7D') => `<button type="button" ${attr} aria-label="${label}" title="${label}" style="${O2_BTN};width:40px;height:40px;color:${col};display:flex;align-items:center;justify-content:center;cursor:pointer"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${path}</svg></button>`;
+        const tools = `<div style="margin-left:auto;display:flex;gap:8px;position:relative">${ib('data-o2-msg', 'Xabar yuborish', '<path d="M4 5h16v11H8l-4 4z"/>')}${canEdit ? ib('data-o2-edit', 'Tahrirlash', '<path d="M4 20h4L19 9l-4-4L4 16z"/>') : ''}${ib('data-o2-more', 'Amallar', '<circle cx="12" cy="5" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="12" cy="19" r="1.2"/>', '#4A5873')}</div>`;
+        el.innerHTML = `<div class="v2-page" style="display:flex;gap:14px;align-items:flex-start">${o2Aside(x)}<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:12px"><div style="display:flex;align-items:center;gap:8px"><div class="g" role="tablist" style="display:flex;gap:2px;padding:4px;border-radius:14px;align-self:flex-start">${O2_TABS.map(tabBtn).join('')}</div>${tools}</div>${body}</div></div>`;
         bind(el, id, x);
+        document.querySelector('[data-o2-back]')?.addEventListener('click', () => window.switchTab('students'));
+        document.querySelector('[data-o2-pay]')?.addEventListener('click', () => payModal(id, x, () => student(el, id)));
+        el.querySelector('[data-o2-msg]')?.addEventListener('click', () => { if (typeof window.openStudentMessage === 'function') window.openStudentMessage(id); else toast('Xabar yuborish: Telegram bot orqali'); });
+        el.querySelector('[data-o2-more]')?.addEventListener('click', () => { const rb = document.querySelector(`#studentRosterRoot [data-roster-action][data-id="${CSS.escape(id)}"]`); if (rb) rb.click(); else toast("Amallar ro'yxati yuklanmadi"); });
+        el.querySelector('[data-o2-avatar]')?.addEventListener('click', () => { const src = d.student?.avatarUrl; if (!src) return; const bg = document.createElement('div'); bg.style.cssText = 'position:fixed;inset:0;z-index:1400;background:rgba(10,18,32,.72);display:flex;align-items:center;justify-content:center;cursor:zoom-out'; bg.innerHTML = `<img src="${esc(src)}" alt="" style="max-width:80vw;max-height:84vh;border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.4)">`; bg.onclick = () => bg.remove(); document.body.appendChild(bg); });
     }
     function bind(el, id, x) {
         const re = () => student(el, id);
         el.querySelectorAll('[data-o2-tab]').forEach(a => a.onclick = e => { e.preventDefault(); ST.tab = a.dataset.o2Tab; re(); });
         el.querySelector('[data-o2-pay]')?.addEventListener('click', () => payModal(id, x, re));
         // Lid → o'quvchi (D-O4) dan keyin: to'lov oynasi darhol
-        if (window.V2Stu?.payNext === id) { window.V2Stu.payNext = null; if (el.querySelector('[data-o2-pay]')) payModal(id, x, re); }
+        if (window.V2Stu?.payNext === id) { window.V2Stu.payNext = null; if (document.querySelector('[data-o2-pay]')) payModal(id, x, re); }
         el.querySelector('[data-o2-edit]')?.addEventListener('click', () => editModal(id, x, re));
         el.querySelector('[data-o2-ts]')?.addEventListener('click', () => tsModal(id, x, re));
         el.querySelector('[data-o2-login]')?.addEventListener('click', () => loginModal(id, x, re));
