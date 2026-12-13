@@ -19,7 +19,7 @@ const CSS = `<style>
 .ak-pb{height:30px;min-width:30px;padding:0 8px;border-radius:9px;border:1px solid rgba(22,35,59,.08);background:#fff;font-size:12.5px;font-weight:600;color:#33415C;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
 .ak-pb.on{background:#16233B;color:#fff;border-color:#16233B}
 </style>`;
-const SEG = on => `<nav class="ak-seg" aria-label="Akademik bo'limlari">${[["O'quvchilar", '#/ak'], ['Guruhlar', '#/ak/groups'], ['Jadval', '#/jadval'], ['Kitoblar', '#/books']].map(([l, h]) => `<a href="${h}" class="${l === on ? 'on' : ''}" ${l === on ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
+const SEG = on => `<nav class="ak-seg" aria-label="Akademik bo'limlari">${[["O'quvchilar", '#/ak'], ['Guruhlar', '#/ak/groups'], ['Jadval', '#/ak/jadval'], ['Kitoblar', '#/books']].map(([l, h]) => `<a href="${h}" class="${l === on ? 'on' : ''}" ${l === on ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
 const HEAD = (t, extra = '') => `<div class="ak-h"><h1 class="h">${esc(t)}</h1>${extra}</div>`;
 const staffChip = (name, sz = 16) => {
   if (!name) return `<span style="display:inline-flex;align-items:center;gap:5px"><span style="width:${sz}px;height:${sz}px;border-radius:50%;background:rgba(22,35,59,.08);color:#8A97AE;display:inline-flex;align-items:center;justify-content:center"><svg aria-hidden="true" width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4.2"/><path d="M3.8 21c0-4.6 3.7-7.6 8.2-7.6s8.2 3 8.2 7.6z"/></svg></span><span style="font-size:11.5px;font-weight:600;color:#8A97AE">Noma'lum</span></span>`;
@@ -57,7 +57,7 @@ route('/ak', async ({ q }) => {
     const g = (s.groups || []).find(x => x.status !== 'archived') || (s.groups || [])[0] || {};
     const a = s.attendance || {}; const bal = s.balance?.amount;
     const b = bal == null ? '—' : (bal < 0 ? '−' : '') + fmt(Math.abs(bal));
-    return `<a class="ak-card g" href="#/student/${encodeURIComponent(s.id)}">
+    return `<a class="ak-card g" href="#/ak/s/${encodeURIComponent(s.id)}">
       <div style="display:flex;align-items:center;gap:10px">${avatar(s.name, 36, { src: s.avatarUrl || '' })}<div style="flex:1;min-width:0"><div style="display:flex;align-items:center;gap:6px"><b style="font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(fl(s.name))}</b>${s.twoSix || s.category === '2+6' ? '<img src="images/v2/twosix-logo.png" alt="2+6" style="height:9px">' : ''}</div>
       <div style="display:flex;align-items:center;gap:6px;font-size:12px;color:#4A5873;margin-top:2px"><b style="color:#1D3E7D">${esc(g.name || s.groupName || '—')}</b>${g.level ? `<span class="ak-pill">${esc(g.level)}</span>` : ''}</div></div>
       <b style="font-size:13.5px;white-space:nowrap;color:${bal == null ? '#8A97AE' : bal < 0 ? '#D64545' : '#16233B'}">${b}</b></div>
@@ -84,7 +84,7 @@ route('/ak/groups', async ({ q }) => {
   const card = g => {
     const room = rooms.find(r => r.id === g.roomId); const cap = room?.capacity || 0; const n = g.counts?.active ?? 0;
     const pct = cap ? Math.min(100, Math.round(n / cap * 100)) : 0; const over = cap && n > cap;
-    return `<a class="ak-card g" href="#/group/${encodeURIComponent(g.id)}">
+    return `<a class="ak-card g" href="#/ak/g/${encodeURIComponent(g.id)}">
       <div style="display:flex;align-items:center;gap:8px"><b class="h" style="font-size:17px">${esc(g.name)}</b>${g.level ? `<span class="ak-pill">${esc(g.level)}</span>` : ''}<span style="flex:1"></span>${g.telegramLink ? `<span style="height:28px;padding:0 10px;border-radius:10px;background:#fff;border:1px solid rgba(22,35,59,.08);display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:#33415C">${svg('send', 13)}Chat</span>` : ''}</div>
       <div style="display:flex;align-items:center;gap:7px;font-size:12.5px;color:#4A5873;flex-wrap:wrap">${staffChip(staffName(g.teacherId) || g.teacherName)}<span>·</span><span style="padding:1px 7px;border-radius:7px;background:rgba(22,35,59,.06);font-weight:600;color:#33415C">${esc(daysLabel(g))}</span><b style="color:#16233B">${esc(g.timeStart || '')}</b>${room ? `<span>·</span><b style="color:#1D3E7D">${esc(room.name)}</b>` : ''}</div>
       ${cap ? `<div style="display:flex;align-items:center;gap:8px"><b style="font-size:12.5px">${n}</b><span style="flex:1;height:5px;border-radius:3px;background:rgba(22,35,59,.08);overflow:hidden"><i style="display:block;height:100%;width:${pct}%;background:${over ? '#C24141' : '#3568C4'}"></i></span><span style="font-size:11.5px;color:#8A97AE">${n}/${cap}${over ? " · to'lgan" : ''}</span></div>` : ''}</a>`;
@@ -93,5 +93,133 @@ route('/ak/groups', async ({ q }) => {
   const html = `${CSS}<style>.scr{gap:12px}</style>${HEAD('Akademik', `<a href="#/search" class="ib g" aria-label="Qidirish">${svg('search', 20)}</a>`)}${SEG('Guruhlar')}
     <div class="ak-chips">${[['active', 'Mavjud'], ['upcoming', 'Ochilayotgan'], ['all', 'Hammasi']].map(([k, l]) => `<a class="ak-chip ${k === st ? 'on' : ''}" href="#/ak/groups?st=${k}">${l} <span style="opacity:.6">${cnt(k)}</span></a>`).join('')}<a class="ak-chip" href="#/groups/new">+ Guruh ochish</a></div>
     ${list.map(card).join('') || `<div class="g" style="border-radius:18px;padding:18px;text-align:center;color:#4A5873">Guruh yo'q</div>`}`;
+  return { html };
+});
+
+// ── Guruh davomati (kanvas M-GuruhDavomat + M-Belgilar) ─────────────────────
+const C2 = 'width:30px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;flex:none;box-sizing:border-box';
+const OK = '<svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
+const OK2 = '<svg aria-hidden="true" width="17" height="12" viewBox="0 0 32 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12l5 5 9-10"/><path d="M14 16l1.5 1.5 9-10"/></svg>';
+const XX = '<svg aria-hidden="true" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+const CELL = { k: `<span style="${C2};background:#E3F5EA;color:#1F9D55">${OK}</span>`, y: `<span style="${C2};background:#FFF1CC;color:#B7791F">${OK}</span>`, f: `<span style="${C2};background:#D6F0E0;color:#137A43">${OK2}</span>`,
+  x: `<span style="${C2};background:#FCE7E7;color:#D64545">${XX}</span>`, e: `<span style="${C2};background:#FFF1CC;color:#B7791F">${XX}</span>`, n: `<span style="${C2};background:#F1F4F9;border:1px dashed #D5DCE8"></span>`, fut: `<span style="${C2};background:rgba(22,35,59,.03)"></span>` };
+const WD = ['Ya', 'Du', 'Se', 'Chor', 'Pay', 'Ju', 'Sha'];
+const MON = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
+const pcol = p => p == null ? '#8A97AE' : p >= 80 ? '#1F8A5B' : p >= 60 ? '#B7791F' : '#D14343';
+const today = () => new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);
+
+route('/ak/g/:id', async ({ id, q }) => {
+  await loadState().catch(() => {});
+  const month = /^\d{4}-\d{2}$/.test(q.m || '') ? q.m : today().slice(0, 7);
+  const [det, att, gl] = await Promise.all([api(`/api/groups/${encodeURIComponent(id)}`), api(`/api/groups/${encodeURIComponent(id)}/attendance?month=${month}`).catch(() => null), groupsList().catch(() => null)]);
+  const g = det.group || {}; const room = (gl?.settings?.rooms || []).find(r => r.id === g.roomId);
+  const t0 = att?.today || today(); const off = new Set(att?.offDays || []);
+  const lessons = [...new Set([...(att?.lessons || []), ...off])].sort();
+  const marks = new Map((att?.marks || []).map(m => [`${m.studentId}|${m.date}`, m]));
+  const ts = new Set(att?.twoSix?.studentIds || []); const face = new Set((att?.twoSix?.face || []).map(f => `${f.studentId}|${f.date}`));
+  const mem = (det.members || []).filter(m => m.status !== 'archived');
+  const is26 = m => ts.has(m.studentId) || m.twoSix;
+  const rows = [...mem.filter(is26), ...mem.filter(m => !is26(m))];
+  const code = (m, d) => { const mk = marks.get(`${m.studentId}|${d}`); if (d > t0) return 'fut'; if (!mk) return 'n'; if (mk.status === 'absent') return 'x'; if (mk.status === 'excused') return 'e'; return is26(m) ? (face.has(`${m.studentId}|${d}`) ? 'f' : 'y') : 'k'; };
+  const pend = rows.filter(is26).reduce((n, m) => n + lessons.filter(d => ['y'].includes(code(m, d))).length, 0);
+  const debt = mem.filter(m => Number(m.balance) < 0).length;
+  const past = lessons.filter(d => d <= t0 && !off.has(d)); const allMk = rows.flatMap(m => past.map(d => code(m, d))).filter(c => c !== 'n');
+  const grpPct = allMk.length ? Math.round(allMk.filter(c => 'kyf'.includes(c)).length / allMk.length * 100) : null;
+  const stat = (k, v, red) => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:1px"><b class="h" style="font-size:17px;color:${red ? '#C24141' : '#16233B'}">${v}</b><span style="font-size:10px;font-weight:700;color:#8A97AE;letter-spacing:.04em">${k}</span></div>`;
+  const [y, mm] = month.split('-').map(Number); const sh = k => { const d = new Date(y, mm - 1 + k, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+  const head = `<div style="display:flex;align-items:flex-end;gap:6px;padding:2px 6px 4px;position:sticky;top:0;background:#F6F9FE;z-index:2"><span style="width:104px;flex:none;font-size:10.5px;font-weight:700;color:#8A97AE">O'QUVCHI</span>${lessons.map(d => { const n = Number(d.slice(8)); const isT = d === t0; return `<div style="width:30px;flex:none;text-align:center;line-height:1.1"><div style="font-size:11.5px;font-weight:700;${isT ? 'color:#fff;background:#2F6FE4;border-radius:7px' : 'color:#3A4A66'}">${n}</div><div style="font-size:9px;color:#6B7A95;font-weight:600">${WD[new Date(d + 'T00:00:00Z').getUTCDay()]}</div></div>`; }).join('')}<span style="width:52px;flex:none;text-align:right;font-size:10.5px;font-weight:700;color:#8A97AE">%</span></div>`;
+  const body = rows.map(m => {
+    const pp = past.filter(d => code(m, d) !== 'n'); const p = pp.length ? Math.round(pp.filter(d => 'kyf'.includes(code(m, d))).length / pp.length * 100) : null;
+    return `<div style="display:flex;align-items:center;gap:6px;padding:5px 6px;border-radius:12px;background:rgba(255,255,255,.6)"><a href="#/ak/s/${encodeURIComponent(m.studentId)}" style="width:104px;flex:none;display:flex;align-items:center;gap:6px;text-decoration:none;color:#16233B;position:sticky;left:0;background:inherit">${avatar(m.name, 24, { src: m.avatarUrl || '' })}<span style="font-size:11.5px;font-weight:600;line-height:1.15;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">${esc(fl(m.name))}</span></a>${lessons.map(d => `<button type="button" data-cell data-sid="${esc(m.studentId)}" data-d="${d}" data-n="${esc(fl(m.name))}" data-c="${code(m, d)}" ${d > t0 ? 'disabled' : ''} style="border:0;padding:0;background:transparent;flex:none" aria-label="${esc(fl(m.name))} ${d}">${CELL[code(m, d)]}</button>`).join('')}<span style="width:52px;flex:none;display:flex;flex-direction:column;align-items:flex-end"><b style="font-size:12px;color:${pcol(p)}">${p == null ? '—' : p + '%'}</b>${is26(m) ? '<img src="images/v2/twosix-logo.png" alt="2+6" style="height:8px;margin-top:2px">' : ''}</span></div>`;
+  }).join('');
+  const html = `${CSS}<style>.scr{gap:12px}</style>
+    <div class="ak-h"><a href="#/ak/groups" class="ib g" aria-label="Orqaga">${svg('back', 20)}</a><div style="flex:1;min-width:0"><div style="display:flex;align-items:center;gap:7px"><h1 class="h" style="margin:0;font-size:24px">${esc(g.name || '')}</h1>${g.level ? `<span class="ak-pill">${esc(g.level)}</span>` : ''}</div><div style="display:flex;align-items:center;gap:6px;font-size:12px;color:#4A5873;margin-top:3px;flex-wrap:wrap">${staffChip(staffName(g.teacherId))}<span>${esc(daysLabel(g))} · <b style="color:#16233B">${esc(g.timeStart || '')}</b>${room ? ` · <b style="color:#1D3E7D">${esc(room.name)}</b>` : ''}</span></div></div><a href="#/group/${encodeURIComponent(id)}" class="ib g" aria-label="Batafsil">${svg('right', 20)}</a></div>
+    <div class="g" style="border-radius:18px;padding:10px 6px;display:flex">${stat("O‘QUVCHI", `${mem.length}${room?.capacity ? '/' + room.capacity : ''}`)}${stat('DAVOMAT', grpPct == null ? '—' : grpPct + '%')}${stat('QARZDOR', debt + ' ta', debt > 0)}${stat('2+6 KUTMOQDA', pend)}</div>
+    <div style="display:flex;gap:8px">${g.telegramLink ? `<a href="${esc(g.telegramLink)}" target="_blank" rel="noopener" class="ak-chip" style="flex:1;justify-content:center">${svg('send', 14)}Chat</a>` : ''}<a href="#/group/${encodeURIComponent(id)}" class="ak-chip on" style="flex:1.4;justify-content:center">+ O'quvchi · amallar</a></div>
+    <div style="display:flex;align-items:center;gap:6px"><a class="ak-pb" href="#/ak/g/${encodeURIComponent(id)}?m=${sh(-1)}" aria-label="Oldingi oy">‹</a><b style="font-size:13.5px;flex:1;text-align:center">${MON[mm - 1]} ${y}</b><a class="ak-pb" href="#/ak/g/${encodeURIComponent(id)}?m=${sh(1)}" aria-label="Keyingi oy">›</a></div>
+    <section class="g" style="border-radius:22px;padding:8px 6px"><div style="overflow-x:auto;display:flex;flex-direction:column;gap:5px">${lessons.length ? head + body : '<div style="padding:16px;text-align:center;color:#4A5873">Bu oyda dars kuni yo\'q</div>'}</div></section>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:#4A5873;font-weight:600"><span>${CELL.k.replace('width:30px;height:28px', 'width:16px;height:14px')}</span>Keldi<span>${CELL.x.replace('width:30px;height:28px', 'width:16px;height:14px')}</span>Kelmadi<span>${CELL.y.replace('width:30px;height:28px', 'width:16px;height:14px')}</span>Face ID kutilmoqda<span>${CELL.f.replace('width:30px;height:28px', 'width:16px;height:14px')}</span>Face ID</div>`;
+  return { html, mount(el) {
+    const canFace = ['admin', 'manager'].includes(store.cab) || ['admin', 'rop', 'boshliq', 'boshqaruvchi'].includes(store.user?.role);
+    const put = async (sid, d, status) => { await api(`/api/groups/${encodeURIComponent(id)}/attendance`, { method: 'PUT', body: { studentId: sid, date: d, status } }); };
+    el.querySelectorAll('[data-cell]').forEach(b => b.onclick = () => {
+      const { sid, d, n, c } = b.dataset; const t26 = ts.has(sid);
+      const row = (k, cell, t, sub, on) => `<button type="button" data-k="${k}" style="display:flex;align-items:center;gap:12px;width:100%;padding:11px 8px;border:0;border-top:1px solid rgba(22,35,59,.07);border-radius:12px;background:${on ? 'rgba(53,104,196,.07)' : 'transparent'};text-align:left;font:inherit">${cell.replace('width:30px;height:28px', 'width:44px;height:32px')}<span style="flex:1"><b style="display:block;font-size:14px;color:#16233B">${t}</b>${sub ? `<span style="font-size:11.5px;color:#8A97AE">${sub}</span>` : ''}</span>${on ? '<b style="color:#1D3E7D">✓</b>' : ''}</button>`;
+      const dt = new Date(d + 'T00:00:00Z');
+      const main = `${row('present', t26 ? CELL.y : CELL.k, t26 ? 'Keldi · Face ID kutilmoqda' : 'Keldi', t26 ? 'ustoz, sotuv yoki qabulxona belgilaydi' : '', c === 'k' || c === 'y')}${row('absent', CELL.x, 'Kelmadi', "keyin sababi so'raladi: kasal, oilaviy, sababsiz", c === 'x' || c === 'e')}${t26 && canFace ? row('face', CELL.f, 'Face ID tasdiqlangan', 'admin, boshqaruvchi yoki ROP', c === 'f') : ''}${c !== 'n' ? row('none', CELL.n, 'Belgilanmagan', 'belgini olib tashlash') : ''}`;
+      const ov = document.createElement('div');
+      ov.innerHTML = `<div data-bg style="position:fixed;inset:0;background:rgba(22,35,59,.32);z-index:1400"></div><div role="dialog" aria-label="Belgilar" style="position:fixed;left:0;right:0;bottom:0;z-index:1401;max-width:520px;margin:0 auto;background:rgba(255,255,255,.98);border-radius:28px 28px 0 0;padding:10px 16px calc(24px + env(safe-area-inset-bottom));box-shadow:0 -20px 50px rgba(22,35,59,.2);font-family:Inter,sans-serif"><div style="width:40px;height:5px;border-radius:3px;background:#D5DCE8;margin:0 auto 12px"></div><div style="display:flex;align-items:center;gap:10px;padding:0 4px 10px"><div style="flex:1"><b style="font-size:15px;color:#16233B">${esc(n)}</b><div style="font-size:12px;color:#6B7A95">${dt.getUTCDate()}-${MON[dt.getUTCMonth()].toLowerCase()}, ${WD[dt.getUTCDay()]} · ${esc(g.name || '')}</div></div><button type="button" data-x aria-label="Yopish" style="width:34px;height:34px;border-radius:17px;border:0;background:rgba(22,35,59,.06);color:#4A5873">✕</button></div><div data-l>${main}</div></div>`;
+      document.body.appendChild(ov);
+      const close = () => ov.remove(); ov.querySelector('[data-bg]').onclick = close; ov.querySelector('[data-x]').onclick = close;
+      const done = async fn => { try { await fn(); close(); location.hash = location.hash.replace(/&?_r=\d+/, '') + (location.hash.includes('?') ? '&' : '?') + '_r=' + Date.now(); } catch (e) { alert(e.message || 'Saqlanmadi'); } };
+      ov.querySelectorAll('[data-k]').forEach(x => x.onclick = () => {
+        const k = x.dataset.k;
+        if (k === 'absent') { ov.querySelector('[data-l]').innerHTML = `<div style="padding:2px 6px 8px;font-size:12px;color:#6B7A95">Kelmaganlik sababi</div>${[['excused', 'Kasal', CELL.e], ['excused', 'Oilaviy', CELL.e], ['absent', 'Sababsiz', CELL.x]].map(([s2, l, cl]) => `<button type="button" data-s="${s2}" style="display:flex;align-items:center;gap:12px;width:100%;padding:11px 8px;border:0;border-top:1px solid rgba(22,35,59,.07);background:transparent;text-align:left;font:inherit">${cl.replace('width:30px;height:28px', 'width:44px;height:32px')}<b style="font-size:14px;color:#16233B">${l}</b></button>`).join('')}`; ov.querySelectorAll('[data-s]').forEach(z => z.onclick = () => done(() => put(sid, d, z.dataset.s))); return; }
+        if (k === 'none') return done(() => put(sid, d, ''));
+        if (k === 'present') return done(() => c === 'k' || c === 'y' || c === 'f' ? Promise.resolve() : put(sid, d, 'present'));
+        if (k === 'face') return done(async () => { if (!'kyf'.includes(c)) await put(sid, d, 'present'); await api('/api/twosix/faceid/platform', { method: 'POST', body: { studentId: sid, dates: [d] } }); });
+      });
+    });
+  } };
+});
+
+// ── O'quvchi profili (kanvas M-OquvchiProfil) ───────────────────────────────
+route('/ak/s/:id', async ({ id, q }) => {
+  await loadState().catch(() => {});
+  const [d, book, row] = await Promise.all([api(`/api/students/${encodeURIComponent(id)}`), api(`/api/books/student/${encodeURIComponent(id)}`).catch(() => null), api(`/api/students?${new URLSearchParams({ q: id, pageSize: '5' })}`).catch(() => null)]);
+  const s = d.student || {}; const r = (row?.data || []).find(x => x.id === id) || {}; const g = (d.groups || [])[0];
+  const bal = Number(d.balance?.amount ?? r.balance?.amount ?? 0);
+  const t0 = today(); const mk = (q.m && /^\d{4}-\d{2}$/.test(q.m)) ? q.m : t0.slice(0, 7);
+  const lessons = (d.groups || []).flatMap((gr, gi) => (gr.attendance?.lessons || []).map(l => ({ ...l, gname: gr.name, other: gi > 0 })));
+  const by = new Map(lessons.map(l => [l.date, l]));
+  const lm = lessons.filter(l => String(l.date).startsWith(t0.slice(0, 7)));
+  const cK = lm.filter(l => ['present', 'late'].includes(l.status)).length, cN = lm.filter(l => ['absent', 'excused'].includes(l.status)).length, cQ = lm.filter(l => l.date > t0).length;
+  const num = (n, c, bg) => `<b class="ak-num" style="color:${c};background:${bg}">${n}</b>`;
+  const [y, m] = mk.split('-').map(Number); const days = new Date(y, m, 0).getDate(); const first = (new Date(y, m - 1, 1).getDay() + 6) % 7;
+  const sh = k => { const x = new Date(y, m - 1 + k, 1); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`; };
+  const cal = Array.from({ length: first }, () => '<div></div>').join('') + Array.from({ length: days }, (_, i) => {
+    const dt = `${mk}-${String(i + 1).padStart(2, '0')}`; const l = by.get(dt);
+    const ok = l && ['present', 'late'].includes(l.status), no = l && ['absent', 'excused'].includes(l.status), fut = l && (dt > t0 || l.status === 'future');
+    const bg = !l ? 'background:rgba(22,35,59,.03)' : l.other && ok ? 'background:#FFF6DA' : ok ? 'background:#E3F5EA' : no ? 'background:#FCE7E7' : fut ? 'background:#fff;border:1.5px dashed #9DB5E3' : 'background:#F1F4F9';
+    const nm = dt === t0 ? `<span style="font-size:10.5px;font-weight:800;color:#fff;background:#2F6FE4;border-radius:6px;padding:0 5px">${i + 1}</span>` : `<span style="font-size:11px;font-weight:600;color:${l ? '#16233B' : '#8A97AE'}">${i + 1}</span>`;
+    return `<div style="height:40px;border-radius:9px;padding:4px 5px;box-sizing:border-box;display:flex;justify-content:space-between;align-items:flex-start;${bg}">${nm}${ok ? '<b style="color:#1F9D55;font-size:11px">✓</b>' : no ? '<b style="color:#D64545;font-size:11px">✕</b>' : ''}</div>`;
+  }).join('');
+  const parts = book?.parts || []; const given = parts.some(p => p.givenAt || p.state === 'berildi') || book?.legacyGiven;
+  const steps = [["Guruhga qo'shildi", !!g], ['Login berildi', !!(d.app?.login || r.login)], ['Ilovaga kirdi', !!(d.app?.connected || r.app)], ['Kitob berildi', !!given], ['Ota-ona botda', !!d.parentBot]];
+  const stp = steps.map(([t, ok], i) => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;position:relative">${i ? `<span style="position:absolute;top:12px;right:50%;width:100%;height:3px;background:${ok ? '#1F9D55' : 'rgba(22,35,59,.08)'}"></span>` : ''}<span style="position:relative;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;${ok ? 'background:#1F9D55;color:#fff' : 'background:#fff;border:2px solid rgba(22,35,59,.12);color:#A3AEC2;box-sizing:border-box'}">${ok ? '✓' : i + 1}</span><span style="font-size:10px;line-height:1.2;text-align:center;color:${ok ? '#16233B' : '#8A97AE'};font-weight:${ok ? 600 : 500}">${t}</span></div>`).join('');
+  const kv = (k, v) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-top:1px solid rgba(22,35,59,.06);font-size:12.5px"><span style="color:#8A97AE;font-weight:600">${k}</span><span style="font-weight:600;text-align:right">${v}</span></div>`;
+  const par = (s.parents || []).map(p => `${esc(p.role || '')} ${esc(p.name || '')} ${esc(p.phone || '')}`).join('<br>') || esc(s.parentPhone || '—');
+  const tabs = [['Umumiy', `#/ak/s/${encodeURIComponent(id)}`], ["To'lovlar", `#/student/${encodeURIComponent(id)}`], ['Davomat', `#/student/${encodeURIComponent(id)}`], ['Kitob', '#/books'], ['Batafsil', `#/student/${encodeURIComponent(id)}`]];
+  const html = `${CSS}<style>.scr{gap:12px}</style>
+    <div class="ak-h"><a href="#/ak" class="ib g" aria-label="Orqaga">${svg('back', 20)}</a><div style="flex:1;min-width:0;display:flex;align-items:center;gap:10px">${avatar(s.name, 46, { src: s.avatarUrl || '' })}<div style="min-width:0"><h1 class="h" style="margin:0;font-size:19px;line-height:1.2">${esc(fl(s.name))}</h1><div style="font-size:11.5px;color:#6B7A95">${esc({ active: 'Faol', trial: 'Sinovda', frozen: 'Muzlatilgan', left: 'Tark etgan', graduated: 'Tamomlagan' }[r.lifecycle] || 'Faol')} · <b style="color:#1D3E7D">${esc(r.category === '2+6' || d.twoSix ? '2+6 dasturi' : "Naqd to'lovchi")}</b>${g ? ` · ${esc(g.name)}` : ''}</div></div></div></div>
+    <div class="ak-chips">${tabs.map(([t, h], i) => `<a class="ak-chip ${i === 0 ? 'on' : ''}" href="${h}">${t}</a>`).join('')}</div>
+    <div style="display:flex;gap:8px"><div class="g" style="flex:1.3;border-radius:18px;padding:10px 12px"><div style="font-size:10.5px;font-weight:700;color:#8A97AE;letter-spacing:.06em">BALANS</div><b class="h" style="font-size:19px;color:${bal < 0 ? '#D64545' : bal > 0 ? '#1F9D55' : '#16233B'}">${bal < 0 ? '−' : ''}${fmt(Math.abs(bal))}</b></div><div class="g" style="flex:1;border-radius:18px;padding:10px 12px"><div style="font-size:10.5px;font-weight:700;color:#8A97AE;letter-spacing:.06em">${MON[Number(t0.slice(5, 7)) - 1].toUpperCase()}</div><div style="display:flex;gap:4px;margin-top:4px">${num(cK, '#1F9D55', '#E3F5EA')}${num(cN, '#D64545', '#FCE7E7')}${num(cQ, '#1D3E7D', '#E6EEFB')}</div></div></div>
+    <a href="#/pay/${encodeURIComponent(id)}" style="height:46px;border-radius:16px;background:#16233B;color:#fff;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;text-decoration:none">To'lov qabul qilish</a>
+    <div class="g" style="border-radius:20px;padding:12px 14px"><div style="display:flex;justify-content:space-between"><b class="h" style="font-size:15px">Boshlash holati</b><b style="font-size:12.5px;color:#1D3E7D">${steps.filter(x => x[1]).length} / 5</b></div><div style="display:flex;margin-top:10px">${stp}</div></div>
+    <div class="g" style="border-radius:20px;padding:12px 14px;display:flex;flex-direction:column;gap:8px"><div style="display:flex;align-items:center;justify-content:space-between"><b class="h" style="font-size:15px">Davomat</b><span style="display:flex;align-items:center;gap:6px"><a class="ak-pb" href="#/ak/s/${encodeURIComponent(id)}?m=${sh(-1)}">‹</a><b style="font-size:12.5px">${MON[m - 1]} ${y}</b><a class="ak-pb" href="#/ak/s/${encodeURIComponent(id)}?m=${sh(1)}">›</a></span></div><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px">${['Du', 'Se', 'Chor', 'Pay', 'Ju', 'Sha', 'Ya'].map(w => `<span style="text-align:center;font-size:10px;font-weight:700;color:#8A97AE">${w}</span>`).join('')}${cal}</div></div>
+    <div class="g" style="border-radius:20px;padding:6px 14px 8px">${kv('Telefon', esc(s.phone || '—'))}${kv('Guruh', g ? `${esc(g.name)} · ${esc(daysLabel(g))} · ${esc(g.time || '')}` : '—')}${kv('Ustoz', staffChip(g?.teacher))}${kv('Menejer', staffChip(r.managerName || mgrName(r.managerId)))}${kv('Ota-ona', par)}${kv('Manzil', esc(s.address || '—'))}</div>`;
+  return { html };
+});
+
+// ── Dars jadvali (kanvas M-Jadval) ──────────────────────────────────────────
+route('/ak/jadval', async ({ q }) => {
+  await loadState().catch(() => {});
+  const d = await groupsList(); const rooms = d.settings?.rooms || [];
+  const kind = q.d === 'juft' ? 'juft' : 'toq';
+  const wk = g => { const w = (g.weekdays || []).slice().sort().join(','); return w === '1,3,5' ? 'toq' : w === '2,4,6' ? 'juft' : 'other'; };
+  const list = (d.groups || []).filter(g => !g.archived && (wk(g) === kind || wk(g) === 'other'));
+  const times = [...new Set(list.map(g => g.timeStart).filter(Boolean))].sort();
+  const slot = g => { const room = rooms.find(r => r.id === g.roomId); const n = g.counts?.active ?? 0; return `<a href="#/ak/g/${encodeURIComponent(g.id)}" style="flex:1 1 140px;min-width:0;border-radius:14px;background:#fff;border:1px solid rgba(22,35,59,.08);padding:8px 10px;display:flex;flex-direction:column;gap:5px;text-decoration:none;color:#16233B"><div style="display:flex;align-items:center;gap:5px"><b style="font-size:13px">${esc(g.name)}</b>${g.opening ? '<span class="ak-pill" style="color:#B7791F;background:#FFF1CC">ochilmoqda</span>' : ''}<span style="flex:1"></span><span style="font-size:11px;color:#6B7A95">${svg('users', 12)} ${n}</span></div>${staffChip(staffName(g.teacherId))}<span style="font-size:10.5px;font-weight:700;color:#1D3E7D">${esc(room?.name || '')}</span></a>`; };
+  const lunch = '<div style="height:30px;border-radius:10px;background:repeating-linear-gradient(135deg,rgba(22,35,59,.04) 0 8px,transparent 8px 16px);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#8A97AE;letter-spacing:.06em">TUSHLIK · 12:00 – 14:00</div>';
+  let body = ''; let lunchDone = false;
+  for (const t of times) {
+    if (!lunchDone && t >= '13:00') { body += lunch; lunchDone = true; }
+    const gs = list.filter(g => g.timeStart === t).sort((a, b) => String(rooms.find(r => r.id === a.roomId)?.name || '').localeCompare(String(rooms.find(r => r.id === b.roomId)?.name || ''), 'uz', { numeric: true }));
+    const end = (() => { const [h, mi] = t.split(':').map(Number); const e = h * 60 + mi + (Number(gs[0]?.duration) || 90); return `${String(Math.floor(e / 60)).padStart(2, '0')}:${String(e % 60).padStart(2, '0')}`; })();
+    body += `<div class="g" style="border-radius:20px;padding:10px 12px;display:flex;flex-direction:column;gap:8px"><b style="font-size:13px">${esc(t)} – ${end}</b><div style="display:flex;gap:8px;flex-wrap:wrap">${gs.map(slot).join('')}</div></div>`;
+  }
+  const html = `${CSS}<style>.scr{gap:12px}</style>${HEAD('Akademik', `<a href="#/search" class="ib g" aria-label="Qidirish">${svg('search', 20)}</a>`)}${SEG('Jadval')}
+    <div class="ak-chips"><a class="ak-chip ${kind === 'toq' ? 'on' : ''}" href="#/ak/jadval?d=toq">Toq kunlar · Du-Chor-Ju</a><a class="ak-chip ${kind === 'juft' ? 'on' : ''}" href="#/ak/jadval?d=juft">Juft kunlar · Se-Pay-Sha</a></div>
+    ${body || '<div class="g" style="border-radius:18px;padding:18px;text-align:center;color:#4A5873">Dars yo\'q</div>'}`;
   return { html };
 });
