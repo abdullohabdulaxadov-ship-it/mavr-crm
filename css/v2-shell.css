@@ -500,3 +500,4 @@ body.v2 .grp-popover button:hover{background:rgba(22,35,59,.05)}
 body.v2 .grp-popover .grp-pop-danger,body.v2 .grp-popover .grp-pop-danger svg{color:#C24141}
 body.v2 .grp-pop-sep{height:1px;background:rgba(22,35,59,.08);margin:4px 6px}
 body.v2 .grp-pop-head{display:flex;align-items:center;gap:10px;padding:8px 10px;font-size:13.5px;color:#16233B}
+.grp-v2 > :not(section){flex:none}
