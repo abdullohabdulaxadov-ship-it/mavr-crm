@@ -265,7 +265,7 @@ function createService({ pool, groups }) {
                 s.extra_data->>'status' AS status,
                 s.extra_data->'leadRef'->>'id' AS lead_id,
                 s.extra_data->'leadRef'->>'lang' AS lead_lang,
-                sm.name AS manager_name, ${CATEGORY_SQL} AS category, life.lifecycle ${from}
+                sm.name AS manager_name, COALESCE(l.manager_id, NULLIF(s.extra_data->>'managerId', '')) AS manager_ref, ${CATEGORY_SQL} AS category, life.lifecycle ${from}
                 ORDER BY s.name COLLATE "C", s.id LIMIT $13 OFFSET $14`,
             [...base, filters.balanceState ? Math.max(1, totalItems) : filters.pageSize,
                 filters.balanceState ? 0 : (filters.page - 1) * filters.pageSize]);
@@ -336,7 +336,7 @@ function createService({ pool, groups }) {
                     avatarUrl: effectiveStudentAvatar({ avatarUrl: student.avatar_url, avatarAuto: student.avatar_auto, gender: student.gender }, student.id, student.name) || '',
                     leadRef: student.lead_id && student.lead_lang ? { id: student.lead_id, lang: student.lead_lang } : null,
                     bookGiven: booksGiven.has(student.id),
-                    managerName: student.manager_name || null, category: student.category || 'naqd', lifecycle: student.lifecycle || lifecycle(own, trial, student.status),
+                    managerName: student.manager_name || null, managerId: student.manager_ref || null, category: student.category || 'naqd', lifecycle: student.lifecycle || lifecycle(own, trial, student.status),
                     groups: own.map(member => ({ id: member.group_id, memberId: member.id, name: member.group_data?.name || null,
                         courseId: member.group_data?.courseId || null, teacherName: member.teacher_name || null,
                         time: member.group_data?.timeStart || null, status: member.status, level: member.group_data?.level || '' }))
