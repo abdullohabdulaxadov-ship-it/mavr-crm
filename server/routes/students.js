@@ -106,8 +106,7 @@ function createStudentRouter({ authRequired, profiles, roster, trials, promotion
                 const id=String(req.params.id||''), mid=req.body?.managerId==null?'':String(req.body.managerId);
                 if(!/^[A-Za-z0-9_-]{1,100}$/.test(id)||(mid&&!/^[A-Za-z0-9_-]{1,100}$/.test(mid))) throw Object.assign(new Error('ID noto‘g‘ri'),{status:400});
                 const { pool } = require('../db');
-                if(mid){ const { rows } = await pool.query('SELECT id FROM sales_managers WHERE id=$1',[mid]); if(!rows.length) throw Object.assign(new Error('Menejer topilmadi'),{status:404}); }
-                const { rowCount } = await pool.query(`UPDATE students SET extra_data = jsonb_set(COALESCE(extra_data,'{}'::jsonb),'{managerId}',to_jsonb($2::text),true) WHERE id=$1`,[id,mid]);
+                                const { rowCount } = await pool.query(`UPDATE students SET extra_data = jsonb_set(COALESCE(extra_data,'{}'::jsonb),'{managerId}',to_jsonb($2::text),true) WHERE id=$1`,[id,mid]);
                 if(!rowCount) throw Object.assign(new Error('O‘quvchi topilmadi'),{status:404});
                 return { ok:true, managerId: mid||null };
             }));
