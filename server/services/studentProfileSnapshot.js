@@ -84,7 +84,7 @@ function createReader({ pool, groups, scopedBalance, timestamp, validateQuick, l
                 const course = settings.courses.find(c => c.id === group.courseId);
                 return { id: group.id, name: group.name || null, course: course?.name || null, teacher: names.get(group.teacherId) || null,
                     secondTeacher: names.get(group.secondTeacherId) || null, weekdays: Array.isArray(group.weekdays) ? group.weekdays : [],
-                    time: groups.isTime(group.timeStart) ? group.timeStart : null, startDate: groups.isDate(group.startDate) ? group.startDate : null,
+                    time: groups.isTime(group.timeStart) ? group.timeStart : null, duration: Number(group.duration) || 90, startDate: groups.isDate(group.startDate) ? group.startDate : null,
                     endDate: groups.isDate(group.endDate) ? group.endDate : null,
                     price: !course || balance.issues.includes('billing-price-unknown') ? null : groups.effectivePrice(members[0], course.price, today),
                     memberships: members.map(m => ({ id: m.id, status: m.status, startDate: m.startDate || null, endDate: m.endDate || null,
