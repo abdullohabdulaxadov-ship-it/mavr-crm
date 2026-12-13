@@ -15,7 +15,7 @@ const h = (label, fn) => async (req, res) => {
 const w = [authRequired, clientVersionRequired];
 const r = express.Router();
 const curMonth = () => sg.todayTashkent().slice(0, 7);
-r.get('/salary', authRequired, h('GET salary', req => salary.preview(pool, req.user, /^\d{4}-\d{2}$/.test(req.query.month || '') ? req.query.month : curMonth())));
+r.get('/salary', authRequired, h('GET salary', async req => { const d = await salary.preview(pool, req.user, /^\d{4}-\d{2}$/.test(req.query.month || '') ? req.query.month : curMonth()); if (req.query.me === '1' && d && Array.isArray(d.rows)) return { ...d, rows: d.rows.filter(x => x.id === d.me) }; return d; }));
 r.put('/salary/teacher-rate', ...w, h('PUT rate', req => salary.setRate(pool, req.user, req.body?.employeeId, req.body?.rate)));
 r.put('/salary/rop-rule', ...w, h('PUT rop', req => salary.setRopRule(pool, req.user, req.body?.employeeId, req.body?.rule)));
 // D-A4 darslik: Mavr English 1-qism ro'yxati (server/data/textbook/en-part1.json)

@@ -46,7 +46,7 @@ const bellBtn = `<a href="#/notif" class="ib g" aria-label="Bildirishnomalar">${
 // ── Umumiy ma'lumot ─────────────────────────────────────────────────────────
 async function mySalary() {
   return cached('v3:sal:' + monthKey(), async () => {
-    const d = await api('/api/v2/salary?month=' + monthKey());
+    const d = await api('/api/v2/salary?me=1&month=' + monthKey());
     const r = (d.rows || []).find(x => x.id === d.me) || null;
     return { r, month: d.month };
   }, 60000).catch(() => ({ r: null }));
