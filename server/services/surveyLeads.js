@@ -119,7 +119,7 @@ async function importBatch(rows) {
         if (!b.id || digits9(phone).length < 9) { skipped++; continue; }
         const dup = await pool.query(`SELECT id FROM leads WHERE external_id = $1 LIMIT 1`, [`survey:${b.id}`]);
         if (dup.rows[0] || await findLeadByPhone(phone)) { existed++; continue; }
-        const [langCode] = LANG[b.lang] || [null];
+        const langCode = (LANG[b.lang] || [])[0] || (['russian', 'pmt', 'math', 'native', 'programming', 'english'].includes(b.lang) ? b.lang : null);
         const note = [`Manba: ${String(b.origin || "So'rovnoma").slice(0, 200)}`, ...(Array.isArray(b.details) ? b.details : []).map(x => String(x).slice(0, 300))].filter(Boolean).join(' · ');
         const ins = await insertLead({ name: String(b.name || "So'rovnoma lidi").slice(0, 120), phone: phone.slice(0, 40), phone2: String(b.phone2 || '').slice(0, 40), language: langCode, source: "So'rovnoma", externalId: `survey:${b.id}`, leadType: 'sorovnoma', note });
         await applyPmt(ins.id, b.pmt);
