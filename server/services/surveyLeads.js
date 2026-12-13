@@ -108,6 +108,17 @@ async function applyPmt(leadId, pmt) {
         await upsertLead({ ...lead, pmtInfo: { ...cur, ...clean } }, lead.language, { id: '', name: "So'rovnoma boti" });
     } catch (err) { console.error('[surveyLeads] pmtInfo:', err.message); }
 }
+// Mijozga (so'rovnoma botida) — qaysi menejer bog'lanishini xabar qilish
+async function notifyClient(extId, employeeId) {
+    const url = process.env.SURVEY_URL || 'https://talim-sorovnoma-production.up.railway.app', sec = process.env.SURVEY_LEADS_SECRET;
+    if (!sec || !extId || !employeeId) return;
+    try {
+        const e = (await pool.query('SELECT name, phone FROM hr_employees WHERE id = $1', [String(employeeId)])).rows[0] || {};
+        const bu = (await pool.query('SELECT username, phone FROM bot_users WHERE employee_id = $1 AND active = TRUE ORDER BY telegram_id DESC LIMIT 1', [String(employeeId)]).catch(() => ({ rows: [] }))).rows[0] || {};
+        await fetch(url.replace(/\/$/, '') + '/api/crm-taken', { method: 'POST', headers: { 'content-type': 'application/json', 'x-survey-secret': sec },
+            body: JSON.stringify({ id: extId, name: e.name || '', phone: e.phone || bu.phone || '', username: bu.username || '' }) });
+    } catch (err) { console.error('[surveyLeads] mijozga xabar:', err.message); }
+}
 const mgrName = async id => (await pool.query('SELECT name FROM hr_employees WHERE id = $1', [String(id)])).rows[0]?.name || '';
 
 // Ommaviy ko'chirish: so'rovnomadagi raqam qoldirganlar → «Yangi lidlar» (guruhga xabarsiz).
@@ -170,6 +181,7 @@ async function intake(b) {
         }
         const bu = (await pool.query('SELECT chat_id FROM bot_users WHERE employee_id = $1 AND active = TRUE LIMIT 1', [ownerId]).catch(() => ({ rows: [] }))).rows[0];
         if (bu?.chat_id) await tg.sendMessage(bu.chat_id, `🔁 <b>Sizning lidingiz qayta ariza qoldirdi!</b>\n${summary}\n\nTezroq qo'ng'iroq qiling.`).catch(() => {});
+        notifyClient(ext, ownerId);
         console.log(`[surveyLeads] #${rec.seq} qayta ariza → ${who}`);
         return { ok: true, seq: rec.seq, leadId: res.id, autoAssigned: who };
     }
@@ -218,7 +230,8 @@ async function handleTake(query, botUser) {
     }
     const time = new Date().toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tashkent' });
     if (rec.group_id && rec.group_msg_id) await tg.editMessageText(rec.group_id, rec.group_msg_id, `${head(rec)}\n${rec.summary}\n\n✅ <b>${esc(who)}</b> oldi · ${time}`).catch(() => {});
-    await tg.answerCallbackQuery(query.id, '✅ Lid sizga biriktirildi. CRM\'da ko\'rinadi.');
+    notifyClient(rec.ext_id, botUser.employee_id);
+    await tg.answerCallbackQuery(query.id, '✅ Lid sizga biriktirildi. CRM\'da ko\'rinadi. Mijozga sizning ismingiz va raqamingiz yuborildi.');
     return null;
 }
 
