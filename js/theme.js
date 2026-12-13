@@ -1,3 +1,17 @@
+// Tezlik: Intl.DateTimeFormat har chaqiruvda qayta yaratilmaydi (sana formatlash minglab lidda sekinlashtirardi).
+// Natija o'zgarmaydi — bir xil sozlamali formatlovchi keshdan olinadi.
+(function () {
+    if (window.__intlCache || typeof Intl === 'undefined') return;
+    const Orig = Intl.DateTimeFormat; const cache = new Map();
+    const get = (loc, opt) => { let k; try { k = JSON.stringify([loc ?? null, opt ?? null]); } catch { return new Orig(loc, opt); } let f = cache.get(k); if (!f) { f = new Orig(loc, opt); if (cache.size > 300) cache.clear(); cache.set(k, f); } return f; };
+    window.__intlCache = get;
+    try { Intl.DateTimeFormat = new Proxy(Orig, { construct: (t, a) => get(a[0], a[1]), apply: (t, th, a) => get(a[0], a[1]) }); } catch { /* eski brauzer */ }
+    const P = Date.prototype;
+    const wrap = (name, defaults) => { const o = P[name]; P[name] = function (loc, opt) { if (isNaN(this)) return o.call(this, loc, opt); try { const op = opt ? { ...opt } : undefined; const need = !op || !Object.keys(op).some(k => defaults.includes(k)); return get(loc, need ? { ...(op || {}), ...DEF[name] } : op).format(this); } catch { return o.call(this, loc, opt); } }; };
+    const DEF = { toLocaleDateString: { year: 'numeric', month: 'numeric', day: 'numeric' }, toLocaleTimeString: { hour: 'numeric', minute: 'numeric', second: 'numeric' }, toLocaleString: { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' } };
+    const DK = ['weekday', 'era', 'year', 'month', 'day', 'dateStyle'], TK = ['hour', 'minute', 'second', 'dayPeriod', 'timeStyle', 'fractionalSecondDigits'];
+    wrap('toLocaleDateString', DK); wrap('toLocaleTimeString', TK); wrap('toLocaleString', [...DK, ...TK]);
+})();
 // Mavriyat.uz — tungi / kunduzgi rejim (barcha sahifalar)
 
 (function applyThemeEarly() {

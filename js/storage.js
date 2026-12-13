@@ -373,9 +373,31 @@ function setLeadSyncCursor(cursor) {
 
 const _sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+// Lidlar brauzerda (IndexedDB) saqlanadi: keyingi ochilishda 9 MB to'liq yuklash o'rniga faqat o'zgarganlari.
+// Server — yagona manba: saqlangan nusxa darhol ko'rsatiladi va shu zahoti serverdan o'zgarishlar olinadi.
+const _ldb = { name: 'mavr-desk', st: 'leads', lastSaved: '' };
+function _idbOpen() { return new Promise((res, rej) => { if (!window.indexedDB) return rej(new Error('no idb')); const r = indexedDB.open(_ldb.name, 1); r.onupgradeneeded = () => r.result.createObjectStore(_ldb.st); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+function _leadKey() { const u = typeof getCurrentUser === 'function' ? getCurrentUser() : null; return `${u?.id || u?.email || 'u'}|${u?.role || ''}`; }
+async function _idbGetLeads() { try { const db = await _idbOpen(); return await new Promise(res => { const t = db.transaction(_ldb.st).objectStore(_ldb.st).get(_leadKey()); t.onsuccess = () => res(t.result || null); t.onerror = () => res(null); }); } catch { return null; } }
+async function saveLeadsLocal() {
+    if (!_leadSync.ready || !_leadSync.cursor || _leadSync.denied || _ldb.lastSaved === _leadSync.cursor) return;
+    try { const db = await _idbOpen(); const cur = _leadSync.cursor; await new Promise(res => { const tx = db.transaction(_ldb.st, 'readwrite'); tx.objectStore(_ldb.st).put({ cursor: cur, leads: _cache.leads, at: Date.now() }, _leadKey()); tx.oncomplete = res; tx.onerror = res; }); _ldb.lastSaved = cur; } catch { /* jim */ }
+}
+setInterval(() => { saveLeadsLocal(); }, 60000);
+window.addEventListener('pagehide', () => { saveLeadsLocal(); });
+
 function loadAllLeads() {
     if (_leadSync.loading) return _leadSync.loading;
     _leadSync.loading = (async () => {
+        const saved = await _idbGetLeads();
+        if (saved?.cursor && saved.leads && typeof saved.leads === 'object' && Date.now() - (saved.at || 0) < 7 * 864e5 && isValidLeadsShape(saved.leads)) {
+            for (const lang of LEAD_LANGS) if (!Array.isArray(saved.leads[lang])) saved.leads[lang] = [];
+            _cache.leads = saved.leads; _leadSync.cursor = saved.cursor; _leadSync.ready = true; _ldb.lastSaved = saved.cursor;
+            if (typeof syncLeadServerVersions === 'function') syncLeadServerVersions(saved.leads);
+            try { window.dispatchEvent(new CustomEvent('mavr:leads-ready')); } catch { /* eski brauzer */ }
+            setTimeout(() => { if (typeof runLeadsPoll === 'function') runLeadsPoll(); }, 300);
+            return true;
+        }
         for (let attempt = 0; ; attempt++) {
             try {
                 const fresh = emptyLeadBuckets();
@@ -409,6 +431,7 @@ function loadAllLeads() {
                 _leadSync.ready = true;
                 if (typeof syncLeadServerVersions === 'function') syncLeadServerVersions(fresh);
                 try { window.dispatchEvent(new CustomEvent('mavr:leads-ready')); } catch { /* eski brauzer */ }
+                setTimeout(() => saveLeadsLocal(), 2000);
                 return true;
             } catch (err) {
                 if (err?.status === 401 || err?.status === 403) {
