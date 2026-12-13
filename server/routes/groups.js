@@ -153,6 +153,8 @@ router.post('/:id/members/:mid/payments', manage, clientVersionRequired,
     handle('POST /api/groups/:id/members/:mid/payments', async req => ({ ok: true, ...(await sg.recordPayment(req.params.id, req.params.mid, req.body || {}, actorName(req), { id: req.user?.id, name: actorName(req) })) })));
 router.post('/:id/members/:mid/discounts', manage, clientVersionRequired,
     handle('POST /api/groups/:id/members/:mid/discounts', async req => ({ ok: true, ...(await sg.setDiscount(req.params.id, req.params.mid, req.body || {}, actorName(req))) })));
+router.post('/:id/members/:mid/reprice', manage, clientVersionRequired,
+    handle('POST /api/groups/:id/members/:mid/reprice', async req => ({ ok: true, ...(await sg.repriceMember(req.params.id, req.params.mid, actorName(req))) })));
 router.delete('/:id/members/:mid/discounts/:did', manage, clientVersionRequired,
     handle('DELETE /api/groups/:id/members/:mid/discounts/:did', async req => ({ ok: true, ...(await sg.removeDiscount(req.params.id, req.params.mid, req.params.did, actorName(req))) })));
 router.patch('/:id/members/:mid/contact', manage, clientVersionRequired,
