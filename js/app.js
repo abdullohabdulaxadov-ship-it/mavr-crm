@@ -40198,6 +40198,27 @@ async function setGroupTaskDone(eventId, done) {
 function openGroupMemberMenu(anchor, memberId) {
     const member = _groupsView.detail?.members.find(m => m.id === memberId);
     if (!member) return;
+    // D-G2r (yangi dizayn): Profil · To'lov · O'tkazish · Holat ▸ · Arxivlash
+    if (document.body.classList.contains('v2')) {
+        const act = groupMemberCanAct();
+        const items = [['profile', 'Profilni ochish']];
+        if (act) items.push(['pay', "To'lov qabul qilish"], ['transfer', "Boshqa guruhga o'tkazish"], ['status', 'Holatini o‘zgartirish ›'], ['remove', 'Arxivlash', true]);
+        return openGroupPopover(anchor, items).then(key => {
+            if (key === 'profile') window.StudentProfiles?.openQuick(member.studentId, _groupsView.groupId, anchor);
+            if (key === 'pay') window.StudentCash?.open ? window.StudentCash.open(member.studentId, anchor) : showMiniToast('Kassa oynasi mavjud emas', 4000);
+            if (key === 'transfer') openGroupTransferModal(member);
+            if (key === 'remove') openGroupRemoveModal(member);
+            if (key === 'status') {
+                const cur = member.status === 'frozen' ? 'frozen' : 'active';
+                const mark = k => (k === cur ? '● ' : '');
+                openGroupPopover(anchor, [['active', `${mark('active')}Faol`], ['frozen', `${mark('frozen')}Muzlatilgan`], ['left', 'Tark etgan'], ['done', 'Tamomlagan']]).then(st => {
+                    if (st === 'active' && cur === 'frozen') runGroupMemberAction(member, 'unfreeze', {}, `${grpNameFL(member.name)} faol holatga qaytdi`);
+                    if (st === 'frozen' && cur !== 'frozen') openGroupFreezeModal(member);
+                    if (st === 'left' || st === 'done') openGroupRemoveModal(member);
+                });
+            }
+        });
+    }
     const items = [];
     if (groupMemberCanAct()) items.push(['pay', "💳 To'lov qabul qilish"]);
     items.push(['history', "📒 To'lovlar tarixi"]);
@@ -40771,7 +40792,7 @@ function groupAttStudentAvatar(m, size = 28) {
 function grpNameFL(name) {
     const p = String(name || '').trim().split(/\s+/).filter(Boolean);
     if (p.length < 2) return p.join(' ');
-    const sur = /(ov|ova|ev|eva|yev|yeva|iy|aya|in|ina|xonov|bekov)$/i;
+    const sur = /(ov|ova|ev|eva|yev|yeva|iy|aya)$/i;
     if (sur.test(p[0]) && !sur.test(p[1])) return `${p[1]} ${p[0]}`;
     return `${p[0]} ${p[1]}`;
 }
