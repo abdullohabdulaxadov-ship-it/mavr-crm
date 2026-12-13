@@ -268,6 +268,22 @@
         return `<section class="g" style="border-radius:22px;padding:18px;display:flex;flex-direction:column;gap:12px"><div style="display:flex;align-items:center;justify-content:space-between"><b class="h" style="font-size:17px;color:#16233B">Tarix</b><div style="display:flex;gap:4px;padding:4px;border-radius:12px;background:rgba(22,35,59,.05)">${seg('all', 'Hammasi')}${seg('lid', 'Lid')}${seg('oquvchi', 'O‘quvchi')}${seg('tolov', 'To‘lov')}${seg('guruh', 'Guruh')}</div></div><div>${items.map(row).join('') || '<div style="padding:10px 0;color:#4A5873;font-size:13px">Yozuv yo\'q</div>'}</div></section>`;
     }
 
+// D-O2l: Izohlar va xabarlar — filtrlar, ichki izoh yozish, kunlar bo'yicha guruhlangan lenta
+    async function notesBody2(id) {
+        const n = await api(`/api/students/${encodeURIComponent(id)}/notes`).catch(e => ({ error: e.message }));
+        const notes = (n.notes || n.items || []).map(x => ({ type: 'izoh', text: x.text || x.body || '', who: x.authorName || x.author || x.actor || '', at: x.createdAt || x.created_at || '' }));
+        const all = notes.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+        const f = ST.noteF || 'all';
+        const T = { bot: ['Bot', '#1D3E7D'], telegram: ['Telegram', '#2A9FD8'], sms: ['SMS', '#B7791F'], izoh: ['Izoh', '#6B7A95'] };
+        const cnt = k => k === 'all' ? all.length : all.filter(x => x.type === k).length;
+        const seg = (k, l) => `<button type="button" data-o2-nf="${k}" style="padding:0 12px;height:30px;border-radius:9px;border:0;font-size:12.5px;cursor:pointer;white-space:nowrap;${f === k ? 'font-weight:600;background:#fff;color:#16233B;box-shadow:0 1px 4px rgba(22,35,59,.12)' : 'font-weight:500;background:transparent;color:#16233B'}">${l} ${cnt(k)}</button>`;
+        const list = all.filter(x => f === 'all' || x.type === f);
+        const dayLbl = at => { const d0 = String(at).slice(0, 10); const t0 = today(); if (d0 === t0) return 'BUGUN'; const y = new Date(t0); y.setDate(y.getDate() - 1); if (d0 === y.toISOString().slice(0, 10)) return 'KECHA'; return dS(d0).toUpperCase(); };
+        let last = ''; const rows = list.map(x => { const dl = dayLbl(x.at); const head = dl !== last ? `<span style="font-size:11px;font-weight:600;color:#A3AEC2;letter-spacing:.05em">${esc(dl)}</span>` : ''; last = dl; const [l, c] = T[x.type]; const tm = String(x.at).slice(11, 16);
+            return `${head}<div style="display:flex;gap:12px;padding:12px 14px;border-radius:14px;background:#fff;border:1px solid rgba(22,35,59,.06)"><span style="width:34px;height:34px;flex-shrink:0;border-radius:11px;background:${c}14;color:${c};display:flex;align-items:center;justify-content:center"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H8l-4 4z"/></svg></span><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:5px"><div style="display:flex;align-items:center;gap:8px;font-size:11.5px;color:#8A97AE"><b style="color:#16233B;font-size:12.5px;font-weight:600">${l}</b><span style="margin-left:auto">${esc(tm)}</span></div><div style="font-size:12.5px;color:#33415C;line-height:1.45">${esc(x.text)}</div><div style="font-size:11px;color:#8A97AE">${esc(String(x.who).split(' ')[0])}</div></div></div>`; }).join('');
+        return `<section class="g" style="border-radius:22px;padding:18px;display:flex;flex-direction:column;gap:12px"><div style="display:flex;align-items:center;justify-content:space-between"><b class="h" style="font-size:17px;color:#16233B">Izohlar va xabarlar</b><div style="display:flex;gap:4px;padding:4px;border-radius:12px;background:rgba(22,35,59,.05)">${seg('all', 'Hammasi')}${seg('bot', 'Bot')}${seg('telegram', 'Telegram')}${seg('sms', 'SMS')}${seg('izoh', 'Izoh')}</div></div><div style="display:flex;gap:8px;align-items:center;padding:6px 6px 6px 14px;border-radius:14px;background:#fff;border:1px solid rgba(22,35,59,.08)"><input data-o2-note placeholder="Ichki izoh yozing…" aria-label="Ichki izoh" style="flex:1;border:0;outline:none;font-size:12.5px;font-family:inherit;background:transparent"><button type="button" data-o2-addnote style="height:32px;padding:0 14px;border-radius:10px;border:0;background:#16233B;color:#fff;font-size:12px;font-weight:600;cursor:pointer">Saqlash</button></div>${n.error ? `<div style="color:#B42318;font-size:13px">${esc(n.error)}</div>` : rows || '<div style="padding:8px 2px;color:#8A97AE;font-size:12.5px">Hozircha yozuv yo‘q</div>'}</section>`;
+    }
+
     function attBody(x) {
         const months = [[x.prev, shiftMonth(today().slice(0, 7), -1)], [x.d, today().slice(0, 7)]];
         return `<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px">${months.map(([p, mk]) => { const ls = (p?.groups || []).flatMap(g => (g.attendance?.lessons || []).filter(l => l.status !== 'future')); const c = ls.filter(l => ['present', 'late'].includes(l.status)).length;
@@ -362,7 +378,7 @@ ${R('Ustoz', o2Staff(g?.teacher))}${R('Menejer', o2Staff(row.managerName))}${R('
         }
         else if (ST.tab === 'app') { const av = appView(x); const k = av.indexOf('<div style="display: grid; grid-template-columns: repeat(5,1fr)'); body = k >= 0 ? av.slice(k) : av; }
         else if (ST.tab === 'book') body = bookBody2(x);
-        else if (ST.tab === 'notes') body = await notesBody(id);
+        else if (ST.tab === 'notes') body = await notesBody2(id);
         else body = await histBody2(id);
         const tabBtn = ([k, l]) => `<button type="button" role="tab" data-o2-tab="${k}" aria-selected="${k === ST.tab}" style="height:36px;padding:0 15px;border-radius:11px;border:0;font-size:13px;cursor:pointer;${k === ST.tab ? 'font-weight:700;background:#16233B;color:#fff' : 'font-weight:500;background:transparent;color:#33415C'}">${l}</button>`;
         const ib = (attr, label, path, col = '#1D3E7D') => `<button type="button" ${attr} aria-label="${label}" title="${label}" style="${O2_BTN};width:40px;height:40px;color:${col};display:flex;align-items:center;justify-content:center;cursor:pointer"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${path}</svg></button>`;
@@ -370,6 +386,7 @@ ${R('Ustoz', o2Staff(g?.teacher))}${R('Menejer', o2Staff(row.managerName))}${R('
         el.innerHTML = `<div class="v2-page" style="display:flex;flex-direction:row;gap:14px;align-items:flex-start">${o2Aside(x)}<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:12px"><div style="display:flex;align-items:center;gap:8px"><div class="g" role="tablist" style="display:flex;gap:2px;padding:4px;border-radius:14px;align-self:flex-start">${O2_TABS.map(tabBtn).join('')}</div>${tools}</div>${body}</div></div>`;
         bind(el, id, x);
         document.querySelector('[data-o2-back]')?.addEventListener('click', () => window.switchTab('students'));
+        el.querySelectorAll('[data-o2-nf]').forEach(b => b.onclick = () => { ST.noteF = b.dataset.o2Nf; student(el, id); });
         el.querySelectorAll('[data-o2-hf]').forEach(b => b.onclick = () => { ST.histF = b.dataset.o2Hf; student(el, id); });
         el.querySelectorAll('[data-o2-bookmenu]').forEach(b => b.onclick = () => window.switchTab('books2'));
         el.querySelectorAll('[data-o2-attm]').forEach(b => b.onclick = () => { ST.attM = b.dataset.o2Attm; student(el, id); });
