@@ -19,23 +19,43 @@ const WDN = ['', 'Du', 'Se', 'Chor', 'Pay', 'Ju', 'Sha', 'Ya'];
 const daysTxt = g => g.days === 'toq' || (g.weekdays || []).join() === '1,3,5' ? 'Toq · Du-Chor-Ju' : g.days === 'juft' || (g.weekdays || []).join() === '2,4,6' ? 'Juft · Se-Pay-Sha' : (g.weekdays || []).map(d => WDN[d]).join('-');
 const avaSrc = a => a && /^\/?images\//.test(a) ? (a.startsWith('/') ? a : '/' + a) : '';
 // Guruh kartasi (Darsga yozish / O'tkazish): vaqt, xona, ustoz, boshlanish yoki o'tilgan darslar, o'quvchilar ro'yxati (menejeri bilan)
-export function richCard(g, { on = false, cur = false, open = false } = {}) {
+const ACOL = ['#3568C4', '#0E7490', '#7C3AED', '#B45309', '#15803D', '#BE185D'];
+const firstLast = n => { const p = String(n || '').trim().split(/\s+/); return p.length >= 2 && !/qizi|o'g'li|o‘g‘li/i.test(p[1]) ? `${p[1]} ${p[0]}` : p.slice(0, 2).reverse().join(' '); };
+export const stuAva = (m, i, sz = 26, ring = true) => { const src = m.avatar && /^(\/|https:)/.test(m.avatar) ? m.avatar : '';
+  return src ? `<img src="${esc(src)}" alt="" style="width:${sz}px;height:${sz}px;border-radius:50%;object-fit:cover;flex-shrink:0;${ring ? 'border:2px solid #fff;' : ''}">`
+    : `<span aria-hidden="true" style="width:${sz}px;height:${sz}px;border-radius:50%;background:${ACOL[i % 6]};color:#fff;font-size:${Math.round(sz * .4)}px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;${ring ? 'border:2px solid #fff;' : ''}">${esc(String(firstLast(m.name) || '?')[0])}</span>`; };
+// Guruh kartasi (kanvas S4e): nom + daraja + son, kunlar/vaqt/xona yorliqlari, ustoz, o'quvchilar rasmlari → «O'quvchilar ›» oynasi
+export function richCard(g, { on = false, cur = false } = {}) {
   const up = g.status === 'upcoming';
-  const meta = [daysTxt(g), g.timeStart ? `${g.timeStart}–${g.timeEnd}` : '', g.room].filter(Boolean).join(' · ');
-  const info = up ? (g.startDate ? `Boshlanish: <b>${dm(g.startDate)}</b>${g.daysToStart != null ? ` · ${g.daysToStart} kun qoldi` : ''}` : 'Boshlanish sanasi belgilanmagan')
-    : `<b>${g.lessonsDone}</b> dars o'tildi · ${g.months ? g.months + ' oy' : '1 oydan kam'}${g.startDate ? ` · ${dm(g.startDate)} dan` : ''}`;
+  const full = g.capacity && g.count >= g.capacity;
+  const tag = t => `<span style="font-size:11.5px;font-weight:600;color:#33415C;background:#F1F4FA;border-radius:8px;padding:4px 8px;white-space:nowrap">${esc(t)}</span>`;
+  const stat = up ? (g.startDate ? `${dm(g.startDate)} · ${g.daysToStart} kun qoldi` : 'sana belgilanmagan') : `${g.lessonsDone} dars · ${g.months ? g.months + ' oy' : '<1 oy'}`;
   const av = avaSrc(g.teacherAvatar);
-  return `<div style="border-radius:15px;${cur ? 'opacity:.55;' : ''}${on ? 'border:2px solid #27519F;background:#E6EEFB' : 'border:1px solid rgba(22,35,59,.1);background:#fff'}">
-    <button type="button" ${cur ? 'disabled' : `data-g="${esc(g.id)}"`} style="display:flex;align-items:flex-start;gap:10px;width:100%;text-align:left;border:0;background:none;padding:11px 12px 6px;font-family:inherit;color:#16233B">
-      <span style="width:20px;height:20px;margin-top:2px;border-radius:50%;box-sizing:border-box;flex-shrink:0;border:${on ? '6px solid #27519F' : '2px solid #C7D3EA'}"></span>
-      <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px">
-        <span style="display:flex;align-items:center;gap:6px"><b style="font-size:15px">${esc(g.name)}</b>${g.level ? `<span style="font-size:11px;font-weight:700;padding:2px 7px;border-radius:7px;color:#5B21B6;background:#EDE9FE">${esc(g.level)}</span>` : ''}${cur ? '<span style="font-size:10px;font-weight:800;color:#4A5873">HOZIRGI</span>' : ''}<span style="flex:1"></span><span style="font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px;white-space:nowrap;${up ? 'color:#B54708;background:#FEF0C7' : 'color:#15803D;background:#DCF5E5'}">${g.count}${g.capacity ? '/' + g.capacity : ''} kishi</span></span>
-        <span style="font-size:12px;color:#33415C;font-weight:600">${esc(meta)}</span>
-        ${g.teacher ? `<span style="display:flex;align-items:center;gap:6px;font-size:12px;color:#33415C">${av ? `<img src="${esc(av)}" alt="" style="width:20px;height:20px;border-radius:50%;object-fit:cover">` : ''}${esc(g.teacher)}</span>` : ''}
-        <span style="font-size:12px;color:#4A5873">${info}${g.tempCount ? ` · <span style="color:#B54708">${g.tempCount} vaqtinchalik</span>` : ''}</span>
-      </span></button>
-    ${g.members?.length ? `<button type="button" data-mem="${esc(g.id)}" style="border:0;background:none;padding:0 12px 9px 42px;font:700 12px Inter,system-ui,sans-serif;color:#27519F">O'quvchilar (${g.members.length}) ${open ? '▴' : '▾'}</button>
-      ${open ? `<div style="padding:0 12px 10px 42px;display:flex;flex-direction:column;gap:3px">${g.members.map(m => `<div style="display:flex;gap:8px;font-size:12px;color:#16233B"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(m.name)}${m.temporary ? ' <span style="color:#B54708;font-weight:700">· vaqt.</span>' : ''}</span><span style="color:#4A5873;white-space:nowrap">${esc(m.manager || '—')}</span></div>`).join('')}</div>` : ''}` : ''}</div>`;
+  const ms = g.members || [];
+  return `<div style="border-radius:18px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;${cur ? 'opacity:.5;' : ''}${on ? 'border:2px solid #27519F;background:#EEF3FC' : 'border:1px solid rgba(22,35,59,.08);background:#fff'};box-shadow:0 4px 14px rgba(22,35,59,.05)">
+    <button type="button" ${cur ? 'disabled' : `data-g="${esc(g.id)}"`} style="display:flex;flex-direction:column;gap:8px;border:0;background:none;padding:0;text-align:left;font-family:inherit;color:#16233B;width:100%">
+      <span style="display:flex;align-items:center;gap:8px;width:100%"><span style="width:20px;height:20px;border-radius:50%;box-sizing:border-box;flex-shrink:0;border:${on ? '6px solid #27519F' : '2px solid #C7D3EA'}"></span><b style="font-size:16px">${esc(g.name)}</b>${g.level ? `<span style="font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:8px;color:#5B21B6;background:#EDE9FE">${esc(g.level)}</span>` : ''}${cur ? '<span style="font-size:10px;font-weight:800;color:#4A5873">HOZIRGI</span>' : ''}<span style="flex:1"></span><span style="font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:9px;${full ? 'color:#B42318;background:#FDE8E7' : up ? 'color:#B54708;background:#FEF0C7' : 'color:#15803D;background:#DCF5E5'}">${g.count}${g.capacity ? '/' + g.capacity : ''}</span></span>
+      <span style="display:flex;gap:6px;flex-wrap:wrap;padding-left:28px">${tag(daysTxt(g))}${g.timeStart ? tag(`${g.timeStart}–${g.timeEnd}`) : ''}${g.room ? tag(g.room) : ''}</span>
+      <span style="display:flex;align-items:center;gap:8px;padding-left:28px;width:100%;box-sizing:border-box">${av ? `<img src="${esc(av)}" alt="" style="width:24px;height:24px;border-radius:50%;object-fit:cover">` : ''}<span style="font-size:12.5px;font-weight:600">${esc(g.teacher || '—')}</span><span style="flex:1"></span><span style="font-size:11.5px;color:#4A5873">${stat}</span></span></button>
+    ${ms.length ? `<button type="button" data-mem="${esc(g.id)}" style="display:flex;align-items:center;gap:8px;margin-left:28px;padding:8px 10px;border:0;border-radius:12px;background:#F6F9FE;font-family:inherit;cursor:pointer"><span style="display:flex">${ms.slice(0, 4).map((m, i) => `<span style="margin-left:${i ? -8 : 0}px;display:inline-flex">${stuAva(m, i)}</span>`).join('')}</span>${ms.length > 4 ? `<span style="font-size:12px;color:#4A5873">+${ms.length - 4}</span>` : ''}<span style="flex:1"></span><span style="font-size:12.5px;font-weight:700;color:#27519F">O'quvchilar ›</span></button>`
+      : `<div style="margin-left:28px;font-size:12px;color:#4A5873">Hali o'quvchi yo'q</div>`}</div>`;
+}
+// O'quvchilar oynasi (kanvas S4f) — guruh tanlash oynasi ustida ochiladi
+export function membersOverlay(g, onPick) {
+  const ms = g.members || [];
+  const byMgr = {}; ms.forEach(m => { const k = (m.manager || 'Noma\'lum').split(' ')[0]; byMgr[k] = (byMgr[k] || 0) + 1; });
+  const ov = document.createElement('div');
+  ov.innerHTML = `<div data-bg style="position:fixed;inset:0;background:rgba(22,35,59,.35);z-index:2147482000"></div>
+    <div role="dialog" aria-label="O'quvchilar" style="position:fixed;left:0;right:0;bottom:0;max-width:520px;margin:0 auto;height:82vh;z-index:2147482001;background:#F6F9FE;border-radius:28px 28px 0 0;display:flex;flex-direction:column;box-shadow:0 -20px 50px rgba(22,35,59,.25);font-family:Inter,system-ui,sans-serif;color:#16233B">
+      <div style="flex:none;padding:10px 16px;display:flex;flex-direction:column;gap:8px"><div style="width:40px;height:5px;border-radius:3px;background:#C7D3EA;align-self:center"></div>
+        <div style="display:flex;align-items:center;gap:10px"><button type="button" data-x aria-label="Orqaga" style="width:36px;height:36px;border-radius:18px;border:0;background:rgba(22,35,59,.06);font-size:18px">‹</button><div style="flex:1;min-width:0"><b style="font-size:19px">${esc(g.name)} · ${ms.length} o'quvchi</b><div style="font-size:12.5px;color:#4A5873">${esc([daysTxt(g), g.timeStart ? g.timeStart + '–' + g.timeEnd : '', (g.teacher || '').split(' ')[0]].filter(Boolean).join(' · '))}</div></div></div>
+        <div style="display:flex;gap:6px;overflow-x:auto;scrollbar-width:none">${Object.entries(byMgr).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<span style="flex:none;font-size:11.5px;font-weight:700;padding:5px 10px;border-radius:10px;background:#fff;border:1px solid #DCE3F0">${esc(k)} · ${n}</span>`).join('')}</div></div>
+      <div style="flex:1;min-height:0;overflow-y:auto;padding:0 16px">${ms.map((m, i) => `<div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(22,35,59,.06)">${stuAva(m, i, 40, false)}<div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;display:flex;gap:6px;align-items:center;min-width:0"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(firstLast(m.name))}</span>${m.temporary ? '<span style="flex:none;font-size:10px;font-weight:800;color:#B54708;background:#FEF0C7;padding:2px 6px;border-radius:6px">VAQTINCHALIK</span>' : ''}</div><div style="display:flex;align-items:center;gap:6px;margin-top:3px">${avaSrc(m.managerAvatar) ? `<img src="${esc(avaSrc(m.managerAvatar))}" alt="" style="width:18px;height:18px;border-radius:50%;object-fit:cover">` : ''}<span style="font-size:12px;color:#4A5873">${esc(m.manager || 'Menejer biriktirilmagan')}</span></div></div></div>`).join('')}</div>
+      ${onPick ? `<div style="flex:none;padding:12px 16px calc(env(safe-area-inset-bottom) + 18px)"><button type="button" data-pick style="width:100%;height:48px;border:0;border-radius:15px;background:#27519F;color:#fff;font:700 15px Inter,system-ui,sans-serif">Shu guruhni tanlash</button></div>` : ''}</div>`;
+  document.body.appendChild(ov);
+  const close = () => ov.remove();
+  ov.querySelector('[data-bg]').onclick = close; ov.querySelector('[data-x]').onclick = close;
+  ov.querySelector('[data-pick]')?.addEventListener('click', () => { close(); onPick(); });
 }
 async function groupData() { return api('/api/students/enroll/groups'); }
 
@@ -53,15 +73,15 @@ async function pickerSheet(l, { title, sub, curId = '', okLabel, extraFoot = () 
   const byTab = () => all.filter(g => st.tab === 'o' ? g.status === 'upcoming' : st.tab === 'm' ? g.status === 'active' : true);
   const list = () => byTab().filter(g => (!st.days || (st.days === 'toq' ? isOdd(g) : isEven(g))) && (!st.lvl || (g.level || '') === st.lvl));
   const lvls = () => LVLS.filter(x => byTab().some(g => g.level === x)).concat([...new Set(byTab().map(g => g.level).filter(x => x && !LVLS.includes(x)))]);
-  const chip = (on, attrs, t) => `<button type="button" ${attrs} style="flex:none;height:32px;padding:0 12px;border-radius:16px;font:600 12.5px Inter,system-ui,sans-serif;border:${on ? '0' : '1px solid #C7D3EA'};background:${on ? '#27519F' : '#fff'};color:${on ? '#fff' : '#33415C'}">${t}</button>`;
+  const ddSel = (k, label, val, opts) => `<label style="position:relative;flex:1;min-width:0;height:40px;padding:0 12px;border-radius:13px;border:1px solid #DCE3F0;background:#fff;display:flex;align-items:center;gap:6px;font:600 12.5px Inter,system-ui,sans-serif;color:#4A5873">${label}:<b style="color:#16233B;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(opts.find(o => o[0] === val)?.[1] || 'Hammasi')}</b><span style="flex:1"></span><span aria-hidden="true" style="font-size:10px">▼</span><select data-${k} aria-label="${label}" style="position:absolute;inset:0;opacity:0;width:100%;height:100%">${opts.map(([v, t]) => `<option value="${esc(v)}" ${v === val ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
   const cnt = k => all.filter(g => k === 'o' ? g.status === 'upcoming' : k === 'm' ? g.status === 'active' : true).length;
   const top = () => `${head(title, sub)}
     <div style="display:flex;padding:4px;border-radius:14px;background:rgba(22,35,59,.06);gap:4px">${[['o', `Ochilayotgan · ${cnt('o')}`], ['m', `Mavjud · ${cnt('m')}`], ['h', 'Hammasi']].map(([k, t]) => `<button type="button" data-tab="${k}" style="${segS(st.tab === k)}">${t}</button>`).join('')}</div>
-    <div style="display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px">${chip(!st.days, 'data-dy=""', 'Barcha kunlar')}${chip(st.days === 'toq', 'data-dy="toq"', 'Toq')}${chip(st.days === 'juft', 'data-dy="juft"', 'Juft')}${lvls().length ? '<span style="flex:none;width:1px;background:#C7D3EA;margin:4px 2px"></span>' + chip(!st.lvl, 'data-lv=""', 'Barcha darajalar') + lvls().map(x => chip(st.lvl === x, `data-lv="${esc(x)}"`, esc(x))).join('') : ''}</div>`;
-  const mid = () => list().map(g => richCard(g, { on: st.gid === g.id, cur: g.id === curId, open: st.open === g.id })).join('') || `<div style="font-size:13px;color:#4A5873;padding:24px 0;text-align:center">Mos guruh yo'q — filtrni o'zgartiring</div>`;
+    <div style="display:flex;gap:8px">${ddSel('dy', 'Kunlar', st.days, [['', 'Hammasi'], ['toq', 'Toq · Du-Chor-Ju'], ['juft', 'Juft · Se-Pay-Sha']])}${ddSel('lv', 'Daraja', st.lvl, [['', 'Hammasi'], ...lvls().map(x => [x, x])])}</div>`;
+  const mid = () => list().map(g => richCard(g, { on: st.gid === g.id, cur: g.id === curId })).join('') || `<div style="font-size:13px;color:#4A5873;padding:24px 0;text-align:center">Mos guruh yo'q — filtrni o'zgartiring</div>`;
   const body = () => `<div style="flex:none;display:flex;flex-direction:column;gap:10px;padding-bottom:10px">${top()}</div>
     <div data-mid style="flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:8px;margin:0 -16px;padding:2px 16px 10px">${mid()}</div>
-    <div style="flex:none;display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid rgba(22,35,59,.08)">${extraFoot()}${foot(okLabel)}</div>`;
+    <div style="flex:none;display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid rgba(22,35,59,.08)"><div style="display:flex;align-items:center;gap:8px;font-size:12.5px">${extraFoot()}<span style="flex:1"></span>${st.gid ? `<span style="color:#4A5873">Tanlandi: <b style="color:#16233B">${esc(all.find(g => g.id === st.gid)?.name || '')}</b></span>` : ''}</div>${foot(okLabel)}</div>`;
   sheet(body(), { onMount: (s, close) => {
     s.classList.add('cs');
     s.style.cssText += ';height:88vh;max-height:88vh;overflow:hidden;display:flex;flex-direction:column;gap:0';
@@ -69,10 +89,10 @@ async function pickerSheet(l, { title, sub, curId = '', okLabel, extraFoot = () 
     const bind = () => {
       s.querySelector('[data-x]').onclick = close;
       s.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { st.tab = b.dataset.tab; st.lvl = ''; paint(false); });
-      s.querySelectorAll('[data-dy]').forEach(b => b.onclick = () => { st.days = b.dataset.dy; paint(false); });
-      s.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { st.lvl = b.dataset.lv; paint(false); });
+      const dy = s.querySelector('[data-dy]'); if (dy) dy.onchange = () => { st.days = dy.value; paint(false); };
+      const lv = s.querySelector('[data-lv]'); if (lv) lv.onchange = () => { st.lvl = lv.value; paint(false); };
       s.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { st.gid = b.dataset.g; paint(); });
-      s.querySelectorAll('[data-mem]').forEach(b => b.onclick = () => { st.open = st.open === b.dataset.mem ? '' : b.dataset.mem; paint(); });
+      s.querySelectorAll('[data-mem]').forEach(b => b.onclick = () => { const g = all.find(x => x.id === b.dataset.mem); if (g) membersOverlay(g, g.id === curId ? null : () => { st.gid = g.id; paint(); }); });
       bindExtra(s, st);
       s.querySelector('[data-ok]').onclick = async ev => {
         if (!st.gid) return toast('Guruhni tanlang', true);
@@ -109,8 +129,8 @@ export async function enrollSheet(l) {
         if (!st.cat) return toast('Toifani tanlang', true);
         if (st.cat !== 'naqd' && st.reg === null) return toast("Ro'yxatdan o'tganini belgilang", true);
         close();
-        pickerSheet(l, { title: 'Darsga yozish · 2/2', sub: `${l.name || ''} · ${({ '2+6': '2+6', kk: 'Kelajak kasblari', naqd: 'Naqd' })[st.cat]}`, okLabel: 'Darsga yozish',
-          extraFoot: () => `<button type="button" data-back1 style="align-self:flex-start;border:0;background:none;padding:0;font:700 13px Inter,system-ui,sans-serif;color:#27519F">← Toifani o'zgartirish</button>`,
+        pickerSheet(l, { title: 'Guruh tanlash', sub: `${l.name || ''} · ${({ '2+6': '2+6', kk: 'Kelajak kasblari', naqd: 'Naqd' })[st.cat]} · 2-qadam / 2`, okLabel: 'Darsga yozish',
+          extraFoot: () => `<button type="button" data-back1 style="border:0;background:none;padding:0;font:700 13px Inter,system-ui,sans-serif;color:#27519F">← Toifa</button>`,
           bindExtra: (s2) => { const b = s2.querySelector('[data-back1]'); if (b) b.onclick = () => enrollSheet({ ...l, twoSixCategory: st.cat === '2+6' ? '2+6' : l.twoSixCategory }); },
           onOk: async (ps, close2) => {
             const r = await api('/api/students/enroll', { method: 'POST', body: { leadId: l.id, groupId: ps.gid, category: st.cat, registered: !!st.reg, registeredAt: st.reg ? st.regAt : undefined, sms: st.sms, expectedLeadUpdatedAt: l.updatedAt } });
