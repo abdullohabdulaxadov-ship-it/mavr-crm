@@ -72,6 +72,35 @@
             };
         });
     }
+    async function transfer(l, onDone) {
+        const en = l.enroll || {};
+        let gl; try { gl = await api('/api/groups'); } catch (e) { return toast(e.message); }
+        const lang = l.language || 'english';
+        const nameLang = n => /^PMT/i.test(n) ? 'pmt' : /^D\s*\d/i.test(n) ? 'german' : /^K\s*\d/i.test(n) ? 'korean' : /^A\s*-?\d/i.test(n) ? 'english' : '';
+        const ok = g => { const s = g.salesLang || nameLang(String(g.name || '').trim()); return !s ? lang !== 'pmt' : s === lang; };
+        const all = (gl.groups || []).filter(g => g.status !== 'finished' && ok(g));
+        const opening = all.filter(g => g.status === 'upcoming'), live = all.filter(g => g.status === 'active');
+        const st = { tab: opening.length ? 'o' : 'm', gid: '', date: today() };
+        const list = () => st.tab === 'o' ? opening : st.tab === 'm' ? live : all;
+        const gcard = g => { const cur = g.id === en.groupId; const on = st.gid === g.id; const n = (g.counts?.active || 0) + (g.counts?.frozen || 0);
+            return `<button type="button" ${cur ? 'disabled' : `data-g="${esc(g.id)}"`} style="display:flex;align-items:center;gap:10px;width:100%;text-align:left;cursor:pointer;border-radius:14px;padding:10px 12px;font-family:inherit;color:#16233B;${cur ? 'opacity:.5;' : ''}${on ? 'border:2px solid #27519F;background:#E6EEFB' : 'border:1px solid rgba(22,35,59,.1);background:#fff'}"><span style="width:18px;height:18px;border-radius:50%;box-sizing:border-box;flex-shrink:0;border:${on ? '6px solid #27519F' : '2px solid #C7D3EA'}"></span><span style="flex:1;min-width:0"><b>${esc(g.name || '—')}</b>${cur ? ' <span style="font-size:10px;font-weight:800;color:#4A5873">HOZIRGI</span>' : ''}<div style="font-size:12px;color:#4A5873">${esc([days(g), g.timeStart, staff(g.teacherId), g.status === 'upcoming' && g.startDate ? dm(g.startDate) : ''].filter(Boolean).join(' · '))}</div></span><span style="font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px;color:#B54708;background:#FEF0C7">${n} kishi</span></button>`; };
+        modal(560, () => `${head("Boshqa guruhga o'tkazish", `${l.name || ''} · hozir ${en.groupName || ''} · vaqtinchalik`)}
+            <div style="display:flex;padding:4px;border-radius:13px;background:rgba(22,35,59,.06);gap:4px">${[['o', `Ochilayotgan · ${opening.length}`], ['m', `Mavjud · ${live.length}`], ['h', 'Hammasi']].map(([k, t]) => `<button type="button" data-tab="${k}" style="flex:1;height:34px;border:0;border-radius:9px;cursor:pointer;font:600 13px Inter,system-ui,sans-serif;background:${st.tab === k ? '#16233B' : 'transparent'};color:${st.tab === k ? '#fff' : '#4A5873'}">${t}</button>`).join('')}</div>
+            ${list().map(gcard).join('') || '<div style="font-size:13px;color:#4A5873;padding:10px 0;text-align:center">Bu bo\'limda guruh yo\'q</div>'}
+            <label style="display:flex;justify-content:space-between;align-items:center;background:#fff;border:1px solid #C7D3EA;border-radius:11px;padding:6px 12px;font-size:13.5px"><span style="color:#4A5873">Qaysi kundan</span><input type="date" data-d value="${esc(st.date)}" style="border:0;font:700 14px Inter,system-ui,sans-serif;background:transparent"></label>
+            <div style="border-radius:13px;background:#E6EEFB;color:#1D3E7D;font-size:12.5px;padding:10px 12px;line-height:1.45">Vaqtinchalik holat, toifa va davomat tarixi saqlanadi. Lid kartasidagi guruh yangilanadi. Ikkala ustozga va yangi guruh Telegramiga xabar boradi.</div>
+            ${foot("O'tkazish")}`, (box, close, paint) => {
+            box.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { st.tab = b.dataset.tab; paint(); });
+            box.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { st.gid = b.dataset.g; paint(); });
+            const d = box.querySelector('[data-d]'); if (d) d.onchange = () => { st.date = d.value; };
+            box.querySelector('[data-ok]').onclick = async ev => {
+                if (!st.gid) return toast('Guruhni tanlang');
+                ev.currentTarget.disabled = true;
+                try { const r = await api('/api/students/enroll/transfer', { leadId: l.id, toGroupId: st.gid, date: st.date }); close(); toast(`«${r.groupName}» guruhiga o'tkazildi`); onDone?.(); }
+                catch (e) { toast(e.message); ev.currentTarget.disabled = false; }
+            };
+        });
+    }
     function confirm(l, onDone, thenActivate = false) {
         const en = l.enroll || {};
         modal(440, () => `${head(`${en.category === 'kk' ? 'Kelajak kasblari' : '2+6'} tasdiqlandi`, 'Tasdiqlangan kundan hisob va ustoz oyligi yoziladi')}
@@ -106,13 +135,14 @@
         const tag = active ? ['Faol', '#15803D', '#DCF5E5'] : twoSixLike(en) && !en.confirmedAt ? [`Vaqtinchalik · ${en.category === 'kk' ? 'KK' : '2+6'} tasdiqlanmagan`, '#B54708', '#FEF0C7'] : ['Vaqtinchalik', '#B54708', '#FEF0C7'];
         return `<div style="border-radius:16px;background:#fff;padding:12px 14px;display:flex;flex-direction:column;gap:8px;border:1px solid rgba(22,35,59,.08);margin:8px 0">
             <div style="display:flex;align-items:center;gap:8px"><b style="font-size:15px">${esc(en.groupName || 'Guruh')}</b><span style="font-size:12.5px;color:#4A5873">${esc([({ '2+6': '2+6', kk: 'Kelajak kasblari', naqd: 'Naqd' })[en.category] || '', en.startDate ? 'boshlanish ' + dm(en.startDate) : '', en.confirmedAt ? 'tasdiqlandi ' + dm(en.confirmedAt) : ''].filter(Boolean).join(' · '))}</span><span style="flex:1"></span><span style="font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px;color:${tag[1]};background:${tag[2]}">${tag[0]}</span></div>
-            <div data-enatt style="font-size:12px;color:#4A5873"></div>
+            <div style="display:flex;align-items:center;gap:12px"><div data-enatt style="flex:1;font-size:12px;color:#4A5873"></div>${active ? '' : '<button type="button" data-entr style="border:0;background:none;cursor:pointer;font:700 13px Inter,system-ui,sans-serif;color:#27519F;white-space:nowrap">↪ Guruhni almashtirish</button>'}</div>
             ${active ? '' : `<div style="display:flex;gap:10px">${twoSixLike(en) && !en.confirmedAt ? `<button type="button" data-enconf style="flex:1;height:42px;border:0;border-radius:13px;background:#E6EEFB;color:#1D3E7D;font-weight:700;cursor:pointer">${en.category === 'kk' ? 'KK' : '2+6'} tasdiqlandi</button>` : ''}<button type="button" data-enact style="flex:1;height:42px;border:0;border-radius:13px;background:#15803D;color:#fff;font-weight:700;cursor:pointer">Faollashtirish</button></div>`}</div>`;
     }
     function mount(el, l, onDone) {
         const en = l?.enroll; if (!en?.studentId) return;
         el.querySelector('[data-enconf]')?.addEventListener('click', () => confirm(l, onDone));
         el.querySelector('[data-enact]')?.addEventListener('click', () => activate(l, onDone));
+        el.querySelector('[data-entr]')?.addEventListener('click', () => transfer(l, onDone));
         const box = el.querySelector('[data-enatt]'); if (!box || !en.groupId) return;
         api(`/api/groups/${encodeURIComponent(en.groupId)}/attendance?month=${today().slice(0, 7)}`).then(r => {
             const marks = (r.marks || []).filter(m => m.studentId === en.studentId).sort((a, b) => String(a.date).localeCompare(String(b.date)));
@@ -121,5 +151,5 @@
             box.innerHTML = `<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap"><b style="font-size:11px;letter-spacing:.05em;color:#6B7A95;margin-right:4px">DAVOMAT ${okN}/${marks.length}</b>${marks.slice(-12).map(m => { const y = ['present', 'late'].includes(m.status); return `<span title="${esc(m.date)}" style="width:26px;height:26px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;${y ? 'background:#DCF5E5;color:#15803D' : 'background:#FDE8E7;color:#B42318'}">${y ? '✓' : '✕'}</span>`; }).join('')}</div>`;
         }).catch(() => { box.textContent = ''; });
     }
-    window.MavrEnroll = { open, activate, confirm, block, mount };
+    window.MavrEnroll = { open, activate, confirm, block, mount, transfer };
 })();

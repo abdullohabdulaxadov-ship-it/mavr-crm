@@ -63,6 +63,41 @@ export async function enrollSheet(l) {
   } });
 }
 
+export async function transferSheet(l) {
+  const en = l.enroll || {};
+  let gl; try { gl = await groupsList(true); } catch (e) { return toast(e.message, true); }
+  const lang = l.language || 'english';
+  const all = (gl.groups || gl || []).filter(g => g.status !== 'finished' && langOk(g, lang));
+  const opening = all.filter(g => g.status === 'upcoming'), live = all.filter(g => g.status === 'active');
+  const st = { tab: opening.length ? 'o' : 'm', gid: '', date: iso(new Date()) };
+  const list = () => st.tab === 'o' ? opening : st.tab === 'm' ? live : all;
+  const gcard = g => { const cur = g.id === en.groupId; const on = st.gid === g.id; const n = (g.counts?.active || 0) + (g.counts?.frozen || 0);
+    return `<button type="button" ${cur ? 'disabled' : `data-g="${esc(g.id)}"`} style="display:flex;align-items:center;gap:10px;width:100%;text-align:left;border-radius:15px;padding:10px 12px;font-family:inherit;color:#16233B;${cur ? 'opacity:.5;' : ''}${on ? 'border:2px solid #27519F;background:#E6EEFB' : 'border:1px solid rgba(22,35,59,.1);background:#fff'}"><span style="width:20px;height:20px;border-radius:50%;box-sizing:border-box;flex-shrink:0;border:${on ? '6px solid #27519F' : '2px solid #C7D3EA'}"></span><span style="flex:1;min-width:0"><b style="font-size:14.5px">${esc(g.name || '—')}</b>${cur ? ' <span style="font-size:10px;font-weight:800;color:#4A5873">HOZIRGI</span>' : ''}<div style="font-size:11.5px;color:#4A5873">${esc([daysLabel(g), g.timeStart, staffName(g.teacherId).split(' ')[0], g.status === 'upcoming' && g.startDate ? dm(g.startDate) : ''].filter(Boolean).join(' · '))}</div></span><span style="font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px;white-space:nowrap;color:#B54708;background:#FEF0C7">${n} kishi</span></button>`; };
+  const body = () => `${head("Boshqa guruhga o'tkazish", `${l.name || ''} · hozir ${en.groupName || ''} · vaqtinchalik`)}
+    <div style="display:flex;padding:4px;border-radius:14px;background:rgba(22,35,59,.06);gap:4px">${[['o', `Ochilayotgan · ${opening.length}`], ['m', `Mavjud · ${live.length}`], ['h', 'Hammasi']].map(([k, t]) => `<button type="button" data-tab="${k}" style="${segS(st.tab === k)}">${t}</button>`).join('')}</div>
+    <div style="display:flex;flex-direction:column;gap:8px">${list().map(gcard).join('') || `<div style="font-size:13px;color:#4A5873;padding:10px 0;text-align:center">Bu bo'limda guruh yo'q</div>`}</div>
+    <label style="display:flex;justify-content:space-between;align-items:center;background:#fff;border:1px solid #C7D3EA;border-radius:12px;padding:6px 12px;font-size:13.5px"><span style="color:#4A5873">Qaysi kundan</span><input type="date" data-d value="${esc(st.date)}" style="border:0;font:700 14px Inter,system-ui,sans-serif;background:transparent;color:#16233B"></label>
+    <div style="border-radius:14px;background:#E6EEFB;color:#1D3E7D;font-size:12.5px;padding:10px 12px;line-height:1.45">Vaqtinchalik holat, toifa va davomat tarixi saqlanadi. Lid kartasidagi guruh yangilanadi. Ikkala ustozga va yangi guruh Telegramiga xabar boradi.</div>
+    ${foot("O'tkazish")}`;
+  sheet(body(), { onMount: (s, close) => {
+    s.classList.add('cs');
+    const paint = () => { const y = s.scrollTop; s.innerHTML = `<div class="grab"></div>${body()}`; s.scrollTop = y; bind(); };
+    const bind = () => {
+      s.querySelector('[data-x]').onclick = close;
+      s.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { st.tab = b.dataset.tab; paint(); });
+      s.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { st.gid = b.dataset.g; paint(); });
+      const d = s.querySelector('[data-d]'); if (d) d.onchange = () => { st.date = d.value; };
+      s.querySelector('[data-ok]').onclick = async ev => {
+        if (!st.gid) return toast('Guruhni tanlang', true);
+        const b = ev.currentTarget; b.disabled = true;
+        try { const r = await api('/api/students/enroll/transfer', { method: 'POST', body: { leadId: l.id, toGroupId: st.gid, date: st.date } }); close(); toast(`«${r.groupName}» guruhiga o'tkazildi`); refresh(); }
+        catch (e) { toast(e.message, true); b.disabled = false; }
+      };
+    };
+    bind();
+  } });
+}
+
 const isTwoSixLike = en => en && en.category && en.category !== 'naqd';
 
 export function confirmSheet(l, thenActivate = false) {
@@ -110,12 +145,14 @@ export function enrollBlock(l) {
     <div style="display:flex;align-items:center;gap:8px"><b style="font-size:16px">${esc(en.groupName || 'Guruh')}</b><span style="flex:1"></span><span style="font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px;color:${tag[1]};background:${tag[2]}">${tag[0]}</span></div>
     <div style="font-size:12.5px;color:#4A5873">${esc([({ '2+6': '2+6', kk: 'Kelajak kasblari', naqd: 'Naqd' })[en.category] || '', en.startDate ? 'boshlanish ' + dm(en.startDate) : '', en.confirmedAt ? 'tasdiqlandi ' + dm(en.confirmedAt) : ''].filter(Boolean).join(' · '))}</div>
     <div data-enatt style="font-size:12px;color:#4A5873"></div>
+    ${active ? '' : `<button type="button" data-entr style="align-self:flex-start;border:0;background:none;padding:2px 0;font:700 13px Inter,system-ui,sans-serif;color:#27519F">↪ Guruhni almashtirish</button>`}
     ${active ? '' : `<div style="display:flex;gap:8px">${isTwoSixLike(en) && !en.confirmedAt ? `<button type="button" data-enconf style="flex:1;height:44px;border:0;border-radius:13px;background:#E6EEFB;color:#1D3E7D;font-weight:700;font-family:inherit">${en.category === 'kk' ? 'KK' : '2+6'} tasdiqlandi</button>` : ''}<button type="button" data-enact style="flex:1;height:44px;border:0;border-radius:13px;background:#15803D;color:#fff;font-weight:700;font-family:inherit">Faollashtirish</button></div>`}</div>`;
 }
 export function mountEnrollBlock(el, l) {
   const en = l.enroll; if (!en?.studentId) return;
   el.querySelector('[data-enconf]')?.addEventListener('click', () => confirmSheet(l));
   el.querySelector('[data-enact]')?.addEventListener('click', () => activateSheet(l));
+  el.querySelector('[data-entr]')?.addEventListener('click', () => transferSheet(l));
   // Davomat (guruh jurnalidan): ✓ / ✕ kataklar
   const box = el.querySelector('[data-enatt]'); if (!box || !en.groupId) return;
   const month = iso(new Date()).slice(0, 7);

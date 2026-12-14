@@ -1445,6 +1445,16 @@ function parseBulkTransfer(body) {
     return { toGroupId: body.toGroupId, date: body.date, requestKey: body.requestKey, memberships };
 }
 
+// v4: o'tkazishda vaqtinchalik holat, toifa va ochiq sinov (yangi guruhda shu kundan davom etadi) saqlanadi
+function carryTemp(data, day, actor) {
+    const d = data || {}; if (!d.temporary && !d.fromLeadId) return {};
+    const out = {};
+    for (const k of ['temporary', 'enroll', 'fromLeadId', 'program', 'confirmedAt']) if (d[k] !== undefined) out[k] = d[k];
+    const hist = Array.isArray(d.trialHistory) ? d.trialHistory : [];
+    if (hist.length && !hist[hist.length - 1].endedAt) { const t = { from: day, by: actor, at: new Date().toISOString(), reason: 'transfer' }; out.trialHistory = [t]; out.trial = t; }
+    return out;
+}
+
 async function transferMemberInTx(client, settings, groupId, memberId, { toGroupId, date, force }, actor) {
         const m = await lockMember(client, groupId, memberId);
         if (!['active', 'frozen'].includes(m.status)) throw badRequest("Faqat jonli a’zolikni ko‘chirish mumkin", 409);
@@ -1469,8 +1479,13 @@ async function transferMemberInTx(client, settings, groupId, memberId, { toGroup
         const { rows: [row] } = await client.query(
             `INSERT INTO study_group_members (id, group_id, student_id, status, start_date, data)
              VALUES ($1, $2, $3, 'active', $4, $5) RETURNING *`,
-            [newMemberId, toGroupId, m.student_id, day, JSON.stringify({ transferFrom: groupId, addedBy: actor })]
+            [newMemberId, toGroupId, m.student_id, day, JSON.stringify({ transferFrom: groupId, addedBy: actor, ...carryTemp(m.data, day, actor) })]
         );
+        // v4: vaqtinchalik (Darsga yozildi) o'quvchi — lid kartasidagi guruh yangilanadi
+        if (m.data?.temporary && m.data?.fromLeadId) {
+            await client.query(`UPDATE leads SET extra_data = jsonb_set(extra_data, '{enroll}', COALESCE(extra_data->'enroll','{}'::jsonb) || $2::jsonb, true), updated_at = now() WHERE id = $1`,
+                [m.data.fromLeadId, JSON.stringify({ groupId: toGroupId, memberId: newMemberId, groupName: target.name || '', transferredAt: at })]);
+        }
         const studentPatch = await applyStudentPatch(client, m.student_id, studentFieldsForGroup(target, settings));
         await logEvent(client, { groupId, studentId: m.student_id, kind: 'member-transferred', text: `${m.student_name} «${target.name}» guruhiga o'tkazildi (${day})${credit ? ` — ishlatilmagan kunlar uchun ${fmtSum(credit.amount)} so'm qaytarildi` : ''}`, actor });
         await logEvent(client, { groupId: toGroupId, studentId: m.student_id, kind: 'member-added', text: `${m.student_name} «${from.name}» guruhidan o'tkazildi (${day})`, actor });
