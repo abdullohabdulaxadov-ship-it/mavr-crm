@@ -63,9 +63,9 @@
         'yangi-lidlar': 'Yangi lidlar', 'boglanishga-urinilmoqda': "Urinilmoqda",
         'malumot-berildi': "Bog'lanildi", 'boglanildi': "Aloqa o'rnatildi / Saralandi",
         'level-testga-yozildi': 'Tashrifga yozildi', 'testga-yozildi': 'Testga yozildi',
-        'kelmadi': 'Kelmadi', 'testga-kelmadi': 'Testga kelmadi', 'test-topshirdi': 'Test topshirdi',
-        'yonalish-tanlandi': "Yo'nalish tanlandi", 'sinov-darsida': 'Sinov darsida', 'qaror-jarayonida': 'Qaror jarayonida',
-        'tolov-kutilyapti': "To'lov kutilyapti", 'tolov-jarayonida': "To'lov jarayonida", 'tolov-yopildi': "To'lov yopildi",
+        'kelmadi': 'Tashrif · kelmadi', 'testga-kelmadi': 'Testga kelmadi', 'test-topshirdi': 'Test topshirdi',
+        'yonalish-tanlandi': 'Tashrif · keldi', 'sinov-darsida': 'Darsga yozildi', 'qaror-jarayonida': "Qarorda · o'ylayapti",
+        'tolov-kutilyapti': "To'lov kutilyapti", 'tolov-jarayonida': "Faollashtirish · to'lov", 'tolov-yopildi': "To'lov yopildi",
         'muvaffaqiyatsiz-sotuv': 'Muvaffaqiyatsiz sotuv', 'sifatsiz-lidlar': 'Sifatsiz lid',
     };
     const STATUS_COLORS = {
@@ -91,6 +91,14 @@
     const CANCEL_STATUSES = ['muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar'];
     // To'lov bosqichlari — faqat to'lov oynasi (desktop eski oqimi) orqali; Jamoa'dan to'g'ridan-to'g'ri emas
     const PAYMENT_STATUSES = ['tolov-kutilyapti', 'tolov-jarayonida', 'tolov-yopildi'];
+    // Bosqich tanlash ro'yxati (v4, 2026-12-15): telefon va kompyuterda bir xil; test bosqichi (ingliz) yo'q
+    const PICK_LABELS = { 'boglanishga-urinilmoqda': 'Urinilmoqda · telefonni olmadi', 'malumot-berildi': 'Urinilmoqda · telefonni oldi', 'boglanildi': 'Urinilmoqda · telefonni oldi' };
+    const PICK_EN = ['yangi-lidlar', 'boglanishga-urinilmoqda', 'malumot-berildi', 'level-testga-yozildi', 'yonalish-tanlandi', 'kelmadi',
+        'sinov-darsida', 'qaror-jarayonida', 'tolov-jarayonida', 'muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar'];
+    const PICK_PMT = ['yangi-lidlar', 'boglanishga-urinilmoqda', 'boglanildi', 'testga-yozildi', 'test-topshirdi', 'testga-kelmadi',
+        'sinov-darsida', 'qaror-jarayonida', 'tolov-jarayonida', 'muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar'];
+    function pickFlow(course) { return course === 'pmt' ? PICK_PMT : PICK_EN; }
+    function pickLabel(id) { return PICK_LABELS[id] || STATUS_LABELS[id] || id; }
     function statusFlow(course) {
         if (!course) return ALL_FLOW;
         return course === 'pmt' ? PMT_FLOW : ENGLISH_FLOW;
@@ -162,7 +170,7 @@
         STAGES, STAGE_IDS, CONVERTED, LABELS, STATUS_TO_STAGE, QUALITY_REASON,
         DEFAULT_CANCEL_REASONS, COURSES, DEFAULT_COURSE,
         STATUS_LABELS, STATUS_COLORS, OTHER_COLUMN, NEW_ALIASES, CANCEL_STATUSES, PAYMENT_STATUSES,
-        statusFlow, statusColumns, statusColumnOf,
+        statusFlow, statusColumns, statusColumnOf, pickFlow, pickLabel,
         stageOf, statusForStage, cancelReasonOf, lastCommentOf,
     };
 });

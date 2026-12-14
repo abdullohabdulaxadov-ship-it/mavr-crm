@@ -3,7 +3,7 @@ const express = require('express');
 
 // Inject authentication and the read service: importing this router never
 // initializes the application database or applies schema changes.
-function createStudentRouter({ authRequired, profiles, roster, trials, promotion, createStudent, bulkMessages, records, archive, cash, refunds, notes, receipts,
+function createStudentRouter({ authRequired, profiles, roster, trials, promotion, enroll, createStudent, bulkMessages, records, archive, cash, refunds, notes, receipts,
     receiptDelivery, history, getClientVersion = require('../services/clientVersion').getClientVersion, logger = console }) {
     const router = express.Router();
     router.use((req, res, next) => {
@@ -39,6 +39,13 @@ function createStudentRouter({ authRequired, profiles, roster, trials, promotion
             handle(req => trials.markAttendance(req.params.leadId, req.body, req.user)));
     }
     if (promotion) router.post('/promotions', trialVersion, handle(req => promotion.promote(req.body, req.user)));
+    // Lid bosqichlari v4: Darsga yozildi → vaqtinchalik o'quvchi; 2+6/KK tasdiqlash; Faollashtirish
+    if (enroll) {
+        router.post('/enroll', trialVersion, handle(req => enroll.enroll(req.body, req.user)));
+        router.post('/enroll/confirm', trialVersion, handle(req => enroll.confirm(req.body, req.user)));
+        router.post('/enroll/activate', trialVersion, handle(req => enroll.activate(req.body, req.user)));
+        router.post('/enroll/activate-member/:mid', trialVersion, handle(req => enroll.activateMember(req.params.mid, req.user)));
+    }
     if (createStudent) router.post('/', trialVersion, handle(req => createStudent.create(req.body, req.user)));
     if (bulkMessages) {
         router.post('/bulk-message-drafts', trialVersion, handle(req => bulkMessages.draft(req.body, req.user)));

@@ -7,6 +7,7 @@ import { store, api, apiMut, esc, toast, sheet, go, phoneMask } from '../core.js
 const _bc = new Map();
 const boardApi = qs => { const k = qs + '|' + apiMut.n; const c = _bc.get(k); if (c && Date.now() - c.at < 20000) return c.p; const p = api('/api/leads/board?' + qs); p.catch(() => _bc.delete(k)); if (_bc.size > 40) _bc.clear(); _bc.set(k, { at: Date.now(), p }); return p; };
 import { svg, C, empty } from '../ui.js';
+import { enrollBlock, mountEnrollBlock } from './enrollV4.js';
 
 const ST = window.MAVR_LEAD_STAGES;
 const MENU = window.MAVR_ROLE_MENU;
@@ -353,12 +354,13 @@ export function leadV3(l, { onStage, saveComment }) {
   const body = tab === 'info' ? info : tab === 'fayl' ? files : comp + `<div>${tl}</div>`;
   const html = `<div style="display:grid;gap:10px;padding-bottom:80px">
     <div style="display:flex;align-items:center;gap:10px"><button type="button" class="g" data-back aria-label="Orqaga" style="width:44px;height:44px;border-radius:22px;border:0;display:flex;align-items:center;justify-content:center;color:#16233B">${svg('back', 20)}</button><div style="flex:1;font-size:14px;font-weight:600;color:#4A5873">Lidlar · ${esc(stName)}</div>${isLead() ? `<button type="button" class="g" data-a="asg" aria-label="Menejer biriktirish" style="width:44px;height:44px;border-radius:22px;border:0;display:flex;align-items:center;justify-content:center;color:#16233B">${svg('users', 19)}</button>` : ''}</div>
-    ${hero}${acts}${alert}${seg}${body}</div>
+    ${hero}${acts}${alert}${enrollBlock(l)}${seg}${body}</div>
     <div style="position:fixed;left:12px;right:12px;bottom:max(10px, calc(var(--safe-b,0px) - 18px));z-index:15"><button type="button" data-stage class="gd" style="width:100%;height:52px;border-radius:18px;color:#fff;font-size:15px;font-weight:700;border:0;display:flex;align-items:center;justify-content:center;gap:8px">Bosqichni o'zgartirish ${svg('right', 16)}</button></div>`;
   return { html, nobar: true, mount(el) {
     const F = () => import('./leadflow.js');
     el.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { sessionStorage.setItem('jm_v3_ltab', b.dataset.tab); dispatchEvent(new HashChangeEvent('hashchange')); });
     el.querySelector('[data-stage]').onclick = () => onStage(l);
+    mountEnrollBlock(el, l);
     el.querySelector('[data-copy]')?.addEventListener('click', async () => { try { await navigator.clipboard.writeText(l.phone); toast('Raqam nusxalandi'); } catch { toast(l.phone); } });
     el.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => { const M = await F();
       ({ notg: () => toast("Telegram uchun raqam yoki username yo'q", true), nocall: () => toast("Telefon raqami yo'q", true), sms: M.smsSheet, rem: M.reminderSheet, asg: M.assignSheet, rems: x => M.commentsSheet(x) })[b.dataset.a]?.(l); });

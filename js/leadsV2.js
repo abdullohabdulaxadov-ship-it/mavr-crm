@@ -456,6 +456,14 @@
         if (!it) return;
         const lang = it.language;
         const from = colOf(it);
+        // v4: «Darsga yozildi» va «Faollashtirish · to'lov» — o'z oynalari (vaqtinchalik o'quvchi)
+        if ((toStatus === 'sinov-darsida' || toStatus === 'tolov-jarayonida') && window.MavrEnroll) {
+            let full = window.getLeadById?.(lang, id);
+            if (!full) { try { full = (await api(`/api/leads/item/${encodeURIComponent(id)}`))?.lead; } catch { /* */ } }
+            if (!full) { window.showMiniToast?.("Lid ma'lumoti yuklanmadi — sahifani yangilang"); return; }
+            const done = async () => { await refresh(); };
+            return toStatus === 'sinov-darsida' ? window.MavrEnroll.open(full, done) : window.MavrEnroll.activate(full, done);
+        }
         if (from === toStatus) return;
         if (toStatus === ST.OTHER_COLUMN) { window.showMiniToast?.("«Boshqa» ustuniga ko'chirib bo'lmaydi — bosqichni tanlang"); return; }
         if (!ST.statusFlow(lang).includes(toStatus)) { window.showMiniToast?.(`«${ST.STATUS_LABELS[toStatus] || toStatus}» — ${courseLabel(lang)} voronkasida yo'q`); return; }
@@ -610,11 +618,11 @@
   ${tel ? iconBtn(`href="tel:+${tel}"`, 'phone', "Qo'ng'iroq", true) + iconBtn(`href="https://t.me/+${tel}" target="_blank" rel="noopener"`, 'tg', 'Telegram') : ''}${iconBtn('data-dsms', 'sms', 'SMS')}
   <button type="button" data-dclose class="v2-dr-ib" aria-label="Yopish" title="Yopish">${ico('x', 17)}</button></div>
 <div class="v2-dr-boxes">${[['Telefon', phone || '—'], ['Menejer', fullManagerName(it.managerId)], ['Tashrif', lead?.pmtTest?.testDate ? [dateLong(lead.pmtTest.testDate), lead.pmtTest.testTime].filter(Boolean).join(' · ') : '—']].map(([l, x]) => `<div><span>${esc(l)}</span><b>${esc(x)}</b></div>`).join('')}</div>
-${canStage() ? `<div class="v2-dr-stage"><select data-dstatus aria-label="Bosqich">${ST.statusFlow(it.language).map(sid => `<option value="${sid}" ${sid === colOf(it) ? 'selected' : ''}>${esc(ST.STATUS_LABELS[sid])}</option>`).join('')}${colOf(it) === ST.OTHER_COLUMN ? `<option value="" selected disabled>Boshqa: ${esc(it.status || '—')}</option>` : ''}</select>${next && next !== '—' ? `<span class="nx" title="Keyingi qadam">→ ${esc(next)}</span>` : ''}</div>` : `<div class="v2-dr-stage"><b>${esc(ST.STATUS_LABELS[it.status] || it.status || '—')}</b></div>`}
+${canStage() ? `<div class="v2-dr-stage"><select data-dstatus aria-label="Bosqich">${ST.pickFlow(it.language).map(sid => `<option value="${sid}" ${sid === colOf(it) ? 'selected' : ''}>${esc(ST.pickLabel(sid))}</option>`).join('')}${!ST.pickFlow(it.language).includes(colOf(it)) ? `<option value="" selected disabled>Boshqa: ${esc(it.status || '—')}</option>` : ''}</select>${next && next !== '—' ? `<span class="nx" title="Keyingi qadam">→ ${esc(next)}</span>` : ''}</div>` : `<div class="v2-dr-stage"><b>${esc(ST.STATUS_LABELS[it.status] || it.status || '—')}</b></div>`}
 <div class="v2-dr-tabs" role="tablist"><button type="button" role="tab" data-dtab="notes" aria-selected="${DTAB !== 'info'}" class="${DTAB !== 'info' ? 'on' : ''}">Izohlar · ${(lead?.comments || []).filter(c => ['manual', 'comment'].includes(String(c.type || 'manual'))).length}</button><button type="button" role="tab" data-dtab="info" aria-selected="${DTAB === 'info'}" class="${DTAB === 'info' ? 'on' : ''}">Ma'lumot</button></div>
 ${DTAB === 'info' ? `<div class="v2-dr-tl v2-dr-info">${lead ? infoHtml(lead, it) : '<div class="v2-tl-empty">Yuklanmoqda…</div>'}</div>` : `<div data-dtl class="v2-dr-tl">${lead ? timelineHtml(lead, it) : '<div class="v2-tl-empty">Yuklanmoqda…</div>'}</div>`}
 ${canStage() ? `<label class="v2-dr-input"><input data-dcomment placeholder="Izoh yozing va Enter bosing…" aria-label="Izoh" maxlength="1000"></label>` : ''}
-<div class="v2-dr-foot">${extra ? `<div class="ex">${extra}</div>` : '<span></span>'}${!converted && shell()?.can('leads.convert') ? `<button type="button" data-dconvert class="cv">${ico('cap', 16, '#FFFFFF')}O'quvchiga aylantirish</button>` : converted ? `<b style="color: #15803D">${esc(ST.LABELS.aylandi)}</b>` : ''}</div>`;
+${window.MavrEnroll && lead ? window.MavrEnroll.block(lead) : ''}<div class="v2-dr-foot">${extra ? `<div class="ex">${extra}</div>` : '<span></span>'}${!converted && !lead?.enroll?.studentId && shell()?.can('leads.convert') ? `<button type="button" data-dconvert class="cv">${ico('cap', 16, '#FFFFFF')}Darsga yozish</button>` : converted ? `<b style="color: #15803D">${esc(ST.LABELS.aylandi)}</b>` : ''}</div>`;
     }
     function openLead(id) {
         const it = findItem(id);
@@ -628,7 +636,7 @@ ${canStage() ? `<label class="v2-dr-input"><input data-dcomment placeholder="Izo
         document.getElementById('v2LeadDrawerBg').onclick = closeDrawer;
         document.addEventListener('keydown', drawerKey, true);
         let lead = null;
-        const paintDrawer = () => { el.innerHTML = drawerHtml(it, lead); const tl = el.querySelector('[data-dtl]'); if (tl) tl.scrollTop = tl.scrollHeight; };
+        const paintDrawer = () => { el.innerHTML = drawerHtml(it, lead); const tl = el.querySelector('[data-dtl]'); if (tl) tl.scrollTop = tl.scrollHeight; if (lead && window.MavrEnroll) window.MavrEnroll.mount(el, lead, () => { closeDrawer(); refresh(); }); };
         paintDrawer();
         el.querySelector('[data-dclose]')?.focus({ preventScroll: true });
         // To'liq lid (izohlar tarixi) — bitta so'rov; mahalliy keshda bo'lsa darhol
@@ -646,6 +654,7 @@ ${canStage() ? `<label class="v2-dr-input"><input data-dcomment placeholder="Izo
             }
             if (t.matches('[data-dconvert]')) {
                 closeDrawer();
+                if (window.MavrEnroll) return moveToStatus(id, 'sinov-darsida');
                 if (typeof window.whenLeadsReady === 'function') await window.whenLeadsReady();
                 window.__v2AfterModal = () => refresh();
                 return window.openCanonicalPromotionModal(it.language, it.id);
