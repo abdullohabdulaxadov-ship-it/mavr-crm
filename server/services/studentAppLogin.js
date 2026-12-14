@@ -202,6 +202,7 @@ function botText({ name, login, password }) {
         `O'quvchi ilovaga birinchi marta kirganda CRM'dagi profilida (Student App) «Ulangan» deb avtomatik belgilanadi.`,
     ].join('\n');
 }
+const MAVR_SMS = ({ name, login, password }) => `Assalomu alaykum ${name || ''}! Mavr o'quv markaziga xush kelibsiz. Mavr ilovasiga kirish: login ${login}, parol ${password}. ${WEB_URL()}`;
 const RU_SMS = ({ name, login, password }) => `Assalomu alaykum ${name || 'Hurmatli mijoz'}! Domwork maktabiga xush kelibsiz. Ilovaga kirish loginingiz: ${login} Parol: ${password} Kirish uchun havola: ${WEB_URL()}`;
 
 async function managerChatId(db, managerId) {
@@ -224,7 +225,7 @@ function createAutoService({ pool, sendBot, sendSms, logger = console }) {
             [id, JSON.stringify({ ...notice, at: new Date().toISOString() })]);
     }
     // → { status: 'created'|'exists'|'no-phone'|'taken', login?, bot: 'sent'|'not-linked'|'failed'|..., notice? } (parolsiz)
-    async function afterPromotion({ studentId, language }) {
+    async function afterPromotion({ studentId, language, sms = false }) {
         const client = await pool.connect();
         let created = null, row = null, managerId = '';
         try {
@@ -263,6 +264,11 @@ function createAutoService({ pool, sendBot, sendSms, logger = console }) {
         if (language === 'russian' && row.phone) {
             try { await smsSend(row.phone, RU_SMS(created)); } catch (err) { logger.warn('[student-app-login] ru sms', studentId, err.code || 'xato'); }
         }
+        // Darsga yozildi (v4): so'ralsa o'quvchiga ham SMS — login va parol
+        let smsSent;
+        if (sms && language !== 'russian' && row.phone) {
+            try { await smsSend(row.phone, MAVR_SMS(created)); smsSent = true; } catch (err) { smsSent = false; logger.warn('[student-app-login] sms', studentId, err.code || 'xato'); }
+        }
         const chatId = await managerChatId(pool, managerId);
         let bot = 'not-linked';
         if (chatId) {
@@ -273,7 +279,7 @@ function createAutoService({ pool, sendBot, sendSms, logger = console }) {
             await setNotice(studentId, { kind: 'bot-not-sent', login: created.login,
                 text: `Ilova logini yaratildi: ${created.login}, parol — telefonning oxirgi 4 raqami. Botga ulanmaganingiz uchun xabar yuborilmadi — o'quvchiga shu ma'lumotni bering.` });
         } else await pool.query("UPDATE students SET extra_data = extra_data - 'appLoginNotice' WHERE id = $1", [studentId]);
-        return { status: 'created', login: created.login, bot };
+        return { status: 'created', login: created.login, bot, ...(smsSent !== undefined ? { sms: smsSent ? 'sent' : 'failed' } : {}) };
     }
     return { afterPromotion, botText };
 }

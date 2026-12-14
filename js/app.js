@@ -25331,7 +25331,12 @@ function continueMvCascade() {
 }
 
 function dispatchLeadTargetFlow(lang, leadId, fromStatus, toStatus) {
-    if (toStatus === 'sinov-darsida') { openTrialLessonFlow(lang, leadId, fromStatus); return; }
+    if (toStatus === 'sinov-darsida' || toStatus === 'tolov-jarayonida') {
+        // v4: «Darsga yozildi» → vaqtinchalik o'quvchi (js/enrollDesk.js); eski sinov oynasi zaxira
+        const lead = typeof getLeadById === 'function' ? getLeadById(lang, leadId) : null;
+        if (window.MavrEnroll && lead) { const done = () => { const f = window.__v2AfterModal; window.__v2AfterModal = null; if (typeof f === 'function') f(); }; (toStatus === 'sinov-darsida' ? window.MavrEnroll.open : window.MavrEnroll.activate)(lead, done); return; }
+        if (toStatus === 'sinov-darsida') { openTrialLessonFlow(lang, leadId, fromStatus); return; }
+    }
     if (toStatus === 'tolov-yopildi') { openTolovYopildiFlow(lang, leadId, fromStatus); return; }
     if (needsFailedSalePrompt(fromStatus, toStatus)) { openMuvaffaqiyatsizSotuvFlow(lang, leadId, fromStatus); return; }
     if (needsSifatsizLidPrompt(fromStatus, toStatus)) { openSifatsizLidFlow(lang, leadId); return; }

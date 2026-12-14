@@ -1,0 +1,128 @@
+// Lid bosqichlari v4 (kanvas M-DarsgaYozish, M-VaqtinchalikOquvchi; 2026-12-15):
+//   «Darsga yozildi» → guruh tanlash (avval Ochilayotgan) → vaqtinchalik o'quvchi (POST /api/students/enroll)
+//   «2+6 tasdiqlandi» (POST /api/students/enroll/confirm) · «Faollashtirish» (POST /api/students/enroll/activate)
+//   Lid kartasidagi guruh bloki: enrollBlock(l) + mountEnrollBlock(el, l)
+import { api, esc, toast, sheet, iso, store } from '../core.js';
+import { groupsList, daysLabel, staffName } from './teach.js';
+
+const CAT = [['2+6', '2+6'], ['kk', 'Kelajak kasblari'], ['naqd', 'Naqd']];
+const refresh = () => dispatchEvent(new HashChangeEvent('hashchange'));
+const dm = d => { if (!d) return ''; const [y, m, dd] = String(d).split('-'); return `${Number(dd)}-${['', 'yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'][Number(m)]}`; };
+const chipS = on => `flex:1;min-height:40px;padding:6px 4px;border-radius:12px;font:700 13px Inter,system-ui,sans-serif;border:${on ? '0' : '1px solid #C7D3EA'};background:${on ? '#16233B' : '#fff'};color:${on ? '#fff' : '#16233B'}`;
+const segS = on => `flex:1;height:36px;border:0;border-radius:10px;font:600 13px Inter,system-ui,sans-serif;background:${on ? '#16233B' : 'transparent'};color:${on ? '#fff' : '#4A5873'}`;
+const lbl = t => `<div style="font-size:11px;font-weight:700;letter-spacing:.06em;color:#6B7A95">${t}</div>`;
+const head = (t, s) => `<div><h3 style="margin:0;font-size:21px">${esc(t)}</h3><div style="font-size:12.5px;color:#4A5873">${esc(s)}</div></div>`;
+const foot = ok => `<div style="display:flex;gap:10px"><button type="button" data-x style="flex:1;height:48px;border:0;border-radius:15px;background:#fff;font-weight:700;font-size:14px;color:#16233B">Bekor qilish</button><button type="button" data-ok style="flex:1.4;height:48px;border:0;border-radius:15px;background:#27519F;color:#fff;font-weight:700;font-size:14px">${ok}</button></div>`;
+
+function langOk(g, lang) { const s = g.salesLang || ''; return !s ? lang !== 'pmt' : s === lang; }
+
+export async function enrollSheet(l) {
+  let gl; try { gl = await groupsList(true); } catch (e) { return toast(e.message, true); }
+  const lang = l.language || 'english';
+  const all = (gl.groups || gl || []).filter(g => g.status !== 'finished' && langOk(g, lang));
+  const opening = all.filter(g => g.status === 'upcoming'), live = all.filter(g => g.status === 'active');
+  const st = { tab: opening.length ? 'o' : 'm', gid: '', cat: l.twoSixCategory === '2+6' || /2\+6/.test(l.twoSixCategory || '') ? '2+6' : '', reg: null, regAt: iso(new Date()), sms: true };
+  const list = () => st.tab === 'o' ? opening : st.tab === 'm' ? live : all;
+  const gcard = g => { const on = st.gid === g.id; const n = (g.counts?.active || 0) + (g.counts?.frozen || 0);
+    return `<button type="button" data-g="${esc(g.id)}" style="display:flex;align-items:center;gap:10px;width:100%;text-align:left;border-radius:15px;padding:10px 12px;font-family:inherit;color:#16233B;${on ? 'border:2px solid #27519F;background:#E6EEFB' : 'border:1px solid rgba(22,35,59,.1);background:#fff'}"><span style="width:20px;height:20px;border-radius:50%;box-sizing:border-box;flex-shrink:0;border:${on ? '6px solid #27519F' : '2px solid #C7D3EA'}"></span><span style="flex:1;min-width:0"><b style="font-size:14.5px">${esc(g.name || '—')}</b><div style="font-size:11.5px;color:#4A5873">${esc([daysLabel(g), g.timeStart, staffName(g.teacherId).split(' ')[0], g.status === 'upcoming' && g.startDate ? dm(g.startDate) : ''].filter(Boolean).join(' · '))}</div></span><span style="font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px;white-space:nowrap;${g.status === 'upcoming' ? 'color:#B54708;background:#FEF0C7' : 'color:#1D3E7D;background:#E6EEFB'}">${n} kishi</span></button>`; };
+  const body = () => `${head('Darsga yozish', `${l.name || ''} · ${({ english: 'Ingliz tili', german: 'Nemis tili', korean: 'Koreys tili', pmt: 'PMT' })[lang] || lang}`)}
+    <div style="display:flex;padding:4px;border-radius:14px;background:rgba(22,35,59,.06);gap:4px">${[['o', `Ochilayotgan · ${opening.length}`], ['m', `Mavjud · ${live.length}`], ['h', 'Hammasi']].map(([k, t]) => `<button type="button" data-tab="${k}" style="${segS(st.tab === k)}">${t}</button>`).join('')}</div>
+    <div style="display:flex;flex-direction:column;gap:8px">${list().map(gcard).join('') || `<div style="font-size:13px;color:#4A5873;padding:10px 0;text-align:center">Bu bo'limda guruh yo'q</div>`}</div>
+    ${lbl('TOIFA')}<div style="display:flex;gap:6px">${CAT.map(([k, t]) => `<button type="button" data-cat="${k}" style="${chipS(st.cat === k)}">${t}</button>`).join('')}</div>
+    ${st.cat && st.cat !== 'naqd' ? `${lbl(st.cat === '2+6' ? "2+6 PLATFORMASIDA RO'YXATDAN O'TDIMI?" : "RO'YXATDAN O'TDIMI?")}<div style="display:flex;gap:6px"><button type="button" data-reg="1" style="${chipS(st.reg === true)}">Ha</button><button type="button" data-reg="0" style="${chipS(st.reg === false)}">Yo'q</button></div>
+      ${st.reg ? `<label style="display:flex;justify-content:space-between;align-items:center;background:#fff;border:1px solid #C7D3EA;border-radius:12px;padding:6px 12px;font-size:13.5px"><span style="color:#4A5873">Ro'yxatdan o'tgan sana</span><input type="date" data-regat value="${esc(st.regAt)}" style="border:0;font:700 14px Inter,system-ui,sans-serif;background:transparent;color:#16233B"></label>` : ''}` : ''}
+    <label style="display:flex;gap:10px;align-items:center;font-size:13.5px;font-weight:600"><input type="checkbox" data-sms ${st.sms ? 'checked' : ''} style="width:20px;height:20px">Student App login-parolini SMS qilib yuborish</label>
+    <div style="border-radius:14px;background:#E6EEFB;color:#1D3E7D;font-size:12.5px;padding:10px 12px;line-height:1.45">Guruhga <b>vaqtinchalik o'quvchi</b> bo'lib yoziladi. Ustozga va guruh Telegramiga xabar boradi. ${st.cat === 'naqd' ? "Naqd: guruh boshlangan kundan hisob yoziladi." : st.cat ? '<b>Tasdiqlanmaguncha qarz yozilmaydi.</b>' : ''}</div>
+    ${foot('Darsga yozish')}`;
+  sheet(body(), { onMount: (s, close) => {
+    s.classList.add('cs');
+    const paint = () => { const y = s.scrollTop; s.innerHTML = `<div class="grab"></div>${body()}`; s.scrollTop = y; bind(); };
+    const bind = () => {
+      s.querySelector('[data-x]').onclick = close;
+      s.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { st.tab = b.dataset.tab; paint(); });
+      s.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { st.gid = b.dataset.g; paint(); });
+      s.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { st.cat = b.dataset.cat; paint(); });
+      s.querySelectorAll('[data-reg]').forEach(b => b.onclick = () => { st.reg = b.dataset.reg === '1'; paint(); });
+      const ra = s.querySelector('[data-regat]'); if (ra) ra.onchange = () => { st.regAt = ra.value; };
+      const sm = s.querySelector('[data-sms]'); if (sm) sm.onchange = () => { st.sms = sm.checked; };
+      s.querySelector('[data-ok]').onclick = async ev => {
+        if (!st.gid) return toast('Guruhni tanlang', true);
+        if (!st.cat) return toast('Toifani tanlang', true);
+        if (st.cat !== 'naqd' && st.reg === null) return toast("Ro'yxatdan o'tganini belgilang", true);
+        const b = ev.currentTarget; b.disabled = true; b.textContent = 'Yozilmoqda…';
+        try {
+          const r = await api('/api/students/enroll', { method: 'POST', body: { leadId: l.id, groupId: st.gid, category: st.cat, registered: !!st.reg, registeredAt: st.reg ? st.regAt : undefined, sms: st.sms, expectedLeadUpdatedAt: l.updatedAt } });
+          close();
+          toast(`${r.groupName}: darsga yozildi · guruhda ${r.count} kishi${r.appLogin?.login ? ' · login ' + r.appLogin.login : ''}`);
+          refresh();
+        } catch (e) { toast(e.message, true); b.disabled = false; b.textContent = 'Darsga yozish'; }
+      };
+    };
+    bind();
+  } });
+}
+
+const isTwoSixLike = en => en && en.category && en.category !== 'naqd';
+
+export function confirmSheet(l, thenActivate = false) {
+  const en = l.enroll || {};
+  sheet(`${head(`${en.category === 'kk' ? 'Kelajak kasblari' : '2+6'} tasdiqlandi`, `Tasdiqlangan kundan hisob va ustoz oyligi yoziladi`)}
+    <label style="display:flex;justify-content:space-between;align-items:center;background:#fff;border:1px solid #C7D3EA;border-radius:12px;padding:8px 12px;font-size:13.5px"><span style="color:#4A5873">Tasdiqlangan sana</span><input type="date" data-d value="${esc(iso(new Date()))}" style="border:0;font:700 14px Inter,system-ui,sans-serif;background:transparent;color:#16233B"></label>
+    ${foot(thenActivate ? 'Tasdiqlash va faollashtirish' : 'Saqlash')}`, { onMount: (s, close) => {
+    s.classList.add('cs');
+    s.querySelector('[data-x]').onclick = close;
+    s.querySelector('[data-ok]').onclick = async ev => {
+      const d = s.querySelector('[data-d]').value; if (!d) return toast('Sanani kiriting', true);
+      ev.currentTarget.disabled = true;
+      try {
+        await api('/api/students/enroll/confirm', { method: 'POST', body: { leadId: l.id, date: d } });
+        if (thenActivate) await api('/api/students/enroll/activate', { method: 'POST', body: { leadId: l.id, date: d } });
+        close(); toast(thenActivate ? 'Faollashtirildi' : `Tasdiqlandi: ${dm(d)} dan hisob`); refresh();
+      } catch (e) { toast(e.message, true); ev.currentTarget.disabled = false; }
+    };
+  } });
+}
+
+export function activateSheet(l) {
+  const en = l.enroll || {};
+  if (!en.studentId) return toast("Avval «Darsga yozildi» orqali guruhga yozing", true);
+  if (isTwoSixLike(en) && !en.confirmedAt) return confirmSheet(l, true);
+  sheet(`${head('Faollashtirish', `${l.name || ''} · ${en.groupName || ''}`)}
+    <div style="font-size:14px;line-height:1.5;color:#33415C">O'quvchi faol bo'ladi, lid «Faollashtirish · to'lov» bosqichiga o'tadi. To'lovni o'quvchi kassasida kiriting.</div>
+    ${foot('Faollashtirish')}`, { onMount: (s, close) => {
+    s.classList.add('cs');
+    s.querySelector('[data-x]').onclick = close;
+    s.querySelector('[data-ok]').onclick = async ev => {
+      ev.currentTarget.disabled = true;
+      try { await api('/api/students/enroll/activate', { method: 'POST', body: { leadId: l.id } }); close(); toast('Faollashtirildi'); refresh(); }
+      catch (e) { toast(e.message, true); ev.currentTarget.disabled = false; }
+    };
+  } });
+}
+
+// Lid kartasidagi guruh bloki (kanvas M-VaqtinchalikOquvchi)
+export function enrollBlock(l) {
+  const en = l.enroll; if (!en?.studentId) return '';
+  const active = !!en.activatedAt || !!l.activeStudentId;
+  const tag = active ? ['Faol', '#15803D', '#DCF5E5'] : isTwoSixLike(en) && !en.confirmedAt ? [`Vaqtinchalik · ${en.category === 'kk' ? 'KK' : '2+6'} tasdiqlanmagan`, '#B54708', '#FEF0C7'] : ['Vaqtinchalik', '#B54708', '#FEF0C7'];
+  return `<div class="g" style="border-radius:18px;padding:12px 14px;display:flex;flex-direction:column;gap:8px">
+    <div style="display:flex;align-items:center;gap:8px"><b style="font-size:16px">${esc(en.groupName || 'Guruh')}</b><span style="flex:1"></span><span style="font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px;color:${tag[1]};background:${tag[2]}">${tag[0]}</span></div>
+    <div style="font-size:12.5px;color:#4A5873">${esc([({ '2+6': '2+6', kk: 'Kelajak kasblari', naqd: 'Naqd' })[en.category] || '', en.startDate ? 'boshlanish ' + dm(en.startDate) : '', en.confirmedAt ? 'tasdiqlandi ' + dm(en.confirmedAt) : ''].filter(Boolean).join(' · '))}</div>
+    <div data-enatt style="font-size:12px;color:#4A5873"></div>
+    ${active ? '' : `<div style="display:flex;gap:8px">${isTwoSixLike(en) && !en.confirmedAt ? `<button type="button" data-enconf style="flex:1;height:44px;border:0;border-radius:13px;background:#E6EEFB;color:#1D3E7D;font-weight:700;font-family:inherit">${en.category === 'kk' ? 'KK' : '2+6'} tasdiqlandi</button>` : ''}<button type="button" data-enact style="flex:1;height:44px;border:0;border-radius:13px;background:#15803D;color:#fff;font-weight:700;font-family:inherit">Faollashtirish</button></div>`}</div>`;
+}
+export function mountEnrollBlock(el, l) {
+  const en = l.enroll; if (!en?.studentId) return;
+  el.querySelector('[data-enconf]')?.addEventListener('click', () => confirmSheet(l));
+  el.querySelector('[data-enact]')?.addEventListener('click', () => activateSheet(l));
+  // Davomat (guruh jurnalidan): ✓ / ✕ kataklar
+  const box = el.querySelector('[data-enatt]'); if (!box || !en.groupId) return;
+  const month = iso(new Date()).slice(0, 7);
+  api(`/api/groups/${encodeURIComponent(en.groupId)}/attendance?month=${month}`).then(r => {
+    const marks = (r.marks || r.attendance || []).filter(m => m.studentId === en.studentId).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    if (!marks.length) { box.textContent = 'Davomat hali yo‘q'; return; }
+    const ok = marks.filter(m => ['present', 'late'].includes(m.status)).length;
+    box.innerHTML = `<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap"><b style="font-size:11px;letter-spacing:.05em;color:#6B7A95;margin-right:4px">DAVOMAT ${ok}/${marks.length}</b>${marks.slice(-10).map(m => { const y = ['present', 'late'].includes(m.status); return `<span title="${esc(m.date)}" style="width:24px;height:24px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;${y ? 'background:#DCF5E5;color:#15803D' : 'background:#FDE8E7;color:#B42318'}">${y ? '✓' : '✕'}</span>`; }).join('')}</div>`;
+  }).catch(() => { box.textContent = ''; });
+}
+void store;

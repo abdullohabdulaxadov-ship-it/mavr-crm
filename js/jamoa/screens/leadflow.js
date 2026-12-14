@@ -52,7 +52,7 @@ export function stageFlow(l, st) {
   const m = {
     'boglanishga-urinilmoqda': contactFail, 'malumot-berildi': infoProvided, 'level-testga-yozildi': levelTest, 'testga-yozildi': levelTest,
     'test-topshirdi': lang === 'pmt' ? pmtTestResult : testResult, 'testga-kelmadi': pmtNoShow, 'kelmadi': pmtNoShow,
-    'yonalish-tanlandi': direction, 'sinov-darsida': trial, 'qaror-jarayonida': decision, 'tolov-kutilyapti': pmtWait,
+    'yonalish-tanlandi': direction, 'sinov-darsida': (x) => import('./enrollV4.js').then(E => E.enrollSheet(x)), 'tolov-jarayonida': (x) => import('./enrollV4.js').then(E => E.activateSheet(x)), 'qaror-jarayonida': decision, 'tolov-kutilyapti': pmtWait,
     'muvaffaqiyatsiz-sotuv': failSale, 'sifatsiz-lidlar': failSale
   }[st];
   if (m) { m(l, st); return true; }
