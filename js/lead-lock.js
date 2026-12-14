@@ -79,14 +79,19 @@
         const hasToken = (localStorage.getItem('mv_token') || '').length > 0;
         if (!hasToken || (!window.MavrApi && !window.apiFetch) || /#\/login/.test(location.hash)) { timer = setTimeout(tick, 15000); return; }
         let next = 60e3;
+        const lockedNow = () => !!(document.getElementById('leadLock') || document.getElementById('leadLockBar') || document.getElementById('ruxsatLock') || document.querySelector('[data-mavr-lock]'));
         try {
             const r = await call('/api/leads/stale-mine'); last = Array.isArray(r?.leads) ? r.leads : []; apply();
             // Vaqtincha ochiq: muddat tugashi bilan qayta tekshiriladi — qulf o'zi qaytadi
             if (r?.unlock) { notice(r.unlock); if (r.unlockedUntil) next = Math.min(next, Math.max(1000, new Date(r.unlockedUntil) - Date.now() + 1500)); }
         } catch { /* tarmoq — keyinroq */ }
-        timer = setTimeout(tick, next);
+        timer = setTimeout(tick, lockedNow() ? Math.min(next, 15e3) : next);
     }
     addEventListener('hashchange', () => setTimeout(apply, 50));
+    // Ilovaga qaytganda (fon → old) darhol qayta tekshirish — rahbar ochgan qulf chiqib-kirmasdan ochilsin (2026-12-14)
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(tick, 200); });
+    addEventListener('focus', () => setTimeout(tick, 200));
+    addEventListener('pageshow', () => setTimeout(tick, 200));
     document.addEventListener('click', () => setTimeout(apply, 80), true);
     addEventListener('mavr:lead-saved', () => setTimeout(tick, 1500));
     // Face ID oynalari (faceAsk / faceLock) body'ga qo'shilsa yoki olinsa — qulf holati qayta hisoblanadi

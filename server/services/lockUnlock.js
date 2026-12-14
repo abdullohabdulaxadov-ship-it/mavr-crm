@@ -158,9 +158,12 @@ async function actorName(pool, actor) {
 async function unlock(pool, actor, body = {}, now = new Date()) {
     await ensure(pool);
     const type = String(body.type || '');
-    const minutes = Number(body.minutes);
+    // «Bugun to'liq» (Abdulloh, 2026-12-14): minutes='day' → Toshkent kuni oxirigacha (23:59:59)
+    const wholeDay = body.minutes === 'day' || body.day === true;
+    const dayEnd = new Date(Date.parse(`${tz.tashkentDate(now)}T23:59:59+05:00`));
+    const minutes = wholeDay ? Math.max(1, Math.ceil((dayEnd - now) / 60e3)) : Number(body.minutes);
     if (!Object.prototype.hasOwnProperty.call(TYPES, type)) throw fail(400, 'Qulf turi noto‘g‘ri (lead yoki survey)', 'BAD_TYPE');
-    if (!MINUTES.includes(minutes)) throw fail(400, 'Muddat faqat 5, 15 yoki 30 daqiqa', 'BAD_MINUTES');
+    if (!wholeDay && !MINUTES.includes(minutes)) throw fail(400, 'Muddat faqat 5, 15, 30 daqiqa yoki bugun to‘liq', 'BAD_MINUTES');
     if (!canManage(actor)) throw fail(403, 'Qulfni faqat admin, boshqaruvchi yoki ROP vaqtincha ocha oladi', 'FORBIDDEN');
     const target = await resolveTarget(pool, body);
     if (!target) throw fail(404, 'Xodim topilmadi', 'NOT_FOUND');
@@ -177,13 +180,13 @@ async function unlock(pool, actor, body = {}, now = new Date()) {
         const used = (await client.query('SELECT COUNT(*)::int AS n FROM staff_lock_unlocks WHERE user_id=$1 AND local_date=$2', [target.id, day])).rows[0].n;
         if (used >= DAILY_LIMIT) throw fail(409, `Bugun ${DAILY_LIMIT} marta ochildi — bu xodim uchun kunlik limit tugadi`, 'LIMIT');
         const prev = (await client.query('SELECT MAX(until) AS u FROM staff_lock_unlocks WHERE user_id=$1 AND lock_type=$2 AND until > $3', [target.id, type, now])).rows[0]?.u;
-        const until = new Date(Math.max(now.getTime() + minutes * 60e3, prev ? new Date(prev).getTime() : 0));
+        const until = new Date(Math.max(wholeDay ? dayEnd.getTime() : now.getTime() + minutes * 60e3, prev ? new Date(prev).getTime() : 0));
         const { rows: [row] } = await client.query(`INSERT INTO staff_lock_unlocks (user_id, employee_id, lock_type, minutes, until, by_user_id, by_name, by_role, local_date, created_at)
             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
             [target.id, target.employeeId, type, minutes, until, String(actor.id), by, roleKey(actor), day, now]);
         await client.query('COMMIT');
         console.info(`[locks] ${by || actor.id} (${roleKey(actor)}) → ${target.name} (${target.id}): ${type} ${minutes} daq, ${until.toISOString()} gacha · bugun ${used + 1}/${DAILY_LIMIT}`);
-        return { ok: true, unlock: { id: String(row.id), type, label: TYPES[type], minutes, until, by, leftSec: Math.round((until - now) / 1000) },
+        return { ok: true, wholeDay, unlock: { id: String(row.id), type, label: TYPES[type], minutes, wholeDay, until, by, leftSec: Math.round((until - now) / 1000) },
             usedToday: used + 1, leftToday: DAILY_LIMIT - used - 1, limit: DAILY_LIMIT, user: { id: target.id, name: target.name } };
     } catch (err) {
         await client.query('ROLLBACK').catch(() => {});
