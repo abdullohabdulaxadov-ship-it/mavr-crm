@@ -236,8 +236,8 @@ function createService({ pool, groups, upsertLeadWithClient, appLoginAuto = null
         ]);
         const empName = id => emps.find(e => e.id === id)?.name || '';
         const empAva = id => emps.find(e => e.id === id)?.avatar || '';
-        const { rows: mem } = await pool.query(`SELECT m.group_id, m.data->>'temporary' AS temp, s.name,
-                COALESCE(sm.name, hm.name, '') AS manager
+        const { rows: mem } = await pool.query(`SELECT m.group_id, m.data->>'temporary' AS temp, s.id, s.name, s.extra_data,
+                COALESCE(sm.name, hm.name, '') AS manager, COALESCE(hm.avatar, '') AS manager_avatar
             FROM study_group_members m JOIN students s ON s.id = m.student_id
             LEFT JOIN leads l ON l.id = s.extra_data->'leadRef'->>'id' AND l.deleted_at IS NULL
             LEFT JOIN sales_managers sm ON sm.id = COALESCE(l.manager_id, NULLIF(s.extra_data->>'managerId', ''))
@@ -265,7 +265,7 @@ function createService({ pool, groups, upsertLeadWithClient, appLoginAuto = null
                 teacher: empName(g.teacherId), teacherAvatar: empAva(g.teacherId), startDate: g.startDate || '',
                 daysToStart: g.startDate && g.startDate > today ? Math.round((Date.parse(g.startDate) - Date.parse(today)) / 864e5) : null,
                 lessonsDone, months, count: ms.length, tempCount: ms.filter(x => x.temp === 'true').length,
-                members: ms.map(x => ({ name: x.name, manager: x.manager, temporary: x.temp === 'true' })).sort((a, b) => String(a.name).localeCompare(String(b.name))) });
+                members: ms.map(x => ({ name: x.name, manager: x.manager, managerAvatar: x.manager_avatar || '', avatar: (() => { try { return require('./studentAvatar').effectiveStudentAvatar(x.extra_data || {}, x.id, x.name) || ''; } catch { return ''; } })(), temporary: x.temp === 'true' })).sort((a, b) => String(a.name).localeCompare(String(b.name))) });
         }
         return { groups: out, today };
     }
