@@ -192,7 +192,8 @@ function stickyFoot(sh) {
   const b = sh.querySelector('[data-ok],[data-yes],[data-save]'); if (!b) return;
   let row = b; while (row.parentElement && row.parentElement !== sh) row = row.parentElement;
   if (row.parentElement !== sh || row === sh.firstElementChild) return;
-  row.style.cssText += ';position:sticky;bottom:calc(-1 * (var(--safe-b, 0px) + 18px));margin:0 -16px calc(-1 * (var(--safe-b, 0px) + 18px));padding:12px 16px calc(var(--safe-b, 0px) + 18px);background:rgba(246,248,253,.96);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 -10px 24px rgba(22,35,59,.08);z-index:2';
+  const cs = getComputedStyle(sh), pl = cs.paddingLeft, pr = cs.paddingRight, pb = cs.paddingBottom;
+  row.style.cssText += `;position:sticky;bottom:-${pb};margin:0 -${pr} -${pb} -${pl};padding:12px ${pr} ${pb} ${pl};background:rgba(246,248,253,.96);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 -10px 24px rgba(22,35,59,.08);z-index:2`;
 }
 export function sheet(html, { onMount } = {}) {
   const root = $('#sheet-root');
