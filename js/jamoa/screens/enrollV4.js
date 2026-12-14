@@ -14,7 +14,8 @@ const lbl = t => `<div style="font-size:11px;font-weight:700;letter-spacing:.06e
 const head = (t, s) => `<div><h3 style="margin:0;font-size:21px">${esc(t)}</h3><div style="font-size:12.5px;color:#4A5873">${esc(s)}</div></div>`;
 const foot = ok => `<div style="display:flex;gap:10px"><button type="button" data-x style="flex:1;height:48px;border:0;border-radius:15px;background:#fff;font-weight:700;font-size:14px;color:#16233B">Bekor qilish</button><button type="button" data-ok style="flex:1.4;height:48px;border:0;border-radius:15px;background:#27519F;color:#fff;font-weight:700;font-size:14px">${ok}</button></div>`;
 
-function langOk(g, lang) { const s = g.salesLang || ''; return !s ? lang !== 'pmt' : s === lang; }
+const nameLang = n => /^PMT/i.test(n) ? 'pmt' : /^D\s*\d/i.test(n) ? 'german' : /^K\s*\d/i.test(n) ? 'korean' : /^A\s*-?\d/i.test(n) ? 'english' : '';
+function langOk(g, lang) { const s = g.salesLang || nameLang(String(g.name || '').trim()); return !s ? lang !== 'pmt' : s === lang; }
 
 export async function enrollSheet(l) {
   let gl; try { gl = await groupsList(true); } catch (e) { return toast(e.message, true); }

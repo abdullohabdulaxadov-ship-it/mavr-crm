@@ -36,7 +36,8 @@
     async function open(l, onDone) {
         let gl; try { gl = await api('/api/groups'); } catch (e) { return toast(e.message); }
         const lang = l.language || 'english';
-        const ok = g => { const s = g.salesLang || ''; return !s ? lang !== 'pmt' : s === lang; };
+        const nameLang = n => /^PMT/i.test(n) ? 'pmt' : /^D\s*\d/i.test(n) ? 'german' : /^K\s*\d/i.test(n) ? 'korean' : /^A\s*-?\d/i.test(n) ? 'english' : '';
+        const ok = g => { const s = g.salesLang || nameLang(String(g.name || '').trim()); return !s ? lang !== 'pmt' : s === lang; };
         const all = (gl.groups || []).filter(g => g.status !== 'finished' && ok(g));
         const opening = all.filter(g => g.status === 'upcoming'), live = all.filter(g => g.status === 'active');
         const st = { tab: opening.length ? 'o' : 'm', gid: '', cat: /2\+6/.test(l.twoSixCategory || '') ? '2+6' : '', reg: null, regAt: today(), sms: true };
