@@ -41,6 +41,7 @@ function createStudentRouter({ authRequired, profiles, roster, trials, promotion
     if (promotion) router.post('/promotions', trialVersion, handle(req => promotion.promote(req.body, req.user)));
     // Lid bosqichlari v4: Darsga yozildi → vaqtinchalik o'quvchi; 2+6/KK tasdiqlash; Faollashtirish
     if (enroll) {
+        router.get('/enroll/groups', handle(req => enroll.groupOptions(req.query, req.user)));
         router.post('/enroll', trialVersion, handle(req => enroll.enroll(req.body, req.user)));
         router.post('/enroll/confirm', trialVersion, handle(req => enroll.confirm(req.body, req.user)));
         router.post('/enroll/transfer', trialVersion, handle(req => enroll.transfer(req.body, req.user)));
