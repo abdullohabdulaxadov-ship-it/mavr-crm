@@ -123,6 +123,7 @@
         const hasToken = (localStorage.getItem('mv_token') || '').length > 0;
         if (!hasToken || (!window.MavrApi && !window.apiFetch) || /#\/login/.test(location.hash)) { timer = setTimeout(tick, 15000); return; }
         let next = 60e3;
+        const lockedNow = () => !!(document.getElementById('leadLock') || document.getElementById('leadLockBar') || document.getElementById('ruxsatLock') || document.querySelector('[data-mavr-lock]'));
         try {
             const me = await call('/api/ruxsat/me');
             window.MavrRuxsat.last = me;
@@ -133,9 +134,13 @@
             if (me.unlock) { window.MavrLockNotice?.(me.unlock); if (me.unlockedUntil) next = Math.max(1000, Math.min(next, new Date(me.unlockedUntil) - Date.now() + 1500)); }
             apply();
         } catch { /* tarmoq — keyinroq */ }
-        timer = setTimeout(tick, next);
+        timer = setTimeout(tick, lockedNow() ? Math.min(next, 15e3) : next);
     }
     addEventListener('hashchange', () => setTimeout(apply, 50));
+    // Ilovaga qaytganda (fon → old) darhol qayta tekshirish — rahbar ochgan qulf chiqib-kirmasdan ochilsin (2026-12-14)
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(tick, 200); });
+    addEventListener('focus', () => setTimeout(tick, 200));
+    addEventListener('pageshow', () => setTimeout(tick, 200));
     const watch = () => new MutationObserver(ms => { if (ms.some(m => [...m.addedNodes, ...m.removedNodes].some(n => n.id === 'faceAsk' || n.id === 'faceLock'))) setTimeout(apply, 30); }).observe(document.body, { childList: true });
     if (document.body) watch(); else document.addEventListener('DOMContentLoaded', watch);
     window.MavrRuxsat = { check: tick, last: null };

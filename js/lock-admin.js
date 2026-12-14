@@ -54,7 +54,7 @@
     // ── «Qulflangan xodimlar» sahifasi ──────────────────────────────────────
     function lockLine(p, l) {
         const open = l.unlock && new Date(l.unlock.until) > Date.now();
-        const btns = [5, 15, 30].map(m => `<button type="button" data-unlock="${esc(p.userId)}|${l.type}|${m}" ${p.leftToday ? '' : 'disabled'} style="height:38px;padding:0 14px;border-radius:13px;border:0;background:${p.leftToday ? '#27519F' : 'rgba(22,35,59,0.06)'};color:${p.leftToday ? '#FFFFFF' : '#4A5873'};font-weight:700;font-size:13.5px;cursor:${p.leftToday ? 'pointer' : 'not-allowed'};font-family:inherit">${m} daq</button>`).join('');
+        const btns = [5, 15, 30, 'day'].map(m => `<button type="button" data-unlock="${esc(p.userId)}|${l.type}|${m}" ${p.leftToday ? '' : 'disabled'} style="height:38px;padding:0 14px;border-radius:13px;border:0;background:${p.leftToday ? '#27519F' : 'rgba(22,35,59,0.06)'};color:${p.leftToday ? '#FFFFFF' : '#4A5873'};font-weight:700;font-size:13.5px;cursor:${p.leftToday ? 'pointer' : 'not-allowed'};font-family:inherit">${m === 'day' ? 'Bugun to‘liq' : m + ' daq'}</button>`).join('');
         return `<div style="display:flex;flex-direction:column;gap:8px;padding:12px 0;border-top:1px solid rgba(22,35,59,0.07)">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${tag(l.label, l.type === 'lead' ? 'red' : 'amber')}${open ? `<span data-left="${esc(l.unlock.until)}" style="font-size:12px;font-weight:700;padding:4px 9px;border-radius:8px;${TAG.green};white-space:nowrap">Ochiq · ${left(l.unlock.until)} qoldi${l.unlock.by ? ` · ${esc(l.unlock.by)}` : ''}</span>` : ''}</div>
             <div style="font-size:13.5px;color:#33415C;line-height:1.45">${esc(l.reason)}</div>
@@ -76,7 +76,7 @@
     function paint() {
         const el = document.getElementById('v2PageRoot');
         if (!el || !data) return;
-        window.MavrShell?.setTitle('Qulflangan xodimlar', `${data.scope === 'team' ? 'Sizning jamoangiz' : 'Hamma xodimlar'} · har xodimga kuniga ${data.limit} marta · 5 / 15 / 30 daqiqa`);
+        window.MavrShell?.setTitle('Qulflangan xodimlar', `${data.scope === 'team' ? 'Sizning jamoangiz' : 'Hamma xodimlar'} · har xodimga kuniga ${data.limit} marta · 5 / 15 / 30 daqiqa yoki bugun to‘liq`);
         const items = data.items || [];
         el.innerHTML = `<div style="display:flex;flex-direction:column;gap:14px">
             <div class="g" style="border-radius:22px;padding:14px 18px;font-size:13.5px;line-height:1.5;color:#33415C">Qulf o‘zi o‘chmaydi — faqat tanlangan muddatga ochiladi, keyin o‘zi qaytadi. Face ID (Keldim / Tushlik / Ketdim) qulf ochiq turganda ham ishlaydi. Face ID «Keldim» qulfi bu yerda ochilmaydi.</div>
@@ -87,8 +87,8 @@
             const [userId, type, minutes] = b.dataset.unlock.split('|');
             el.querySelectorAll('[data-unlock]').forEach(x => { x.disabled = true; });
             try {
-                const r = await window.apiFetch('/api/locks/unlock', { method: 'POST', body: JSON.stringify({ userId, type, minutes: Number(minutes) }) });
-                toast(`${r.user?.name || 'Xodim'}: qulf ${minutes} daqiqaga ochildi · bugun ${r.usedToday}/${r.limit}`);
+                const r = await window.apiFetch('/api/locks/unlock', { method: 'POST', body: JSON.stringify({ userId, type, minutes: minutes === 'day' ? 'day' : Number(minutes) }) });
+                toast(`${r.user?.name || 'Xodim'}: qulf ${minutes === 'day' ? 'bugun kun oxirigacha' : minutes + ' daqiqaga'} ochildi · bugun ${r.usedToday}/${r.limit}`);
             } catch (e) { toast(e.message || 'Ochib bo‘lmadi'); }
             await tick();
             paint();

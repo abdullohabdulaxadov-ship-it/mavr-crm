@@ -206,6 +206,7 @@ export async function logout() {
 
 // ── Sahifani chizish ────────────────────────────────────────────────────────
 let renderSeq = 0;
+window.MavrRerender = () => render();
 async function render() {
   const path = (location.hash || '#/').slice(1) || '/';
   if (!token()) { loginScreen(); return; }

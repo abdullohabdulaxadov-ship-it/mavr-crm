@@ -38,7 +38,7 @@ function lockBlock(p, l) {
   return `<div style="display:flex;flex-direction:column;gap:8px;padding:10px 0;border-top:1px solid rgba(22,35,59,.07)">
     <div style="display:flex;gap:6px;flex-wrap:wrap">${pill(l.label, ...tint)}${open ? `<span class="pill" data-left="${esc(l.unlock.until)}" style="color:${C.ok};background:${T.ok}">Ochiq · ${left(l.unlock.until)} qoldi${l.unlock.by ? ` · ${esc(l.unlock.by)}` : ''}</span>` : ''}</div>
     <div style="font-size:13.5px;line-height:1.45;color:#33415C">${esc(l.reason)}</div>
-    <div class="grid3">${[5, 15, 30].map(m => btn(`${m} daq`, '', open ? 's sm' : 'p sm', `data-unlock="${esc(p.userId)}|${l.type}|${m}" ${p.leftToday ? '' : 'disabled'} style="width:100%"`)).join('')}</div></div>`;
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${[5, 15, 30, 'day'].map(m => btn(m === 'day' ? 'Bugun to‘liq' : `${m} daq`, '', open ? 's sm' : 'p sm', `data-unlock="${esc(p.userId)}|${l.type}|${m}" ${p.leftToday ? '' : 'disabled'} style="width:100%;padding-left:4px;padding-right:4px;white-space:nowrap"`)).join('')}</div></div>`;
 }
 function personCard(p, limit) {
   const lead = p.locks.find(l => l.type === 'lead');
@@ -52,23 +52,24 @@ route('/locks', async () => {
   const d = await api('/api/locks/locked');
   const items = d.items || [];
   const html = `${backhead('Qulflangan xodimlar')}
-    ${card(`<div style="font-size:13.5px;line-height:1.5;color:#33415C">${d.scope === 'team' ? 'Sizning jamoangiz' : 'Hamma xodimlar'} · har xodimga kuniga ${d.limit} marta, 5 / 15 / 30 daqiqaga. Qulf o‘zi o‘chmaydi — muddat tugagach qaytadi. Face ID qulf ochiq turganda ham ishlaydi.</div>`)}
+    ${card(`<div style="font-size:13.5px;line-height:1.5;color:#33415C">${d.scope === 'team' ? 'Sizning jamoangiz' : 'Hamma xodimlar'} · har xodimga kuniga ${d.limit} marta: 5 / 15 / 30 daqiqaga yoki bugun kun oxirigacha. Qulf o‘zi o‘chmaydi — muddat tugagach qaytadi. Face ID qulf ochiq turganda ham ishlaydi.</div>`)}
     ${items.length ? items.map(p => personCard(p, d.limit)).join('') : card(`<div style="font-size:14px;color:${C.muted};text-align:center;padding:10px 0">Hozir qulflangan xodim yo‘q</div>`)}`;
+  const reload = () => { if (window.MavrRerender) window.MavrRerender(); else window.dispatchEvent(new HashChangeEvent('hashchange')); };
   return { nobar: true, html, mount(el) {
     el.querySelectorAll('[data-unlock]').forEach(b => b.onclick = async () => {
       const [userId, type, minutes] = b.dataset.unlock.split('|');
       el.querySelectorAll('[data-unlock]').forEach(x => { x.disabled = true; });
       try {
-        const r = await api('/api/locks/unlock', { method: 'POST', body: { userId, type, minutes: Number(minutes) } });
-        toast(`${r.user?.name || 'Xodim'}: qulf ${minutes} daqiqaga ochildi · bugun ${r.usedToday}/${r.limit}`);
+        const r = await api('/api/locks/unlock', { method: 'POST', body: { userId, type, minutes: minutes === 'day' ? 'day' : Number(minutes) } });
+        toast(`${r.user?.name || 'Xodim'}: qulf ${minutes === 'day' ? 'bugun kun oxirigacha' : minutes + ' daqiqaga'} ochildi · bugun ${r.usedToday}/${r.limit}`);
       } catch (e) { toast(e.message || 'Ochib bo‘lmadi', true); }
-      window.dispatchEvent(new HashChangeEvent('hashchange'));
+      reload();
     });
     clearInterval(clock);
     clock = setInterval(() => {
       if (!document.body.contains(el) || !location.hash.startsWith('#/locks')) { clearInterval(clock); return; }
       el.querySelectorAll('[data-left]').forEach(s => {
-        if (new Date(s.dataset.left) <= Date.now()) { clearInterval(clock); window.dispatchEvent(new HashChangeEvent('hashchange')); return; }
+        if (new Date(s.dataset.left) <= Date.now()) { clearInterval(clock); reload(); return; }
         s.textContent = s.textContent.replace(/\d+:\d{2} qoldi/, `${left(s.dataset.left)} qoldi`);
       });
     }, 1000);
