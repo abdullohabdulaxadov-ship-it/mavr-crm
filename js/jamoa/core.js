@@ -186,6 +186,14 @@ export function toast(msg, err = false) {
   const el = $('#toast'); el.textContent = msg; el.className = 'on' + (err ? ' err' : '');
   clearTimeout(toastT); toastT = setTimeout(() => el.className = '', 2600);
 }
+// Pastki oynada tasdiqlash tugmalari qatori doim ko'rinib tursin (aylantirganda ham pastda qotib turadi) — 2026-12-15
+function stickyFoot(sh) {
+  if (!sh || sh.scrollHeight <= sh.clientHeight + 4) return;
+  const b = sh.querySelector('[data-ok],[data-yes],[data-save]'); if (!b) return;
+  let row = b; while (row.parentElement && row.parentElement !== sh) row = row.parentElement;
+  if (row.parentElement !== sh || row === sh.firstElementChild) return;
+  row.style.cssText += ';position:sticky;bottom:calc(-1 * (var(--safe-b, 0px) + 18px));margin:0 -16px calc(-1 * (var(--safe-b, 0px) + 18px));padding:12px 16px calc(var(--safe-b, 0px) + 18px);background:rgba(246,248,253,.96);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 -10px 24px rgba(22,35,59,.08);z-index:2';
+}
 export function sheet(html, { onMount } = {}) {
   const root = $('#sheet-root');
   root.innerHTML = `<div class="sheet-bg" data-close></div><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div>`;
@@ -193,6 +201,7 @@ export function sheet(html, { onMount } = {}) {
   root.querySelector('[data-close]').onclick = close;
   root.querySelectorAll('[data-x]').forEach(b => b.onclick = close);
   onMount?.(root.querySelector('.sheet'), close);
+  stickyFoot(root.querySelector('.sheet'));
   return close;
 }
 export function confirmSheet(title, text, okLabel = 'Tasdiqlash', danger = false) {
