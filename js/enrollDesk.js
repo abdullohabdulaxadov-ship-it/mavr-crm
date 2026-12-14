@@ -13,7 +13,7 @@
     const days = g => g.days === 'toq' ? 'Toq' : g.days === 'juft' ? 'Juft' : (g.weekdays || []).map(d => WD[d]).join('-');
     const CAT = [['2+6', '2+6'], ['kk', 'Kelajak kasblari'], ['naqd', 'Naqd']];
     const twoSixLike = en => en && en.category && en.category !== 'naqd';
-    const staff = id => (window.MavrStaffName?.(id)) || '';
+    const staff = id => { try { return ((typeof getItem === 'function' && typeof STORAGE_KEYS !== 'undefined' ? getItem(STORAGE_KEYS.hrEmployees, []) : []) || []).find(e => e.id === id)?.name?.split(' ')[0] || ''; } catch { return ''; } };
     const chip = (on, attrs, t) => `<button type="button" ${attrs} style="flex:1;min-height:38px;padding:6px;border-radius:11px;font:700 13px Inter,system-ui,sans-serif;cursor:pointer;border:${on ? '0' : '1px solid #C7D3EA'};background:${on ? '#16233B' : '#fff'};color:${on ? '#fff' : '#16233B'}">${t}</button>`;
     const lbl = t => `<div style="font-size:11px;font-weight:700;letter-spacing:.06em;color:#6B7A95">${t}</div>`;
 

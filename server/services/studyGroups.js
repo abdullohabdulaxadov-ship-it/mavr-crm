@@ -670,7 +670,7 @@ async function saveGroup({ id = null, input, actor, force = false, user = null, 
 }
 
 async function saveGroupTx({ id, input, actor, force, user, effectiveFrom, setRevoke }) {
-    let revokeAfter = null;
+    let revokeAfter = null; let startNotify = null;
     const out = await tx(async client => {
         const settings = await getSettings(client);
         const clean = normalizeGroupInput(input, settings, { strict: true, requireLink: !id });
@@ -775,12 +775,26 @@ async function saveGroupTx({ id, input, actor, force, user, effectiveFrom, setRe
         } else {
             await logEvent(client, { groupId, kind: 'group-created', text: `Guruh ochildi: ${group.name}`, actor });
         }
+        if (group.startDate && group.startDate >= todayTashkent() && (!prev || group.startDate !== prev.startDate)) startNotify = group;
         const warnings = clean.telegramLink ? [] : ["Guruhning Telegram havolasi yo'q — qo'shib qo'ying"];
         if (schedule) warnings.push(...await scheduleChangeWarnings(client, group, schedule));
         return { group, salesChanges, warnings, ...(schedule ? { scheduleChange: { from: schedule.from, previous: schedule.previous, next: schedule.next } } : {}) };
     });
     setRevoke(revokeAfter);
+    if (startNotify) notifyGroupStart(startNotify).catch(e => console.warn('[group-start]', e.code || e.message));
     return out;
+}
+
+// v4: guruh boshlanish sanasi belgilansa / o'zgarsa — vaqtinchalik (Darsga yozildi) o'quvchilarga bot eslatmasi va guruh chatiga xabar
+async function notifyGroupStart(group) {
+    if (!String(process.env.TELEGRAM_BOT_TOKEN || '').trim()) return;
+    const tg = require('./telegramApi');
+    const [y, m, d] = group.startDate.split('-');
+    const text = `📅 ${group.name || 'Guruh'}: darslar ${Number(d)}.${m}.${y} kuni${group.timeStart ? ' soat ' + group.timeStart + ' da' : ''} boshlanadi. Kutib qolamiz!`;
+    const { rows } = await pool.query(`SELECT DISTINCT b.chat_id FROM study_group_members m JOIN bot_users b ON b.student_id = m.student_id
+        WHERE m.group_id = $1 AND m.status <> 'archived' AND b.kind = 'student' AND b.active AND NOT b.blocked`, [group.id]).catch(() => ({ rows: [] }));
+    for (const r of rows) { try { await tg.sendMessage(r.chat_id, text); } catch { /* */ } }
+    if (group.telegramChatId) { try { await tg.sendMessage(group.telegramChatId, text); } catch { /* */ } }
 }
 
 // Maosh tasdiqlangan oxirgi kun: guruhning study_payroll_months (oy oxirigacha) va guruh ustozlarining tasdiqlangan/
@@ -1298,6 +1312,19 @@ async function removeMemberInTx(client, groupId, memberId, { reason, note, date 
              WHERE id = $1 RETURNING *`,
             [memberId, end, JSON.stringify({ removal })]
         );
+        // v4: vaqtinchalik (Darsga yozildi) o'quvchi guruhdan chiqarilsa — lid avtomatik «Muvaffaqiyatsiz sotuv», sabab shu oynadagi
+        if (m.data?.temporary && m.data?.fromLeadId) {
+            const { rows: [ld] } = await client.query('SELECT id, language, extra_data FROM leads WHERE id = $1 AND deleted_at IS NULL', [m.data.fromLeadId]);
+            if (ld && !ld.extra_data?.activeStudentId) {
+                const why2 = `${why}${removal.note ? ' — ' + removal.note : ''}`;
+                await client.query('SAVEPOINT enroll_lead');
+                try {
+                    await require('../db').upsertLeadWithClient(client, { id: ld.id, status: 'muvaffaqiyatsiz-sotuv', cancelReason: why2, failedSaleReason: why2,
+                        enroll: { ...(ld.extra_data?.enroll || {}), removedAt: new Date().toISOString(), removedReason: why2 } }, ld.language, { actor: { name: actor }, requireVersion: false });
+                    await client.query('RELEASE SAVEPOINT enroll_lead');
+                } catch (e) { await client.query('ROLLBACK TO SAVEPOINT enroll_lead'); console.warn('[enroll] lead fail', e.code || e.message); }
+            }
+        }
         const others = await otherLiveMemberships(client, m.student_id, memberId);
         const studentPatch = others.length ? null
             : await applyStudentPatch(client, m.student_id, { extra: {

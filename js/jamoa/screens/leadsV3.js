@@ -28,9 +28,13 @@ const GROUPS = [
     { key: 'kutil', label: 'Yozildi', st: ['level-testga-yozildi', 'testga-yozildi'], c: '#B45309', i: ico('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>') },
     { key: 'keldi', label: 'Keldi', st: ['yonalish-tanlandi', 'test-topshirdi'], c: '#15803D', i: ico('<path d="M5 12.5l4.5 4.5L19 7"/>') },
     { key: 'kelmadi', label: 'Kelmadi', st: ['kelmadi', 'testga-kelmadi'], c: '#B91C1C', i: ico('<path d="M6 6l12 12M18 6L6 18"/>') }] },
+  // v4: «Darsga yozildi» — guruh davomatidan Keldi / Kelmadi / Kutilmoqda
+  { id: 'dars', label: 'Darsga yozildi', parts: [
+    { key: 'dkeldi', label: 'Keldi', st: ['sinov-darsida'], pred: it => ['present', 'late'].includes(it.enrollAtt), cnt: x => x.attYes || 0, c: '#15803D', i: ico('<path d="M5 12.5l4.5 4.5L19 7"/>') },
+    { key: 'dkelmadi', label: 'Kelmadi', st: ['sinov-darsida'], pred: it => ['absent', 'excused'].includes(it.enrollAtt), cnt: x => x.attNo || 0, c: '#B91C1C', i: ico('<path d="M6 6l12 12M18 6L6 18"/>') },
+    { key: 'dkut', label: 'Kutilmoqda', st: ['sinov-darsida'], pred: it => !it.enrollAtt, cnt: x => x.count - (x.attYes || 0) - (x.attNo || 0), c: '#B45309', i: ico('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>') }] },
   { id: 'qarorda', label: 'Qarorda', parts: [
-    { key: 'oyl', label: "O'ylayapti", st: ['qaror-jarayonida'], c: '#B45309', i: '' },
-    { key: 'sinov', label: 'Sinov', st: ['sinov-darsida'], c: '#27519F', i: '' }] },
+    { key: 'oyl', label: "O'ylayapti", st: ['qaror-jarayonida'], c: '#B45309', i: '' }] },
   { id: 'tolov', label: "To'lov", parts: [
     { key: 'qarz', label: 'Qarzdor', st: ['tolov-jarayonida', 'tolov-kutilyapti'], pred: it => !(it.paid > 0), c: '#B91C1C', i: '' },
     { key: 'qisman', label: 'Qisman', st: ['tolov-jarayonida'], pred: it => it.paid > 0, c: '#B45309', i: '' },
@@ -78,7 +82,7 @@ function display(cols) {
       const cs = p.st.map(s => cols.find(x => x.id === s)).filter(Boolean);
       if (!cs.length) return null;
       const items = cs.flatMap(x => x.items).filter(it => !p.pred || p.pred(it));
-      const count = cs.reduce((a, x) => a + (p.pred && x.id === 'tolov-jarayonida' ? (p.key === 'qisman' ? (x.paidCount || 0) : x.count - (x.paidCount || 0)) : x.count), 0);
+      const count = cs.reduce((a, x) => a + (p.cnt ? p.cnt(x) : p.pred && x.id === 'tolov-jarayonida' ? (p.key === 'qisman' ? (x.paidCount || 0) : x.count - (x.paidCount || 0)) : x.count), 0);
       return { ...p, items, count, cols: cs.map(x => x.id) };
     }).filter(Boolean);
     parts.forEach(p => p.cols.forEach(id => used.add(id)));
@@ -106,7 +110,7 @@ const shortName = n => { const p = String(n || '').split(/\s+/); return p[0] ? p
 
 function card(it) {
   const tel = String(it.phone || '').replace(/[^\d+]/g, '');
-  const sub = [isLead() ? (it.managerId ? shortName(mgrName(it.managerId)) : 'Biriktirilmagan') : '', it.source || ''].filter(Boolean).join(' · ');
+  const sub = [isLead() ? (it.managerId ? shortName(mgrName(it.managerId)) : 'Biriktirilmagan') : '', it.enrollGroup ? '🎓 ' + it.enrollGroup : '', it.source || ''].filter(Boolean).join(' · ');
   const d = days(it.statusChangedAt || it.updatedAt);
   const t2 = it.reminderAt ? remTag(it.reminderAt) : (ST.CANCEL_STATUSES?.includes(it.status) && it.cancelReason) ? tag(it.cancelReason, ['#991B1B', '#FEE2E2']) : d != null ? tag(d === 0 ? 'bugun' : `${d} kun bosqichda`, ['#1D3E7D', '#E6EDF9']) : '';
   const on = sel.has(it.id);
@@ -306,7 +310,7 @@ async function bulkStageSheet(items) {
 
 // ── Lid kartasi v3 (N3-Lid*): to'q hero, tez tugmalar, eslatma, Tarix / Ma'lumot / Yozuvlar, pastda «Bosqichni o'zgartirish».
 // Qo'ng'iroqdan qaytilganda natija oynasi o'zi ochiladi (Oldi / Olmadi / O'chiq → mavjud bosqich oynalari).
-const FLOW5 = [['yangi', 'Yangi'], ['aloqa', 'Urinilmoqda'], ['tashrif', 'Tashrif'], ['qarorda', 'Qarorda'], ['tolov', "To'lov"]];
+const FLOW5 = [['yangi', 'Yangi'], ['aloqa', 'Urinilmoqda'], ['tashrif', 'Tashrif'], ['dars', 'Dars'], ['qarorda', 'Qarorda'], ['tolov', "To'lov"]];
 const groupIdx = st => { if (st === 'yangi-lidlar') return 0; const g = groupOf(st); return g ? FLOW5.findIndex(x => x[0] === g.id) : -1; };
 const partLabel = st => { const g = groupOf(st); const p = g?.parts.find(x => x.st.includes(st)); return p ? p.label.toLowerCase() : ''; };
 const when = v => { const d = new Date(v); if (isNaN(d)) return ''; const now = new Date(); const y = new Date(now.getTime() - 864e5);
