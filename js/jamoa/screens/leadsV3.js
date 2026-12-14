@@ -49,7 +49,7 @@ const miniFlag = l => FLAG[l] ? FLAG[l].replace('width="28" height="19"', 'width
 
 // ── Holat (sessiya davomida saqlanadi) ───────────────────────────────────────
 const SK = 'jm_v3_leads';
-const S = (() => { try { return { g: 'yangi', sub: '', lang: '', sort: 'muhim', ...JSON.parse(sessionStorage.getItem(SK) || '{}') }; } catch { return { g: 'yangi', sub: '', lang: '', sort: 'muhim' }; } })();
+const S = (() => { try { return { g: 'yangi', sub: '', lang: '', sort: 'muhim', ...JSON.parse(sessionStorage.getItem(SK) || '{}'), sort: 'muhim' }; } catch { return { g: 'yangi', sub: '', lang: '', sort: 'muhim' }; } })();
 const save = () => sessionStorage.setItem(SK, JSON.stringify({ g: S.g, sub: S.sub, lang: S.lang, sort: S.sort }));
 const sel = new Set(); let selMode = false;
 const F_KEY = 'jm_v2_lead_filter'; // eski filtr sahifasi (#/leads/filter) bilan umumiy
@@ -149,7 +149,7 @@ export async function leadsV3() {
   const fmtN = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   const title = selMode ? `<div style="display:flex;align-items:center;gap:10px"><button type="button" class="g" data-selx aria-label="Tanlashni bekor qilish" style="width:44px;height:44px;border-radius:22px;border:0;display:flex;align-items:center;justify-content:center;color:#16233B">${svg('x', 20)}</button><h1 class="h" style="margin:0;flex:1;font-size:22px">${sel.size} ta tanlandi</h1><button type="button" data-selall style="height:44px;padding:0 14px;border:1.5px solid #27519F;border-radius:12px;background:#fff;color:#27519F;font-weight:700;font-size:13px">Hammasini tanlash</button></div>`
     : `<div style="display:flex;align-items:center;gap:8px"><div style="flex:1;min-width:0"><div style="font-size:13px;color:#4A5873">${isLead() ? 'Jamoa lidlari' : 'Mening lidlarim'} · ${fmtN(total)}</div><h1 class="h" style="margin:0;font-size:24px;color:#16233B">Lidlar</h1></div>
-      ${isLead() ? ib(IC.sel, 'Tanlash', 'data-selon', '', '#27519F') : ''}${ib(svg('search', 20), 'Qidirish', 'data-q', f.q ? '1' : '')}${ib(IC.sort, 'Saralash', 'data-sort')}${ib(svg('filter', 20), 'Filtr', 'data-flt', fCount ? String(fCount) : '')}</div>`;
+      ${isLead() ? ib(IC.sel, 'Tanlash', 'data-selon', '', '#27519F') : ''}${ib(svg('search', 20), 'Qidirish', 'data-q', f.q ? '1' : '')}${ib(svg('filter', 20), 'Filtr', 'data-flt', fCount ? String(fCount) : '')}</div>`;
   const stg = `<div data-pills style="display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px;-webkit-mask-image:linear-gradient(90deg,#000 82%,transparent);mask-image:linear-gradient(90deg,#000 82%,transparent)">
     ${isLead() && unassigned ? `<button type="button" data-g="unassigned" style="${chipS(S.g === 'unassigned')};${S.g === 'unassigned' ? '' : 'border-color:#B45309;color:#B45309;background:#FEF3C7'}">Biriktirilmagan <b style="margin-left:4px">${unassigned}</b></button>` : ''}
     ${cols.map(c => `<button type="button" data-g="${esc(c.id)}" style="${chipS(c.id === S.g)}">${esc(c.label)} <b style="margin-left:4px;opacity:.85">${c.count}</b></button>`).join('')}</div>`;
