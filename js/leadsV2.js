@@ -621,7 +621,7 @@
   ${tel ? iconBtn(`href="tel:+${tel}"`, 'phone', "Qo'ng'iroq", true) + iconBtn(`href="https://t.me/+${tel}" target="_blank" rel="noopener"`, 'tg', 'Telegram') : ''}${iconBtn('data-dsms', 'sms', 'SMS')}
   <button type="button" data-dclose class="v2-dr-ib" aria-label="Yopish" title="Yopish">${ico('x', 17)}</button></div>
 <div class="v2-dr-boxes">${[['Telefon', phone || '—'], ['Menejer', fullManagerName(it.managerId)], ['Tashrif', lead?.pmtTest?.testDate ? [dateLong(lead.pmtTest.testDate), lead.pmtTest.testTime].filter(Boolean).join(' · ') : '—']].map(([l, x]) => `<div><span>${esc(l)}</span><b>${esc(x)}</b></div>`).join('')}</div>
-${canStage() ? `<div class="v2-dr-stage"><select data-dstatus aria-label="Bosqich">${ST.pickFlow(it.language).map(sid => `<option value="${sid}" ${sid === colOf(it) ? 'selected' : ''}>${esc(ST.pickLabel(sid))}</option>`).join('')}${!ST.pickFlow(it.language).includes(colOf(it)) ? `<option value="" selected disabled>Boshqa: ${esc(it.status || '—')}</option>` : ''}</select>${next && next !== '—' ? `<span class="nx" title="Keyingi qadam">→ ${esc(next)}</span>` : ''}</div>` : `<div class="v2-dr-stage"><b>${esc(ST.STATUS_LABELS[it.status] || it.status || '—')}</b></div>`}
+${canStage() && lead && !lead.enroll?.studentId && !lead.activeStudentId ? `<div class="v2-dr-stage" style="margin-bottom:6px"><select data-dlang aria-label="Yo'nalish">${[['english', 'Ingliz tili'], ['german', 'Nemis tili'], ['korean', 'Koreys tili'], ['pmt', 'PMT']].map(([k, t]) => `<option value="${k}" ${k === it.language ? 'selected' : ''}>Yo'nalish: ${t}</option>`).join('')}</select></div>` : ''}${canStage() ? `<div class="v2-dr-stage"><select data-dstatus aria-label="Bosqich">${ST.pickFlow(it.language).map(sid => `<option value="${sid}" ${sid === colOf(it) ? 'selected' : ''}>${esc(ST.pickLabel(sid))}</option>`).join('')}${!ST.pickFlow(it.language).includes(colOf(it)) ? `<option value="" selected disabled>Boshqa: ${esc(it.status || '—')}</option>` : ''}</select>${next && next !== '—' ? `<span class="nx" title="Keyingi qadam">→ ${esc(next)}</span>` : ''}</div>` : `<div class="v2-dr-stage"><b>${esc(ST.STATUS_LABELS[it.status] || it.status || '—')}</b></div>`}
 <div class="v2-dr-tabs" role="tablist"><button type="button" role="tab" data-dtab="notes" aria-selected="${DTAB !== 'info'}" class="${DTAB !== 'info' ? 'on' : ''}">Izohlar · ${(lead?.comments || []).filter(c => ['manual', 'comment'].includes(String(c.type || 'manual'))).length}</button><button type="button" role="tab" data-dtab="info" aria-selected="${DTAB === 'info'}" class="${DTAB === 'info' ? 'on' : ''}">Ma'lumot</button></div>
 ${DTAB === 'info' ? `<div class="v2-dr-tl v2-dr-info">${lead ? infoHtml(lead, it) : '<div class="v2-tl-empty">Yuklanmoqda…</div>'}</div>` : `<div data-dtl class="v2-dr-tl">${lead ? timelineHtml(lead, it) : '<div class="v2-tl-empty">Yuklanmoqda…</div>'}</div>`}
 ${canStage() ? `<label class="v2-dr-input"><input data-dcomment placeholder="Izoh yozing va Enter bosing…" aria-label="Izoh" maxlength="1000"></label>` : ''}
@@ -668,7 +668,14 @@ ${window.MavrEnroll && lead ? window.MavrEnroll.block(lead) : ''}<div class="v2-
                 catch (err) { window.showMiniToast?.(err.message); }
             }
         });
-        el.addEventListener('change', e => {
+        el.addEventListener('change', async e => {
+            const ls = e.target.closest?.('[data-dlang]');
+            if (ls && lead && ls.value !== it.language) {
+                const nl = ls.value; ls.disabled = true;
+                try { await api(`/api/leads/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ language: nl, lead: { ...lead, language: nl } }) }); closeDrawer(); window.showMiniToast?.("Yo'nalish o'zgartirildi"); refresh(); }
+                catch (err) { window.showMiniToast?.(err.message || 'Saqlanmadi'); ls.disabled = false; ls.value = it.language; }
+                return;
+            }
             const sel = e.target.closest?.('[data-dstatus]');
             if (sel && sel.value) { closeDrawer(); moveToStatus(id, sel.value); }
         });
