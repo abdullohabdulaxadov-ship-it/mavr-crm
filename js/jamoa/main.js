@@ -233,7 +233,12 @@ async function render() {
     else if (path === navStack[navStack.length - 2]) { navStack.pop(); y = scrollMem[path] || 0; }
     else { navStack.push(path); if (navStack.length > 30) navStack.shift(); }
     window.scrollTo(0, 0);
-    app.querySelectorAll('[data-back]').forEach(b => b.onclick = () => { if (history.length > 1) history.back(); else go('/', true); });
+    app.querySelectorAll('[data-back]').forEach(b => b.onclick = () => {
+      // Orqaga: tarix bo'lsa ortga; 350 ms ichida sahifa o'zgarmasa (tarix yo'q / o'sha sahifa) — bosh sahifaga (2026-12-14)
+      const before = location.hash;
+      if (history.length > 1) history.back();
+      setTimeout(() => { if (location.hash === before) go('/', true); }, 350);
+    });
     res.mount?.(app);
     if (y) window.scrollTo(0, Math.min(y, document.documentElement.scrollHeight));
   } catch (e) {
