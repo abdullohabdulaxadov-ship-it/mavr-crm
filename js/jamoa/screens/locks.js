@@ -58,12 +58,25 @@ route('/locks', async () => {
   return { nobar: true, html, mount(el) {
     el.querySelectorAll('[data-unlock]').forEach(b => b.onclick = async () => {
       const [userId, type, minutes] = b.dataset.unlock.split('|');
-      el.querySelectorAll('[data-unlock]').forEach(x => { x.disabled = true; });
+      const box = b.closest('.card') || b.parentElement.parentElement;
+      const mine = box.querySelectorAll('[data-unlock]');
+      const label = b.textContent;
+      mine.forEach(x => { x.disabled = true; });
+      b.textContent = '…';
       try {
         const r = await api('/api/locks/unlock', { method: 'POST', body: { userId, type, minutes: minutes === 'day' ? 'day' : Number(minutes) } });
         toast(`${r.user?.name || 'Xodim'}: qulf ${minutes === 'day' ? 'bugun kun oxirigacha' : minutes + ' daqiqaga'} ochildi · bugun ${r.usedToday}/${r.limit}`);
-      } catch (e) { toast(e.message || 'Ochib bo‘lmadi', true); }
-      reload();
+        // Darhol shu kartani yangilash (serverdan qayta yuklashni kutmasdan)
+        const blk = b.parentElement.parentElement;
+        const pills = blk.firstElementChild;
+        pills.querySelector('[data-left]')?.remove();
+        const until = r.unlock?.until;
+        if (until) pills.insertAdjacentHTML('beforeend', `<span class="pill" data-left="${esc(until)}" style="color:${C.ok};background:${T.ok}">Ochiq · ${left(until)} qoldi</span>`);
+        const cnt = [...box.querySelectorAll('.pill')].find(x => /^bugun \d+\/\d+$/.test(x.textContent.trim()));
+        if (cnt) cnt.textContent = `bugun ${r.usedToday}/${r.limit}`;
+        b.textContent = label;
+        mine.forEach(x => { x.disabled = !r.leftToday; x.className = x.className.replace(/\bp\b/, 's'); });
+      } catch (e) { toast(e.message || 'Ochib bo‘lmadi', true); b.textContent = label; mine.forEach(x => { x.disabled = false; }); }
     });
     clearInterval(clock);
     clock = setInterval(() => {
