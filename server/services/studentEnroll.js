@@ -223,7 +223,54 @@ function createService({ pool, groups, upsertLeadWithClient, appLoginAuto = null
         return { ok: true, groupId: toGroupId, groupName: toName, memberId: r?.member?.id };
     }
 
-    return { enroll, confirm, activate, activateMember, transfer };
+    // Darsga yozish oynasi uchun guruhlar (batafsil): vaqt, xona, ustoz, o'tilgan darslar, oy, o'quvchilar va ularning menejerlari
+    async function groupOptions(query = {}, user) {
+        if (!user) throw fail('Avtorizatsiya talab qilinadi', 401);
+        if (!ENROLL_ROLES.has(user.role)) throw fail('Ruxsat yo‘q', 403);
+        await groups.ensureStudyTables?.();
+        const today = groups.todayTashkent();
+        const [{ rows: gs }, settings, { rows: emps }] = await Promise.all([
+            pool.query(`SELECT * FROM study_groups WHERE deleted_at IS NULL`),
+            groups.getSettings ? groups.getSettings() : Promise.resolve({ rooms: [] }),
+            pool.query(`SELECT id, name, avatar FROM hr_employees`).catch(() => ({ rows: [] })),
+        ]);
+        const empName = id => emps.find(e => e.id === id)?.name || '';
+        const empAva = id => emps.find(e => e.id === id)?.avatar || '';
+        const { rows: mem } = await pool.query(`SELECT m.group_id, m.data->>'temporary' AS temp, s.name,
+                COALESCE(sm.name, hm.name, '') AS manager
+            FROM study_group_members m JOIN students s ON s.id = m.student_id
+            LEFT JOIN leads l ON l.id = s.extra_data->'leadRef'->>'id' AND l.deleted_at IS NULL
+            LEFT JOIN sales_managers sm ON sm.id = COALESCE(l.manager_id, NULLIF(s.extra_data->>'managerId', ''))
+            LEFT JOIN hr_employees hm ON hm.id = COALESCE(l.manager_id, NULLIF(s.extra_data->>'managerId', ''))
+            WHERE m.status <> 'archived'`).catch(() => ({ rows: [] }));
+        const toMin = t => Number(String(t).slice(0, 2)) * 60 + Number(String(t).slice(3, 5));
+        const hhmm = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+        const out = [];
+        for (const r of gs) {
+            const g = groups.rowToGroup ? groups.rowToGroup(r) : { ...(r.data || {}), id: r.id };
+            if (g.status === 'finished' || g.archived) continue;
+            const room = (settings.rooms || []).find(x => x.id === g.roomId);
+            const dur = Number(g.duration) || 90;
+            let lessonsDone = 0;
+            if (g.startDate && g.startDate <= today) {
+                for (let mth = g.startDate.slice(0, 7); mth <= today.slice(0, 7);) {
+                    lessonsDone += groups.lessonDates(g, mth).filter(d => d <= today).length;
+                    const [y, mo] = mth.split('-').map(Number); mth = mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`;
+                }
+            }
+            const months = g.startDate && g.startDate <= today ? Math.max(0, Math.floor((Date.parse(today) - Date.parse(g.startDate)) / (30.44 * 864e5))) : 0;
+            const ms = mem.filter(x => x.group_id === g.id);
+            out.push({ id: g.id, name: g.name || '', status: g.status, salesLang: g.salesLang || '', days: g.days || '', weekdays: g.weekdays || [],
+                timeStart: g.timeStart || '', timeEnd: g.timeStart ? hhmm(toMin(g.timeStart) + dur) : '', room: room?.name || '', capacity: room?.capacity || null,
+                teacher: empName(g.teacherId), teacherAvatar: empAva(g.teacherId), startDate: g.startDate || '',
+                daysToStart: g.startDate && g.startDate > today ? Math.round((Date.parse(g.startDate) - Date.parse(today)) / 864e5) : null,
+                lessonsDone, months, count: ms.length, tempCount: ms.filter(x => x.temp === 'true').length,
+                members: ms.map(x => ({ name: x.name, manager: x.manager, temporary: x.temp === 'true' })).sort((a, b) => String(a.name).localeCompare(String(b.name))) });
+        }
+        return { groups: out, today };
+    }
+
+    return { enroll, confirm, activate, activateMember, transfer, groupOptions };
 }
 
 module.exports = { createService, CATS };

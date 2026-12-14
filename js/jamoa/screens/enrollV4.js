@@ -15,17 +15,40 @@ const head = (t, s) => `<div><h3 style="margin:0;font-size:21px">${esc(t)}</h3><
 const foot = ok => `<div style="display:flex;gap:10px"><button type="button" data-x style="flex:1;height:48px;border:0;border-radius:15px;background:#fff;font-weight:700;font-size:14px;color:#16233B">Bekor qilish</button><button type="button" data-ok style="flex:1.4;height:48px;border:0;border-radius:15px;background:#27519F;color:#fff;font-weight:700;font-size:14px">${ok}</button></div>`;
 
 const nameLang = n => /^PMT/i.test(n) ? 'pmt' : /^D\s*\d/i.test(n) ? 'german' : /^K\s*\d/i.test(n) ? 'korean' : /^A\s*-?\d/i.test(n) ? 'english' : '';
+const WDN = ['', 'Du', 'Se', 'Chor', 'Pay', 'Ju', 'Sha', 'Ya'];
+const daysTxt = g => g.days === 'toq' || (g.weekdays || []).join() === '1,3,5' ? 'Toq · Du-Chor-Ju' : g.days === 'juft' || (g.weekdays || []).join() === '2,4,6' ? 'Juft · Se-Pay-Sha' : (g.weekdays || []).map(d => WDN[d]).join('-');
+const avaSrc = a => a && /^\/?images\//.test(a) ? (a.startsWith('/') ? a : '/' + a) : '';
+// Guruh kartasi (Darsga yozish / O'tkazish): vaqt, xona, ustoz, boshlanish yoki o'tilgan darslar, o'quvchilar ro'yxati (menejeri bilan)
+export function richCard(g, { on = false, cur = false, open = false } = {}) {
+  const up = g.status === 'upcoming';
+  const meta = [daysTxt(g), g.timeStart ? `${g.timeStart}–${g.timeEnd}` : '', g.room].filter(Boolean).join(' · ');
+  const info = up ? (g.startDate ? `Boshlanish: <b>${dm(g.startDate)}</b>${g.daysToStart != null ? ` · ${g.daysToStart} kun qoldi` : ''}` : 'Boshlanish sanasi belgilanmagan')
+    : `<b>${g.lessonsDone}</b> dars o'tildi · ${g.months ? g.months + ' oy' : '1 oydan kam'}${g.startDate ? ` · ${dm(g.startDate)} dan` : ''}`;
+  const av = avaSrc(g.teacherAvatar);
+  return `<div style="border-radius:15px;${cur ? 'opacity:.55;' : ''}${on ? 'border:2px solid #27519F;background:#E6EEFB' : 'border:1px solid rgba(22,35,59,.1);background:#fff'}">
+    <button type="button" ${cur ? 'disabled' : `data-g="${esc(g.id)}"`} style="display:flex;align-items:flex-start;gap:10px;width:100%;text-align:left;border:0;background:none;padding:11px 12px 6px;font-family:inherit;color:#16233B">
+      <span style="width:20px;height:20px;margin-top:2px;border-radius:50%;box-sizing:border-box;flex-shrink:0;border:${on ? '6px solid #27519F' : '2px solid #C7D3EA'}"></span>
+      <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px">
+        <span style="display:flex;align-items:center;gap:6px"><b style="font-size:15px">${esc(g.name)}</b>${cur ? '<span style="font-size:10px;font-weight:800;color:#4A5873">HOZIRGI</span>' : ''}<span style="flex:1"></span><span style="font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px;white-space:nowrap;${up ? 'color:#B54708;background:#FEF0C7' : 'color:#15803D;background:#DCF5E5'}">${g.count}${g.capacity ? '/' + g.capacity : ''} kishi</span></span>
+        <span style="font-size:12px;color:#33415C;font-weight:600">${esc(meta)}</span>
+        ${g.teacher ? `<span style="display:flex;align-items:center;gap:6px;font-size:12px;color:#33415C">${av ? `<img src="${esc(av)}" alt="" style="width:20px;height:20px;border-radius:50%;object-fit:cover">` : ''}${esc(g.teacher)}</span>` : ''}
+        <span style="font-size:12px;color:#4A5873">${info}${g.tempCount ? ` · <span style="color:#B54708">${g.tempCount} vaqtinchalik</span>` : ''}</span>
+      </span></button>
+    ${g.members?.length ? `<button type="button" data-mem="${esc(g.id)}" style="border:0;background:none;padding:0 12px 9px 42px;font:700 12px Inter,system-ui,sans-serif;color:#27519F">O'quvchilar (${g.members.length}) ${open ? '▴' : '▾'}</button>
+      ${open ? `<div style="padding:0 12px 10px 42px;display:flex;flex-direction:column;gap:3px">${g.members.map(m => `<div style="display:flex;gap:8px;font-size:12px;color:#16233B"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(m.name)}${m.temporary ? ' <span style="color:#B54708;font-weight:700">· vaqt.</span>' : ''}</span><span style="color:#4A5873;white-space:nowrap">${esc(m.manager || '—')}</span></div>`).join('')}</div>` : ''}` : ''}</div>`;
+}
+async function groupData() { return api('/api/students/enroll/groups'); }
+
 function langOk(g, lang) { const s = g.salesLang || nameLang(String(g.name || '').trim()); return !s ? lang !== 'pmt' : s === lang; }
 
 export async function enrollSheet(l) {
-  let gl; try { gl = await groupsList(true); } catch (e) { return toast(e.message, true); }
+  let gl; try { gl = await groupData(); } catch (e) { return toast(e.message, true); }
   const lang = l.language || 'english';
-  const all = (gl.groups || gl || []).filter(g => g.status !== 'finished' && langOk(g, lang));
+  const all = (gl.groups || []).filter(g => g.status !== 'finished' && langOk(g, lang));
   const opening = all.filter(g => g.status === 'upcoming'), live = all.filter(g => g.status === 'active');
-  const st = { tab: opening.length ? 'o' : 'm', gid: '', cat: l.twoSixCategory === '2+6' || /2\+6/.test(l.twoSixCategory || '') ? '2+6' : '', reg: null, regAt: iso(new Date()), sms: true };
+  const st = { open: '', tab: opening.length ? 'o' : 'm', gid: '', cat: l.twoSixCategory === '2+6' || /2\+6/.test(l.twoSixCategory || '') ? '2+6' : '', reg: null, regAt: iso(new Date()), sms: true };
   const list = () => st.tab === 'o' ? opening : st.tab === 'm' ? live : all;
-  const gcard = g => { const on = st.gid === g.id; const n = (g.counts?.active || 0) + (g.counts?.frozen || 0);
-    return `<button type="button" data-g="${esc(g.id)}" style="display:flex;align-items:center;gap:10px;width:100%;text-align:left;border-radius:15px;padding:10px 12px;font-family:inherit;color:#16233B;${on ? 'border:2px solid #27519F;background:#E6EEFB' : 'border:1px solid rgba(22,35,59,.1);background:#fff'}"><span style="width:20px;height:20px;border-radius:50%;box-sizing:border-box;flex-shrink:0;border:${on ? '6px solid #27519F' : '2px solid #C7D3EA'}"></span><span style="flex:1;min-width:0"><b style="font-size:14.5px">${esc(g.name || '—')}</b><div style="font-size:11.5px;color:#4A5873">${esc([daysLabel(g), g.timeStart, staffName(g.teacherId).split(' ')[0], g.status === 'upcoming' && g.startDate ? dm(g.startDate) : ''].filter(Boolean).join(' · '))}</div></span><span style="font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px;white-space:nowrap;${g.status === 'upcoming' ? 'color:#B54708;background:#FEF0C7' : 'color:#1D3E7D;background:#E6EEFB'}">${n} kishi</span></button>`; };
+  const gcard = g => richCard(g, { on: st.gid === g.id, open: st.open === g.id });
   const body = () => `${head('Darsga yozish', `${l.name || ''} · ${({ english: 'Ingliz tili', german: 'Nemis tili', korean: 'Koreys tili', pmt: 'PMT' })[lang] || lang}`)}
     <div style="display:flex;padding:4px;border-radius:14px;background:rgba(22,35,59,.06);gap:4px">${[['o', `Ochilayotgan · ${opening.length}`], ['m', `Mavjud · ${live.length}`], ['h', 'Hammasi']].map(([k, t]) => `<button type="button" data-tab="${k}" style="${segS(st.tab === k)}">${t}</button>`).join('')}</div>
     <div style="display:flex;flex-direction:column;gap:8px">${list().map(gcard).join('') || `<div style="font-size:13px;color:#4A5873;padding:10px 0;text-align:center">Bu bo'limda guruh yo'q</div>`}</div>
@@ -42,6 +65,7 @@ export async function enrollSheet(l) {
       s.querySelector('[data-x]').onclick = close;
       s.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { st.tab = b.dataset.tab; paint(); });
       s.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { st.gid = b.dataset.g; paint(); });
+      s.querySelectorAll('[data-mem]').forEach(b => b.onclick = () => { st.open = st.open === b.dataset.mem ? '' : b.dataset.mem; paint(); });
       s.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { st.cat = b.dataset.cat; paint(); });
       s.querySelectorAll('[data-reg]').forEach(b => b.onclick = () => { st.reg = b.dataset.reg === '1'; paint(); });
       const ra = s.querySelector('[data-regat]'); if (ra) ra.onchange = () => { st.regAt = ra.value; };
@@ -65,14 +89,13 @@ export async function enrollSheet(l) {
 
 export async function transferSheet(l) {
   const en = l.enroll || {};
-  let gl; try { gl = await groupsList(true); } catch (e) { return toast(e.message, true); }
+  let gl; try { gl = await groupData(); } catch (e) { return toast(e.message, true); }
   const lang = l.language || 'english';
-  const all = (gl.groups || gl || []).filter(g => g.status !== 'finished' && langOk(g, lang));
+  const all = (gl.groups || []).filter(g => g.status !== 'finished' && langOk(g, lang));
   const opening = all.filter(g => g.status === 'upcoming'), live = all.filter(g => g.status === 'active');
-  const st = { tab: opening.length ? 'o' : 'm', gid: '', date: iso(new Date()) };
+  const st = { open: '', tab: opening.length ? 'o' : 'm', gid: '', date: iso(new Date()) };
   const list = () => st.tab === 'o' ? opening : st.tab === 'm' ? live : all;
-  const gcard = g => { const cur = g.id === en.groupId; const on = st.gid === g.id; const n = (g.counts?.active || 0) + (g.counts?.frozen || 0);
-    return `<button type="button" ${cur ? 'disabled' : `data-g="${esc(g.id)}"`} style="display:flex;align-items:center;gap:10px;width:100%;text-align:left;border-radius:15px;padding:10px 12px;font-family:inherit;color:#16233B;${cur ? 'opacity:.5;' : ''}${on ? 'border:2px solid #27519F;background:#E6EEFB' : 'border:1px solid rgba(22,35,59,.1);background:#fff'}"><span style="width:20px;height:20px;border-radius:50%;box-sizing:border-box;flex-shrink:0;border:${on ? '6px solid #27519F' : '2px solid #C7D3EA'}"></span><span style="flex:1;min-width:0"><b style="font-size:14.5px">${esc(g.name || '—')}</b>${cur ? ' <span style="font-size:10px;font-weight:800;color:#4A5873">HOZIRGI</span>' : ''}<div style="font-size:11.5px;color:#4A5873">${esc([daysLabel(g), g.timeStart, staffName(g.teacherId).split(' ')[0], g.status === 'upcoming' && g.startDate ? dm(g.startDate) : ''].filter(Boolean).join(' · '))}</div></span><span style="font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px;white-space:nowrap;color:#B54708;background:#FEF0C7">${n} kishi</span></button>`; };
+  const gcard = g => richCard(g, { on: st.gid === g.id, cur: g.id === en.groupId, open: st.open === g.id });
   const body = () => `${head("Boshqa guruhga o'tkazish", `${l.name || ''} · hozir ${en.groupName || ''} · vaqtinchalik`)}
     <div style="display:flex;padding:4px;border-radius:14px;background:rgba(22,35,59,.06);gap:4px">${[['o', `Ochilayotgan · ${opening.length}`], ['m', `Mavjud · ${live.length}`], ['h', 'Hammasi']].map(([k, t]) => `<button type="button" data-tab="${k}" style="${segS(st.tab === k)}">${t}</button>`).join('')}</div>
     <div style="display:flex;flex-direction:column;gap:8px">${list().map(gcard).join('') || `<div style="font-size:13px;color:#4A5873;padding:10px 0;text-align:center">Bu bo'limda guruh yo'q</div>`}</div>
@@ -86,6 +109,7 @@ export async function transferSheet(l) {
       s.querySelector('[data-x]').onclick = close;
       s.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { st.tab = b.dataset.tab; paint(); });
       s.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { st.gid = b.dataset.g; paint(); });
+      s.querySelectorAll('[data-mem]').forEach(b => b.onclick = () => { st.open = st.open === b.dataset.mem ? '' : b.dataset.mem; paint(); });
       const d = s.querySelector('[data-d]'); if (d) d.onchange = () => { st.date = d.value; };
       s.querySelector('[data-ok]').onclick = async ev => {
         if (!st.gid) return toast('Guruhni tanlang', true);

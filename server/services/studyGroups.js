@@ -3052,7 +3052,7 @@ async function setTelegramLinksReport(map, client = pool, opts = {}) {
     return out;
 }
 
-module.exports = { repriceMember,
+module.exports = { repriceMember, rowToGroup, groupStatus,
     canLinkTelegramChat,
     setGroupSlot,
     V2_ROOM_NUMBERS, ROOM_CAPACITY, LESSON_SLOTS, TELEGRAM_LINK_RE, migrateRoomsV2, setTelegramLinks, setTelegramLinksReport, telegramNameKey,
