@@ -40254,6 +40254,8 @@ function openGroupMemberMenu(anchor, memberId) {
         });
     }
     const items = [];
+    // v4: lid orqali «Darsga yozildi» — vaqtinchalik o'quvchi → Faollashtirish
+    if (groupMemberCanAct() && member.data?.temporary) items.push(['activate', '✅ Faollashtirish']);
     if (groupMemberCanAct()) items.push(['pay', "💳 To'lov qabul qilish"]);
     items.push(['history', "📒 To'lovlar tarixi"]);
     if (groupMemberCanAct()) {
@@ -40267,6 +40269,7 @@ function openGroupMemberMenu(anchor, memberId) {
     items.push(['tasks', '⏰ Eslatmalar']);
     if (groupMemberCanAct()) items.push(['remove', '🗑 Guruhdan olib tashlash', true]);
     openGroupPopover(anchor, items).then(key => {
+        if (key === 'activate') { apiFetch(`/api/students/enroll/activate-member/${encodeURIComponent(member.id)}`, { method: 'POST', body: '{}' }).then(() => { showMiniToast(`${member.name}: faollashtirildi`); refreshGroupDetail(); }).catch(e => showMiniToast(e.message || 'Faollashtirilmadi')); return; }
         if (key === 'pay') window.StudentCash?.open ? window.StudentCash.open(member.studentId, anchor)
             : showMiniToast('Yangi kassa oynasi mavjud emas. To‘lov qabul qilinmadi.', 4000);
         if (key === 'history') openGroupPaymentModal(member);

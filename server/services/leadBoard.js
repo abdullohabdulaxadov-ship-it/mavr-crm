@@ -238,6 +238,7 @@ function slimRow(r) {
         // Jamoa App v3: eng yaqin ochiq eslatma (izohdagi reminderAt) va bosqichga o'tgan vaqt
         reminderAt: (Array.isArray(comments) ? comments : []).filter(c => c && c.reminderAt && !c.done && !c.reminderDone).map(c => c.reminderAt).sort().pop() || '',
         statusChangedAt: r.status_changed_at || '',
+        ...(r.enroll_group ? { enrollGroup: r.enroll_group, enrollAtt: r.enroll_att || '' } : {}),
     };
 }
 
@@ -306,7 +307,9 @@ async function statusBoard(pool, user, query = {}) {
     const colSql = statusColumnSql(course);
     const whereSql = where.join(' AND ');
     const countsP = pool.query(`SELECT ${colSql} AS col, COUNT(*)::int AS n,
-            COUNT(*) FILTER (WHERE COALESCE(NULLIF(regexp_replace(COALESCE(extra_data->'paymentSurvey'->>'paidAmount', ''), '[^0-9]', '', 'g'), '')::numeric, 0) > 0)::int AS paid
+            COUNT(*) FILTER (WHERE COALESCE(NULLIF(regexp_replace(COALESCE(extra_data->'paymentSurvey'->>'paidAmount', ''), '[^0-9]', '', 'g'), '')::numeric, 0) > 0)::int AS paid,
+            COUNT(*) FILTER (WHERE status = 'sinov-darsida' AND (SELECT a.status FROM study_attendance a WHERE a.student_id = leads.extra_data->'enroll'->>'studentId' AND a.status <> '' ORDER BY a.date DESC LIMIT 1) IN ('present', 'late'))::int AS att_yes,
+            COUNT(*) FILTER (WHERE status = 'sinov-darsida' AND (SELECT a.status FROM study_attendance a WHERE a.student_id = leads.extra_data->'enroll'->>'studentId' AND a.status <> '' ORDER BY a.date DESC LIMIT 1) IN ('absent', 'excused'))::int AS att_no
         FROM leads WHERE ${whereSql} GROUP BY 1`, params);
     const n = params.length;
     const itemsP = pool.query(`SELECT * FROM (
@@ -316,6 +319,7 @@ async function statusBoard(pool, user, query = {}) {
                             NULLIF(extra_data->'pmtInfo'->>'schoolName', ''), NULLIF(extra_data->'schoolInfo'->>'name', ''),
                             NULLIF(extra_data->'pmtInfo'->>'school', ''), NULLIF(extra_data->>'school', '')) AS school_name,
                    NULLIF(extra_data->>'program', '') AS program, NULLIF(extra_data->>'twoSixStatus', '') AS two_six, NULLIF(extra_data->'englishDirection'->>'direction', '') AS direction, NULLIF(extra_data->'paymentSurvey'->>'paidAmount', '') AS paid_amount, NULLIF(extra_data->>'statusChangedAt', '') AS status_changed_at,
+                   CASE WHEN status = 'sinov-darsida' THEN (SELECT a.status FROM study_attendance a WHERE a.student_id = leads.extra_data->'enroll'->>'studentId' AND a.status <> '' ORDER BY a.date DESC LIMIT 1) END AS enroll_att, NULLIF(extra_data->'enroll'->>'groupName', '') AS enroll_group,
                    ROW_NUMBER() OVER (PARTITION BY ${colSql} ORDER BY created_at DESC, id) AS rn
             FROM leads WHERE ${whereSql} AND ${colSql} = ANY($${n + 1})
         ) t WHERE rn > $${n + 2} AND rn <= $${n + 3} ORDER BY col, rn`, [...params, wanted, offset, offset + limit]);
@@ -328,6 +332,7 @@ async function statusBoard(pool, user, query = {}) {
     const showPhone = Boolean(ROLE_MENU.can(scope.key, 'leads.phone'));
     const countBy = Object.fromEntries(counts.rows.map(r => [r.col, r.n]));
     const paidBy = Object.fromEntries(counts.rows.map(r => [r.col, r.paid || 0]));
+    const attBy = Object.fromEntries(counts.rows.map(r => [r.col, { yes: r.att_yes || 0, no: r.att_no || 0 }]));
     const byCol = {};
     items.rows.forEach(r => {
         const item = slimRow(r);
@@ -337,7 +342,7 @@ async function statusBoard(pool, user, query = {}) {
     const columns = cols.filter(c => wanted.includes(c.id))
         // «Boshqa» faqat unda lid bo'lsa ko'rsatiladi
         .filter(c => c.id !== STAGES.OTHER_COLUMN || countBy[c.id] || query.col === c.id)
-        .map(c => ({ id: c.id, label: c.label, count: countBy[c.id] || 0, paidCount: paidBy[c.id] || 0, offset, items: byCol[c.id] || [] }));
+        .map(c => ({ id: c.id, label: c.label, count: countBy[c.id] || 0, paidCount: paidBy[c.id] || 0, ...(c.id === 'sinov-darsida' ? { attYes: attBy[c.id]?.yes || 0, attNo: attBy[c.id]?.no || 0 } : {}), offset, items: byCol[c.id] || [] }));
     return {
         group: 'status', course, columns,
         total: Object.values(countBy).reduce((a, b) => a + b, 0),

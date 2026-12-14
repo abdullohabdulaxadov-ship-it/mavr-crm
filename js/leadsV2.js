@@ -356,10 +356,13 @@
             { key: 'qarz', status: 'tolov-jarayonida', also: ['tolov-kutilyapti'], pred: it => !(it.paid > 0), cnt: c => c.count - (c.paidCount || 0), title: "Qarzdor (hali to'lamagan)", btn: 'Qarzdor', icon: '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5h.01"/></svg>', cls: 'bad' },
             { key: 'qisman', status: 'tolov-jarayonida', pred: it => it.paid > 0, cnt: c => c.paidCount || 0, title: "Qisman to'lov", btn: "Qisman to'lov", icon: '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>', cls: 'wait' },
             { key: 'toliq', status: 'tolov-yopildi', title: "To'liq to'lov", btn: "To'liq to'lov", icon: ICO.ok, cls: 'ok' }] },
-        // «Qarorda»: o'ylayotganlar (Qaror jarayonida) + darsga kelib ko'rayotganlar (Sinov darsida)
+        // v4: «Darsga yozildi» — vaqtinchalik o'quvchilar, guruh davomatidan Keldi / Kelmadi / Kutilmoqda
+        { id: 'dars', label: 'Darsga yozildi', ask: 'darsga yozildi', parts: [
+            { key: 'dkeldi', status: 'sinov-darsida', pred: it => ['present', 'late'].includes(it.enrollAtt), cnt: c => c.attYes || 0, title: 'Darsga keldi', btn: '✅ Keldi', icon: ICO.ok, cls: 'ok' },
+            { key: 'dkelmadi', status: 'sinov-darsida', pred: it => ['absent', 'excused'].includes(it.enrollAtt), cnt: c => c.attNo || 0, title: 'Darsga kelmadi', btn: '❌ Kelmadi', icon: ICO.no, cls: 'bad' },
+            { key: 'dkut', status: 'sinov-darsida', pred: it => !it.enrollAtt, cnt: c => c.count - (c.attYes || 0) - (c.attNo || 0), title: 'Dars hali boshlanmagan / belgilanmagan', btn: '🎓 Darsga yozildi', icon: ICO.ok, cls: 'ok' }] },
         { id: 'qarorda', label: 'Qarorda', ask: 'qarorda', parts: [
-            { key: 'oyl', status: 'qaror-jarayonida', title: "O'ylayotganlar", btn: "🤔 O'ylab ko'ryapti", icon: '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/></svg>', cls: 'wait' },
-            { key: 'sinov', status: 'sinov-darsida', title: "Darsga kelib ko'rayotganlar (sinov darsi)", btn: '🎓 Sinov darsiga kelyapti', icon: '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/></svg>', cls: 'ok' }] },
+            { key: 'oyl', status: 'qaror-jarayonida', title: "O'ylayotganlar", btn: "🤔 O'ylab ko'ryapti", icon: '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/></svg>', cls: 'wait' },] },
     ];
     S.sub = S.sub || {};
     const partStatuses = p => [p.status, ...(p.also || [])];
