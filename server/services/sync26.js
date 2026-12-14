@@ -1237,6 +1237,22 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                         await client.query(`INSERT INTO lead_audit (lead_id, action, actor_id, actor_name, snapshot) VALUES ($1,'update',$2,$3,$4)`,
                             [lead.id, String(actorId), actorName, JSON.stringify({ source: 'sync26', field: 'paymentClosedSurvey', before: { paymentClosedSurvey: prev?.s || null }, after: { paymentClosedSurvey: survey, closedDate: last } })]);
                     }
+                    // v4: «Darsga yozildi» vaqtinchalik o'quvchi — jadvalda to'lov bor → avtomatik faollashtirish
+                    if (paid > 0) {
+                        const { rows: [mm] } = await client.query(`SELECT id, data FROM study_group_members WHERE id = $1`, [member.id]);
+                        if (mm?.data?.temporary) {
+                            const firstPay = counted.map(x => x.date).sort()[0] || T;
+                            const hist = Array.isArray(mm.data.trialHistory) ? mm.data.trialHistory : [];
+                            const open = hist.length && !hist[hist.length - 1].endedAt;
+                            const endAt = cur.extra_data?.enroll?.confirmedAt || firstPay;
+                            const next = open ? hist.map((f, i) => i === hist.length - 1 ? { ...f, endedAt: endAt < f.from ? f.from : endAt, endedBy: actorName } : f) : hist;
+                            await client.query(`UPDATE study_group_members SET data = (data - 'temporary') || $2::jsonb, updated_at = now() WHERE id = $1`,
+                                [mm.id, JSON.stringify({ trialHistory: next, trial: null, activatedAt: new Date().toISOString(), activatedBy: actorName })]);
+                            await client.query(`UPDATE students SET extra_data = (COALESCE(extra_data,'{}'::jsonb) - 'temporary') || '{"status":"active"}'::jsonb WHERE id = $1`, [student.id]);
+                            await client.query(`UPDATE leads SET extra_data = jsonb_set(extra_data, '{enroll,activatedAt}', to_jsonb($2::text), true) WHERE id = $1 AND extra_data ? 'enroll'`, [lead.id, new Date().toISOString()]);
+                            out.actions.push("vaqtinchalik o'quvchi faollashtirildi (2+6 to'lov)");
+                        }
+                    }
                     R.changes.leadStage++; out.actions.push(paid > 0 ? "lid: to'lov yopildi" : "lid: to'lov jarayonida");
                 }
             } catch (e) { fail(name, 'lid bosqichi', e); }
