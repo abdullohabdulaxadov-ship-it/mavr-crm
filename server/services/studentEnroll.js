@@ -193,7 +193,37 @@ function createService({ pool, groups, upsertLeadWithClient, appLoginAuto = null
         return activate({ leadId: m.data.fromLeadId }, user);
     }
 
-    return { enroll, confirm, activate, activateMember };
+    // Boshqa guruhga o'tkazish (kanvas S4d): mavjud o'tkazish amali + ustozlar va yangi guruh chatiga xabar
+    async function transfer(body = {}, user) {
+        if (!user) throw fail('Avtorizatsiya talab qilinadi', 401);
+        if (!ENROLL_ROLES.has(user.role)) throw fail('Ruxsat yo‘q', 403);
+        const { leadId, toGroupId } = body;
+        const date = isDate(body.date) ? body.date : groups.todayTashkent();
+        if (!validId(leadId) || !validId(toGroupId)) throw fail('Guruhni tanlang');
+        const client = await pool.connect();
+        let en, m, lead;
+        try {
+            await client.query('BEGIN');
+            lead = await lockLead(client, leadId, user);
+            ({ en, m } = await liveMember(client, lead));
+            await client.query('COMMIT');
+        } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
+        if (m.group_id === toGroupId) throw fail('O‘quvchi shu guruhda', 409);
+        const { rows: [from] } = await pool.query('SELECT data FROM study_groups WHERE id = $1', [m.group_id]);
+        const r = await groups.transferMember(m.group_id, m.id, { toGroupId, date, force: true }, actorOf(user));
+        const { rows: [to] } = await pool.query('SELECT data FROM study_groups WHERE id = $1', [toGroupId]);
+        const fromName = from?.data?.name || '', toName = to?.data?.name || '';
+        const text = `↪ ${lead.name}: «${fromName}» → «${toName}» guruhiga o'tkazildi (${date}).`;
+        for (const tid of [...new Set([from?.data?.teacherId, to?.data?.teacherId].filter(Boolean))]) {
+            try { const { rows } = await pool.query(`SELECT chat_id FROM bot_users WHERE active AND NOT blocked AND kind <> 'student' AND employee_id = $1 ORDER BY last_seen_at DESC LIMIT 1`, [tid]);
+                if (rows[0]?.chat_id) await tgSend(rows[0].chat_id, text); } catch (e) { logger.warn('[enroll] transfer notify', e.code || e.message); }
+        }
+        try { if (to?.data?.telegramChatId) await tgSend(to.data.telegramChatId, `🎉 Guruhimizga yangi o'quvchi qo'shildi: ${lead.name}. Xush kelibsiz!`); } catch { /* */ }
+        void en;
+        return { ok: true, groupId: toGroupId, groupName: toName, memberId: r?.member?.id };
+    }
+
+    return { enroll, confirm, activate, activateMember, transfer };
 }
 
 module.exports = { createService, CATS };
