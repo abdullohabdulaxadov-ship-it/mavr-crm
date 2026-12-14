@@ -138,8 +138,8 @@ const chipS = on => `height:36px;padding:0 12px;border-radius:18px;white-space:n
 export async function leadsV3() {
   const f = getF();
   const fCount = ['manager', 'source', 'type', 'reason'].filter(k => f[k]?.length).length + (f.from || f.to ? 1 : 0) + (f.q ? 1 : 0);
-  const [data, unassigned] = await Promise.all([boardApi(query()),
-    isLead() ? boardApi(new URLSearchParams({ group: 'status', course: S.lang, limit: '1', manager: '-', meta: '0' }).toString()).then(r => (r.columns || []).reduce((a, c) => a + c.count, 0)).catch(() => 0) : 0]);
+  if (S.g === 'unassigned') { S.g = 'yangi-lidlar'; S.sub = ''; }
+  const data = await boardApi(query());
   const cols = display(data.columns || []);
   if (S.g !== 'unassigned' && !cols.some(c => c.id === S.g)) { S.g = cols[0]?.id || 'yangi-lidlar'; S.sub = ''; }
   const curCol = S.g === 'unassigned' ? { id: 'unassigned', items: (data.columns || []).flatMap(c => c.items), count: (data.columns || []).reduce((a, c) => a + c.count, 0), parts: [] } : cols.find(c => c.id === S.g) || cols[0];
@@ -149,9 +149,8 @@ export async function leadsV3() {
   const fmtN = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   const title = selMode ? `<div style="display:flex;align-items:center;gap:10px"><button type="button" class="g" data-selx aria-label="Tanlashni bekor qilish" style="width:44px;height:44px;border-radius:22px;border:0;display:flex;align-items:center;justify-content:center;color:#16233B">${svg('x', 20)}</button><h1 class="h" style="margin:0;flex:1;font-size:22px">${sel.size} ta tanlandi</h1><button type="button" data-selall style="height:44px;padding:0 14px;border:1.5px solid #27519F;border-radius:12px;background:#fff;color:#27519F;font-weight:700;font-size:13px">Hammasini tanlash</button></div>`
     : `<div style="display:flex;align-items:center;gap:8px"><div style="flex:1;min-width:0"><div style="font-size:13px;color:#4A5873">${isLead() ? 'Jamoa lidlari' : 'Mening lidlarim'} · ${fmtN(total)}</div><h1 class="h" style="margin:0;font-size:24px;color:#16233B">Lidlar</h1></div>
-      ${isLead() ? ib(IC.sel, 'Tanlash', 'data-selon', '', '#27519F') : ''}${ib(svg('search', 20), 'Qidirish', 'data-q', f.q ? '1' : '')}${ib(svg('filter', 20), 'Filtr', 'data-flt', fCount ? String(fCount) : '')}</div>`;
+      ${ib(svg('plus', 20), "Lid qo'shish", 'data-add', '', '#27519F')}${isLead() ? ib(IC.sel, 'Tanlash', 'data-selon', '', '#27519F') : ''}${ib(svg('search', 20), 'Qidirish', 'data-q', f.q ? '1' : '')}${ib(svg('filter', 20), 'Filtr', 'data-flt', fCount ? String(fCount) : '')}</div>`;
   const stg = `<div data-pills style="display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px;-webkit-mask-image:linear-gradient(90deg,#000 82%,transparent);mask-image:linear-gradient(90deg,#000 82%,transparent)">
-    ${isLead() && unassigned ? `<button type="button" data-g="unassigned" style="${chipS(S.g === 'unassigned')};${S.g === 'unassigned' ? '' : 'border-color:#B45309;color:#B45309;background:#FEF3C7'}">Biriktirilmagan <b style="margin-left:4px">${unassigned}</b></button>` : ''}
     ${cols.map(c => `<button type="button" data-g="${esc(c.id)}" style="${chipS(c.id === S.g)}">${esc(c.label)} <b style="margin-left:4px;opacity:.85">${c.count}</b></button>`).join('')}</div>`;
   const flags = ['english', 'german', 'korean', 'pmt'].map(l => `<button type="button" data-lang="${l}" aria-label="${LNAME[l]}" aria-pressed="${S.lang === l}" style="width:40px;height:44px;border:0;border-radius:12px;padding:0;display:flex;align-items:center;justify-content:center;background:${S.lang === l ? '#E6EDF9' : 'transparent'};box-shadow:${S.lang === l ? 'inset 0 0 0 2px #27519F' : 'none'}"><span style="position:relative;display:block;width:28px;height:19px;border-radius:5px;overflow:hidden;box-shadow:0 4px 8px rgba(22,35,59,.28),0 1px 2px rgba(22,35,59,.3);transform:perspective(60px) rotateY(-8deg)">${FLAG[l]}<span style="position:absolute;inset:0;background:linear-gradient(160deg,rgba(255,255,255,.55) 0%,rgba(255,255,255,.08) 45%,rgba(0,0,0,.12) 100%)"></span></span></button>`).join('');
   const subs = (curCol?.parts || []).map(p => `<button type="button" data-sub="${p.key}" aria-pressed="${S.sub === p.key}" style="height:32px;padding:0 9px;border-radius:16px;display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;white-space:nowrap;border:1px solid ${S.sub === p.key ? p.c : 'rgba(255,255,255,.9)'};background:${S.sub === p.key ? p.c : 'rgba(255,255,255,.6)'};color:${S.sub === p.key ? '#fff' : p.c}">${p.i}${esc(p.label)} <b>${p.count}</b></button>`).join('');
@@ -176,7 +175,7 @@ function mount(el, ctx) {
   $('[data-clr]')?.addEventListener('click', () => { sessionStorage.removeItem(F_KEY); S.lang = ''; S.sub = ''; save(); rerender(); });
   $('[data-flt]')?.addEventListener('click', () => go('/leads/filter'));
   $('[data-q]')?.addEventListener('click', () => searchSheet());
-  $('[data-sort]')?.addEventListener('click', () => sortSheet());
+  $('[data-add]')?.addEventListener('click', () => go('/leads/new?lang=' + encodeURIComponent(S.lang || 'english')));
   $('[data-selon]')?.addEventListener('click', () => { selMode = true; sel.clear(); rerender(); });
   $('[data-selx]')?.addEventListener('click', () => { selMode = false; sel.clear(); rerender(); });
   $('[data-selall]')?.addEventListener('click', () => { ctx.items.forEach(i => sel.add(i.id)); rerender(); });
