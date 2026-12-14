@@ -260,7 +260,7 @@ function createService({ pool, groups, upsertLeadWithClient, appLoginAuto = null
             }
             const months = g.startDate && g.startDate <= today ? Math.max(0, Math.floor((Date.parse(today) - Date.parse(g.startDate)) / (30.44 * 864e5))) : 0;
             const ms = mem.filter(x => x.group_id === g.id);
-            out.push({ id: g.id, name: g.name || '', status: g.status, salesLang: g.salesLang || '', days: g.days || '', weekdays: g.weekdays || [],
+            out.push({ id: g.id, name: g.name || '', level: g.level || '', status: g.status, salesLang: g.salesLang || '', days: g.days || '', weekdays: g.weekdays || [],
                 timeStart: g.timeStart || '', timeEnd: g.timeStart ? hhmm(toMin(g.timeStart) + dur) : '', room: room?.name || '', capacity: room?.capacity || null,
                 teacher: empName(g.teacherId), teacherAvatar: empAva(g.teacherId), startDate: g.startDate || '',
                 daysToStart: g.startDate && g.startDate > today ? Math.round((Date.parse(g.startDate) - Date.parse(today)) / 864e5) : null,

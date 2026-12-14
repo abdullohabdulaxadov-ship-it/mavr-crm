@@ -29,7 +29,7 @@ export function richCard(g, { on = false, cur = false, open = false } = {}) {
     <button type="button" ${cur ? 'disabled' : `data-g="${esc(g.id)}"`} style="display:flex;align-items:flex-start;gap:10px;width:100%;text-align:left;border:0;background:none;padding:11px 12px 6px;font-family:inherit;color:#16233B">
       <span style="width:20px;height:20px;margin-top:2px;border-radius:50%;box-sizing:border-box;flex-shrink:0;border:${on ? '6px solid #27519F' : '2px solid #C7D3EA'}"></span>
       <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px">
-        <span style="display:flex;align-items:center;gap:6px"><b style="font-size:15px">${esc(g.name)}</b>${cur ? '<span style="font-size:10px;font-weight:800;color:#4A5873">HOZIRGI</span>' : ''}<span style="flex:1"></span><span style="font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px;white-space:nowrap;${up ? 'color:#B54708;background:#FEF0C7' : 'color:#15803D;background:#DCF5E5'}">${g.count}${g.capacity ? '/' + g.capacity : ''} kishi</span></span>
+        <span style="display:flex;align-items:center;gap:6px"><b style="font-size:15px">${esc(g.name)}</b>${g.level ? `<span style="font-size:11px;font-weight:700;padding:2px 7px;border-radius:7px;color:#5B21B6;background:#EDE9FE">${esc(g.level)}</span>` : ''}${cur ? '<span style="font-size:10px;font-weight:800;color:#4A5873">HOZIRGI</span>' : ''}<span style="flex:1"></span><span style="font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px;white-space:nowrap;${up ? 'color:#B54708;background:#FEF0C7' : 'color:#15803D;background:#DCF5E5'}">${g.count}${g.capacity ? '/' + g.capacity : ''} kishi</span></span>
         <span style="font-size:12px;color:#33415C;font-weight:600">${esc(meta)}</span>
         ${g.teacher ? `<span style="display:flex;align-items:center;gap:6px;font-size:12px;color:#33415C">${av ? `<img src="${esc(av)}" alt="" style="width:20px;height:20px;border-radius:50%;object-fit:cover">` : ''}${esc(g.teacher)}</span>` : ''}
         <span style="font-size:12px;color:#4A5873">${info}${g.tempCount ? ` · <span style="color:#B54708">${g.tempCount} vaqtinchalik</span>` : ''}</span>
@@ -41,46 +41,81 @@ async function groupData() { return api('/api/students/enroll/groups'); }
 
 function langOk(g, lang) { const s = g.salesLang || nameLang(String(g.name || '').trim()); return !s ? lang !== 'pmt' : s === lang; }
 
-export async function enrollSheet(l) {
+// Guruh tanlash oynasi (2-qadam): balandligi doim bir xil, tepa (filtrlar) va past (tugma) qotib turadi, faqat ro'yxat aylanadi
+const LVLS = ["Boshlang'ich", 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+const isOdd = g => g.days === 'toq' || (g.weekdays || []).join() === '1,3,5';
+const isEven = g => g.days === 'juft' || (g.weekdays || []).join() === '2,4,6';
+async function pickerSheet(l, { title, sub, curId = '', okLabel, extraFoot = () => '', bindExtra = () => {}, onOk }) {
   let gl; try { gl = await groupData(); } catch (e) { return toast(e.message, true); }
   const lang = l.language || 'english';
   const all = (gl.groups || []).filter(g => g.status !== 'finished' && langOk(g, lang));
-  const opening = all.filter(g => g.status === 'upcoming'), live = all.filter(g => g.status === 'active');
-  const st = { open: '', tab: opening.length ? 'o' : 'm', gid: '', cat: l.twoSixCategory === '2+6' || /2\+6/.test(l.twoSixCategory || '') ? '2+6' : '', reg: null, regAt: iso(new Date()), sms: true };
-  const list = () => st.tab === 'o' ? opening : st.tab === 'm' ? live : all;
-  const gcard = g => richCard(g, { on: st.gid === g.id, open: st.open === g.id });
-  const body = () => `${head('Darsga yozish', `${l.name || ''} · ${({ english: 'Ingliz tili', german: 'Nemis tili', korean: 'Koreys tili', pmt: 'PMT' })[lang] || lang}`)}
-    <div style="display:flex;padding:4px;border-radius:14px;background:rgba(22,35,59,.06);gap:4px">${[['o', `Ochilayotgan · ${opening.length}`], ['m', `Mavjud · ${live.length}`], ['h', 'Hammasi']].map(([k, t]) => `<button type="button" data-tab="${k}" style="${segS(st.tab === k)}">${t}</button>`).join('')}</div>
-    <div style="display:flex;flex-direction:column;gap:8px">${list().map(gcard).join('') || `<div style="font-size:13px;color:#4A5873;padding:10px 0;text-align:center">Bu bo'limda guruh yo'q</div>`}</div>
-    ${lbl('TOIFA')}<div style="display:flex;gap:6px">${CAT.map(([k, t]) => `<button type="button" data-cat="${k}" style="${chipS(st.cat === k)}">${t}</button>`).join('')}</div>
+  const st = { tab: all.some(g => g.status === 'upcoming') ? 'o' : 'm', days: '', lvl: '', gid: '', open: '' };
+  const byTab = () => all.filter(g => st.tab === 'o' ? g.status === 'upcoming' : st.tab === 'm' ? g.status === 'active' : true);
+  const list = () => byTab().filter(g => (!st.days || (st.days === 'toq' ? isOdd(g) : isEven(g))) && (!st.lvl || (g.level || '') === st.lvl));
+  const lvls = () => LVLS.filter(x => byTab().some(g => g.level === x)).concat([...new Set(byTab().map(g => g.level).filter(x => x && !LVLS.includes(x)))]);
+  const chip = (on, attrs, t) => `<button type="button" ${attrs} style="flex:none;height:32px;padding:0 12px;border-radius:16px;font:600 12.5px Inter,system-ui,sans-serif;border:${on ? '0' : '1px solid #C7D3EA'};background:${on ? '#27519F' : '#fff'};color:${on ? '#fff' : '#33415C'}">${t}</button>`;
+  const cnt = k => all.filter(g => k === 'o' ? g.status === 'upcoming' : k === 'm' ? g.status === 'active' : true).length;
+  const top = () => `${head(title, sub)}
+    <div style="display:flex;padding:4px;border-radius:14px;background:rgba(22,35,59,.06);gap:4px">${[['o', `Ochilayotgan · ${cnt('o')}`], ['m', `Mavjud · ${cnt('m')}`], ['h', 'Hammasi']].map(([k, t]) => `<button type="button" data-tab="${k}" style="${segS(st.tab === k)}">${t}</button>`).join('')}</div>
+    <div style="display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px">${chip(!st.days, 'data-dy=""', 'Barcha kunlar')}${chip(st.days === 'toq', 'data-dy="toq"', 'Toq')}${chip(st.days === 'juft', 'data-dy="juft"', 'Juft')}${lvls().length ? '<span style="flex:none;width:1px;background:#C7D3EA;margin:4px 2px"></span>' + chip(!st.lvl, 'data-lv=""', 'Barcha darajalar') + lvls().map(x => chip(st.lvl === x, `data-lv="${esc(x)}"`, esc(x))).join('') : ''}</div>`;
+  const mid = () => list().map(g => richCard(g, { on: st.gid === g.id, cur: g.id === curId, open: st.open === g.id })).join('') || `<div style="font-size:13px;color:#4A5873;padding:24px 0;text-align:center">Mos guruh yo'q — filtrni o'zgartiring</div>`;
+  const body = () => `<div style="flex:none;display:flex;flex-direction:column;gap:10px;padding-bottom:10px">${top()}</div>
+    <div data-mid style="flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:8px;margin:0 -16px;padding:2px 16px 10px">${mid()}</div>
+    <div style="flex:none;display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid rgba(22,35,59,.08)">${extraFoot()}${foot(okLabel)}</div>`;
+  sheet(body(), { onMount: (s, close) => {
+    s.classList.add('cs');
+    s.style.cssText += ';height:88vh;max-height:88vh;overflow:hidden;display:flex;flex-direction:column;gap:0';
+    const paint = (keepScroll = true) => { const m = s.querySelector('[data-mid]'); const y = keepScroll && m ? m.scrollTop : 0; s.innerHTML = `<div class="grab" style="flex:none;margin-bottom:8px"></div>${body()}`; const m2 = s.querySelector('[data-mid]'); if (m2) m2.scrollTop = y; bind(); };
+    const bind = () => {
+      s.querySelector('[data-x]').onclick = close;
+      s.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { st.tab = b.dataset.tab; st.lvl = ''; paint(false); });
+      s.querySelectorAll('[data-dy]').forEach(b => b.onclick = () => { st.days = b.dataset.dy; paint(false); });
+      s.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { st.lvl = b.dataset.lv; paint(false); });
+      s.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { st.gid = b.dataset.g; paint(); });
+      s.querySelectorAll('[data-mem]').forEach(b => b.onclick = () => { st.open = st.open === b.dataset.mem ? '' : b.dataset.mem; paint(); });
+      bindExtra(s, st);
+      s.querySelector('[data-ok]').onclick = async ev => {
+        if (!st.gid) return toast('Guruhni tanlang', true);
+        const b = ev.currentTarget; b.disabled = true; const t = b.textContent; b.textContent = 'Saqlanmoqda…';
+        try { await onOk(st, close); } catch (e) { toast(e.message, true); b.disabled = false; b.textContent = t; }
+      };
+    };
+    bind();
+  } });
+}
+
+// 1-qadam: toifa (va 2+6 / KK uchun ro'yxatdan o'tish), 2-qadam: guruh
+export async function enrollSheet(l) {
+  const lang = l.language || 'english';
+  const st = { cat: /2\+6/.test(l.twoSixCategory || '') ? '2+6' : '', reg: null, regAt: iso(new Date()), sms: true };
+  const opt = (k, t, sub) => `<button type="button" data-cat="${k}" style="display:flex;align-items:center;gap:12px;width:100%;text-align:left;min-height:62px;padding:10px 14px;border-radius:16px;font-family:inherit;color:#16233B;${st.cat === k ? 'border:2px solid #27519F;background:#E6EEFB' : 'border:1px solid rgba(22,35,59,.1);background:#fff'}"><span style="width:20px;height:20px;border-radius:50%;box-sizing:border-box;flex-shrink:0;border:${st.cat === k ? '6px solid #27519F' : '2px solid #C7D3EA'}"></span><span style="flex:1"><b style="font-size:15px">${t}</b><div style="font-size:12px;color:#4A5873">${sub}</div></span></button>`;
+  const body = () => `${head('Darsga yozish · 1/2', `${l.name || ''} · ${({ english: 'Ingliz tili', german: 'Nemis tili', korean: 'Koreys tili', pmt: 'PMT' })[lang] || lang}`)}
+    ${lbl("O'QUVCHI TOIFASI")}
+    ${opt('2+6', '2+6', "tasdiqlanmaguncha qarz yozilmaydi")}${opt('kk', 'Kelajak kasblari', "tasdiqlanmaguncha qarz yozilmaydi")}${opt('naqd', 'Naqd', "guruh boshlangan kundan hisob yoziladi")}
     ${st.cat && st.cat !== 'naqd' ? `${lbl(st.cat === '2+6' ? "2+6 PLATFORMASIDA RO'YXATDAN O'TDIMI?" : "RO'YXATDAN O'TDIMI?")}<div style="display:flex;gap:6px"><button type="button" data-reg="1" style="${chipS(st.reg === true)}">Ha</button><button type="button" data-reg="0" style="${chipS(st.reg === false)}">Yo'q</button></div>
       ${st.reg ? `<label style="display:flex;justify-content:space-between;align-items:center;background:#fff;border:1px solid #C7D3EA;border-radius:12px;padding:6px 12px;font-size:13.5px"><span style="color:#4A5873">Ro'yxatdan o'tgan sana</span><input type="date" data-regat value="${esc(st.regAt)}" style="border:0;font:700 14px Inter,system-ui,sans-serif;background:transparent;color:#16233B"></label>` : ''}` : ''}
     <label style="display:flex;gap:10px;align-items:center;font-size:13.5px;font-weight:600"><input type="checkbox" data-sms ${st.sms ? 'checked' : ''} style="width:20px;height:20px">Student App login-parolini SMS qilib yuborish</label>
-    <div style="border-radius:14px;background:#E6EEFB;color:#1D3E7D;font-size:12.5px;padding:10px 12px;line-height:1.45">Guruhga <b>vaqtinchalik o'quvchi</b> bo'lib yoziladi. Ustozga va guruh Telegramiga xabar boradi. ${st.cat === 'naqd' ? "Naqd: guruh boshlangan kundan hisob yoziladi." : st.cat ? '<b>Tasdiqlanmaguncha qarz yozilmaydi.</b>' : ''}</div>
-    ${foot('Darsga yozish')}`;
+    ${foot('Keyingi: guruh tanlash →')}`;
   sheet(body(), { onMount: (s, close) => {
     s.classList.add('cs');
-    const paint = () => { const y = s.scrollTop; s.innerHTML = `<div class="grab"></div>${body()}`; s.scrollTop = y; bind(); };
+    const paint = () => { s.innerHTML = `<div class="grab"></div>${body()}`; bind(); };
     const bind = () => {
       s.querySelector('[data-x]').onclick = close;
-      s.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { st.tab = b.dataset.tab; paint(); });
-      s.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { st.gid = b.dataset.g; paint(); });
-      s.querySelectorAll('[data-mem]').forEach(b => b.onclick = () => { st.open = st.open === b.dataset.mem ? '' : b.dataset.mem; paint(); });
       s.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { st.cat = b.dataset.cat; paint(); });
       s.querySelectorAll('[data-reg]').forEach(b => b.onclick = () => { st.reg = b.dataset.reg === '1'; paint(); });
       const ra = s.querySelector('[data-regat]'); if (ra) ra.onchange = () => { st.regAt = ra.value; };
       const sm = s.querySelector('[data-sms]'); if (sm) sm.onchange = () => { st.sms = sm.checked; };
-      s.querySelector('[data-ok]').onclick = async ev => {
-        if (!st.gid) return toast('Guruhni tanlang', true);
+      s.querySelector('[data-ok]').onclick = () => {
         if (!st.cat) return toast('Toifani tanlang', true);
         if (st.cat !== 'naqd' && st.reg === null) return toast("Ro'yxatdan o'tganini belgilang", true);
-        const b = ev.currentTarget; b.disabled = true; b.textContent = 'Yozilmoqda…';
-        try {
-          const r = await api('/api/students/enroll', { method: 'POST', body: { leadId: l.id, groupId: st.gid, category: st.cat, registered: !!st.reg, registeredAt: st.reg ? st.regAt : undefined, sms: st.sms, expectedLeadUpdatedAt: l.updatedAt } });
-          close();
-          toast(`${r.groupName}: darsga yozildi · guruhda ${r.count} kishi${r.appLogin?.login ? ' · login ' + r.appLogin.login : ''}`);
-          refresh();
-        } catch (e) { toast(e.message, true); b.disabled = false; b.textContent = 'Darsga yozish'; }
+        close();
+        pickerSheet(l, { title: 'Darsga yozish · 2/2', sub: `${l.name || ''} · ${({ '2+6': '2+6', kk: 'Kelajak kasblari', naqd: 'Naqd' })[st.cat]}`, okLabel: 'Darsga yozish',
+          extraFoot: () => `<button type="button" data-back1 style="align-self:flex-start;border:0;background:none;padding:0;font:700 13px Inter,system-ui,sans-serif;color:#27519F">← Toifani o'zgartirish</button>`,
+          bindExtra: (s2) => { const b = s2.querySelector('[data-back1]'); if (b) b.onclick = () => enrollSheet({ ...l, twoSixCategory: st.cat === '2+6' ? '2+6' : l.twoSixCategory }); },
+          onOk: async (ps, close2) => {
+            const r = await api('/api/students/enroll', { method: 'POST', body: { leadId: l.id, groupId: ps.gid, category: st.cat, registered: !!st.reg, registeredAt: st.reg ? st.regAt : undefined, sms: st.sms, expectedLeadUpdatedAt: l.updatedAt } });
+            close2(); toast(`${r.groupName}: darsga yozildi · guruhda ${r.count} kishi${r.appLogin?.login ? ' · login ' + r.appLogin.login : ''}`); refresh();
+          } });
       };
     };
     bind();
@@ -89,37 +124,14 @@ export async function enrollSheet(l) {
 
 export async function transferSheet(l) {
   const en = l.enroll || {};
-  let gl; try { gl = await groupData(); } catch (e) { return toast(e.message, true); }
-  const lang = l.language || 'english';
-  const all = (gl.groups || []).filter(g => g.status !== 'finished' && langOk(g, lang));
-  const opening = all.filter(g => g.status === 'upcoming'), live = all.filter(g => g.status === 'active');
-  const st = { open: '', tab: opening.length ? 'o' : 'm', gid: '', date: iso(new Date()) };
-  const list = () => st.tab === 'o' ? opening : st.tab === 'm' ? live : all;
-  const gcard = g => richCard(g, { on: st.gid === g.id, cur: g.id === en.groupId, open: st.open === g.id });
-  const body = () => `${head("Boshqa guruhga o'tkazish", `${l.name || ''} · hozir ${en.groupName || ''} · vaqtinchalik`)}
-    <div style="display:flex;padding:4px;border-radius:14px;background:rgba(22,35,59,.06);gap:4px">${[['o', `Ochilayotgan · ${opening.length}`], ['m', `Mavjud · ${live.length}`], ['h', 'Hammasi']].map(([k, t]) => `<button type="button" data-tab="${k}" style="${segS(st.tab === k)}">${t}</button>`).join('')}</div>
-    <div style="display:flex;flex-direction:column;gap:8px">${list().map(gcard).join('') || `<div style="font-size:13px;color:#4A5873;padding:10px 0;text-align:center">Bu bo'limda guruh yo'q</div>`}</div>
-    <label style="display:flex;justify-content:space-between;align-items:center;background:#fff;border:1px solid #C7D3EA;border-radius:12px;padding:6px 12px;font-size:13.5px"><span style="color:#4A5873">Qaysi kundan</span><input type="date" data-d value="${esc(st.date)}" style="border:0;font:700 14px Inter,system-ui,sans-serif;background:transparent;color:#16233B"></label>
-    <div style="border-radius:14px;background:#E6EEFB;color:#1D3E7D;font-size:12.5px;padding:10px 12px;line-height:1.45">Vaqtinchalik holat, toifa va davomat tarixi saqlanadi. Lid kartasidagi guruh yangilanadi. Ikkala ustozga va yangi guruh Telegramiga xabar boradi.</div>
-    ${foot("O'tkazish")}`;
-  sheet(body(), { onMount: (s, close) => {
-    s.classList.add('cs');
-    const paint = () => { const y = s.scrollTop; s.innerHTML = `<div class="grab"></div>${body()}`; s.scrollTop = y; bind(); };
-    const bind = () => {
-      s.querySelector('[data-x]').onclick = close;
-      s.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { st.tab = b.dataset.tab; paint(); });
-      s.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { st.gid = b.dataset.g; paint(); });
-      s.querySelectorAll('[data-mem]').forEach(b => b.onclick = () => { st.open = st.open === b.dataset.mem ? '' : b.dataset.mem; paint(); });
-      const d = s.querySelector('[data-d]'); if (d) d.onchange = () => { st.date = d.value; };
-      s.querySelector('[data-ok]').onclick = async ev => {
-        if (!st.gid) return toast('Guruhni tanlang', true);
-        const b = ev.currentTarget; b.disabled = true;
-        try { const r = await api('/api/students/enroll/transfer', { method: 'POST', body: { leadId: l.id, toGroupId: st.gid, date: st.date } }); close(); toast(`«${r.groupName}» guruhiga o'tkazildi`); refresh(); }
-        catch (e) { toast(e.message, true); b.disabled = false; }
-      };
-    };
-    bind();
-  } });
+  let date = iso(new Date());
+  pickerSheet(l, { title: "Boshqa guruhga o'tkazish", sub: `${l.name || ''} · hozir ${en.groupName || ''} · vaqtinchalik`, curId: en.groupId, okLabel: "O'tkazish",
+    extraFoot: () => `<label style="display:flex;justify-content:space-between;align-items:center;background:#fff;border:1px solid #C7D3EA;border-radius:12px;padding:6px 12px;font-size:13.5px"><span style="color:#4A5873">Qaysi kundan</span><input type="date" data-d value="${esc(date)}" style="border:0;font:700 14px Inter,system-ui,sans-serif;background:transparent;color:#16233B"></label>`,
+    bindExtra: s => { const d = s.querySelector('[data-d]'); if (d) d.onchange = () => { date = d.value; }; },
+    onOk: async (ps, close) => {
+      const r = await api('/api/students/enroll/transfer', { method: 'POST', body: { leadId: l.id, toGroupId: ps.gid, date } });
+      close(); toast(`«${r.groupName}» guruhiga o'tkazildi`); refresh();
+    } });
 }
 
 const isTwoSixLike = en => en && en.category && en.category !== 'naqd';
