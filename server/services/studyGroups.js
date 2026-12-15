@@ -504,7 +504,8 @@ function normalizeGroupInput(input, settings, { strict = true, requireLink = tru
     if (telegramLink && !TELEGRAM_LINK_RE.test(telegramLink)) throw badRequest("Telegram havola https://t.me/... ko'rinishida bo'lishi kerak");
     assertNotServiceLink(telegramLink);
     // D-G1n: ochilayotgan (to'planayotgan) guruh — ochilish sanasi «hali belgilanmagan» bo'lishi mumkin
-    const opening = Boolean(src.opening) && !startDate;
+    // 2026-12-15 (Abdulloh): «Ochilayotgan» holati boshlanish sanasidan qat'i nazar — «Guruh ochildi» belgilanmaguncha turadi
+    const opening = Boolean(src.opening);
     if (strict) {
         if (!telegramLink && requireLink && !opening) throw badRequest('Guruhning Telegram havolasini kiriting (majburiy)');
         if (!name) throw badRequest('Guruh nomini kiriting');
