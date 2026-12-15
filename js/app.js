@@ -39630,6 +39630,7 @@ async function openStudyGroupForm(groupId, preset = {}) {
                 ${g1nF('Kurs', `<select name="courseId" style="${g1nC}"><option value="">— Tanlang —</option>${courses.map(c => `<option value="${escapeHtml(c.id)}" data-lang="${escapeHtml(c.lang)}"${c.id === g.courseId ? ' selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}</select>`)}
                 ${g1nF('Daraja', `<select name="level" style="${g1nC}">${['', "Boshlang'ich", 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map(x => `<option value="${x}"${(g.level || '') === x ? ' selected' : ''}>${x || '—'}</option>`).join('')}${g.level && !["Boshlang'ich", 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'].includes(g.level) ? `<option value="${escapeHtml(g.level)}" selected>${escapeHtml(g.level)}</option>` : ''}</select>`)}
                 ${g1nF('Guruh nomi', `<input name="name" maxlength="40" value="${escapeHtml(g.name)}" placeholder="A11" style="${g1nC}">`)}
+                <label style="grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:${existing && !existing.opening ? '#DCF5E5' : '#FEF0C7'};cursor:pointer;font-size:14px;font-weight:600;color:#16233B"><input type="checkbox" name="opened" ${existing && !existing.opening ? 'checked' : ''} style="width:20px;height:20px">Guruh ochildi — «Mavjud» guruhlar ro'yxatiga o'tadi<span style="margin-left:auto;font-size:12px;font-weight:500;color:#4A5873">belgilanmaguncha «Ochilayotgan»da turadi</span></label>
                 ${g1nF('Ustoz', `<select name="teacherId" style="${g1nC}">${teacherOpts(course?.lang, g.teacherId)}</select>`)}
                 ${existing ? g1nF('Ikkinchi ustoz', `<select name="secondTeacherId" style="${g1nC}">${teacherOpts(course?.lang, g.secondTeacherId)}</select>`) : ''}
             </div>
@@ -39714,7 +39715,7 @@ async function openStudyGroupForm(groupId, preset = {}) {
             // Ro'yxat yuklanmagan bo'lsa maydon yuborilmaydi — serverdagi bog'lanish o'zgarmaydi
             ...(form.querySelector('[data-tgchat]')?.dataset.loaded ? { telegramChatId: String(f.get('telegramChatId') || '') } : {}),
             archived: f.get('archived') === 'on',
-            ...(g3 ? { level: String(f.get('level') || '').trim(), target: Number(f.get('target')) || null, opening: existing ? Boolean(existing.opening && !f.get('startDate')) : !f.get('startDate') } : {}),
+            ...(g3 ? { level: String(f.get('level') || '').trim(), target: Number(f.get('target')) || null, opening: !f.get('opened') } : {}),
         };
     };
     const refresh = () => {
