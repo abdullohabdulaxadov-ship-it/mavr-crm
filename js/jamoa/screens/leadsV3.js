@@ -43,7 +43,7 @@ const GROUPS = [
 const groupOf = st => GROUPS.find(g => g.parts.some(p => p.st.includes(st)));
 
 // Til bayroqlari (kurs filtri): ingliz, nemis, koreys, PMT (sumka)
-const FLAG = {
+export const FLAG = {
   english: '<svg aria-hidden="true" viewBox="0 0 60 40" width="28" height="19" preserveAspectRatio="none" style="display:block"><rect width="60" height="40" fill="#012169"/><path d="M0 0L60 40M60 0L0 40" stroke="#fff" stroke-width="8"/><path d="M0 0L60 40M60 0L0 40" stroke="#C8102E" stroke-width="3"/><path d="M30 0v40M0 20h60" stroke="#fff" stroke-width="12"/><path d="M30 0v40M0 20h60" stroke="#C8102E" stroke-width="7"/></svg>',
   german: '<svg aria-hidden="true" viewBox="0 0 3 2" width="28" height="19" preserveAspectRatio="none" style="display:block"><rect width="3" height="2" fill="#FFCE00"/><rect width="3" height="1.333" fill="#DD0000"/><rect width="3" height=".667" fill="#000"/></svg>',
   korean: '<svg aria-hidden="true" viewBox="0 0 36 24" width="28" height="19" preserveAspectRatio="none" style="display:block"><rect width="36" height="24" fill="#fff"/><circle cx="18" cy="12" r="6" fill="#003478"/><path d="M12 12a6 6 0 0112 0 3 3 0 01-6 0 3 3 0 00-6 0z" fill="#C60C30"/><g stroke="#000" stroke-width="1.4"><path d="M6 5l3 3M7 4l3 3M28 16l2 2M27 17l2 2M26 18l2 2M29 4l-3 3M30 5l-3 3M9 16l-3 3M10 17l-3 3"/></g></svg>',

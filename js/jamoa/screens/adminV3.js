@@ -2,7 +2,8 @@
 // Ma'lumot CRM desktop bilan bir xil: /api/students (15 tadan), /api/students/counts, /api/groups.
 import { route, store, api, esc, fmt, loadState } from '../core.js';
 import { svg, avatar } from '../ui.js';
-import { groupsList, daysLabel, staffName } from './teach.js';
+import { groupsList, daysLabel, staffName, courseOf } from './teach.js';
+import { FLAG } from './leadsV3.js';
 
 const CSS = `<style>
 .ak-h{display:flex;align-items:center;gap:12px}.ak-h h1{margin:0;font-size:24px;font-weight:700;color:#16233B;flex:1}
@@ -80,19 +81,27 @@ route('/ak/groups', async ({ q }) => {
   const st = q.st || 'active';
   const all = (d.groups || []).filter(g => !g.archived);
   const gst = g => g.opening ? 'upcoming' : 'active';
-  const list = all.filter(g => st === 'all' || gst(g) === st).sort((a, b) => String(a.name).localeCompare(String(b.name), 'uz', { numeric: true }));
+  // 2026-12-15 (Abdulloh): har guruh oldida til bayroqchasi + til bo'yicha tanlov
+  const LANGS = ['english', 'german', 'korean', 'pmt'];
+  const glang = g => { const c = (courseOf(g)?.lang || g.salesLang || '').toLowerCase(); if (LANGS.includes(c)) return c; const n = String(g.name || '').trim();
+    return /^PMT/i.test(n) ? 'pmt' : /^D\s*\d/i.test(n) ? 'german' : /^K\s*\d/i.test(n) ? 'korean' : /^A\s*-?\d/i.test(n) ? 'english' : ''; };
+  const lang = LANGS.includes(q.l) ? q.l : '';
+  const flag = (l, w = 22, h = 15) => FLAG[l] ? `<span aria-hidden="true" style="display:inline-block;width:${w}px;height:${h}px;border-radius:4px;overflow:hidden;flex:none;box-shadow:0 2px 5px rgba(22,35,59,.25)">${FLAG[l].replace('width="28" height="19"', `width="${w}" height="${h}"`)}</span>` : '';
+  const list = all.filter(g => (st === 'all' || gst(g) === st) && (!lang || glang(g) === lang)).sort((a, b) => String(a.name).localeCompare(String(b.name), 'uz', { numeric: true }));
   const rooms = d.settings?.rooms || [];
   const card = g => {
     const room = rooms.find(r => r.id === g.roomId); const cap = room?.capacity || 0; const n = g.counts?.active ?? 0;
     const pct = cap ? Math.min(100, Math.round(n / cap * 100)) : 0; const over = cap && n > cap;
     return `<a class="ak-card g" href="#/ak/g/${encodeURIComponent(g.id)}">
-      <div style="display:flex;align-items:center;gap:8px"><b class="h" style="font-size:17px">${esc(g.name)}</b>${g.level ? `<span class="ak-pill">${esc(g.level)}</span>` : ''}<span style="flex:1"></span>${g.telegramLink ? `<span style="height:28px;padding:0 10px;border-radius:10px;background:#fff;border:1px solid rgba(22,35,59,.08);display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:#33415C">${svg('send', 13)}Chat</span>` : ''}</div>
+      <div style="display:flex;align-items:center;gap:8px">${flag(glang(g))}<b class="h" style="font-size:17px">${esc(g.name)}</b>${g.level ? `<span class="ak-pill">${esc(g.level)}</span>` : ''}<span style="flex:1"></span>${g.telegramLink ? `<span style="height:28px;padding:0 10px;border-radius:10px;background:#fff;border:1px solid rgba(22,35,59,.08);display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:#33415C">${svg('send', 13)}Chat</span>` : ''}</div>
       <div style="display:flex;align-items:center;gap:7px;font-size:12.5px;color:#4A5873;flex-wrap:wrap">${staffChip(staffName(g.teacherId) || g.teacherName)}<span>·</span><span style="padding:1px 7px;border-radius:7px;background:rgba(22,35,59,.06);font-weight:600;color:#33415C">${esc(daysLabel(g))}</span><b style="color:#16233B">${esc(g.timeStart || '')}</b>${room ? `<span>·</span><b style="color:#1D3E7D">${esc(room.name)}</b>` : ''}</div>
       ${cap ? `<div style="display:flex;align-items:center;gap:8px"><b style="font-size:12.5px">${n}</b><span style="flex:1;height:5px;border-radius:3px;background:rgba(22,35,59,.08);overflow:hidden"><i style="display:block;height:100%;width:${pct}%;background:${over ? '#C24141' : '#3568C4'}"></i></span><span style="font-size:11.5px;color:#8A97AE">${n}/${cap}${over ? " · to'lgan" : ''}</span></div>` : ''}</a>`;
   };
-  const cnt = k => all.filter(g => k === 'all' || gst(g) === k).length;
+  const cnt = k => all.filter(g => (k === 'all' || gst(g) === k) && (!lang || glang(g) === lang)).length;
+  const lnk = o => '#/ak/groups?' + new URLSearchParams(Object.entries({ st, l: lang, ...o }).filter(([, v]) => v)).toString();
+  const flags = `<div style="display:flex;gap:4px;align-items:center">${LANGS.map(l => `<a href="${lnk({ l: lang === l ? '' : l })}" aria-label="${l}" aria-pressed="${lang === l}" style="width:44px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:${lang === l ? '#E6EDF9' : 'transparent'};box-shadow:${lang === l ? 'inset 0 0 0 2px #27519F' : 'none'}">${flag(l, 28, 19)}</a>`).join('')}</div>`;
   const html = `${CSS}<style>.scr{gap:12px}</style><div class="ak-top">${HEAD('Akademik', `<a href="#/search" class="ib g" aria-label="Qidirish">${svg('search', 20)}</a>`)}${SEG('Guruhlar')}
-    <div class="ak-chips">${[['active', 'Mavjud'], ['upcoming', 'Ochilayotgan'], ['all', 'Hammasi']].map(([k, l]) => `<a class="ak-chip ${k === st ? 'on' : ''}" href="#/ak/groups?st=${k}">${l} <span style="opacity:.6">${cnt(k)}</span></a>`).join('')}<a class="ak-chip" href="#/groups/new">+ Guruh ochish</a></div></div>
+    <div class="ak-chips">${[['active', 'Mavjud'], ['upcoming', 'Ochilayotgan'], ['all', 'Hammasi']].map(([k, l]) => `<a class="ak-chip ${k === st ? 'on' : ''}" href="${lnk({ st: k })}">${l} <span style="opacity:.6">${cnt(k)}</span></a>`).join('')}<a class="ak-chip" href="#/groups/new">+ Guruh ochish</a></div>${flags}</div>
     ${list.map(card).join('') || `<div class="g" style="border-radius:18px;padding:18px;text-align:center;color:#4A5873">Guruh yo'q</div>`}`;
   return { html };
 });
