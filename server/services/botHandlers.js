@@ -72,6 +72,9 @@ const BTN = {
     cash: '💰 Kassa',
     allAttendance: '👥 Davomat',
     salesDept: "📈 Sotuv bo'limi",
+    adminLeads: '🗂 Lidlar',
+    adminGroups: '🏫 Guruhlar',
+    salesResults: '🏆 Sotuv natijalari',
     // o'quvchi
     myLessons: '📅 Darslarim',
     myPayments: "💳 To'lovlarim",
@@ -119,7 +122,8 @@ const NEED_START = HOW_TO_LINK;
 
 // ── Menyular ────────────────────────────────────────────────────────────────
 const MENUS = {
-    admin: [[BTN.report, BTN.cash], [BTN.allAttendance, BTN.salesDept], [BTN.attendance, BTN.myPenalties], [BTN.mySalary, BTN.leaveRequest], [BTN.profile, BTN.help]],
+    // 2026-12-15 (Abdulloh): rahbariyatga Davomatim / Jarimalarim / Ruxsat so'rash kerak emas — Lidlar, Guruhlar, Sotuv natijalari
+    admin: [[BTN.report, BTN.cash], [BTN.allAttendance, BTN.salesDept], [BTN.adminLeads, BTN.adminGroups], [BTN.salesResults, BTN.mySalary], [BTN.profile, BTN.help]],
     rop: [[BTN.deptToday, BTN.deptManagers], [BTN.deptLeads, BTN.deptAttendance], [BTN.attendance, BTN.myPenalties], [BTN.mySalary, BTN.leaveRequest], [BTN.profile, BTN.help]],
     sales: [[BTN.mySales, BTN.myKpi], [BTN.myTasks, BTN.attendance], [BTN.mySalary, BTN.myPenalties], [BTN.leaveRequest, BTN.profile], [BTN.help]],
     teacher: [[BTN.schedule, BTN.lessonAttendance], [BTN.attendance, BTN.myPenalties], [BTN.mySalary, BTN.leaveRequest], [BTN.profile, BTN.help]],
@@ -147,6 +151,9 @@ function helpText(botUser) {
         [BTN.cash]: 'bugungi tushum va yo\'nalishlar bo\'yicha bo\'linishi',
         [BTN.allAttendance]: 'bugun kim ishda, kim kechikdi, kim kelmadi',
         [BTN.salesDept]: 'bo\'lim rejasi va menejerlar kesimi',
+        [BTN.adminLeads]: "target, organik va promo lidlar kurslar bo'yicha: yangi va biriktirilmaganlar",
+        [BTN.adminGroups]: "ochilayotgan va mavjud guruhlar tillar bo'yicha: o'quvchilar soni va ustoz",
+        [BTN.salesResults]: "bugun har bir sotuvchi: ishlagan lidlar, darsga yozgani, sotuv, kechikish, CRM faolligi",
         [BTN.deptToday]: 'bo\'limning bugungi sotuvi va oylik reja bajarilishi',
         [BTN.deptManagers]: 'har bir menejer: bugungi sotuv, oylik, ochiq lidlar',
         [BTN.deptLeads]: 'bugun kelgan lidlar, sifatli ulushi, taqsimlanmaganlari',
@@ -1101,6 +1108,9 @@ const SECTIONS = {
     [BTN.cash]: adminCashText,
     [BTN.allAttendance]: adminAttendanceText,
     [BTN.salesDept]: deptTodayText,
+    [BTN.adminLeads]: () => require('./botAdminViews').leadsText(),
+    [BTN.adminGroups]: () => require('./botAdminViews').groupsStart(),
+    [BTN.salesResults]: () => require('./botAdminViews').salesResultsText({ ropOverview: data.ropOverview, attendanceToday: data.attendanceToday }),
     [BTN.myLessons]: studentLessonsText,
     [BTN.myPayments]: studentPaymentsText,
     [BTN.myVisits]: studentAttendanceText,
@@ -1184,6 +1194,7 @@ async function handleCallback(query) {
         }
         if (require('./surveyLeads').isOurCallback(data)) return await require('./surveyLeads').handleTake(query, botUser);
         if (require('./metaSheetLeads').isOurCallback(data)) return await require('./metaSheetLeads').handleTake(query, botUser);
+        if (data.startsWith('ag:') && botUser.role === 'admin') return await require('./botAdminViews').groupsCallback(query, botUser, data);
         if (data.startsWith('lv:')) return await handleLeaveCallback(query, botUser, data);
         if (data.startsWith('lva:') || data.startsWith('lvr:')) return await handleLeaveDecisionCallback(query, botUser, data);
     } catch (err) {
@@ -1366,7 +1377,8 @@ async function handleMessage(message) {
             console.error('[bot] bo\'lim xatosi:', text, err.message);
             answer = "Ma'lumotni olishda xatolik bo'ldi. Birozdan keyin qayta urinib ko'ring.";
         }
-        await tg.sendMessage(chat.id, answer, { reply_markup: menuFor(botUser.role) });
+        if (answer && typeof answer === 'object') await tg.sendMessage(chat.id, answer.text, { reply_markup: answer.reply_markup || menuFor(botUser.role) });
+        else await tg.sendMessage(chat.id, answer, { reply_markup: menuFor(botUser.role) });
         return null;
     }
 
