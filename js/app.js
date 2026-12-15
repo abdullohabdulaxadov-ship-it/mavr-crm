@@ -32630,13 +32630,16 @@ function bindTrialGroupToggle(roleSelectId) {
     const roleEl = document.getElementById(roleSelectId);
     const wrap = document.getElementById('empTrialGroupWrap');
     if (!roleEl || !wrap) return;
-    const toggle = () => { wrap.style.display = roleEl.value === 'oqituvchi' ? '' : 'none'; };
+    // 2026-12-15 (Abdulloh): sinov darsi Telegram guruhi endi ishlatilmaydi — maydon ko'rsatilmaydi
+    const toggle = () => { wrap.style.display = 'none'; };
     roleEl.addEventListener('change', toggle);
     toggle();
 }
 
 // Bo'sh bo'lsa yoki Telegram havolasiga o'xshamasa — xato matnini qaytaradi.
 function validateTrialGroupLink(role, link) {
+    return ''; // 2026-12-15: majburiy emas, so'ralmaydi
+    // eslint-disable-next-line no-unreachable
     if (role !== 'oqituvchi') return '';
     const v = String(link || '').trim();
     if (!v) return "Sinov darsi Telegram guruhi havolasi kiritilishi shart";
