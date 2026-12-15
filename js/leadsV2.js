@@ -379,7 +379,7 @@
                 const cs = partStatuses(p).map(st => cols.find(x => x.id === st)).filter(Boolean);
                 if (!cs.length) return null;
                 const items = cs.flatMap(x => x.items).filter(it => !p.pred || p.pred(it));
-                const count = cs.reduce((a, x) => a + (p.cnt && x.id === 'tolov-jarayonida' ? p.cnt(x) : x.count), 0);
+                const count = cs.reduce((a, x) => a + (p.cnt && (x.id === 'tolov-jarayonida' || x.id === 'sinov-darsida') ? p.cnt(x) : x.count), 0);
                 return { ...p, cols: cs, col: { id: cs[0].id, items, count } };
             }).filter(Boolean) : [];
             if (!g || parts.length < 2) { out.push(c); continue; }
