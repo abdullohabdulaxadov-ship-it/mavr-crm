@@ -306,3 +306,26 @@ function uzDates(root) {
 }
 new MutationObserver(() => uzDates(document.body)).observe(document.body, { childList: true, subtree: true });
 uzDates(document.body);
+
+// 2026-12-15 (Abdulloh): tepada doim turadigan ixcham «yangilash» tugmasi — ilovani yopib, tarixni tozalab qayta kirish o'rniga
+// bitta bosishda: SW keshlari tozalanadi, eng yangi versiya va ma'lumotlar qayta yuklanadi (joriy sahifa saqlanadi).
+(function mountRefresh() {
+  if (document.getElementById('mvRefresh')) return;
+  const b = document.createElement('button');
+  b.id = 'mvRefresh'; b.type = 'button'; b.setAttribute('aria-label', 'Ilovani yangilash');
+  b.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>';
+  b.style.cssText = 'position:fixed;top:calc(env(safe-area-inset-top,0px) + 6px);left:50%;transform:translateX(-50%);z-index:9998;width:34px;height:34px;border-radius:17px;border:1px solid rgba(255,255,255,.85);background:rgba(255,255,255,.72);-webkit-backdrop-filter:blur(18px) saturate(170%);backdrop-filter:blur(18px) saturate(170%);box-shadow:0 4px 14px rgba(22,35,59,.16),inset 0 1px 0 rgba(255,255,255,.6);color:#27519F;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer';
+  b.onclick = async () => {
+    b.disabled = true; b.firstChild.style.animation = 'mvSpin .8s linear infinite';
+    try {
+      if (window.caches) for (const k of await caches.keys()) await caches.delete(k);
+      const regs = navigator.serviceWorker ? await navigator.serviceWorker.getRegistrations() : [];
+      await Promise.all(regs.map(r => r.update().catch(() => {})));
+      await fetch('/jamoa.html', { cache: 'no-store' }).catch(() => {});
+    } catch { /* baribir qayta yuklaymiz */ }
+    const u = new URL(location.href); u.searchParams.set('r', Date.now().toString(36));
+    location.replace(u.toString());
+  };
+  const st = document.createElement('style'); st.textContent = '@keyframes mvSpin{to{transform:rotate(360deg)}}';
+  document.head.appendChild(st); document.body.appendChild(b);
+})();
