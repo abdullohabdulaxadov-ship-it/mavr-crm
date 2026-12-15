@@ -510,7 +510,7 @@ function normalizeGroupInput(input, settings, { strict = true, requireLink = tru
         if (!telegramLink && requireLink && !opening) throw badRequest('Guruhning Telegram havolasini kiriting (majburiy)');
         if (!name) throw badRequest('Guruh nomini kiriting');
         if (!course) throw badRequest('Kursni tanlang');
-        if (!teacherId) throw badRequest("O'qituvchini tanlang");
+        if (!teacherId && !opening) throw badRequest("O'qituvchini tanlang (ochilayotgan guruhda keyin belgilasa ham bo'ladi)");
         if (!days) throw badRequest('Dars kunlarini tanlang');
         if (!weekdays.length) throw badRequest('Maxsus grafik uchun hafta kunlarini belgilang');
         if (!timeStart) throw badRequest('Darsning boshlanish vaqtini kiriting');

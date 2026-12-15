@@ -39836,7 +39836,7 @@ async function openStudyGroupForm(groupId, preset = {}) {
         const data = read();
         if (!data.name) return showMiniToast('Guruh nomini kiriting', 2500);
         if (!data.courseId) return showMiniToast('Kursni tanlang', 2500);
-        if (!data.teacherId) return showMiniToast("O'qituvchini tanlang", 2500);
+        if (!data.teacherId && !data.opening) return showMiniToast("O'qituvchini tanlang yoki «Guruh ochildi» belgisini olib tashlang", 2500);
         if (data.days === 'custom' && !data.weekdays.length) return showMiniToast('Hafta kunlarini belgilang', 2500);
         if (!data.timeStart) return showMiniToast('Darsning boshlanish vaqtini kiriting', 2500);
         if (g3 && data.telegramLink && !/^https?:\/\//i.test(data.telegramLink)) data.telegramLink = `https://${data.telegramLink.replace(/^\/+/, '')}`;
