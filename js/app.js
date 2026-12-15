@@ -33471,6 +33471,7 @@ async function openStaffG3(emp) {
         if (idx === -1) all.push(rec); else all[idx] = rec;
         saveHrEmployees(all);
         const warn = [];
+        if (isEdit && name !== e.name) await apiFetch(`/api/v2/hr/staff/${encodeURIComponent(rec.id)}/name`, { method: 'PUT', body: JSON.stringify({ firstName, lastName }) }).catch(err => warn.push(`Ism: ${err.message}`));
         if (isEdit && avatar && avatar !== e.avatar) await apiFetch(`/api/v2/hr/staff/${encodeURIComponent(rec.id)}/avatar`, { method: 'PUT', body: JSON.stringify({ avatar }) }).catch(err => warn.push(`Avatar: ${err.message}`));
         if (ropId !== teamCur && (ropId || teamCur)) await apiFetch(`/api/v2/hr/staff/${encodeURIComponent(rec.id)}/team`, { method: 'PUT', body: JSON.stringify({ ropId }) }).catch(err => warn.push(`ROP jamoasi: ${err.message}`));
         closeModal();
