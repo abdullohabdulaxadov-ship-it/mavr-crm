@@ -21,8 +21,8 @@ const STAGE = {
     'yangi-lidlar': 'Yangi lid', 'boglanishga-urinilmoqda': 'Urinilmoqda · Telefonni olmadi', 'malumot-berildi': 'Urinilmoqda · Oldi, gaplashdik',
     boglanildi: 'Urinilmoqda · Oldi, gaplashdik', 'level-testga-yozildi': 'Tashrif · Yozildi', 'testga-yozildi': 'Tashrif · Yozildi',
     kelmadi: 'Tashrif · Kelmadi', 'testga-kelmadi': 'Tashrif · Kelmadi', 'test-topshirdi': 'Tashrif · Keldi', 'yonalish-tanlandi': "Tashrif · Keldi (yo'nalish tanlandi)",
-    'sinov-darsida': 'Qarorda · Sinov darsiga kelyapti', 'qaror-jarayonida': "Qarorda · O'ylab ko'ryapti",
-    'tolov-kutilyapti': "To'lov · Qarzdor", 'tolov-jarayonida': "To'lov · Qarzdor / qisman", 'tolov-yopildi': "To'lov · To'liq to'landi",
+    'sinov-darsida': 'Darsga yozildi', 'qaror-jarayonida': "Qarorda · O'ylab ko'ryapti",
+    'tolov-kutilyapti': "To'lov · Qarzdor", 'tolov-jarayonida': "Faollashtirish · To'lov", 'tolov-yopildi': "To'lov · To'liq to'landi",
     'muvaffaqiyatsiz-sotuv': 'Muvaffaqiyatsiz sotuv', 'sifatsiz-lidlar': 'Sifatsiz lid',
 };
 const ICON = { 'tolov-yopildi': '💰', 'tolov-jarayonida': '💳', 'level-testga-yozildi': '📅', 'sinov-darsida': '🎓', 'muvaffaqiyatsiz-sotuv': '❌', 'sifatsiz-lidlar': '🗑', kelmadi: '⚠️' };
@@ -62,6 +62,43 @@ function detailLines(r) {
     const last = [...comments].reverse().find(c => (c.type === 'comment' || !c.type) && String(c.text || '').trim());
     if (last) out.push(`💬 «${esc(String(last.text).trim().slice(0, 200))}»${last.author ? ` — ${esc(last.author)}` : ''}`);
     return out;
+}
+
+// 2026-12-15 (Abdulloh): «Darsga yozildi» / Faollashtirish xabarida guruh ma'lumotlari ham kelsin
+const CAT = { '2+6': '2+6', kk: 'Kelajak kasblari', naqd: 'Naqd' };
+const DAYS = { toq: 'Toq · Du-Chor-Ju', juft: 'Juft · Se-Pa-Sha', daily: 'Har kuni' };
+const WD = ['Ya', 'Du', 'Se', 'Cho', 'Pa', 'Ju', 'Sha'];
+const uzDate = d => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d || '')); return m ? `${Number(m[3])}-${['yanvar','fevral','mart','aprel','may','iyun','iyul','avgust','sentabr','oktabr','noyabr','dekabr'][Number(m[2]) - 1]}` : ''; };
+async function enrollLines(r) {
+    const x = parseJson(r.extra_data, {}) || {};
+    const e = x.enroll;
+    if (!e?.groupId || !['sinov-darsida', 'tolov-jarayonida'].includes(r.status)) return [];
+    try {
+        const sg = require('./studyGroups');
+        const { rows: [row] } = await pool.query('SELECT * FROM study_groups WHERE id = $1', [e.groupId]);
+        if (!row) return e.groupName ? [`🏫 Guruh: <b>${esc(e.groupName)}</b>`] : [];
+        const g = sg.rowToGroup ? sg.rowToGroup(row) : { ...(row.data || {}), id: row.id };
+        const opening = (sg.groupStatus ? sg.groupStatus(g) : (g.opening ? 'upcoming' : 'active')) === 'upcoming';
+        const [{ rows: [t] }, { rows: [cnt] }] = await Promise.all([
+            pool.query('SELECT name FROM hr_employees WHERE id = $1', [g.teacherId || '']),
+            pool.query("SELECT COUNT(*)::int AS n, COUNT(*) FILTER (WHERE data->>'temporary' = 'true')::int AS t FROM study_group_members WHERE group_id = $1 AND status <> 'archived'", [g.id]).catch(() => ({ rows: [{}] })),
+        ]);
+        let room = '';
+        try { const st = sg.getSettings ? await sg.getSettings() : null; room = (st?.rooms || []).find(q => q.id === g.roomId)?.name || ''; } catch { /* xona ixtiyoriy */ }
+        const dur = Number(g.duration) || 90;
+        const tEnd = g.timeStart ? (m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`)(Number(g.timeStart.slice(0, 2)) * 60 + Number(g.timeStart.slice(3, 5)) + dur) : '';
+        const days = DAYS[g.days] || (Array.isArray(g.weekdays) && g.weekdays.length ? g.weekdays.map(d => WD[d] || d).join('-') : '');
+        const out = [`🏫 Guruh: <b>${esc(g.name || e.groupName || '—')}</b>${opening ? ' · 🟡 ochilayotgan' : ''}${g.level ? ` · ${esc(g.level)}` : ''}`];
+        const sched = [days, g.timeStart ? `${g.timeStart}–${tEnd}` : '', room].filter(Boolean).join(' · ');
+        if (sched) out.push(`🗓 ${esc(sched)}`);
+        out.push(`👨‍🏫 Ustoz: <b>${esc(t?.name || 'belgilanmagan')}</b>`);
+        if (opening) out.push(`🚀 Ochilish: <b>${esc(uzDate(g.startDate) || 'sana belgilanmagan')}</b>`);
+        else if (g.startDate) out.push(`📅 Boshlangan: ${esc(uzDate(g.startDate))}`);
+        if (cnt?.n != null) out.push(`👥 Guruhda: <b>${cnt.n}</b> o'quvchi${cnt.t ? ` (${cnt.t} vaqtinchalik)` : ''}`);
+        const cat = CAT[e.category] || e.category;
+        if (cat) out.push(`🏷 Toifa: <b>${esc(cat)}</b>${e.category !== 'naqd' ? (e.confirmedAt ? ` · tasdiqlangan ${esc(uzDate(e.confirmedAt))}` : (e.registered ? ' · ro\'yxatdan o\'tgan' : ' · tasdiqlanmagan')) : ''}`);
+        return out;
+    } catch { return e.groupName ? [`🏫 Guruh: <b>${esc(e.groupName)}</b>`] : []; }
 }
 
 async function sendOnce(kind, key, chatId, text) {
@@ -137,7 +174,7 @@ async function leadLive(ctx) {
                 events.push({ kind: 'assign', text: `👤 <b>${esc(r.name)}</b> lidi <b>${esc(r.manager_name || '—')}</b>ga biriktirildi` });
             if ((r.old_status || '') !== (r.status || ''))
                 events.push({ kind: 'stage', text: [`${ICON[r.status] || '🔄'} <b>${esc(r.name)}</b>: ${esc(stage(r.old_status))} → <b>${esc(stage(r.status))}</b>`,
-                    `📍 ${esc(leadType(r))}`, ...detailLines(r), r.manager_name ? `👤 ${esc(r.manager_name)}` : ''].filter(Boolean).join('\n') });
+                    `📍 ${esc(leadType(r))}`, ...(await enrollLines(r)), ...detailLines(r), r.manager_name ? `👤 ${esc(r.manager_name)}` : ''].filter(Boolean).join('\n') });
         }
         for (const ev of events) {
             const key = `${r.id}:${ev.kind}:${r.status}:${r.manager_id}`;
@@ -240,4 +277,4 @@ async function run(ctx) {
     return n;
 }
 
-module.exports = { run, detailLines, leadType, _parts: { leadLive, staffArrivals, hrApplications } };
+module.exports = { run, enrollLines, detailLines, leadType, _parts: { leadLive, staffArrivals, hrApplications } };
