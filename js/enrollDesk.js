@@ -30,7 +30,7 @@
       const up = g.status === 'upcoming';
       const full = g.capacity && g.count >= g.capacity;
       const tag = t => `<span style="font-size:11.5px;font-weight:600;color:#33415C;background:#F1F4FA;border-radius:8px;padding:4px 8px;white-space:nowrap">${esc(t)}</span>`;
-      const stat = up ? (g.startDate ? `${dm(g.startDate)} · ${g.daysToStart} kun qoldi` : 'sana belgilanmagan') : `${g.lessonsDone} dars · ${g.months ? g.months + ' oy' : '<1 oy'}`;
+      const stat = up ? (g.startDate ? `${dm(g.startDate)} · ${g.daysToStart == null ? "ochilish kutilmoqda" : g.daysToStart + " kun qoldi"}` : 'sana belgilanmagan') : `${g.lessonsDone} dars · ${g.months ? g.months + ' oy' : '<1 oy'}`;
       const av = avaSrc(g.teacherAvatar);
       const ms = g.members || [];
       return `<div style="border-radius:18px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;${cur ? 'opacity:.5;' : ''}${on ? 'border:2px solid #27519F;background:#EEF3FC' : 'border:1px solid rgba(22,35,59,.08);background:#fff'};box-shadow:0 4px 14px rgba(22,35,59,.05)">
