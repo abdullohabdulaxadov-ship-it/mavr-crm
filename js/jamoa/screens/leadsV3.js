@@ -281,8 +281,9 @@ async function assignSheet(items) {
 async function bulkStageSheet(items) {
   if (!items.length) return;
   const reasonsList = (await api('/api/leads/cancel-reasons').catch(() => ({}))).reasons || [];
+  // «Yangi lid» — desktopdagi ommaviy «Ustunga ko'chirish» bilan bir xil (Abdulloh, 2026-12-15).
   // «Oldi» (ma'lumot berildi) savollar so'raydi — u har lid kartasida; bu yerda savolsiz bosqichlar
-  const OPTS = [['boglanishga-urinilmoqda', 'Urinilmoqda · Olmadi'], ['qaror-jarayonida', "Qarorda · O'ylayapti"]];
+  const OPTS = [['yangi-lidlar', 'Yangi lid · qaytadan'], ['boglanishga-urinilmoqda', 'Urinilmoqda · Olmadi'], ['qaror-jarayonida', "Qarorda · O'ylayapti"]];
   let st = '', reason = '';
   const draw = () => `<h3>${items.length} ta lid · bosqich</h3><div style="font-size:13px;color:#33415C;margin-top:-6px">Tashrif sanasi va to'lov har lidning o'z kartasida belgilanadi.</div>
     ${OPTS.map(([k, l]) => `<button type="button" data-st="${k}" style="min-height:50px;padding:0 14px;border-radius:14px;text-align:left;font-size:14.5px;font-weight:600;color:#16233B;border:${st === k ? '2px solid #27519F' : '1px solid #DCE3F0'};background:${st === k ? '#E6EDF9' : '#fff'};width:100%">${l}</button>`).join('')}
