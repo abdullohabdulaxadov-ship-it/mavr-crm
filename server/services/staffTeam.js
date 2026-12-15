@@ -103,4 +103,20 @@ async function setAvatar(pool, user, employeeId, avatar) {
     return { ok: true, avatar };
 }
 
-module.exports = { options, effectiveTeams, view, setMember, setAvatar };
+// Xodim ism-familiyasini darhol saqlash (2026-12-15: butun ro'yxatni PATCH /api/state bilan saqlash uzilib qolardi)
+async function setName(pool, user, employeeId, body = {}) {
+    if (!hrV2.isHrOrAdmin(user)) throw fail('Faqat HR yoki admin', 403);
+    const first = String(body.firstName || '').trim().slice(0, 60), last = String(body.lastName || '').trim().slice(0, 60);
+    if (!first) throw fail('Ism kiritilishi shart');
+    const name = `${first} ${last}`.trim();
+    const { rows: [e] } = await pool.query('SELECT id, name, role, login, first_name, last_name FROM hr_employees WHERE id = $1', [String(employeeId || '')]);
+    if (!e) throw fail('Xodim topilmadi', 404);
+    if (!hrV2.isAdmin(user) && !A.hrCanManage(A.fromRow(e), await A.loadAccountIndex(pool))) throw fail(A.DENY.error, 403);
+    await pool.query('UPDATE hr_employees SET name = $2, first_name = $3, last_name = $4 WHERE id = $1', [e.id, name, first, last]);
+    if (e.login) await pool.query(`UPDATE users SET name = $2 WHERE LOWER(email) = LOWER($1) AND NOT (email = 'admin' AND role = 'admin')`, [e.login, name]);
+    await pool.query('UPDATE sales_managers SET name = $2 WHERE id = $1', [e.id, name]).catch(() => {});
+    try { office._reset(); } catch { /* ixtiyoriy */ }
+    return { ok: true, name };
+}
+
+module.exports = { options, effectiveTeams, view, setMember, setAvatar, setName };
