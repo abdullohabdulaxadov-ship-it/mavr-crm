@@ -5,6 +5,7 @@ import { route, store, api, esc, go, fmt, monthKey, monthName, cached, sheet } f
 import { svg, C, T, avatar, empty } from '../ui.js';
 import { allLeads, mgrStats, myManagerId, inMonth } from './sales.js';
 import { groupsList, daysLabel, staffName, courseOf } from './teach.js';
+import { groupsScreen } from './adminV3.js';
 
 export const V3_CABS = ['sales'];
 export const isV3 = () => V3_CABS.includes(store.cab);
@@ -100,7 +101,8 @@ export async function v3Home() {
 // ── N3-Jadval ───────────────────────────────────────────────────────────────
 const LANGS = [['english', 'Ingliz tili', /ingliz|english|^a-?\d/i], ['german', 'Nemis tili', /nemis|german|deutsch/i], ['korean', 'Koreys tili', /koreys|korean/i], ['pmt', 'PMT', /pmt/i], ['russian', 'Rus tili', /rus/i], ['robot', 'Robototexnika', /robot/i]];
 const langOf = g => { if (g.language) return g.language; const t = `${g.courseName || ''} ${courseOf(g)?.name || ''} ${g.name || ''} ${g.level || ''}`; return (LANGS.find(([, , re]) => re.test(t)) || ['other'])[0]; };
-route('/jadval', async ({ q }) => {
+route('/jadval', ({ q }) => groupsScreen(q, { base: '#/jadval', sales: true }));
+route('/jadval-old', async ({ q }) => {
   const d = await groupsList();
   const all = (d.groups || []).filter(g => g.status !== 'finished');
   const lg = q.l || ''; const st = q.st || 'all'; const tc = q.tc || '';
@@ -110,7 +112,7 @@ route('/jadval', async ({ q }) => {
   const teachers = [...new Set(byLang.map(g => g.teacherId).filter(Boolean))].map(id => [id, staffName(id) || '—']).sort((a, b) => a[1].localeCompare(b[1]));
   const langs = LANGS.filter(([k]) => all.some(g => langOf(g) === k));
   const rooms = d.settings?.rooms || [];
-  const nav = p => go('/jadval?' + new URLSearchParams({ l: lg, st, tc, ...p }), true);
+  const nav = p => go('/jadval-old?' + new URLSearchParams({ l: lg, st, tc, ...p }), true);
   const cnt = k => byT.filter(g => k === 'all' || g.status === k).length;
   const gcard = g => { const open = g.status === 'upcoming';
     return `<a href="#/group/${encodeURIComponent(g.id)}?t=att" class="g v3card" style="padding:12px 14px;gap:6px;color:#16233B"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:15px">${esc(g.name || '—')}</b><span class="pill" style="color:${open ? C.warn : C.ok};background:${open ? T.warn : T.ok}">${open ? `Ochilmoqda${g.startDate ? ' · ' + esc(g.startDate.slice(8, 10) + '.' + g.startDate.slice(5, 7)) : ''}` : 'Mavjud'}</span></div>

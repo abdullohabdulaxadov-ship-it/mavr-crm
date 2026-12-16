@@ -75,10 +75,12 @@ route('/ak', async ({ q }) => {
   return { html };
 });
 
-route('/ak/groups', async ({ q }) => {
+// 2026-12-17 (Abdulloh): sotuv menejerining «Jadval»i ham shu dizaynda (bayroqchalar, son/sig'im, guruh sahifasi o'quvchilar+menejerlari bilan)
+export async function groupsScreen(q, opt = {}) {
+  const base = opt.base || '#/ak/groups'; const sales = Boolean(opt.sales);
   await loadState().catch(() => {});
   const d = await groupsList();
-  const st = q.st || 'active';
+  const st = q.st || (sales ? 'upcoming' : 'active');
   const all = (d.groups || []).filter(g => !g.archived);
   const gst = g => g.opening ? 'upcoming' : 'active';
   // 2026-12-15 (Abdulloh): har guruh oldida til bayroqchasi + til bo'yicha tanlov
@@ -92,19 +94,20 @@ route('/ak/groups', async ({ q }) => {
   const card = g => {
     const room = rooms.find(r => r.id === g.roomId); const cap = room?.capacity || Number(g.target) || 0; const n = g.counts?.active ?? 0;
     const pct = cap ? Math.min(100, Math.round(n / cap * 100)) : 0; const over = cap && n > cap;
-    return `<a class="ak-card g" href="#/ak/g/${encodeURIComponent(g.id)}">
+    return `<a class="ak-card g" href="#/ak/g/${encodeURIComponent(g.id)}${sales ? '?from=jadval' : ''}">
       <div style="display:flex;align-items:center;gap:8px">${flag(glang(g))}<b class="h" style="font-size:17px">${esc(g.name)}</b>${g.level ? `<span class="ak-pill">${esc(g.level)}</span>` : ''}<span style="flex:1"></span>${g.telegramLink ? `<span style="height:28px;padding:0 10px;border-radius:10px;background:#fff;border:1px solid rgba(22,35,59,.08);display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:#33415C">${svg('send', 13)}Chat</span>` : ''}</div>
       <div style="display:flex;align-items:center;gap:7px;font-size:12.5px;color:#4A5873;flex-wrap:wrap">${staffChip(staffName(g.teacherId) || g.teacherName || 'Ustoz belgilanmagan')}<span>·</span><span style="padding:1px 7px;border-radius:7px;background:rgba(22,35,59,.06);font-weight:600;color:#33415C">${esc(daysLabel(g))}</span><b style="color:#16233B">${esc(g.timeStart || '')}</b>${room ? `<span>·</span><b style="color:#1D3E7D">${esc(room.name)}</b>` : ''}</div>
       ${cap ? `<div style="display:flex;align-items:center;gap:8px"><b style="font-size:12.5px">${n}</b><span style="flex:1;height:5px;border-radius:3px;background:rgba(22,35,59,.08);overflow:hidden"><i style="display:block;height:100%;width:${pct}%;background:${over ? '#C24141' : '#3568C4'}"></i></span><span style="font-size:11.5px;color:#8A97AE">${n}/${cap}${over ? " · to'lgan" : ''}</span></div>` : `<div style="font-size:12.5px;color:#4A5873"><b style="color:#16233B">${n}</b> o'quvchi${g.counts?.temporary ? ` · ${g.counts.temporary} vaqtinchalik` : ''} · xona belgilanmagan</div>`}</a>`;
   };
   const cnt = k => all.filter(g => (k === 'all' || gst(g) === k) && (!lang || glang(g) === lang)).length;
-  const lnk = o => '#/ak/groups?' + new URLSearchParams(Object.entries({ st, l: lang, ...o }).filter(([, v]) => v)).toString();
+  const lnk = o => base + '?' + new URLSearchParams(Object.entries({ st, l: lang, ...o }).filter(([, v]) => v)).toString();
   const flags = `<div style="display:flex;gap:4px;align-items:center">${LANGS.map(l => `<a href="${lnk({ l: lang === l ? '' : l })}" aria-label="${l}" aria-pressed="${lang === l}" style="width:44px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:${lang === l ? '#E6EDF9' : 'transparent'};box-shadow:${lang === l ? 'inset 0 0 0 2px #27519F' : 'none'}">${flag(l, 28, 19)}</a>`).join('')}</div>`;
-  const html = `${CSS}<style>.scr{gap:12px}</style><div class="ak-top">${HEAD('Akademik', `<a href="#/search" class="ib g" aria-label="Qidirish">${svg('search', 20)}</a>`)}${SEG('Guruhlar')}
-    <div class="ak-chips">${[['active', 'Mavjud'], ['upcoming', 'Ochilayotgan'], ['all', 'Hammasi']].map(([k, l]) => `<a class="ak-chip ${k === st ? 'on' : ''}" href="${lnk({ st: k })}">${l} <span style="opacity:.6">${cnt(k)}</span></a>`).join('')}<a class="ak-chip" href="#/groups/new">+ Guruh ochish</a></div>${flags}</div>
+  const html = `${CSS}<style>.scr{gap:12px}</style><div class="ak-top">${sales ? `<div class="ak-h"><div><div style="font-size:12.5px;color:#4A5873;font-weight:600">Guruhlar va o'quvchilar</div><h1 class="h">Jadval</h1></div></div>` : HEAD('Akademik', `<a href="#/search" class="ib g" aria-label="Qidirish">${svg('search', 20)}</a>`)}${sales ? '' : SEG('Guruhlar')}
+    <div class="ak-chips">${[['active', 'Mavjud'], ['upcoming', 'Ochilayotgan'], ['all', 'Hammasi']].map(([k, l]) => `<a class="ak-chip ${k === st ? 'on' : ''}" href="${lnk({ st: k })}">${l} <span style="opacity:.6">${cnt(k)}</span></a>`).join('')}${sales ? '' : '<a class="ak-chip" href="#/groups/new">+ Guruh ochish</a>'}</div>${flags}</div>
     ${list.map(card).join('') || `<div class="g" style="border-radius:18px;padding:18px;text-align:center;color:#4A5873">Guruh yo'q</div>`}`;
   return { html };
-});
+}
+route('/ak/groups', ({ q }) => groupsScreen(q));
 
 // ── Guruh davomati (kanvas M-GuruhDavomat + M-Belgilar) ─────────────────────
 const C2 = 'width:30px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;flex:none;box-sizing:border-box';
@@ -143,7 +146,7 @@ route('/ak/g/:id', async ({ id, q }) => {
     return `<div style="display:flex;align-items:center;gap:6px;padding:5px 6px;border-radius:12px;background:rgba(255,255,255,.6)"><a href="#/ak/s/${encodeURIComponent(m.studentId)}" style="width:104px;flex:none;display:flex;align-items:center;gap:6px;text-decoration:none;color:#16233B;position:sticky;left:0;background:inherit">${avatar(m.name, 24, { src: m.avatarUrl || '' })}<span style="display:flex;flex-direction:column;min-width:0"><span style="font-size:11.5px;font-weight:600;line-height:1.15;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">${esc(fl(m.name))}</span><span style="font-size:9.5px;font-weight:600;color:#27519F;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px">👤 ${esc(m.managerName ? String(m.managerName).split(' ')[0] : 'menejer yo\'q')}</span></span></a>${lessons.map(d => `<button type="button" data-cell data-sid="${esc(m.studentId)}" data-d="${d}" data-n="${esc(fl(m.name))}" data-c="${code(m, d)}" ${d > t0 ? 'disabled' : ''} style="border:0;padding:0;background:transparent;flex:none" aria-label="${esc(fl(m.name))} ${d}">${CELL[code(m, d)]}</button>`).join('')}<span style="width:52px;flex:none;display:flex;flex-direction:column;align-items:flex-end"><b style="font-size:12px;color:${pcol(p)}">${p == null ? '—' : p + '%'}</b>${is26(m) ? '<img src="images/v2/twosix-logo.png" alt="2+6" style="height:8px;margin-top:2px">' : ''}</span></div>`;
   }).join('');
   const html = `${CSS}<style>.scr{gap:12px}</style>
-    <div class="ak-top"><div class="ak-h"><a href="#/ak/groups" class="ib g" aria-label="Orqaga">${svg('back', 20)}</a><div style="flex:1;min-width:0"><div style="display:flex;align-items:center;gap:7px"><h1 class="h" style="margin:0;font-size:24px">${esc(g.name || '')}</h1>${g.level ? `<span class="ak-pill">${esc(g.level)}</span>` : ''}</div><div style="display:flex;align-items:center;gap:6px;font-size:12px;color:#4A5873;margin-top:3px;flex-wrap:wrap">${staffChip(staffName(g.teacherId))}<span>${esc(daysLabel(g))} · <b style="color:#16233B">${esc(g.timeStart || '')}</b>${room ? ` · <b style="color:#1D3E7D">${esc(room.name)}</b>` : ''}</span></div></div><a href="#/group/${encodeURIComponent(id)}" class="ib g" aria-label="Batafsil">${svg('right', 20)}</a></div></div>
+    <div class="ak-top"><div class="ak-h"><a href="${q.from === 'jadval' ? '#/jadval' : '#/ak/groups'}" class="ib g" aria-label="Orqaga">${svg('back', 20)}</a><div style="flex:1;min-width:0"><div style="display:flex;align-items:center;gap:7px"><h1 class="h" style="margin:0;font-size:24px">${esc(g.name || '')}</h1>${g.level ? `<span class="ak-pill">${esc(g.level)}</span>` : ''}</div><div style="display:flex;align-items:center;gap:6px;font-size:12px;color:#4A5873;margin-top:3px;flex-wrap:wrap">${staffChip(staffName(g.teacherId))}<span>${esc(daysLabel(g))} · <b style="color:#16233B">${esc(g.timeStart || '')}</b>${room ? ` · <b style="color:#1D3E7D">${esc(room.name)}</b>` : ''}</span></div></div><a href="#/group/${encodeURIComponent(id)}" class="ib g" aria-label="Batafsil">${svg('right', 20)}</a></div></div>
     <div class="g" style="border-radius:18px;padding:10px 6px;display:flex">${stat("O‘QUVCHI", `${mem.length}${room?.capacity ? '/' + room.capacity : ''}`)}${stat('DAVOMAT', grpPct == null ? '—' : grpPct + '%')}${stat('QARZDOR', debt + ' ta', debt > 0)}${stat('2+6 KUTMOQDA', pend)}</div>
     <div style="display:flex;gap:8px">${g.telegramLink ? `<a href="${esc(g.telegramLink)}" target="_blank" rel="noopener" class="ak-chip" style="flex:1;justify-content:center">${svg('send', 14)}Chat</a>` : ''}<a href="#/group/${encodeURIComponent(id)}" class="ak-chip on" style="flex:1.4;justify-content:center">+ O'quvchi · amallar</a></div>
     <div style="display:flex;align-items:center;gap:6px"><a class="ak-pb" href="#/ak/g/${encodeURIComponent(id)}?m=${sh(-1)}" aria-label="Oldingi oy">‹</a><b style="font-size:13.5px;flex:1;text-align:center">${MON[mm - 1]} ${y}</b><a class="ak-pb" href="#/ak/g/${encodeURIComponent(id)}?m=${sh(1)}" aria-label="Keyingi oy">›</a></div>
