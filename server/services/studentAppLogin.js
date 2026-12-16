@@ -357,4 +357,70 @@ async function canManageRow(client, pool, user, row) {
     catch (err) { if (err.status === 403) return false; throw err; }
 }
 
-module.exports = { autoCreateAll, appLoginVisibility, publicStudentsFor, canManageRow, dryRunSenders, createService, createAutoService, recordAppLogin, deviceOf, phoneLogin, suggestion };
+// ── Parolni standartga qaytarish (2026-12-17, Abdulloh: «yagona qoida — login telefon, parol oxirgi 4 raqam») ─────
+// Login = o'quvchining o'z telefoni (band bo'lsa — mavjud logini qoladi), parol = telefonning oxirgi 4 raqami.
+// Eski ilova sessiyalari bekor. Parol javobda faqat by='bot' (o'quvchining o'zi, kontakt bilan tasdiqlangan chati) uchun.
+async function resetToDefault(pool, studentId, { byId = 'bot', byName = "O'quvchi (bot orqali)" } = {}) {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['student-app-login']);
+        const { rows: [row] } = await client.query('SELECT id, name, phone, extra_data FROM students WHERE id = $1 FOR UPDATE', [String(studentId || '')]);
+        if (!row) throw fail("O'quvchi topilmadi", 404);
+        const extra = row.extra_data || {};
+        const own = phoneLogin(row.phone);
+        if (!own) throw fail("O'quvchi telefoni yo'q yoki noto'g'ri — avval profilda to'g'ri telefonni yozing", 400, 'NO_PHONE');
+        let login = extra.login || '';
+        if (loginKey(login) !== loginKey(own) && !(await loginTaken(client, own, row.id))) login = own;
+        if (!login) throw fail(`${own} boshqa o'quvchi yoki xodimda band — «Ilovaga login berish» orqali boshqa login bering`, 409, 'LOGIN_TAKEN');
+        const password = own.replace(/\D/g, '').slice(-4);
+        const patch = { login, passwordHash: bcrypt.hashSync(password, 10), appLoginAuto: true, appLoginAt: new Date().toISOString(),
+            appLoginBy: String(byId), appLoginByName: byName, appPasswordResetAt: new Date().toISOString() };
+        await client.query("UPDATE students SET extra_data = (COALESCE(extra_data, '{}'::jsonb) - 'appLoginNotice' - 'appPasswordChangedAt') || $2::jsonb WHERE id = $1",
+            [row.id, JSON.stringify(patch)]);
+        await client.query('DELETE FROM sessions WHERE user_id = $1', [row.id]);
+        await client.query('COMMIT');
+        return { ok: true, name: row.name, login, password, loginIsPhone: loginKey(login) === loginKey(own) };
+    } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw err;
+    } finally { client.release(); }
+}
+
+// Kirishda: telefon-login bilan o'quvchi topilmadi, lekin shu telefonli YAGONA o'quvchida login umuman yo'q bo'lsa —
+// login darhol yaratiladi (parol = oxirgi 4 raqam). → student id yoki ''
+async function createOnLogin(pool, rawLogin) {
+    const key = loginKey(rawLogin);
+    if (!key.startsWith('p:')) return '';
+    const { rows } = await pool.query(`SELECT id, phone FROM students WHERE COALESCE(extra_data->>'login', '') = ''
+        AND COALESCE(extra_data->>'isStaffDemo', '') <> 'true' AND right(regexp_replace(COALESCE(phone, ''), '\\D', '', 'g'), 9) = $1`, [key.slice(2)]);
+    if (rows.length !== 1) return '';
+    try { await resetToDefault(pool, rows[0].id, { byId: 'auto', byName: 'Avtomatik (birinchi kirishda)' }); return rows[0].id; }
+    catch { return ''; }
+}
+
+// Tekshiruv hisoboti (faqat rahbariyat): faol o'quvchilar Student App kirish holati bo'yicha. Parol/hash yo'q.
+async function audit(pool, user) {
+    if (!FULL_ROLES.has(String(user?.role || ''))) throw fail('Faqat rahbariyat uchun', 403);
+    const { rows } = await pool.query(`SELECT id, name, phone, extra_data FROM students
+        WHERE COALESCE(extra_data->>'isStaffDemo', '') <> 'true' AND COALESCE(extra_data->>'status', 'active') NOT IN ('archived', 'inactive', 'graduated', 'deleted')`);
+    const byKey = new Map();
+    for (const r of rows) { const k = loginKey(r.extra_data?.login || ''); if (k) byKey.set(k, (byKey.get(k) || 0) + 1); }
+    const out = { total: rows.length, ok: [], noLogin: [], noPhone: [], loginNotPhone: [], duplicate: [], changed: [], manual: [], neverConnected: [] };
+    for (const r of rows) {
+        const x = r.extra_data || {};
+        const item = { id: r.id, name: r.name || '', phone: r.phone || '', login: x.login || '', connected: !!x.appConnectedAt };
+        const own = phoneLogin(r.phone);
+        if (!own) out.noPhone.push(item);
+        if (!x.login || !x.passwordHash) { out.noLogin.push(item); continue; }
+        if (byKey.get(loginKey(x.login)) > 1) out.duplicate.push(item);
+        if (own && loginKey(x.login) !== loginKey(own)) out.loginNotPhone.push(item);
+        if (x.appPasswordChangedAt) out.changed.push(item);
+        else if (x.appLoginAuto === false) out.manual.push(item);
+        if (!x.appConnectedAt) out.neverConnected.push(item);
+        if (own && loginKey(x.login) === loginKey(own) && !x.appPasswordChangedAt && x.appLoginAuto !== false && byKey.get(loginKey(x.login)) === 1) out.ok.push(item);
+    }
+    return out;
+}
+
+module.exports = { resetToDefault, createOnLogin, audit, autoCreateAll, appLoginVisibility, publicStudentsFor, canManageRow, dryRunSenders, createService, createAutoService, recordAppLogin, deviceOf, phoneLogin, suggestion };

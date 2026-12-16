@@ -85,6 +85,22 @@ export function appLogin(id, name = '') {
       if (st.login) { if (stEl) stEl.textContent = `Login berildi ✓ · ${st.login}`; if (lg && !lg.value) lg.value = st.login; if (pw && st.hasAppPassword && pw.value === digits.slice(-4) && !s.login) { pw.value = ''; pw.placeholder = "bo'sh qoldirsangiz o'zgarmaydi"; } }
       else if (lg && !lg.value && st.suggestion?.login) lg.value = st.suggestion.login;
       sh.dataset.hasPw = st.hasAppPassword ? '1' : '';
+      // Bir bosishda parolni standartga qaytarish (login — telefon, parol — oxirgi 4 raqam)
+      if (st.login && !sh.querySelector('[data-reset]')) {
+        sh.querySelector('[data-ok]')?.insertAdjacentHTML('beforebegin', `<button type="button" data-reset style="height:48px;border-radius:14px;border:1px solid rgba(39,81,159,.35);background:#fff;color:#27519F;font-weight:700;width:100%">🔑 Parolni tiklash</button>`);
+        const rb = sh.querySelector('[data-reset]');
+        rb.onclick = async () => {
+          rb.disabled = true;
+          try {
+            const r = await api(`/api/students/${encodeURIComponent(id)}/app-login/reset`, { method: 'POST', body: {} });
+            sh.querySelector('[data-pw]')?.remove();
+            rb.insertAdjacentHTML('afterend', `<div data-pw style="padding:12px;border-radius:14px;background:rgba(21,128,61,.10);color:#15803D;font-size:14px;line-height:1.5"><b>Parol tiklandi ✓</b><br>Login: <b>${esc(r.login)}</b><br>Parol: <b>telefonning oxirgi 4 raqami${digits.length >= 4 ? ' (' + esc(digits.slice(-4)) + ')' : ''}</b>${r.bot === 'sent' ? `<br><small style="color:${C.muted}">O'quvchiga botda ham yuborildi.</small>` : ''}</div>`);
+            if (lg) lg.value = r.login;
+            toast('Parol tiklandi');
+          } catch (e) { toast(e.message, true); }
+          rb.disabled = false;
+        };
+      }
     }).catch(() => {});
     api(`/api/students/${encodeURIComponent(id)}`).then(d => { const st = d.student || {}; const gs = (d.groups || []).filter(g => (g.memberships || []).some(m => m.status !== 'archived') || !(g.memberships || []).length);
       const lvl = gs[0]?.level || st.level || '';

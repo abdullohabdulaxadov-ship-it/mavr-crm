@@ -293,7 +293,10 @@ router.post('/student-login', async (req, res) => {
         const { login, password } = req.body || {};
         if (!login?.trim() || !password)
             return res.status(400).json({ error: 'Login va parol kiriting' });
-        const student = await findStudentByLogin(login.trim());
+        const SAL = require('../services/studentAppLogin');
+        let student = await findStudentByLogin(login.trim());
+        // Login hali yaratilmagan (telefon band edi / keyin qo'shilgan) — shu telefonli yagona o'quvchiga hozir yaratiladi
+        if (!student && await SAL.createOnLogin(require('../db').pool, login.trim())) student = await findStudentByLogin(login.trim());
         if (!student || !student.passwordHash || !bcrypt.compareSync(password, student.passwordHash)) {
             // Diagnostika (raqam yashirilgan, parol yozilmaydi): qaysi sabab ko'p — raqam CRM'da yo'qmi yoki parol xatomi
             const digits = String(login).replace(/\D/g, '');
@@ -301,7 +304,11 @@ router.post('/student-login', async (req, res) => {
             console.warn(`[student-login] 401 ${reason} login=…${digits.slice(-4) || '?'} len=${digits.length}${student ? ' student=' + student.id : ''}`);
             return res.status(401).json({ error: !student
                 ? "Bu raqam bo'yicha o'quvchi topilmadi. CRM'da yozilgan raqamni kiriting yoki sotuv menejeringizga murojaat qiling"
-                : "Parol noto'g'ri. Parol — telefon raqamingizning oxirgi 4 ta raqami" });
+                : student.appPasswordChangedAt
+                    ? "Parol noto'g'ri. Siz parolni o'zingiz almashtirgansiz. Unutgan bo'lsangiz: @mavriy_bot → «🔑 Ilova paroli» — parol telefonning oxirgi 4 raqamiga qaytadi"
+                    : student.appLoginAuto === false
+                        ? "Parol noto'g'ri. Menejer bergan parolni kiriting yoki @mavriy_bot → «🔑 Ilova paroli» orqali tiklang"
+                        : "Parol noto'g'ri. Parol — telefon raqamingizning oxirgi 4 ta raqami. Bo'lmasa @mavriy_bot → «🔑 Ilova paroli»" });
         }
         const { token, jti } = signToken({ id: student.id, email: student.login, role: 'student' });
         const userAgent = req.headers['user-agent'] || '';
@@ -320,7 +327,7 @@ router.post('/student-login', async (req, res) => {
             login: student.login,
             lang: LEAD_LANGUAGES.includes(student.subject) ? student.subject : 'english',
             // Avtomatik/standart parol (oxirgi 4 raqam) bilan kirdi — ilova almashtirishni taklif qiladi (majburiy emas)
-            passwordChangeSuggested: require('../services/studentAppSelf').passwordChangeSuggested(password, student)
+            passwordChangeSuggested: false // 2026-12-17: yagona qoida — almashtirish taklif qilinmaydi
         } });
     } catch (err) {
         if (err.code === 'AMBIGUOUS_LOGIN') return res.status(409).json({ error: err.message, code: 'AMBIGUOUS_LOGIN' });

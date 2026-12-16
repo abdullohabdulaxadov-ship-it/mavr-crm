@@ -79,6 +79,7 @@ const BTN = {
     myLessons: '📅 Darslarim',
     myPayments: "💳 To'lovlarim",
     myVisits: '📋 Davomatim',
+    appPassword: '🔑 Ilova paroli',
     // qabulxona
     academicToday: "🎓 Akademik bo'lim",
     // yordamchi ustoz
@@ -130,7 +131,7 @@ const MENUS = {
     assistant: [[BTN.mySessions, BTN.schedule], [BTN.attendance, BTN.myPenalties], [BTN.mySalary, BTN.leaveRequest], [BTN.profile, BTN.help]],
     reception: [[BTN.deptToday, BTN.deptLeads], [BTN.academicToday, BTN.cash], [BTN.attendance, BTN.myPenalties], [BTN.mySalary, BTN.leaveRequest], [BTN.profile, BTN.help]],
     employee: [[BTN.attendance, BTN.myPenalties], [BTN.mySalary, BTN.leaveRequest], [BTN.profile, BTN.help]],
-    student: [[BTN.myLessons, BTN.myPayments], [BTN.myVisits, BTN.profile], [BTN.help]],
+    student: [[BTN.myLessons, BTN.myPayments], [BTN.myVisits, BTN.profile], [BTN.appPassword, BTN.help]],
 };
 
 function menuFor(role) {
@@ -170,6 +171,7 @@ function helpText(botUser) {
         [BTN.myLessons]: 'dars kuni, vaqti va ustozingiz',
         [BTN.myPayments]: 'to\'lov holati, qarz va keyingi to\'lov sanasi',
         [BTN.myVisits]: 'shu oydagi darslarga qatnashuvingiz',
+        [BTN.appPassword]: 'Mavr ilovasi logini va parolini tiklash',
         [BTN.profile]: 'CRM\'dagi ma\'lumotlaringiz',
         [BTN.mySessions]: "bugungi va keyingi 7 kundagi yordamchi mashg'ulotlaringiz: o'quvchi, vaqt, mavzu",
         [BTN.academicToday]: "bugungi guruh darslari, davomat belgilanishi va yordamchi ustoz mashg'ulotlari",
@@ -764,6 +766,19 @@ async function studentPaymentsText(botUser) {
     return lines.join('\n');
 }
 
+// O'quvchi o'zi (kontakt bilan tasdiqlangan chat): ilova parolini telefonning oxirgi 4 raqamiga qaytaradi
+async function studentAppPasswordText(botUser) {
+    if (!botUser.student_id) return "CRM'da sizning yozuvingiz topilmadi.";
+    try {
+        const r = await require('./studentAppLogin').resetToDefault(require('../db').pool, botUser.student_id);
+        const web = String(process.env.STUDENT_APP_WEB_URL || 'https://mavriyat.uz/student/').trim();
+        return [`🔑 <b>Mavr ilovasiga kirish</b>`, '', `Login: <code>${esc(r.login)}</code>`, `Parol: <code>${esc(r.password)}</code>`, '',
+            `Parol telefon raqamingizning oxirgi 4 raqami. Eski qurilmalardan chiqarildingiz — shu ma'lumot bilan qayta kiring.`, `Ilova: ${esc(web)}`].join('\n');
+    } catch (err) {
+        return `Parolni tiklab bo'lmadi: ${esc(err.status ? err.message : 'serverda xato')}. Sotuv menejeringizga murojaat qiling.`;
+    }
+}
+
 async function studentAttendanceText(botUser) {
     const info = await data.studentOverview(botUser.student_id);
     if (!info) return "CRM'da sizning yozuvingiz topilmadi.";
@@ -1146,6 +1161,7 @@ const SECTIONS = {
     [BTN.myLessons]: studentLessonsText,
     [BTN.myPayments]: studentPaymentsText,
     [BTN.myVisits]: studentAttendanceText,
+    [BTN.appPassword]: studentAppPasswordText,
     [BTN.academicToday]: academicTodayText,
     [BTN.mySessions]: assistantSessionsText,
 };

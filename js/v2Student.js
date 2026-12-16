@@ -529,9 +529,20 @@ ${R('Ustoz', o2Staff(g?.teacher))}${R('Menejer', o2Staff(row.managerName || ((wi
             <label style="${LBL}">Login<input id="alLg" autocomplete="off" autocapitalize="none" value="${esc(st.login || st.suggestion?.login || '')}" placeholder="+998XXXXXXXXX" style="${INP}"></label>
             <label style="${LBL}">Parol<input id="alPw" autocomplete="off" value="${has ? '' : esc(digits.slice(-4))}" placeholder="${has ? "bo'sh qoldirsangiz o'zgarmaydi" : 'kamida 4 belgi'}" style="${INP}"><span style="font-size: 12px; font-weight: 400; color: #4A5873">Standart: login — telefon, parol — telefonning oxirgi 4 raqami.</span></label>
             <div data-al-res></div>
-            <div style="display: flex; gap: 10px; justify-content: flex-end"><button type="button" data-al-cancel style="height: 44px; padding: 0 16px; border-radius: 14px; border: 1px solid rgba(22,35,59,0.12); background: #FFFFFF; font-weight: 600">Bekor qilish</button><button type="button" data-al-ok style="height: 44px; padding: 0 18px; border-radius: 14px; border: 0; background: #27519F; color: #FFFFFF; font-weight: 700">Saqlash</button></div>`;
+            <div style="display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap">${has ? `<button type="button" data-al-reset style="height: 44px; padding: 0 16px; border-radius: 14px; border: 1px solid rgba(39,81,159,0.35); background: #FFFFFF; color: #27519F; font-weight: 700; margin-right: auto">🔑 Parolni tiklash</button>` : ''}<button type="button" data-al-cancel style="height: 44px; padding: 0 16px; border-radius: 14px; border: 1px solid rgba(22,35,59,0.12); background: #FFFFFF; font-weight: 600">Bekor qilish</button><button type="button" data-al-ok style="height: 44px; padding: 0 18px; border-radius: 14px; border: 0; background: #27519F; color: #FFFFFF; font-weight: 700">Saqlash</button></div>`;
         const { bg, close } = dialog('Ilovaga login berish', body, 460);
         bg.querySelector('[data-al-cancel]').onclick = close;
+        // Bir bosishda: login — telefon, parol — oxirgi 4 raqam; o'quvchi botga ulangan bo'lsa unga ham boradi
+        const rb = bg.querySelector('[data-al-reset]');
+        if (rb) rb.onclick = async () => {
+            rb.disabled = true;
+            try {
+                const r = await api(`/api/students/${encodeURIComponent(id)}/app-login/reset`, { method: 'POST', body: '{}' });
+                bg.querySelector('[data-al-res]').innerHTML = `<div style="padding: 12px 14px; border-radius: 14px; background: rgba(21,128,61,0.10); color: #15803D; font-size: 14px; line-height: 1.6"><b>Parol tiklandi ✓</b><br>Login: <b>${esc(r.login)}</b><br>Parol: <b>telefonning oxirgi 4 raqami${digits.length >= 4 ? ` (${esc(digits.slice(-4))})` : ''}</b>${r.bot === 'sent' ? "<br><span style=\"font-size: 12px; color: #4A5873\">O'quvchiga botda ham yuborildi.</span>" : ''}</div>`;
+                toast('Parol tiklandi');
+            } catch (err) { toast(err.message); }
+            rb.disabled = false;
+        };
         bg.querySelector('[data-al-ok]').onclick = async e => {
             const login = bg.querySelector('#alLg').value.trim(), password = bg.querySelector('#alPw').value.trim();
             if (!login) return toast('Login kiriting');
