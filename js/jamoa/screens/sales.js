@@ -181,6 +181,13 @@ route('/lead/:id', async ({ id }) => {
   let l = findLead(id);
   if (!l) { await leadsReady(); l = findLead(id); }
   if (!l) { await syncLeadsNow(); l = findLead(id); }
+  // 2026-12-16 (Hamida opa): kesh baribir bo'sh bo'lsa — lidni bittalab serverdan olamiz va keshga qo'shamiz
+  if (!l) {
+    try {
+      const r = await api('/api/leads/item/' + encodeURIComponent(id), { timeout: 20000 });
+      if (r?.lead) { l = { ...r.lead, language: r.lead.language || r.language }; const L = (store.state.leads ||= {}); const k = l.language || 'english'; (L[k] ||= []).unshift(l); }
+    } catch { /* 404 — haqiqatan tegishli emas */ }
+  }
   if (!l) return { html: backhead('Lid') + empty('Lid topilmadi yoki sizga tegishli emas'), nobar: true };
   // v3 (2026-12-12): sotuv / ROP / admin — yangi lid kartasi (kanvas N3-Lid*)
   { const V3 = await import('./leadsV3.js');
