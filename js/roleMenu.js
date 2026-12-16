@@ -229,7 +229,8 @@
         // J2-AsstBookings / J2-AsstCerts (kanvas): Bugun · Bronlar · Sertifikat · Kabinet · Ko'proq (Bo'sh vaqt, O'quvchilar — Ko'proq'da)
         yordamchi: [tab('today'), tab('bookings'), tab('certs'), tab('cabinet'), MORE],
         qabulxona: [tab('today'), tab('attendance'), tab('bookMoney'), tab('cash'), MORE],
-        ustoz: [tab('today'), tab('attendance'), tab('groups'), tab('cabinet'), MORE],
+        // 2026-12-17 (Abdulloh): ustoz v3 — Asosiy · Davomat · Guruhlar · O'quvchilar · Darslik · Profil
+        ustoz: [['Asosiy', 'home', '/'], tab('attendance'), ['Guruhlar', 'users', '/u/groups'], ["O'quvchilar", 'grad', '/u/students'], ['Darslik', 'book', '/u/darslik'], ['Profil', 'user', '/me']],
         boshqaruvchi: [tab('today'), tab('cash'), tab('kommunal'), tab('cabinet'), MORE],
         hr: [['Asosiy', 'home', '/'], tab('staff'), ['Davomat', 'checksq', '/hr/attendance'], ['Vakansiya', 'idcard', '/hr/vacancy'], MORE],
         // Admin (Abdulloh, 2026-12-13; kanvas M-*): Bosh sahifa · Sotuv · Akademik · Moliya · HR · Profil

@@ -40,7 +40,7 @@ async function cabHome() {
   if (cab === 'admin') return adminHome();
   if (cab === 'rop') return ropHome();
   if (cab === 'sales') return (await import('./v3.js')).v3Home();
-  if (cab === 'teacher') return teacherHome();
+  if (cab === 'teacher') return (await import('./ustozV3.js')).ustozHome();
   if (cab === 'asst') return asstHome();
   if (cab === 'rec') return (await import('./twoSixV2.js')).recHome();
   if (cab === 'target') return targetHome();
