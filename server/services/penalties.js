@@ -145,7 +145,10 @@ async function lateRule() {
 }
 async function lateEnabled() { return lateActive(await lateRule()); }
 async function isLateExempt(employeeId) {
-    return (await lateExemptIds()).includes(String(employeeId));
+    if ((await lateExemptIds()).includes(String(employeeId))) return true;
+    // Vaqtinchalik Face ID ozodligi (faceTempExempt) — faqat yangi jarima yozilmaydi, eski jarimalar o'zgarmaydi
+    const { rows: [e] } = await pool.query('SELECT name FROM hr_employees WHERE id = $1', [String(employeeId)]).catch(() => ({ rows: [] }));
+    return Boolean(e && require('./faceTempExempt').isTempExemptName(e.name));
 }
 
 // Bot sozlamalaridagi qoida bo'yicha kechikish jarimasi (botScheduler bilan bir xil formula)

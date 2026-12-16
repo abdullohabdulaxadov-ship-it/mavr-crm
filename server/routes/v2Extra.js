@@ -278,6 +278,7 @@ r.get('/face-lock', authRequired, h('GET face lock', async req => {
     // Qulf va so'rovlar faqat FACE_LOCK_ENABLED=1 bo'lsa (realflow.status o'zi tekshiradi). Rahbariyat — qulfsiz.
     if (process.env.FACE_LOCK_ENABLED !== '1') return { mode: 'none', disabled: true };
     if (FACE_LOCK_FREE.includes(require('../../js/roleMenu').roleKeyOf(req.user))) return { mode: 'none', exempt: true };
+    if (require('../services/faceTempExempt').isTempExemptName(req.user?.name)) return { mode: 'none', exempt: true, temp: true };
     const st = await require('../services/faceAttendance/realflow').status(pool, req.user);
     if (!st.linked) return { mode: 'none' };
     const mode = st.ask === 'start' ? 'in' : /^early/.test(st.ask || '') ? 'early' : /^after/.test(st.ask || '') ? 'out' : 'none';
