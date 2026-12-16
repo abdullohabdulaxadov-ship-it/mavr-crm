@@ -1,5 +1,5 @@
 // Sotuv: lidlar, lid kartasi, reyting, reja, skriptlar, qarzdorlar, maktablar
-import { route, store, api, esc, toast, sheet, go, fmt, money, dateLabel, phoneMask, monthKey, monthName, debounce, loadState, iso, confirmSheet } from '../core.js';
+import { route, store, api, esc, toast, sheet, go, fmt, money, dateLabel, phoneMask, monthKey, monthName, debounce, loadState, iso, confirmSheet, leadsReady, syncLeadsNow } from '../core.js';
 import { subhead, tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, avatar, tile, svg, C, T, btn, field, area, select, bar, kv, chev, iconbtn, soon, mtile } from '../ui.js';
 
 export const LANGS = [['english', 'Ingliz tili'], ['russian', 'Rus tili'], ['pmt', 'PMT'], ['german', 'Nemis tili'], ['korean', 'Koreys tili'], ['math', 'Matematika'], ['native', 'Ona tili'], ['homework', 'Homework'], ['programming', 'Dasturlash']];
@@ -178,7 +178,9 @@ function leadRow(l) {
 // ── Lid kartasi ─────────────────────────────────────────────────────────────
 const findLead = id => allLeads().find(l => l.id === id);
 route('/lead/:id', async ({ id }) => {
-  const l = findLead(id);
+  let l = findLead(id);
+  if (!l) { await leadsReady(); l = findLead(id); }
+  if (!l) { await syncLeadsNow(); l = findLead(id); }
   if (!l) return { html: backhead('Lid') + empty('Lid topilmadi yoki sizga tegishli emas'), nobar: true };
   // v3 (2026-12-12): sotuv / ROP / admin — yangi lid kartasi (kanvas N3-Lid*)
   { const V3 = await import('./leadsV3.js');

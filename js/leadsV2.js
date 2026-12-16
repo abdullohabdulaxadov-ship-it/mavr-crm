@@ -22,7 +22,7 @@
         // Abdulloh: har kuni sahifa birinchi ochilganda filtrlar tozalangan holda — faqat bugungi tanlov saqlanadi
         const todayKey = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Tashkent' });
         if (saved && typeof saved === 'object' && saved.day === todayKey) {
-            if (ST.COURSES.some(c => c.id === saved.course)) S.course = saved.course;
+            if (ST.COURSES.some(c => c.id === saved.course) || saved.course === '') { S.course = saved.course; S._savedCourse = true; }
             if (typeof saved.toifa === 'string' && TS.CATEGORIES.some(c => c.id === saved.toifa)) S.toifa = saved.toifa;
             if (saved.f && typeof saved.f === 'object') {
                 const arr = v => Array.isArray(v) ? v.map(String) : [];
@@ -38,6 +38,8 @@
         const clean = type => ({ manager: [], source: [], type, reason: [], from: '', to: '', converted: false, range: '' });
         if (r === 'admin' || r === 'boshliq') { S.course = ''; S.toifa = ''; S.f = { ...clean(['target']), manager: ['-'] }; }
         else if (r === 'rop') { S.course = 'english'; S.toifa = ''; S.f = clean([]); }
+        // 2026-12-16: sotuvchi — kurs «Hammasi» (nemis/koreys sotuvchisi ingliz filtri ostida bo'sh doska ko'rmasin)
+        else if (r === 'sales_manager' && !S._savedCourse) S.course = '';
     } catch { /* jim */ }
     const saveFilters = () => { try { localStorage.setItem(FKEY, JSON.stringify({ day: new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Tashkent' }), course: S.course, toifa: S.toifa, f: S.f, hiddenCols: S.hiddenCols })); } catch { /* jim */ } };
 
