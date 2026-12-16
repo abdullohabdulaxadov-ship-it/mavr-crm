@@ -18,6 +18,7 @@ const pool = {
         if (/FROM bot_users WHERE role = ANY/.test(sql)) return { rows: p[0].flatMap(r => st.users[r] || []) };
         if (/SELECT id FROM hr_employees WHERE id = ANY/.test(sql)) return { rows: [] };
         if (/FROM hr_candidates/.test(sql)) return { rows: st.apps };
+        if (/FROM staff_penalties p/.test(sql)) return { rows: st.pens || [] };
         if (/JOIN hr_employees h ON h.id = b.employee_id/.test(sql)) return { rows: [{ telegram_id: 50, chat_id: 50, employee_id: 'hr1' }] };
         throw new Error('kutilmagan SQL: ' + sql);
     },
@@ -112,4 +113,18 @@ test('tafsilot: turi, olmadi sababi, sifatsiz sababi, tashrif vaqti, izoh', () =
     assert.match(d({ status: 'sifatsiz-lidlar', extra_data: { sifatsizReason: { label: 'Raqam xato' } } }).join(), /Sabab: <b>Raqam xato/);
     assert.match(d({ status: 'level-testga-yozildi', extra_data: { pmtTest: { testDate: '2026-12-09', testTime: '15:00' } } }).join(), /Tashrif: <b>2026-12-09 15:00/);
     assert.match(d({ status: 'qaror-jarayonida', comments: [{ type: 'comment', text: 'Ertaga <qo\'ng\'iroq>', author: 'Nilufar', createdAt: '2' }] }).join(), /«Ertaga &lt;qo'ng'iroq&gt;» — Nilufar/);
+});
+
+test('jarima: rahbariyatga bir marta, summa va turi bilan', async () => {
+    sent.length = 0;
+    st.pens = [{ id: 77, kind: 'late', amount: 30000, minutes: 12, reason: '', d: '17.12.2026', name: 'Dilnoza <A>' }];
+    const n = await feed._parts.staffPenalties();
+    assert.ok(n >= 1);
+    const t = sent[0].text;
+    assert.match(t, /Jarima<\/b> — Dilnoza &lt;A&gt;/);
+    assert.match(t, /Kechikish · 17\.12\.2026 · 12 daqiqa/);
+    assert.match(t, /30 000 so'm/);
+    const again = await feed._parts.staffPenalties();
+    assert.equal(again, 0);
+    st.pens = [];
 });

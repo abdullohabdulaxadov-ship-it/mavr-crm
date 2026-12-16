@@ -122,7 +122,7 @@ async function requestAbsent(pool, user, body, now = new Date()) {
     const id = randomUUID();
     await pool.query(`INSERT INTO staff_permits(id,employee_id,kind,dates,reason,created_by) VALUES($1,$2,'absent',$3::date[],$4,$5)`,
         [id, emp.id, dates, reason, String(user.email || user.id || '')]);
-    notifyApprovers(`📝 <b>${esc(emp.name)}</b> ishga kelmaslik uchun ruxsat so‘radi: ${dates.join(', ')}\nSabab: ${esc(reason)}\nCRM → HR → Davomat → «Ruxsat arizalari».`);
+    notifyApprovers(`📝 <b>${esc(emp.name)}</b> ishga kelmaslik uchun ruxsat so‘radi: ${dates.join(', ')}\nSabab: ${esc(reason)}\n\nShu yerdan tasdiqlang yoki CRM / Jamoa App → HR → Davomat → «Ruxsat arizalari».`, id);
     return { ok: true, id, dates };
 }
 
@@ -160,7 +160,7 @@ async function requestLate(pool, user, body, now = new Date()) {
     const id = randomUUID();
     await pool.query(`INSERT INTO staff_permits(id,employee_id,kind,dates,until_clock,reason,created_by) VALUES($1,$2,'late',ARRAY[$3::date],$4,$5,$6)`,
         [id, emp.id, date, t.clock(until), reason, String(user.email || user.id || '')]);
-    notifyApprovers(`⏱ <b>${esc(emp.name)}</b> ${date} kuni ${t.clock(until)} gacha kech qolish uchun ruxsat so‘radi (grafik ${w.startText}).\nSabab: ${esc(reason)}\nIsh boshlanguncha tasdiqlanmasa — rad hisoblanadi.`);
+    notifyApprovers(`⏱ <b>${esc(emp.name)}</b> ${date} kuni ${t.clock(until)} gacha kech qolish uchun ruxsat so‘radi (grafik ${w.startText}).\nSabab: ${esc(reason)}\nIsh boshlanguncha tasdiqlanmasa — rad hisoblanadi.`, id);
     return { ok: true, id, date, until: t.clock(until) };
 }
 
@@ -248,7 +248,8 @@ async function decidePermit(pool, user, id, body, now = new Date()) {
         if (r.kind === 'absent') await pool.query(`UPDATE staff_absence_days SET state='excused', decided_by=$2, decided_at=NOW()
             WHERE employee_id=$1 AND local_date = ANY($3::date[]) AND state='pending'`, [r.employee_id, by, dates]);
     }
-    return { ok: true, status: r.status };
+    notifyOwner(pool, r);
+    return { ok: true, status: r.status, permit: r };
 }
 
 // ── Kun oxiri: kelmaganlar ─────────────────────────────────────────────────
@@ -418,16 +419,35 @@ async function hasApprovedAbsent(pool, employeeId, date) {
 // ── Bot xabari (kam va zarur: faqat yangi ariza; DRYRUN'ga rioya) ──────────
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const dryLog = [];
-function notifyApprovers(text) {
-    const dry = process.env.FACE_FLOW_BOT_DRYRUN === '1' || process.env.STUDENT_APP_BOT_DRYRUN === '1' || !String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
-    if (dry) { dryLog.push(text); if (dryLog.length > 100) dryLog.shift(); return Promise.resolve({ dry: true }); }
+// Bot orqali tasdiqlash (Abdulloh, 2026-12-17): ariza kartasida «Tasdiqlash / Rad etish» tugmalari (rxa:/rxr:)
+const permitKeyboard = id => ({ inline_keyboard: [[{ text: '✅ Tasdiqlash', callback_data: `rxa:${id}` }, { text: '❌ Rad etish', callback_data: `rxr:${id}` }]] });
+const isDry = () => process.env.FACE_FLOW_BOT_DRYRUN === '1' || process.env.STUDENT_APP_BOT_DRYRUN === '1' || !String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
+function notifyApprovers(text, permitId) {
+    if (isDry()) { dryLog.push(text); if (dryLog.length > 100) dryLog.shift(); return Promise.resolve({ dry: true }); }
     return (async () => {
         try {
             const list = await require('./botIdentity').recipientsByRole(['admin', 'boshqaruvchi']);
             const tg = require('./telegramApi');
-            for (const u of list) if (u.chat_id || u.telegram_id) await tg.sendMessage(u.chat_id || u.telegram_id, text).catch(() => {});
+            const extra = permitId ? { reply_markup: permitKeyboard(permitId) } : {};
+            const seen = new Set();
+            for (const u of list) {
+                const chat = u.chat_id || u.telegram_id;
+                if (!chat || seen.has(String(chat))) continue; seen.add(String(chat));
+                await tg.sendMessage(chat, text, extra).catch(() => {});
+            }
         } catch (e) { console.warn('[ruxsat] bot:', e.message); }
     })();
+}
+// Qaror xodimga botdan boradi (ilova yoki bot — qaysidan tasdiqlansa ham)
+async function notifyOwner(pool, r) {
+    if (isDry()) { dryLog.push(`owner:${r.employee_id}:${r.status}`); return; }
+    try {
+        const owner = await require('./botIdentity').recipientByEmployeeId(r.employee_id);
+        if (!owner?.chat_id) return;
+        const what = r.kind === 'absent' ? `ishga kelmaslik (${(r.dates || []).map(day).join(', ')})` : `kech qolish (${(r.dates || []).map(day).join(', ')}, ${r.until_clock} gacha)`;
+        const text = r.status === 'approved' ? `✅ Ruxsat berildi: ${what}.` : `❌ Ruxsat berilmadi: ${what}.${r.decision_note ? `\nIzoh: ${esc(r.decision_note)}` : ''}`;
+        await require('./telegramApi').sendMessage(owner.chat_id, text);
+    } catch (e) { console.warn('[ruxsat] owner:', e.message); }
 }
 
 // ── Rejalashtiruvchi: har 10 daqiqada (penalties scheduler bilan bir joyda ishga tushadi) ──

@@ -244,6 +244,33 @@ async function staffArrivals(ctx) {
     return n;
 }
 
+// ── 2b. Jarimalar (Abdulloh, 2026-12-17: «kimdir jarimaga tushsa — admin va boshqaruvchiga xabar») ──
+// staff_penalties'ga yangi tushgan faol jarima (kechikish, kelmagan kun, qo'lda) — rahbariyatga (admin roli = rahbar + boshqaruvchi).
+// Har jarima har oluvchiga bir marta. Oxirgi 3 soat (bot o'chib-yonsa eski jarimalar to'kilmaydi).
+const PEN_KIND = { late: '⏰ Kechikish', absent: '🚫 Ishga kelmagan kun', manual: '✍️ Qo\'lda qo\'yilgan' };
+const som = n => `${Number(n || 0).toLocaleString('ru-RU').replace(/\u00a0/g, ' ')} so'm`;
+async function staffPenalties() {
+    const { rows } = await pool.query(`SELECT p.id, p.kind, p.amount, p.minutes, p.reason, p.note, p.created_by, to_char(p.date,'DD.MM.YYYY') AS d,
+        COALESCE(e.name, p.employee_id) AS name FROM staff_penalties p LEFT JOIN hr_employees e ON e.id::text = p.employee_id::text
+        WHERE p.status='active' AND p.created_at > now() - interval '3 hours' ORDER BY p.created_at`).catch(() => ({ rows: [] }));
+    if (!rows.length) return 0;
+    const admins = await recipients(['admin']);
+    let n = 0;
+    for (const r of rows) {
+        const text = [`💸 <b>Jarima</b> — ${esc(r.name)}`, '',
+            `${PEN_KIND[r.kind] || esc(r.kind)} · ${esc(r.d)}${r.minutes ? ` · ${r.minutes} daqiqa` : ''}`,
+            `Summa: <b>${som(r.amount)}</b>`,
+            r.reason ? `Sabab: ${esc(r.reason)}` : '', r.kind === 'manual' && r.created_by ? `Qo'ydi: ${esc(r.created_by)}` : '',
+        ].filter(Boolean).join('\n');
+        const seen = new Set();
+        for (const u of admins) {
+            if (seen.has(u.chat_id)) continue; seen.add(u.chat_id);
+            if (await sendOnce('staff-penalty', `${r.id}:${u.telegram_id}`, u.chat_id, text)) n += 1;
+        }
+    }
+    return n;
+}
+
 // ── 3. HR botdan ariza ──
 async function hrApplications() {
     const { rows } = await pool.query(`SELECT id, full_name, vacancy_name, contact_phone, address, birth_year FROM hr_candidates
@@ -274,7 +301,9 @@ async function run(ctx) {
         if (!f[flag]) continue;
         try { n += await fn(ctx); } catch (err) { console.error(`[bot] ${flag}:`, err.message); }
     }
+    // Jarimalar — davomat xabarlari bilan bir kalitda (kechikish xabari kelayotgan joyga jarima ham keladi)
+    if (f.staffArrivals) { try { n += await staffPenalties(); } catch (err) { console.error('[bot] staffPenalties:', err.message); } }
     return n;
 }
 
-module.exports = { run, enrollLines, detailLines, leadType, _parts: { leadLive, staffArrivals, hrApplications } };
+module.exports = { run, enrollLines, detailLines, leadType, _parts: { leadLive, staffArrivals, staffPenalties, hrApplications } };

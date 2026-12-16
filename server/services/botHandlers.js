@@ -1089,6 +1089,38 @@ async function handleLeaveDecisionCallback(query, botUser, data) {
     return null;
 }
 
+// «rxa:<id>» / «rxr:<id>» — ruxsat arizasi (kelmaslik / kech qolish) botdan tasdiqlanadi.
+// Huquq CRM'dagi bilan bir xil: services/ruxsat.decidePermit (faqat admin va boshqaruvchi).
+async function permitApprover(botUser) {
+    const { pool } = require('../db');
+    let role = '';
+    if (botUser.user_id) role = (await pool.query('SELECT role FROM users WHERE id=$1', [botUser.user_id]).catch(() => ({ rows: [] }))).rows[0]?.role || '';
+    if (!role && botUser.employee_id) role = (await pool.query('SELECT role FROM hr_employees WHERE id=$1', [botUser.employee_id]).catch(() => ({ rows: [] }))).rows[0]?.role || '';
+    return { id: botUser.user_id || botUser.employee_id || '', role, name: botUser.name || 'Bot' };
+}
+async function handlePermitCallback(query, botUser, data) {
+    const ruxsat = require('./ruxsat');
+    const { pool } = require('../db');
+    const [prefix, id = ''] = String(data).split(':');
+    const user = await permitApprover(botUser);
+    if (!ruxsat.canApprove(user)) {
+        await tg.answerCallbackQuery(query.id, 'Ruxsatni faqat admin yoki boshqaruvchi tasdiqlaydi', true);
+        return null;
+    }
+    const msg = query.message;
+    try {
+        await ruxsat.decidePermit(pool, user, id, { action: prefix === 'rxa' ? 'approve' : 'reject' });
+    } catch (err) {
+        await tg.answerCallbackQuery(query.id, err.message || 'Xatolik', true);
+        if (msg?.message_id && err.code === 'decided') await tg.editMessageText(msg.chat.id, msg.message_id, `${esc(msg.text || '')}\n\nℹ️ ${esc(err.message)}`).catch(() => {});
+        return null;
+    }
+    await tg.answerCallbackQuery(query.id, prefix === 'rxa' ? '✅ Tasdiqlandi' : '❌ Rad etildi');
+    if (msg?.message_id) await tg.editMessageText(msg.chat.id, msg.message_id,
+        `${esc(msg.text || '')}\n\n${prefix === 'rxa' ? '✅ Tasdiqladi' : '❌ Rad etdi'}: <b>${esc(user.name)}</b>`).catch(() => {});
+    return null;
+}
+
 const SECTIONS = {
     [BTN.profile]: async botUser => profileText(botUser),
     [BTN.help]: async botUser => helpText(botUser),
@@ -1197,6 +1229,7 @@ async function handleCallback(query) {
         if (data.startsWith('ag:') && botUser.role === 'admin') return await require('./botAdminViews').groupsCallback(query, botUser, data);
         if (data.startsWith('lv:')) return await handleLeaveCallback(query, botUser, data);
         if (data.startsWith('lva:') || data.startsWith('lvr:')) return await handleLeaveDecisionCallback(query, botUser, data);
+        if (data.startsWith('rxa:') || data.startsWith('rxr:')) return await handlePermitCallback(query, botUser, data);
     } catch (err) {
         console.error('[bot] tugma xatosi:', data, err.message);
         await tg.answerCallbackQuery(query.id, "Xatolik bo'ldi, qaytadan urinib ko'ring", true);
