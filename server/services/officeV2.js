@@ -76,6 +76,15 @@ function statusOf(live, sessionActive) {
 }
 
 let cache = { at: 0, data: null };
+// 2026-12-16: avatarlar base64 (har biri ~50 KB) holda yuborilardi — office javobi ~650 KB bo'lib, har so'rovda qayta kelardi.
+// Endi base64 o'rniga keshlanadigan rasm havolasi (versiya — qisqa hash) yuboriladi.
+const crypto = require('crypto');
+function avatarRef(av, kind, id) {
+    const a = String(av || '');
+    if (!a.startsWith('data:image/') || !id) return a;
+    const v = crypto.createHash('md5').update(a).digest('hex').slice(0, 10);
+    return `/api/auth/${kind === 'emp' ? 'emp-avatar' : 'avatar'}/${encodeURIComponent(id)}?v=${v}`;
+}
 async function snapshot(pool, deps) {
     if (cache.data && Date.now() - cache.at < 10000) return cache.data;
     const { davomat, botData } = deps;
@@ -102,7 +111,7 @@ async function snapshot(pool, deps) {
         const key = String(u.role).toLowerCase() === 'boshqaruvchi' ? 'boshqaruvchi' : MENU.roleKeyOf(u);
         const s = e ? live.get(e.id) : null;
         const gender = genderOf(e || u);
-        people.push({ id: u.id, empId: e?.id || '', name: e?.name || u.name, role: MENU.ROLES[key] || key, roleKey: key, avatar: u.avatar || e?.avatar || '',
+        people.push({ id: u.id, empId: e?.id || '', name: e?.name || u.name, role: MENU.ROLES[key] || key, roleKey: key, avatar: u.avatar ? avatarRef(u.avatar, 'user', u.id) : avatarRef(e?.avatar, 'emp', e?.id),
             gender, sprite: spriteOf(key, gender, u.role), room: roomOf(key, e?.id), status: statusOf(s?.liveStatus, active.has(u.id)),
             since: s?.firstIn || '', late: s?.lateMinutes || 0, dept: ['sotuv', 'rop'].includes(key) ? 'sotuv' : ['ustoz', 'yordamchi'].includes(key) ? 'talim' : 'ofis' });
     }
@@ -113,7 +122,7 @@ async function snapshot(pool, deps) {
         if (!s || statusOf(s.liveStatus, false) !== 'ofis') continue;
         const key = /sotuv|sales/.test(e.role) ? 'sotuv' : /rop/.test(e.role) ? 'rop' : /yordam/.test(e.role) ? 'yordamchi' : /teacher|ustoz|oqituvchi|o'qituvchi/.test(e.role) ? 'ustoz' : 'tozalovchi';
         const gender = genderOf(e);
-        people.push({ id: '', empId: e.id, name: e.name, role: MENU.ROLES[key], roleKey: key, avatar: e.avatar || '', gender, sprite: spriteOf(key, gender), room: roomOf(key, e.id),
+        people.push({ id: '', empId: e.id, name: e.name, role: MENU.ROLES[key], roleKey: key, avatar: avatarRef(e.avatar, 'emp', e.id), gender, sprite: spriteOf(key, gender), room: roomOf(key, e.id),
             status: 'ofis', since: s.firstIn || '', late: s.lateMinutes || 0, dept: ['sotuv', 'rop'].includes(key) ? 'sotuv' : ['ustoz', 'yordamchi'].includes(key) ? 'talim' : 'ofis' });
     }
     // Xaritadagi qisqa ism: ism; bir xil ismlilar bo'lsa «Ism F.» (Abdulloh A. / Abdulloh R.)
