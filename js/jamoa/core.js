@@ -118,6 +118,8 @@ async function syncLeadsNet() {
   }
 }
 export const leadsReady = () => leadSync.p || Promise.resolve();
+// 2026-12-16: lid kartasi keshda topilmasa (masalan, hozirgina biriktirilgan) — serverdan yangilarini tortib olish
+export async function syncLeadsNow() { try { await (leadSync.p || (leadSync.p = syncLeads().finally(() => { leadSync.p = null; }))); } catch { /* tarmoq */ } }
 export async function loadState(force = false) {
   if (!force && store.state && Date.now() - store.loadedAt < 60000) return store.state;
   const prevLeads = store.state?.leads;

@@ -598,20 +598,6 @@ init().then(() => require('./services/studyGroups').ensureStudyTables())
         .then(r => { if (r.changed) console.log(`[jarimalar] kechikish jarimasi yoqildi, ${r.penalties.lateSince} dan boshlab`); })
         .catch(err => console.error('[jarimalar] kechikish sozlamasi:', err.message)))
     .then(() => {
-    // VAQTINCHALIK diagnostika (2026-12-16): Omina lidlari kabinetida ko'rinmayapti — bog'lanishlarni logga chiqaramiz
-    setTimeout(async () => {
-        try {
-            const { pool } = require('./db');
-            const u = await pool.query("SELECT u.id, u.name, u.email, u.role, l.manager_id FROM users u LEFT JOIN user_sales_manager_links l ON l.user_id=u.id WHERE u.name ILIKE '%omina%'");
-            const h = await pool.query("SELECT id, name, role, status, login FROM hr_employees WHERE name ILIKE '%omina%'");
-            const ids = [...new Set([...u.rows.map(r => r.manager_id), ...h.rows.map(r => r.id)].filter(Boolean))];
-            const c = await pool.query('SELECT manager_id, count(*)::int n FROM leads WHERE deleted_at IS NULL AND manager_id = ANY($1) GROUP BY 1', [ids]);
-            const a = await pool.query("SELECT manager_id, count(*)::int n, max(updated_at) last FROM leads WHERE deleted_at IS NULL AND updated_at > now() - interval '3 days' AND extra_data::text ILIKE '%omina%' GROUP BY 1").catch(e => ({ rows: [String(e.message)] }));
-            const st = await pool.query("SELECT status, language, lead_type, count(*)::int n FROM leads WHERE deleted_at IS NULL AND manager_id = ANY($1) GROUP BY 1,2,3", [ids]);
-            const hl = await pool.query("SELECT lang, langs FROM hr_employees WHERE id = ANY($1)", [ids]).catch(e => ({ rows: [e.message] }));
-            console.log('[OMINA-DIAG2]', JSON.stringify({ st: st.rows, hl: hl.rows }));
-        } catch (e) { console.log('[OMINA-DIAG] err', e.message); }
-    }, 15000);
     app.listen(PORT, BIND_HOST, () => {
         console.log(`Mavriyat.uz server: port ${PORT}`);
         console.log(telegramApi.isConfigured()
