@@ -386,3 +386,22 @@
         svg, esc,
     };
 })();
+
+// 2026-12-16 (Shokirbek: "CRM qotyapti"): kadr tezligini 3 soniya o'lchaymiz; sekin bo'lsa — yengil rejim (qor/blur o'chadi).
+// Qo'lda: localStorage.mv_lite = '1' (doim yengil) yoki '0' (hech qachon).
+(function autoLite() {
+    try {
+        const pref = localStorage.getItem('mv_lite');
+        if (pref === '1') return document.body.classList.add('v2-lite');
+        if (pref === '0') return;
+        let n = 0, slow = 0, last = 0, start = 0;
+        const tick = t => {
+            if (document.visibilityState !== 'visible') { n = 0; slow = 0; start = 0; return setTimeout(() => requestAnimationFrame(tick), 3000); }
+            if (!start) { start = last = t; return requestAnimationFrame(tick); }
+            const dt = t - last; last = t; n++; if (dt > 34) slow++;
+            if (t - start < 3000) return requestAnimationFrame(tick);
+            if (n < 60 || slow / n > 0.25) { document.body.classList.add('v2-lite'); try { localStorage.setItem('mv_lite', '1'); } catch { /* jim */ } }
+        };
+        setTimeout(() => requestAnimationFrame(tick), 2500);
+    } catch { /* jim */ }
+})();

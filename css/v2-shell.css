@@ -501,3 +501,10 @@ body.v2 .grp-popover .grp-pop-danger,body.v2 .grp-popover .grp-pop-danger svg{co
 body.v2 .grp-pop-sep{height:1px;background:rgba(22,35,59,.08);margin:4px 6px}
 body.v2 .grp-pop-head{display:flex;align-items:center;gap:10px;padding:8px 10px;font-size:13.5px;color:#16233B}
 .grp-v2 > :not(section){flex:none}
+
+/* 2026-12-16 (tezlik): sekin grafikali kompyuterlarda yengil rejim — qor, xira-shisha (blur) va og'ir soyalar o'chadi */
+.v2-snow svg { filter: none; }
+body.v2-lite .v2-snow { display: none !important; }
+body.v2-lite *, body.v2-lite *::before, body.v2-lite *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+body.v2-lite .g, body.v2-lite .glass, body.v2-lite .v2-kpi, body.v2-lite .modal, body.v2-lite .sidebar { box-shadow: 0 1px 3px rgba(22,35,59,.10) !important; }
+body.v2-lite .g, body.v2-lite .glass { background-color: rgba(255,255,255,.96) !important; }
