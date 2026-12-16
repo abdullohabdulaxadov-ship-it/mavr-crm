@@ -53,6 +53,12 @@ async function groupsData() {
         pool.query("SELECT group_id, COUNT(*)::int AS n, COUNT(*) FILTER (WHERE data->>'temporary' = 'true')::int AS t FROM study_group_members WHERE status <> 'archived' GROUP BY group_id"),
         pool.query('SELECT id, name FROM hr_employees'),
     ]);
+    const { rows: stu } = await pool.query(`SELECT m.group_id, s.name, m.data->>'temporary' AS temp, COALESCE(hm.name, sm.name, '') AS manager
+        FROM study_group_members m JOIN students s ON s.id = m.student_id
+        LEFT JOIN leads l ON l.id = s.extra_data->'leadRef'->>'id' AND l.deleted_at IS NULL
+        LEFT JOIN sales_managers sm ON sm.id = COALESCE(l.manager_id, NULLIF(s.extra_data->>'managerId', ''))
+        LEFT JOIN hr_employees hm ON hm.id = COALESCE(l.manager_id, NULLIF(s.extra_data->>'managerId', ''))
+        WHERE m.status <> 'archived' ORDER BY s.name`).catch(() => ({ rows: [] }));
     const courses = settings?.courses || [];
     const rooms = settings?.rooms || [];
     return gs.map(r => sg.rowToGroup ? sg.rowToGroup(r) : { ...(r.data || {}), id: r.id }).filter(g => g && !g.archived).map(g => {
@@ -62,7 +68,7 @@ async function groupsData() {
         if (!LANGS.includes(lang)) lang = /^PMT/i.test(n) ? 'pmt' : /^D\s*\d/i.test(n) ? 'german' : /^K\s*\d/i.test(n) ? 'korean' : /^A\s*-?\d/i.test(n) ? 'english' : '';
         const st = g.opening ? 'upcoming' : (sg.groupStatus ? sg.groupStatus(g) : 'active');
         const m = mem.find(x => x.group_id === g.id) || {};
-        return { ...g, lang, st: st === 'upcoming' ? 'upcoming' : st === 'finished' ? 'finished' : 'active', n: m.n || 0, tmp: m.t || 0,
+        return { ...g, students: stu.filter(x => x.group_id === g.id), lang, st: st === 'upcoming' ? 'upcoming' : st === 'finished' ? 'finished' : 'active', n: m.n || 0, tmp: m.t || 0,
             teacher: emps.find(e => e.id === g.teacherId)?.name || '', room: rooms.find(x => x.id === g.roomId) };
     }).filter(g => g.st !== 'finished');
 }
@@ -85,9 +91,23 @@ async function groupsCallback(query, botUser, data) {
             const when = g.st === 'upcoming' ? ` · 🚀 ${g.startDate ? `${g.startDate.slice(8, 10)}.${g.startDate.slice(5, 7)}` : 'sana yo\'q'}` : '';
             lines.push(`<b>${esc(g.name)}</b>${g.level ? ` · ${esc(g.level)}` : ''} — 👥 <b>${g.n}</b>${cap ? `/${cap}` : ''}${g.tmp ? ` (${g.tmp} vaqtinchalik)` : ''}`);
             lines.push(`   👨‍🏫 ${esc(g.teacher || 'Ustoz belgilanmagan')}${g.timeStart ? ` · ${esc(g.days === 'toq' ? 'Toq' : g.days === 'juft' ? 'Juft' : '')} ${esc(g.timeStart)}` : ''}${g.room?.name ? ` · ${esc(g.room.name)}` : ''}${when}`);
+            // 2026-12-16 (Abdulloh): har o'quvchi — kimniki (sotuv menejeri)
+            (g.students || []).forEach((x, i) => lines.push(`      ${i + 1}. ${esc(x.name)}${x.temp === 'true' ? ' ⏳' : ''} — <i>${esc(x.manager ? x.manager.split(' ')[0] : 'menejer yo\'q')}</i>`));
+            lines.push('');
         }
         if (!gs.length) lines.push("Bu tilda guruh yo'q.");
-        text = lines.join('\n').slice(0, 4000);
+        if ((g => g)(gs).some(g => g.students?.length)) lines.push("⏳ — vaqtinchalik (to'lov kutilmoqda)");
+        // Telegram 4096 belgi chegarasi: uzun ro'yxat bir nechta xabarga bo'linadi (oxirgisi tugmalar bilan)
+        const chunks = []; let cur = '';
+        for (const ln of lines) { if ((cur + ln).length > 3800) { chunks.push(cur); cur = ''; } cur += ln + '\n'; }
+        chunks.push(cur);
+        if (chunks.length > 1) {
+            await tg.answerCallbackQuery(query.id);
+            for (const c of chunks.slice(0, -1)) await tg.sendMessage(chatId, c);
+            await tg.sendMessage(chatId, chunks[chunks.length - 1], { reply_markup: tg.inlineKeyboard([[{ text: '‹ Tillar', callback_data: `ag:s:${st}` }, { text: '‹ Boshiga', callback_data: 'ag:b' }]]) });
+            return null;
+        }
+        text = chunks[0];
         kb = tg.inlineKeyboard([[{ text: '‹ Tillar', callback_data: `ag:s:${st}` }, { text: '‹ Boshiga', callback_data: 'ag:b' }]]);
     } else {
         text = '🏫 <b>Guruhlar</b> — qaysi ro\'yxat kerak?';
