@@ -598,22 +598,6 @@ init().then(() => require('./services/studyGroups').ensureStudyTables())
         .then(r => { if (r.changed) console.log(`[jarimalar] kechikish jarimasi yoqildi, ${r.penalties.lateSince} dan boshlab`); })
         .catch(err => console.error('[jarimalar] kechikish sozlamasi:', err.message)))
     .then(() => {
-    // BIR MARTALIK (2026-12-16, Abdulloh): +998776711704 o'quvchining Student App paroli — telefonning oxirgi 4 raqami
-    setTimeout(async () => {
-        try {
-            const { pool } = require('./db');
-            const bcrypt = require('bcryptjs');
-            const { rows } = await pool.query("SELECT id, name, phone, extra_data->>'login' AS login, extra_data->>'pwReset1216' AS done FROM students WHERE regexp_replace(COALESCE(phone,''),'\\D','','g') LIKE '%776711704' OR regexp_replace(COALESCE(extra_data->>'login',''),'\\D','','g') LIKE '%776711704'");
-            for (const r of rows) {
-                if (r.done) { console.log('[PWRESET] allaqachon', r.id, r.name); continue; }
-                const patch = { passwordHash: bcrypt.hashSync('1704', 10), pwReset1216: true, ...(r.login ? {} : { login: '+998776711704' }) };
-                await pool.query("UPDATE students SET extra_data = COALESCE(extra_data,'{}'::jsonb) || $2::jsonb WHERE id = $1", [r.id, JSON.stringify(patch)]);
-                await pool.query('DELETE FROM sessions WHERE user_id = $1', [r.id]).catch(() => {});
-                console.log('[PWRESET] yangilandi', r.id, r.name, 'login=', r.login || '+998776711704');
-            }
-            if (!rows.length) console.log('[PWRESET] topilmadi');
-        } catch (e) { console.log('[PWRESET] err', e.message); }
-    }, 12000);
     app.listen(PORT, BIND_HOST, () => {
         console.log(`Mavriyat.uz server: port ${PORT}`);
         console.log(telegramApi.isConfigured()
