@@ -3,7 +3,14 @@
 (function () {
     'use strict';
     const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const api = (p, o) => window.apiFetch(p, o);
+    // 2026-12-16: bosh sahifa bir vaqtda 3 marta chizilib, bir xil GET 3 martadan ketardi — bir vaqtdagi bir xil GET'lar bitta so'rovga birlashtiriladi
+    const _inflight = new Map();
+    const api = (p, o) => {
+        if (o && o.method && o.method !== 'GET') return window.apiFetch(p, o);
+        if (_inflight.has(p)) return _inflight.get(p);
+        const pr = window.apiFetch(p, o).finally(() => setTimeout(() => _inflight.delete(p), 1500));
+        _inflight.set(p, pr); return pr;
+    };
     const shell = () => window.MavrShell;
     const fmt = n => n == null ? '—' : String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
     const fmt2 = n => n == null ? '—' : Number(n).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, ' ');

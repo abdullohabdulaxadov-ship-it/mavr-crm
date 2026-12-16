@@ -561,6 +561,20 @@ router.post('/avatar', authRequired, async (req, res) => {
     }
 });
 
+// 2026-12-16: HR xodimi avatari (login akkaunti yo'q xodimlar uchun) — onlayn ofisda base64 o'rniga havola
+router.get('/emp-avatar/:empId', async (req, res) => {
+    const id = String(req.params.empId || '').replace(/[^a-zA-Z0-9_\-]/g, '').slice(0, 64);
+    if (!id) return res.status(400).send('Invalid');
+    try {
+        const { rows: [e] } = await require('../db').pool.query('SELECT avatar FROM hr_employees WHERE id = $1', [id]);
+        const m = String(e?.avatar || '').match(/^data:image\/(\w+);base64,(.+)$/);
+        if (!m) return res.status(404).send('Not found');
+        res.setHeader('Content-Type', `image/${m[1]}`);
+        res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+        return res.send(Buffer.from(m[2], 'base64'));
+    } catch { return res.status(500).send('Err'); }
+});
+
 router.get('/avatar/:userId', async (req, res) => {
     // Faqat UUID formatiga ruxsat (path traversal himoyasi)
     const safeId = req.params.userId.replace(/[^a-zA-Z0-9\-]/g, '');
@@ -575,7 +589,7 @@ router.get('/avatar/:userId', async (req, res) => {
                 const mimeType = `image/${matches[1]}`;
                 const buffer = Buffer.from(matches[2], 'base64');
                 res.setHeader('Content-Type', mimeType);
-                res.setHeader('Cache-Control', 'public, max-age=3600');
+                res.setHeader('Cache-Control', req.query.v ? 'public, max-age=604800, immutable' : 'public, max-age=3600');
                 return res.send(buffer);
             }
         }
