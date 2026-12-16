@@ -188,7 +188,7 @@ async function attendanceList() {
 
 // J2-TeacherAttend: Davomat tabi — ustozning hozirgi (yoki keyingi/oxirgi bugungi) darsi, bir ekranda belgilash
 // Belgi bosilganda darhol saqlanadi (PUT /api/groups/:id/attendance) — guruh davomati bilan bir manba.
-route('/attendance', async ({ q }) => {
+export const attendanceLegacy = async (q) => {
   const d = await groupsList();
   const wd = todayWd(); const mine = (d.groups || []).filter(g => g.status === 'active');
   const today = mine.filter(g => (g.weekdays || []).includes(wd) && g.timeStart).sort((a, b) => (a.timeStart || '').localeCompare(b.timeStart || ''));
@@ -234,7 +234,7 @@ route('/attendance', async ({ q }) => {
     el.querySelectorAll('[data-s]').forEach(bind);
     el.querySelector('[data-save]').onclick = () => { const left = memAll.filter(m => !marks[m.studentId]).length; if (left) return toast(`${left} ta oʻquvchi belgilanmagan`, true); toast('Davomat saqlandi ✓'); };
   } };
-});
+};
 
 // ── Dars jadvali (hafta) ────────────────────────────────────────────────────
 // J-Timetable: guruh darslari jadvali (kanvas) — slotlar × tanlangan kun; eski individual jadval: ?v=ind

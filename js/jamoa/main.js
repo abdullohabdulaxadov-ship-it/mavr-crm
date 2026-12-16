@@ -25,6 +25,7 @@ import './screens/ruxsat.js';
 import './screens/locks.js';
 import './screens/v3.js';
 import './screens/adminV3.js';
+import './screens/ustozV3.js';
 window.MavrApi = api; // js/ruxsat-lock.js (majburiy izoh / kun oxiri oynasi) shu orqali so'raydi
 
 // Har kabinet pastki menyusi — yagona konfiguratsiyadan (js/roleMenu.js → JAMOA_TABS)
@@ -50,6 +51,7 @@ function tabbar(path) {
   if (best < 0 && /^\/(myday|salary|leave|my-penalties|profile|settings|students|student|leads\/funnel|plan|bookmoney|me|ruxsat)(\/|$)/.test(path)) best = tabs.findIndex(t => /cabinet|kabinet|me$/i.test(t[2]) || ['Kabinet', 'Profil'].includes(t[0]));
   if (best < 0 && /^\/(group|twosix)(\/|$)/.test(path)) best = tabs.findIndex(t => t[2] === (path.startsWith('/group') ? '/jadval' : '/tashrif'));
   // Bosh sahifadan ochiladigan ekranlar (bildirishnoma, qidiruv, tashrif) — Bosh/Bugun tabi faol
+  if (best < 0 && store.cab === 'teacher') { const m = path.startsWith('/ak/g') ? '/u/groups' : path.startsWith('/ak/s') ? '/u/students' : path.startsWith('/u/maosh') ? '/me' : ''; if (m) best = tabs.findIndex(t => t[2] === m); }
   if (best < 0 && /^\/(notif|search|walkin)(\/|$)/.test(path)) best = tabs.findIndex(t => t[2] === '/');
   if (best < 0 && /^\/salaries(\/|$)/.test(path)) best = tabs.findIndex(t => t[2] === '/finance');
   if (best < 0 && /^\/lead\//.test(path)) best = tabs.findIndex(t => t[2] === '/leads');
