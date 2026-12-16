@@ -140,7 +140,7 @@ async function status(pool, user, now = new Date()) {
     else card = { tone: 'bad', title: 'Siz hali ishda emassiz — Face ID’dan o‘ting', sub: `Ish vaqti ${sch.start} da boshlandi` };
 
     let ask = null;
-    const exempt = LOCK_FREE.has(roleKey(user));
+    const exempt = LOCK_FREE.has(roleKey(user)) || require('../faceTempExempt').isTempExemptName(user?.name) || require('../faceTempExempt').isTempExemptName(emp?.name);
     if (enabled() && !exempt && !off) {
         const since = kinds => { const f = lastOf(flows, kinds); return f ? minutesSince(f.at, now) : Infinity; };
         if (!sm.firstIn && !claim) {
