@@ -1105,8 +1105,12 @@ async function getGroupDetail(id, user) {
             throw badRequest("Bu guruh sizga biriktirilmagan", 403);
         }
         const { rows: members } = await client.query(
-            `SELECT m.*, s.name AS student_name, s.phone AS student_phone, s.extra_data AS student_extra
+            `SELECT m.*, s.name AS student_name, s.phone AS student_phone, s.extra_data AS student_extra,
+                    COALESCE(hm.name, sm.name, '') AS manager_name, COALESCE(hm.avatar, '') AS manager_avatar
              FROM study_group_members m JOIN students s ON s.id = m.student_id
+             LEFT JOIN leads l ON l.id = s.extra_data->'leadRef'->>'id' AND l.deleted_at IS NULL
+             LEFT JOIN sales_managers sm ON sm.id = COALESCE(l.manager_id, NULLIF(s.extra_data->>'managerId', ''))
+             LEFT JOIN hr_employees hm ON hm.id = COALESCE(l.manager_id, NULLIF(s.extra_data->>'managerId', ''))
              WHERE m.group_id = $1 ORDER BY m.created_at`,
             [id]
         );
@@ -1125,8 +1129,10 @@ async function getGroupDetail(id, user) {
         const today = todayTashkent();
         return {
             group,
-            members: memberObjs.map(m => ({
+            members: memberObjs.map((m, i) => ({
                 ...m,
+                // 2026-12-16 (Abdulloh): har o'quvchining sotuv menejeri (kimniki)
+                managerName: members[i]?.manager_name || '', managerAvatar: String(members[i]?.manager_avatar || '').startsWith('data:') ? '' : (members[i]?.manager_avatar || ''),
                 missed30: missed.get(m.studentId) || 0,
                 balance: balances.get(m.studentId)?.balance ?? 0,
                 dueDate: balances.get(m.studentId)?.dueDate || '',
