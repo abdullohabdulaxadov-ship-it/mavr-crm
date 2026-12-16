@@ -50,6 +50,8 @@ const DEFAULT_BOT_SETTINGS = {
         // botLiveFeed.js: lid harakatlari, xodimlar keldi/ketdi/kelmadi, HR botdan ariza
         leadLive: false, staffArrivals: false, hrApplications: false,
         teachersNewStudent: false, teachersAttendance: false, groupWatch: false, offboard: false, salesCoach: false, ropLive: false,
+        // botSalesChecklist.js: sotuv menejeriga kunlik nazorat (reja 5, tasdiq, to'lov, guruh davomati) — YOQIQ
+        salesChecklist: true,
     },
     updatedAt: '',
     updatedBy: '',

@@ -1245,6 +1245,7 @@ async function handleCallback(query) {
         if (data.startsWith('ag:') && botUser.role === 'admin') return await require('./botAdminViews').groupsCallback(query, botUser, data);
         if (data.startsWith('lv:')) return await handleLeaveCallback(query, botUser, data);
         if (data.startsWith('lva:') || data.startsWith('lvr:')) return await handleLeaveDecisionCallback(query, botUser, data);
+        if (require('./botSalesChecklist').isOurCallback(data)) return await require('./botSalesChecklist').handleCallback(query, botUser, data);
         if (data.startsWith('rxa:') || data.startsWith('rxr:')) return await handlePermitCallback(query, botUser, data);
     } catch (err) {
         console.error('[bot] tugma xatosi:', data, err.message);

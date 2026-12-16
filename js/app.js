@@ -15840,6 +15840,7 @@ const BOT_NOTIFY_LABELS = {
     leadLive: "Jonli: lid harakatlari (menejer, ROP jamoasi, rahbariyat)", staffArrivals: "Jonli: xodimlar keldi / ketdi / kelmadi (rahbariyat, ROP)",
     hrApplications: "HR botdan yangi ariza (rahbariyat va HR)",
     salesCoach: "Sotuv menejeriga: 15:00 muddati o'tgan lidlar turtkisi", ropLive: "ROP'ga: har soat lidlar holati (10:00–20:00)",
+    salesChecklist: "Sotuv menejeriga: kuniga 7 marta reja/tasdiq/to'lov + guruh davomati eslatmasi",
 };
 const _bot = { status: null, users: [], groups: [], loading: false };
 
