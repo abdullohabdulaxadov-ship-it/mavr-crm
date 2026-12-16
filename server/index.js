@@ -607,7 +607,9 @@ init().then(() => require('./services/studyGroups').ensureStudyTables())
             const ids = [...new Set([...u.rows.map(r => r.manager_id), ...h.rows.map(r => r.id)].filter(Boolean))];
             const c = await pool.query('SELECT manager_id, count(*)::int n FROM leads WHERE deleted_at IS NULL AND manager_id = ANY($1) GROUP BY 1', [ids]);
             const a = await pool.query("SELECT manager_id, count(*)::int n, max(updated_at) last FROM leads WHERE deleted_at IS NULL AND updated_at > now() - interval '3 days' AND extra_data::text ILIKE '%omina%' GROUP BY 1").catch(e => ({ rows: [String(e.message)] }));
-            console.log('[OMINA-DIAG]', JSON.stringify({ users: u.rows, hr: h.rows, leads: c.rows, mention: a.rows }));
+            const st = await pool.query("SELECT status, language, lead_type, count(*)::int n FROM leads WHERE deleted_at IS NULL AND manager_id = ANY($1) GROUP BY 1,2,3", [ids]);
+            const hl = await pool.query("SELECT lang, langs FROM hr_employees WHERE id = ANY($1)", [ids]).catch(e => ({ rows: [e.message] }));
+            console.log('[OMINA-DIAG2]', JSON.stringify({ st: st.rows, hl: hl.rows }));
         } catch (e) { console.log('[OMINA-DIAG] err', e.message); }
     }, 15000);
     app.listen(PORT, BIND_HOST, () => {
