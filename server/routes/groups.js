@@ -124,6 +124,51 @@ router.get('/telegram-chats', manage, handle('GET /api/groups/telegram-chats', a
     return { chats, botConfigured: configured, canLink: sg.canLinkTelegramChat(req.user) };
 }));
 
+
+// POST /api/groups/announce — guruh Telegram chatlariga video + matn + (ixtiyoriy) Student App ulanish ro'yxati.
+// Faqat admin/boshqaruvchi. dryRun:true — hech narsa yubormaydi, matnlarni qaytaradi. Parol hech qachon chiqmaydi;
+// login (telefon) faqat oxirgi 2 raqami bilan ko'rsatiladi.
+router.post('/announce', authRequired, handle('POST /api/groups/announce', async req => {
+    if (!sg.canLinkTelegramChat(req.user)) throw Object.assign(new Error('Faqat admin yoki boshqaruvchi'), { status: 403 });
+    const b = req.body || {};
+    const names = (Array.isArray(b.groupNames) ? b.groupNames : []).map(x => String(x).trim()).filter(Boolean).slice(0, 30);
+    const caption = String(b.caption || '').slice(0, 1024);
+    const videoUrl = String(b.videoUrl || '');
+    if (videoUrl && !/^https:\/\/(www\.)?mavriyat\.uz\//.test(videoUrl)) throw Object.assign(new Error('Video faqat mavriyat.uz dan'), { status: 400 });
+    const { rows: groups } = await pool.query(`SELECT id, data->>'name' AS name, data->>'telegramChatId' AS chat FROM study_groups
+        WHERE deleted_at IS NULL AND data->>'name' = ANY($1::text[])`, [names]);
+    const esc = tg.escapeHtml;
+    const out = [];
+    for (const name of names) {
+        const g = groups.find(x => x.name === name);
+        if (!g) { out.push({ name, error: 'guruh topilmadi' }); continue; }
+        const { rows: st } = await pool.query(`SELECT s.name, s.phone, s.extra_data->>'appConnectedAt' AS conn, s.extra_data->>'login' AS login
+            FROM study_group_members m JOIN students s ON s.id = m.student_id
+            WHERE m.group_id = $1 AND m.status = 'active' ORDER BY s.name`, [g.id]);
+        const mask = ph => { const d = String(ph || '').replace(/\D/g, ''); return d.length >= 9 ? `+998 •• ••• •• ${d.slice(-2)}` : '—'; };
+        let roster = '';
+        if (b.includeRoster) {
+            const on = st.filter(x => x.conn).length;
+            roster = [`📋 <b>${esc(name)} — Mavr ilovasi</b>`, `Ulangan: ${on} / ${st.length}`, '',
+                ...st.map((x, i) => `${i + 1}. ${x.conn ? '✅' : '⏳'} ${esc(x.name || '')} — <code>${esc(mask(x.login || x.phone))}</code>`), '',
+                '✅ — ilovaga kirgan · ⏳ — hali kirmagan', 'Login — o\'z telefon raqamingiz, parol — uning oxirgi 4 ta raqami.',
+                'Kira olmasangiz: @mavriy_bot → «🔑 Ilova paroli»'].join('\n');
+        }
+        const item = { name, chat: g.chat || '', students: st.length, connected: st.filter(x => x.conn).length, roster };
+        if (!g.chat) { item.error = 'Telegram chat bog\'lanmagan'; out.push(item); continue; }
+        if (!b.dryRun) {
+            try {
+                if (videoUrl) await tg.call('sendVideo', { chat_id: g.chat, video: videoUrl, caption, parse_mode: 'HTML', supports_streaming: true }, { timeoutMs: 60000 });
+                else if (caption) await tg.sendMessage(g.chat, caption);
+                if (roster) await tg.sendMessage(g.chat, roster);
+                item.sent = true;
+            } catch (e) { item.error = String(e.message || e); }
+        }
+        out.push(item);
+    }
+    return { ok: true, dryRun: !!b.dryRun, groups: out };
+}));
+
 router.get('/:id', view, handle('GET /api/groups/:id', req => sg.getGroupDetail(req.params.id, req.user)));
 
 // effectiveFrom — dars kunlari o'zgarsa yangi kunlar qaysi sanadan amal qiladi (standart: bugun, kelajak — yo'q); tarix data.scheduleHistory
