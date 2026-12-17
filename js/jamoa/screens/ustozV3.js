@@ -131,7 +131,7 @@ route('/u/darslik', async ({ q }) => {
 // ── Maoshim (stavka × o'quvchi × davomat · 2+6 Face ID) ──────────────────────
 route('/u/maosh', async () => {
   const mk = monthKey(); const t0 = T0();
-  const [sal, gs] = await Promise.all([api('/api/v2/salary?me=1&month=' + mk).catch(() => null), mine()]);
+  const [sal, gs, hist] = await Promise.all([api('/api/v2/salary?me=1&month=' + mk).catch(() => null), mine(), api('/api/v2/salary/history').catch(() => null)]);
   const r = (sal?.rows || []).find(x => x.id === sal?.me) || (sal?.rows || [])[0] || null;
   const atts = await Promise.all(gs.map(g => attM(g.id, mk).catch(() => null)));
   let fOk = 0, fWait = 0, f26 = 0, lessonsDone = 0, lessonsAll = 0;
@@ -152,6 +152,11 @@ route('/u/maosh', async () => {
     <div style="display:flex;justify-content:space-between;margin:4px 4px -2px"><b class="h" style="font-size:15px">Maosh yozilmayotgan o'quvchilar</b><span style="font-size:12px;color:#4A5873;font-weight:600">${zero.length} ta</span></div>
     <section class="g" style="border-radius:20px;padding:6px 14px">${zero.map(s => `<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid rgba(22,35,59,.06)">${avatar(s.name, 30)}<div style="flex:1;min-width:0"><b style="font-size:13px">${esc(fl(s.name))}</b><div style="font-size:11.5px;color:#C24141">${esc(s.group || '')} · ${esc(s.note || "to'lov / davomat yo'q")}</div></div></div>`).join('') || '<div style="padding:12px 0;text-align:center;color:#4A5873;font-size:13px">Hammasi hisobda ✓</div>'}</section>
     <div style="margin:4px 4px -2px"><b class="h" style="font-size:15px">Guruhlar kesimida</b></div>
-    <section class="g" style="border-radius:20px;padding:6px 14px">${Object.entries(byG).map(([g, v]) => kv(`${esc(g)} · ${v.n} o'quvchi`, fmt(v.sum))).join('') || kv('Ma\'lumot yo\'q', '—')}</section>`;
+    <section class="g" style="border-radius:20px;padding:6px 14px">${Object.entries(byG).map(([g, v]) => kv(`${esc(g)} · ${v.n} o'quvchi`, fmt(v.sum))).join('') || kv('Ma\'lumot yo\'q', '—')}</section>
+    <div style="margin:4px 4px -2px"><b class="h" style="font-size:15px">Oylar tarixi</b></div>
+    <section class="g" style="border-radius:20px;padding:6px 14px">${(hist?.items || []).map(it => { const P = it.paid, L = it.live || {}; const [y, m] = it.month.split('-').map(Number); const ML = ['Yanvar','Fevral','Mart','Aprel','May','Iyun','Iyul','Avgust','Sentabr','Oktabr','Noyabr','Dekabr'][m - 1] + ' ' + y;
+      const st = P ? `<span style="font-size:11.5px;font-weight:700;color:#1F9D55">Berildi · ${esc(P.date.split('-').reverse().join('.'))}</span>` : it.current ? `<span style="font-size:11.5px;font-weight:700;color:#27519F">Joriy oy</span>` : `<span style="font-size:11.5px;font-weight:700;color:#B7791F">Berilmagan</span>`;
+      const n = P ? P.snapshot?.studentCount : L.studentCount;
+      return `<div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid rgba(22,35,59,.06)"><div style="flex:1"><b style="font-size:13px">${ML}</b><div style="font-size:11.5px;color:#4A5873">${n ?? 0} o'quvchiga dars</div></div><div style="text-align:right"><b style="font-size:13.5px">${fmt(P ? P.amount : (L.net ?? 0))}</b><div>${st}</div></div></div>`; }).join('') || kv('Ma\'lumot yo\'q', '—')}</section>`;
   return { html };
 });

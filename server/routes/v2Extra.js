@@ -16,6 +16,11 @@ const w = [authRequired, clientVersionRequired];
 const r = express.Router();
 const curMonth = () => sg.todayTashkent().slice(0, 7);
 r.get('/salary', authRequired, h('GET salary', async req => { const d = await salary.preview(pool, req.user, /^\d{4}-\d{2}$/.test(req.query.month || '') ? req.query.month : curMonth()); if (req.query.me === '1' && d && Array.isArray(d.rows)) return { ...d, rows: d.rows.filter(x => x.id === d.me) }; return d; }));
+const payouts = require('../services/salaryPayouts');
+r.get('/salary/history', authRequired, h('GET salary history', req => payouts.history(pool, req.user, req.query.employeeId)));
+r.get('/salary/payouts', authRequired, h('GET salary payouts', req => payouts.list(pool, req.user, req.query.month)));
+r.put('/salary/payout', ...w, h('PUT salary payout', req => payouts.markPaid(pool, req.user, req.body)));
+r.delete('/salary/payout', ...w, h('DELETE salary payout', req => payouts.unmark(pool, req.user, req.body)));
 r.put('/salary/teacher-rate', ...w, h('PUT rate', req => salary.setRate(pool, req.user, req.body?.employeeId, req.body?.rate)));
 r.put('/salary/rop-rule', ...w, h('PUT rop', req => salary.setRopRule(pool, req.user, req.body?.employeeId, req.body?.rule)));
 // D-A4 darslik: Mavr English 1-qism ro'yxati (server/data/textbook/en-part1.json)

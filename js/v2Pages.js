@@ -119,12 +119,35 @@ ${sec('Qoida', `<div style="font-size: 13.5px; color: #33415C; line-height: 1.5"
 ${miss ? sec('Yetishmayotgan maʼlumot', miss) : ''}
 ${items ? sec('Tarkibi', `${items}<div style="display: flex; justify-content: space-between; padding: 9px 0 0; font-size: 14px; font-weight: 700"><span>Jami</span><b>${r.net == null ? '—' : fmt(r.net)}</b></div>`) : ''}
 ${stu ? sec(r.kind === 'sotuv' ? 'Oʻquvchilar (80 000 / 2+6 ulushi)' : r.kind === 'rop' ? 'Jamoa oʻquvchilari' : 'Oʻquvchilar × davomat', stu) : ''}
+${r.hidden ? '' : sec('Oylar tarixi', '<div data-hist style="font-size: 13px; color: #4A5873">Yuklanmoqda…</div>')}
 ${isAdmin && ust ? `<button type="button" data-rate style="height: 48px; flex-shrink: 0; border-radius: 14px; border: 1px solid rgba(22,35,59,0.12); background: #FFFFFF; font-weight: 700; font-size: 14px; color: #16233B">${r.breakdown?.rate ? `Stavka: ${fmt(r.breakdown.rate)} — oʻzgartirish` : 'Stavka belgilash'}</button>` : ''}
 ${isAdmin && r.kind === 'rop' ? `<button type="button" data-roprule style="height: 48px; flex-shrink: 0; border-radius: 14px; border: 1px solid rgba(22,35,59,0.12); background: #FFFFFF; font-weight: 700; font-size: 14px; color: #16233B">ROP qoidasini oʻzgartirish</button>` : ''}</aside>`;
             const close = () => { ov.remove(); document.removeEventListener('keydown', esc1); };
             const esc1 = e => { if (e.key === 'Escape') close(); };
             ov.addEventListener('click', e => { if (e.target.closest('[data-bg]') || e.target.closest('[data-x]')) close(); const t = e.target.closest('[data-ts26]'); if (t) { e.preventDefault(); close(); el.querySelector('#v2Ts26Btn')?.click(); } });
             document.addEventListener('keydown', esc1); document.body.appendChild(ov); ov.querySelector('[data-x]').focus({ focusVisible: false });
+            // Maosh tarixi: oylar bo'yicha hisob + «Berildi» (admin belgilaydi, xodim ko'radi; berilgani muzlatilib tarixda qoladi)
+            const MON = m => { const [y, mm] = m.split('-').map(Number); const l = MON_L[mm - 1]; return l[0].toUpperCase() + l.slice(1) + ' ' + y; };
+            const loadHist = async () => {
+                const box = ov.querySelector('[data-hist]'); if (!box) return;
+                let hd; try { hd = await api('/api/v2/salary/history?employeeId=' + encodeURIComponent(r.id)); } catch (x) { box.textContent = 'Tarix yuklanmadi: ' + x.message; return; }
+                box.innerHTML = (hd.items || []).map(it => { const L = it.live || {}; const P = it.paid;
+                    const st = P ? `<span style="font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; background: rgba(21,128,61,.12); color: #15803D; white-space: nowrap">Berildi · ${esc(d10(P.date))}</span>`
+                        : it.current ? `<span style="font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; background: rgba(39,81,159,.1); color: #27519F">Joriy oy</span>`
+                        : `<span style="font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 8px; background: rgba(180,83,9,.1); color: #9A3412">Berilmagan</span>`;
+                    const sum = P ? P.amount : L.net; const sub = P ? `${P.snapshot?.paidStudents ?? '—'} / ${P.snapshot?.studentCount ?? '—'} oʻquvchiga hisob${P.amount !== P.snapshot?.net && P.snapshot?.net != null ? ` · hisob ${fmt(P.snapshot.net)}` : ''}${P.by ? ' · ' + esc(P.by) : ''}` : `${L.paidStudents ?? 0} / ${L.studentCount ?? 0} oʻquvchiga hisob`;
+                    const btn = !isAdmin || it.current ? '' : P ? `<button type="button" data-unpay="${it.month}" style="height: 34px; padding: 0 10px; border-radius: 10px; border: 1px solid rgba(22,35,59,.12); background: #FFFFFF; font-size: 12.5px; font-weight: 600; color: #4A5873">Bekor</button>`
+                        : `<button type="button" data-pay="${it.month}" data-net="${L.net ?? ''}" style="height: 34px; padding: 0 12px; border-radius: 10px; border: 0; background: #15803D; color: #FFFFFF; font-size: 12.5px; font-weight: 700">Berildi</button>`;
+                    return `<div style="display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid rgba(22,35,59,.07)"><span style="flex: 1; min-width: 0"><b style="color: #16233B">${MON(it.month)}</b><div style="font-size: 11.5px; color: #4A5873">${sub}</div></span><b style="white-space: nowrap; color: #16233B">${sum == null ? '—' : fmt(sum)}</b>${st}${btn}</div>`; }).join('') || '—';
+                box.querySelectorAll('[data-pay]').forEach(b => b.onclick = async () => {
+                    const v = prompt(`${MON(b.dataset.pay)} maoshi — berilgan summa (soʻm):`, b.dataset.net); if (v === null) return;
+                    const amount = Number(String(v).replace(/\D/g, ''));
+                    try { await api('/api/v2/salary/payout', { method: 'PUT', body: JSON.stringify({ employeeId: r.id, month: b.dataset.pay, amount }) }); window.showMiniToast?.('Berildi deb belgilandi'); loadHist(); } catch (x) { window.showMiniToast?.(x.message, 3500); } });
+                box.querySelectorAll('[data-unpay]').forEach(b => b.onclick = async () => {
+                    if (!confirm(`${MON(b.dataset.unpay)} — «Berildi» belgisini bekor qilasizmi?`)) return;
+                    try { await api('/api/v2/salary/payout', { method: 'DELETE', body: JSON.stringify({ employeeId: r.id, month: b.dataset.unpay }) }); loadHist(); } catch (x) { window.showMiniToast?.(x.message, 3500); } });
+            };
+            loadHist();
             const num = (q, d0) => { const v = prompt(q, d0); return v === null ? null : Number(String(v).replace(/\D/g, '')); };
             ov.querySelector('[data-rate]') && (ov.querySelector('[data-rate]').onclick = async () => { const rate = num('Stavka — bir oʻquvchi uchun oyiga (soʻm)', r.breakdown?.rate || ''); if (rate == null) return;
                 try { await api('/api/v2/salary/teacher-rate', { method: 'PUT', body: JSON.stringify({ employeeId: r.id, rate }) }); ov.remove(); window.showMiniToast?.('Stavka saqlandi'); salary(el); } catch (x) { window.showMiniToast?.(x.message, 3500); } });
