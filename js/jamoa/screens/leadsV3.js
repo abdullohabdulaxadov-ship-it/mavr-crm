@@ -108,11 +108,20 @@ const langPill = l => `<span style="display:inline-flex;align-items:center;gap:5
 const mgrName = id => (store.state?.hrEmployees || []).find(e => e.id === id)?.name || (store.state?.salesManagers || []).find(m => m.id === id)?.name || '';
 const shortName = n => { const p = String(n || '').split(/\s+/); return p[0] ? p[0] + (p[1] ? ' ' + p[1][0] + '.' : '') : ''; };
 
+// 2026-12-18 (Abdulloh): «bugun» o'rniga lid kelgan vaqti — bugun kelgan bo'lsa «🕑 14:32», aks holda bosqichga o'tgan vaqti
+function arrived(it) {
+  const tk = x => new Date(new Date(x).getTime() + 5 * 3600e3).toISOString();
+  const t0 = tk(Date.now()).slice(0, 10);
+  const c = it.createdAt && !isNaN(new Date(it.createdAt)) ? tk(it.createdAt) : '';
+  if (c && c.slice(0, 10) === t0) return `🕑 ${c.slice(11, 16)}`;
+  const s2 = it.statusChangedAt || it.updatedAt; const v = s2 && !isNaN(new Date(s2)) ? tk(s2) : '';
+  return v && v.slice(0, 10) === t0 ? `bugun ${v.slice(11, 16)}` : 'bugun';
+}
 function card(it) {
   const tel = String(it.phone || '').replace(/[^\d+]/g, '');
   const sub = [isLead() ? (it.managerId ? shortName(mgrName(it.managerId)) : 'Biriktirilmagan') : '', it.enrollGroup ? '🎓 ' + it.enrollGroup : '', it.source || ''].filter(Boolean).join(' · ');
   const d = days(it.statusChangedAt || it.updatedAt);
-  const t2 = it.reminderAt ? remTag(it.reminderAt) : (ST.CANCEL_STATUSES?.includes(it.status) && it.cancelReason) ? tag(it.cancelReason, ['#991B1B', '#FEE2E2']) : d != null ? tag(d === 0 ? 'bugun' : `${d} kun bosqichda`, ['#1D3E7D', '#E6EDF9']) : '';
+  const t2 = it.reminderAt ? remTag(it.reminderAt) : (ST.CANCEL_STATUSES?.includes(it.status) && it.cancelReason) ? tag(it.cancelReason, ['#991B1B', '#FEE2E2']) : d != null ? tag(d === 0 ? arrived(it) : `${d} kun bosqichda`, ['#1D3E7D', '#E6EDF9']) : '';
   const on = sel.has(it.id);
   const cb = selMode ? `<span aria-hidden="true" style="width:24px;height:24px;border-radius:12px;flex-shrink:0;display:flex;align-items:center;justify-content:center;${on ? 'background:#27519F;color:#fff' : 'border:2px solid #C7D3EA;background:#fff'}">${on ? svg('check', 14) : ''}</span>` : '';
   const call = selMode ? '' : tel ? `<a href="tel:${esc(tel)}" data-call="${esc(it.id)}" aria-label="${esc(it.name || '')} — qo'ng'iroq" style="width:44px;height:44px;border-radius:14px;flex-shrink:0;display:flex;align-items:center;justify-content:center;border:1.5px solid #27519F;color:#27519F;background:#fff">${svg('phone', 19)}</a>` : '';
