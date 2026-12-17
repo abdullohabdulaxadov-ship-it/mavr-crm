@@ -172,7 +172,12 @@ router.post('/guides/:id/send', async (req, res) => {
     try {
         const b = req.body || {};
         const chatIds = [];
-        if (b.salesGroup) { const st = await require('../services/botSettings').getBotSettings(); if (st.salesGroupChatId) chatIds.push(st.salesGroupChatId); }
+        if (b.salesGroup) {
+            const st = await require('../services/botSettings').getBotSettings();
+            let id = st.salesGroupChatId;
+            if (!id) { const chats = await require('../services/botRequiredChats').resolvedChats(false); id = (chats.find(c => c.key === 'sotuv') || {}).chatId || ''; }
+            if (id) chatIds.push(id);
+        }
         res.json(await require('../services/botGuides').broadcast(req.params.id, { staff: !!b.staff, chatIds, dryRun: !!b.dryRun }));
     } catch (err) {
         console.error('POST /api/bot/guides/send', err);
