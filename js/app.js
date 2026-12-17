@@ -39150,9 +39150,12 @@ function groupSalesName(lang, number) {
 function groupTeacherOptions(lang, currentId) {
     const list = getItem(STORAGE_KEYS.hrEmployees, [])
         .filter(e => e && e.status !== 'inactive' && GROUP_TEACHER_ROLES.has(e.role))
-        .filter(e => !lang || employeeHasLang(e, lang) || e.id === currentId);
+        ;
     if (currentId && !list.some(e => e.id === currentId)) list.push({ id: currentId, name: groupTeacherName(currentId) });
-    return list.sort((a, b) => groupNaturalCompare(a.name, b.name));
+    // 2026-12-17 (Abdulloh): HR'da boshqa yo'nalish yozilgan ustoz ham chiqsin (masalan Ilyosbek — PMT, ingliz guruhi ham oladi);
+    // shu kurs ustozlari tepada, qolganlari pastda
+    const fit = e => !lang || employeeHasLang(e, lang) || e.id === currentId;
+    return list.sort((a, b) => (fit(b) - fit(a)) || groupNaturalCompare(a.name, b.name));
 }
 
 // Bir xonada kesishgan kun va vaqtdagi faol / kutilayotgan guruh (server ham tekshiradi)
