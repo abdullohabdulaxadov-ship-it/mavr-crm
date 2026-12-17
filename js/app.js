@@ -42465,3 +42465,22 @@ window.addEventListener('student-cash-saved', async event => {
         console.warn('Lid holatini yangilab bo‘lmadi; sahifani yangilang.', error);
     }
 });
+
+// 2026-12-17 (Abdulloh): «AM/PM larda adashaman — 24 soatlik bo'lsin». Brauzer type="time" ni tizim tiliga qarab
+// 12 soatlik ko'rsatadi, buni majburlab bo'lmaydi — shuning uchun barcha vaqt maydonlari 24 soatlik matn maydoniga
+// aylantiriladi (qiymat formati o'sha-o'sha «HH:MM»). Ro'yxati bor maydonlarda (datalist) tayyor vaqtlar tanlanadi.
+(function force24h() {
+    const fmt = v => { const d = String(v || '').replace(/\D/g, '').slice(0, 4); if (d.length <= 2) return d; return `${d.slice(0, 2)}:${d.slice(2)}`; };
+    const fix = el => {
+        if (!(el instanceof HTMLInputElement) || el.type !== 'time' || el.dataset.h24) return;
+        el.dataset.h24 = '1'; const v = el.value;
+        el.type = 'text'; el.inputMode = 'numeric'; el.autocomplete = 'off'; el.maxLength = 5;
+        if (!el.placeholder) el.placeholder = 'SS:DD (masalan 14:00)';
+        el.pattern = '([01]\\d|2[0-3]):[0-5]\\d'; el.value = v;
+        el.addEventListener('input', () => { const p = el.selectionStart; const before = el.value; el.value = fmt(el.value); if (before.length !== el.value.length) try { el.setSelectionRange(p + 1, p + 1); } catch { /* jim */ } });
+        el.addEventListener('blur', () => { const m = /^(\d{1,2}):?(\d{2})?$/.exec(el.value.replace(/\s/g, '')); if (m) { const h = Math.min(23, Number(m[1])); const mi = Math.min(59, Number(m[2] || 0)); el.value = `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`; el.dispatchEvent(new Event('change', { bubbles: true })); } });
+    };
+    const scan = root => root.querySelectorAll?.('input[type="time"]').forEach(fix);
+    const start = () => { scan(document); new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) { if (n.matches?.('input[type="time"]')) fix(n); scan(n); } }))).observe(document.body, { childList: true, subtree: true }); };
+    if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
+})();
