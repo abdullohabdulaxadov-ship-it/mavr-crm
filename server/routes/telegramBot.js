@@ -167,6 +167,19 @@ router.post('/group-announce', async (req, res) => {
     }
 });
 
+// Qo'llanmani ommaviy yuborish: { staff: true, salesGroup: true, dryRun }
+router.post('/guides/:id/send', async (req, res) => {
+    try {
+        const b = req.body || {};
+        const chatIds = [];
+        if (b.salesGroup) { const st = await require('../services/botSettings').getBotSettings(); if (st.salesGroupChatId) chatIds.push(st.salesGroupChatId); }
+        res.json(await require('../services/botGuides').broadcast(req.params.id, { staff: !!b.staff, chatIds, dryRun: !!b.dryRun }));
+    } catch (err) {
+        console.error('POST /api/bot/guides/send', err);
+        res.status(err.status || 500).json({ error: err.message || 'Xatolik' });
+    }
+});
+
 router.get('/users', async (req, res) => {
     try {
         const users = await ident.listBotUsers();

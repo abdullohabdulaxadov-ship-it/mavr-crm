@@ -80,6 +80,7 @@ const BTN = {
     myPayments: "💳 To'lovlarim",
     myVisits: '📋 Davomatim',
     appPassword: '🔑 Ilova paroli',
+    guides: "📚 Qo'llanmalar",
     // qabulxona
     academicToday: "🎓 Akademik bo'lim",
     // yordamchi ustoz
@@ -124,13 +125,13 @@ const NEED_START = HOW_TO_LINK;
 // ── Menyular ────────────────────────────────────────────────────────────────
 const MENUS = {
     // 2026-12-15 (Abdulloh): rahbariyatga Davomatim / Jarimalarim / Ruxsat so'rash kerak emas — Lidlar, Guruhlar, Sotuv natijalari
-    admin: [[BTN.report, BTN.cash], [BTN.allAttendance, BTN.salesDept], [BTN.adminLeads, BTN.adminGroups], [BTN.salesResults, BTN.mySalary], [BTN.profile, BTN.help]],
-    rop: [[BTN.deptToday, BTN.deptManagers], [BTN.deptLeads, BTN.deptAttendance], [BTN.attendance, BTN.myPenalties], [BTN.mySalary, BTN.leaveRequest], [BTN.profile, BTN.help]],
-    sales: [[BTN.mySales, BTN.myKpi], [BTN.myTasks, BTN.attendance], [BTN.mySalary, BTN.myPenalties], [BTN.leaveRequest, BTN.profile], [BTN.help]],
-    teacher: [[BTN.schedule, BTN.lessonAttendance], [BTN.attendance, BTN.myPenalties], [BTN.mySalary, BTN.leaveRequest], [BTN.profile, BTN.help]],
-    assistant: [[BTN.mySessions, BTN.schedule], [BTN.attendance, BTN.myPenalties], [BTN.mySalary, BTN.leaveRequest], [BTN.profile, BTN.help]],
-    reception: [[BTN.deptToday, BTN.deptLeads], [BTN.academicToday, BTN.cash], [BTN.attendance, BTN.myPenalties], [BTN.mySalary, BTN.leaveRequest], [BTN.profile, BTN.help]],
-    employee: [[BTN.attendance, BTN.myPenalties], [BTN.mySalary, BTN.leaveRequest], [BTN.profile, BTN.help]],
+    admin: [[BTN.report, BTN.cash], [BTN.allAttendance, BTN.salesDept], [BTN.adminLeads, BTN.adminGroups], [BTN.salesResults, BTN.mySalary], [BTN.profile, BTN.help], [BTN.guides]],
+    rop: [[BTN.deptToday, BTN.deptManagers], [BTN.deptLeads, BTN.deptAttendance], [BTN.attendance, BTN.myPenalties], [BTN.mySalary, BTN.leaveRequest], [BTN.profile, BTN.help], [BTN.guides]],
+    sales: [[BTN.mySales, BTN.myKpi], [BTN.myTasks, BTN.attendance], [BTN.mySalary, BTN.myPenalties], [BTN.leaveRequest, BTN.profile], [BTN.guides, BTN.help]],
+    teacher: [[BTN.schedule, BTN.lessonAttendance], [BTN.attendance, BTN.myPenalties], [BTN.mySalary, BTN.leaveRequest], [BTN.profile, BTN.help], [BTN.guides]],
+    assistant: [[BTN.mySessions, BTN.schedule], [BTN.attendance, BTN.myPenalties], [BTN.mySalary, BTN.leaveRequest], [BTN.profile, BTN.help], [BTN.guides]],
+    reception: [[BTN.deptToday, BTN.deptLeads], [BTN.academicToday, BTN.cash], [BTN.attendance, BTN.myPenalties], [BTN.mySalary, BTN.leaveRequest], [BTN.profile, BTN.help], [BTN.guides]],
+    employee: [[BTN.attendance, BTN.myPenalties], [BTN.mySalary, BTN.leaveRequest], [BTN.profile, BTN.help], [BTN.guides]],
     student: [[BTN.myLessons, BTN.myPayments], [BTN.myVisits, BTN.profile], [BTN.appPassword, BTN.help]],
 };
 
@@ -1139,6 +1140,7 @@ async function handlePermitCallback(query, botUser, data) {
 const SECTIONS = {
     [BTN.profile]: async botUser => profileText(botUser),
     [BTN.help]: async botUser => helpText(botUser),
+    [BTN.guides]: async () => require('./botGuides').listAnswer(),
     [BTN.attendance]: attendanceText,
     [BTN.mySales]: salesText,
     [BTN.myKpi]: kpiText,
@@ -1247,6 +1249,7 @@ async function handleCallback(query) {
         if (data.startsWith('lva:') || data.startsWith('lvr:')) return await handleLeaveDecisionCallback(query, botUser, data);
         if (require('./botSalesChecklist').isOurCallback(data)) return await require('./botSalesChecklist').handleCallback(query, botUser, data);
         if (data.startsWith('rxa:') || data.startsWith('rxr:')) return await handlePermitCallback(query, botUser, data);
+        if (require('./botGuides').isOurCallback(data)) return await require('./botGuides').handleCallback(query, botUser, data);
     } catch (err) {
         console.error('[bot] tugma xatosi:', data, err.message);
         await tg.answerCallbackQuery(query.id, "Xatolik bo'ldi, qaytadan urinib ko'ring", true);
