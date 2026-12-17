@@ -20104,7 +20104,7 @@ function renderPmtTestSections(test, options = {}) {
 function collectPmtTestFields(root) {
     const container = root?.querySelector('[data-pmt-test]');
     const checked = key => container?.querySelector(`input[name="pmtTest_${key}"]:checked`)?.value || '';
-    const value = key => container?.querySelector(`input[type="${key === 'testDate' ? 'date' : 'time'}"][data-pmt-test-field="${key}"]`)?.value || '';
+    const value = key => container?.querySelector(`input[data-pmt-test-field="${key}"]:not([type="radio"])`)?.value || '';
     // Ba'zi brauzerlar vaqtni soniyalar bilan qaytaradi (HH:MM:SS) — HH:MM qoldiriladi
     const time = value('testTime');
     return {
