@@ -222,6 +222,12 @@
         if (d.length === 9) return `+998 ${d.slice(0, 2)} ${d.slice(2, 5)} ${d.slice(5, 7)} ${d.slice(7)}`;
         return String(p || '');
     }
+    // 2026-12-17 (Abdulloh): kartada bugungi lidga «bugun» emas — kelgan vaqti (14:32), kechagisiga «kecha 18:05»
+    function cardTime(v) {
+        const lbl = dayLabel(v); const d = v ? new Date(v) : null; if (!d || isNaN(d)) return lbl;
+        const t = window.tkDate ? window.tkDate(d) : d; const hm = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+        return lbl === 'bugun' ? hm : lbl === '1 kun' ? `kecha ${hm}` : lbl;
+    }
     function dayLabel(v) {
         const d = v ? new Date(v) : null; if (!d || isNaN(d)) return '—';
         const tk = x => (window.tkIso ? window.tkIso(x) : new Date(x).toISOString().slice(0, 10));
@@ -314,7 +320,7 @@
         return `<article class="g v2-lcard${picked ? ' picked' : ''}" tabindex="0" draggable="${canStage()}" data-lead="${esc(it.id)}" aria-label="${esc(it.name || 'Lid')}">${canBulk() ? `<button type="button" class="v2-ck${picked ? ' on' : ''}" data-ck aria-label="Belgilash" aria-pressed="${picked}"></button>` : ''}
 <div style="display: flex; align-items: center; gap: 8px"><span style="font-weight: 700; font-size: 13.5px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">${esc(it.name || '—')}</span>${mgrAvatar(it.managerId)}</div>
 <span style="font-size: 12.5px; color: #33415C">${esc(meta)}</span>
-<div style="display: flex; align-items: center; gap: 6px; min-width: 0">${chips}<span style="margin-left: auto; display: flex; align-items: center; gap: 4px; font-size: 12px; color: #4A5873; white-space: nowrap">${ICON.clock}${esc(dayLabel(it.createdAt))}</span></div></article>`;
+<div style="display: flex; align-items: center; gap: 6px; min-width: 0">${chips}<span style="margin-left: auto; display: flex; align-items: center; gap: 4px; font-size: 12px; color: #4A5873; white-space: nowrap">${ICON.clock}${esc(cardTime(it.createdAt))}</span></div></article>`;
     }
     function column(col) {
         if (col.group) {
