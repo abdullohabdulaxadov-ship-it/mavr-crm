@@ -40084,7 +40084,11 @@ function renderOpeningGroupHtmlV2() {
     const course = groupCourse(group);
     const room = groupRoom(group);
     window.MavrShell?.setTitle('Ochilayotgan guruh', '');
-    const list = _groupTrials.groupId === group.id ? _groupTrials.data : [];
+    // 2026-12-17: «Darsga yozildi» orqali guruhga qo'shilgan (vaqtinchalik va faol) a'zolar ham ro'yxatda — avval faqat eski «Lid biriktirish» ro'yxati chiqardi
+    const trials = _groupTrials.groupId === group.id ? _groupTrials.data : [];
+    const memRows = (v.detail.members || []).filter(m => m.status !== 'archived').map(m => ({ studentId: m.studentId, name: m.name, phone: m.phone,
+        category: ({ kk: 'kasblar' })[m.data?.enroll?.category] || m.data?.enroll?.category || (m.twoSix ? '2+6' : 'naqd'), managerName: m.managerName || '', temporary: Boolean(m.data?.temporary), appConnected: Boolean(m.appConnected || m.app) }));
+    const list = [...memRows, ...trials.filter(t => !memRows.some(r => r.studentId && r.studentId === t.studentId))];
     const target = group.target || room?.capacity || 12;
     const n26 = list.filter(x => x.category === '2+6').length;
     const nNaqd = list.filter(x => x.category === 'naqd').length;
@@ -40105,7 +40109,7 @@ function renderOpeningGroupHtmlV2() {
     const cols = 'grid-template-columns:36px 1.4fr 1.2fr 1.1fr 1.3fr 0.8fr 30px';
     const hd = `<div style="display:grid;${cols};gap:10px;padding:10px 18px;font-size:11px;font-weight:700;letter-spacing:.06em;color:#4A5873;text-align:center"><span></span><span style="text-align:left">ISM</span><span>TELEFON</span><span>TOIFA</span><span>MENEJER</span><span>ILOVA</span><span></span></div>`;
     const rows = list.map(x => {
-        const tf = TF[x.category]; const mName = grpStaffName(x.managerId); const mUrl = window.MavrShell?.avatarUrl?.(x.managerId) || window.MavrShell?.avatarUrl?.(mName) || '';
+        const tf = TF[x.category]; const mName = x.managerName || grpStaffName(x.managerId); const mUrl = window.MavrShell?.avatarUrl?.(x.managerId) || window.MavrShell?.avatarUrl?.(mName) || '';
         return `<div style="display:grid;${cols};gap:10px;align-items:center;padding:11px 18px;border-top:1px solid rgba(22,35,59,.06);font-size:13.5px;color:#16233B;text-align:center">${grpAv(x.name, '', 30)}<span style="text-align:left;font-weight:600">${escapeHtml(grpFirstLast(x.name))}</span><span style="color:#33415C">${escapeHtml(x.phone || '—')}</span><span>${tf ? pill(tf[0], tf[1], tf[2]) : '<span style="color:#8A97AE">—</span>'}</span><span style="display:flex;align-items:center;justify-content:flex-start;gap:8px;padding-left:22%">${mName ? `${grpAv(mName, mUrl, 26, '#4A6FB5,#27519F')}<span style="font-size:13px">${escapeHtml(mName)}</span>` : '<span style="color:#8A97AE">—</span>'}</span><span>${x.appConnected ? '<span style="color:#1E7B3C;font-weight:600;font-size:12.5px">Ulangan</span>' : '<span style="color:#8A97AE;font-size:12.5px">Ulanmagan</span>'}</span><button type="button" data-grp-action="opening-row" data-sid="${escapeHtml(x.studentId)}" aria-label="Amallar" style="border:0;background:transparent;color:#4A5873;cursor:pointer">${GRP_DOTS}</button></div>`;
     }).join('');
     const empty = `<div style="padding:18px;border-top:1px solid rgba(22,35,59,.06);color:#4A5873;font-size:13px">${_groupTrials.loading ? 'Yuklanmoqda…' : _groupTrials.error ? escapeHtml(_groupTrials.error) : "Hali lid biriktirilmagan."}</div>`;
