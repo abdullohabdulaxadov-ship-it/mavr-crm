@@ -41297,7 +41297,9 @@ async function openGroupPaymentModal(member) {
         return showMiniToast(err.message, 3500);
     }
     const s = ledger.summary;
-    const rows = ledger.entries.slice(0, 40).map(e => {
+    // Bekor qilingan (storno) yozuvlar tarixda ko'rsatilmaydi — faqat amaldagi to'lov va hisoblar (rahbar qarori 2026-12-18)
+    const voidedCount = ledger.entries.filter(e => e.voided).length;
+    const rows = ledger.entries.filter(e => !e.voided).slice(0, 40).map(e => {
         const sign = ['charge','debit','refund'].includes(e.kind) || e.kind==='adjust'&&e.amount<0 ? -1 : 1;
         return `<div class="grp-ledger-row${e.voided ? ' is-voided' : ''}">
             <span>${escapeHtml(groupFmtDate(e.date))}</span>
@@ -41314,7 +41316,7 @@ async function openGroupPaymentModal(member) {
          </div>
          <p class="grp-hint">Bu tarix faqat ko‘rish uchun. To‘lov va qaytarishlar tasdiqlanadigan kassa oynasida bajariladi. Hisob har 30 kunlik davr boshida yoziladi (muzlatilgan kunlar sanalmaydi)${ledger.billingStart ? `, ${escapeHtml(groupFmtDate(ledger.billingStart))} dan boshlab` : ''}.</p>
          <h4 class="grp-ledger-title">To'lovlar va hisoblar tarixi</h4>
-         <div class="grp-ledger">${rows || '<p class="grp-empty">Hozircha yozuv yo\'q.</p>'}</div>`,
+         <div class="grp-ledger">${rows || '<p class="grp-empty">Hozircha yozuv yo\'q.</p>'}</div>${voidedCount ? `<p class="grp-hint">${voidedCount} ta bekor qilingan yozuv yashirildi (o‘quvchi tarixida saqlanadi).</p>` : ''}`,
         '', { wide: true });
     return undefined;
 }

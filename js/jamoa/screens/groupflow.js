@@ -68,7 +68,7 @@ const dm = v => v ? `${String(v).slice(8, 10)}.${String(v).slice(5, 7)}` : '';
 // J-GroupPayment: 3 ko'rsatkich + tarix + «To'lov qo'shish»
 function payHtml(g, L, mname) {
   const sum = L.summary || {}; const bal = Number(sum.balance ?? ((sum.paid || 0) - (sum.charged || 0)));
-  const ent = (L.entries || []).slice().sort((a, b) => b.date.localeCompare(a.date) || Number(b.id) - Number(a.id));
+  const ent = (L.entries || []).filter(e => !e.voided).sort((a, b) => b.date.localeCompare(a.date) || Number(b.id) - Number(a.id));
   const box = (v, l, c) => `<div style="background:rgba(255,255,255,.7);border-radius:18px;padding:12px;display:flex;flex-direction:column;gap:6px;min-width:0"><div style="font-size:20px;font-weight:800;color:${c};letter-spacing:-.4px;white-space:nowrap">${v}</div><div style="font-size:12px;color:${C.muted};font-weight:500">${l}</div></div>`;
   return { bal, html: `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">${box(`${bal < 0 ? '−' : ''}${fmt(Math.abs(bal))}`, `Balans${sum.dueDate ? ' · ' + dm(sum.dueDate) : ''}`, bal < 0 ? C.bad : C.ok)}${box(fmt(L.price?.course || 0), 'Oylik narx', C.navy)}${box(fmt(L.price?.effective ?? L.price?.course ?? 0), 'Hisobga olingan (sof)', C.ok)}</div>
     <div style="font-size:13px;font-weight:700;color:${C.muted}">To'lovlar va hisoblar tarixi</div>
