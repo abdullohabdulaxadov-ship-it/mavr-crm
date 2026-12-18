@@ -51,16 +51,26 @@ async function one(client, it, actor, settings) {
         WHERE student_id = $1 AND member_id = ANY($2) AND voided_at IS NULL ORDER BY date, id`, [studentId, scope.map(m => m.id)]);
     const oldPays = live.filter(e => e.kind === 'payment' || e.kind === 'credit');
 
-    // Kassa / maosh himoyasi
+    // Saytdagi to'lovlar bilan solishtirish: bir xil summa (±10 kun) bo'lgan amaldagi to'lov saqlanadi (kassa cheki buzilmaydi);
+    // mos kelmagan oddiy to'lov bekor qilinadi; mos kelmagan kassa/maosh to'lovi saqlanadi va hisobotda ko'rsatiladi (qo'lda qaytarish).
+    const dd = (x, y) => Math.abs(Date.parse(x) - Date.parse(y)) / 864e5;
+    const keep = new Set(); const toInsert = [];
+    if (mode === 'paid') for (const p of [...pays].sort((x, y) => x.date.localeCompare(y.date))) {
+        const hit = oldPays.filter(e => e.kind === 'payment' && !keep.has(e.id) && Number(e.amount) === Math.round(Number(p.amount)) && dd(d10(e.date), p.date) <= 10)
+            .sort((x, y) => dd(d10(x.date), p.date) - dd(d10(y.date), p.date))[0];
+        if (hit) keep.add(hit.id); else toInsert.push(p);
+    }
+    const stuck = []; const voidIds = [];
     if (mode === 'paid') for (const e of oldPays) {
-        if (e.kind === 'payment' && await journaled(client, e.id)) return { ...base, skip: `kassa jurnalidagi to'lov bor (${Number(e.amount)} — ${d10(e.date)}) — tegilmadi` };
-        try { if (e.kind === 'payment') await require('./salaryPaymentVoidGuard').assertCashVoidAllowed(client, e.id); }
-        catch { return { ...base, skip: `maoshi tasdiqlangan to'lov bor (${Number(e.amount)} — ${d10(e.date)}) — tegilmadi` }; }
+        if (keep.has(e.id)) continue;
+        let locked = e.kind === 'payment' && await journaled(client, e.id);
+        if (!locked && e.kind === 'payment') { try { await require('./salaryPaymentVoidGuard').assertCashVoidAllowed(client, e.id); } catch { locked = true; } }
+        if (locked) stuck.push(`${d10(e.date)} ${Number(e.amount)} ${e.method || ''}`); else voidIds.push(e.id);
     }
 
-    // 1) eski to'lovlar (faqat 'paid')
-    if (mode === 'paid') for (const e of oldPays)
-        await client.query(`UPDATE study_ledger SET voided_at = now(), voided_by = $2, void_reason = $3 WHERE id = $1 AND voided_at IS NULL`, [e.id, actor, REASON]);
+    // 1) mos kelmagan oddiy to'lovlar bekor
+    for (const id of voidIds)
+        await client.query(`UPDATE study_ledger SET voided_at = now(), voided_by = $2, void_reason = $3 WHERE id = $1 AND voided_at IS NULL`, [id, actor, REASON]);
 
     // 2) boshqa a'zoliklardagi hisoblar bekor + qayta yozilmasin
     for (const m of scope) {
@@ -96,7 +106,7 @@ async function one(client, it, actor, settings) {
     }
 
     // 4) saytdagi to'lovlar
-    if (mode === 'paid') for (const p of pays)
+    if (mode === 'paid') for (const p of toInsert)
         await client.query(`INSERT INTO study_ledger (student_id, group_id, member_id, kind, amount, date, method, note, created_by)
             VALUES ($1, $2, $3, 'payment', $4, $5, 'yonda', $6, $7)`,
         [studentId, target.group_id, memberId, Math.round(Number(p.amount)), p.date, String(p.note || '2+6 sayti').slice(0, 300), actor]);
@@ -112,11 +122,13 @@ async function one(client, it, actor, settings) {
 
     await client.query(`INSERT INTO study_group_events (group_id, student_id, kind, text, data, actor) VALUES ($1,$2,'twosix-rebuild',$3,$4::jsonb,$5)`,
         [target.group_id, studentId, `${target.student_name}: 2+6 moliyasi saytdan qayta qurildi (${mode === 'zero' ? 'hisob 0' : `${pays.length} ta to'lov, narx ${price}`})`,
-            JSON.stringify({ source: 'twosix-rebuild', voidedPayments: mode === 'paid' ? oldPays.map(e => e.id) : [], pays, price, activation: activationSet }), actor]);
+            JSON.stringify({ source: 'twosix-rebuild', voidedPayments: voidIds, keptPayments: [...keep], stuck, pays, price, activation: activationSet }), actor]);
 
     const after = (await sg.balancesFor(client, [studentId])).get(studentId) || {};
     return { ...base, price, p3, activation: activationSet,
-        voided: mode === 'paid' ? oldPays.map(e => `${d10(e.date)} ${Number(e.amount)} ${e.method || e.kind}`) : [],
+        voided: oldPays.filter(e => voidIds.includes(e.id)).map(e => `${d10(e.date)} ${Number(e.amount)} ${e.method || e.kind}`),
+        kept: oldPays.filter(e => keep.has(e.id)).map(e => `${d10(e.date)} ${Number(e.amount)}`),
+        added: toInsert.map(p => `${p.date} ${Math.round(Number(p.amount))}`), stuck,
         keptPays: mode === 'zero' ? oldPays.map(e => `${d10(e.date)} ${Number(e.amount)}`) : [],
         before: { charged: before.charged, paid: before.paid, balance: before.balance },
         after: { charged: after.charged, paid: after.paid, balance: after.balance, dueDate: after.dueDate } };
