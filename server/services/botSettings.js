@@ -37,6 +37,8 @@ const DEFAULT_BOT_SETTINGS = {
         studentPayment: true, studentAbsence: true, leaveRequests: true,
         // Yordamchi ustoz: yangi yozilish, bekor qilish, mashg'ulotdan oldin eslatma
         assistantSessions: true,
+        // 2+6 Face ID avtomat tekshiruvi (2026-12-19): o'tmaganlar haqida Sotuv/Boshqaruv/menejer/ustoz/guruh chatiga
+        twoSixFaceAlerts: false,
         // Kun yakunida guruhlarga xabar — standart holatda o'chiq
         groupDailySummary: false, groupSalesSummary: false,
         // O'quv guruhlarining Telegram guruhlariga (botStudyGroups.js) — standart holatda o'chiq

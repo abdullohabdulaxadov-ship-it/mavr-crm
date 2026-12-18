@@ -53,6 +53,11 @@ two.post('/faceid/import', (req, res, next) => {
     if (!crypto.timingSafeEqual(a, b)) return res.status(401).json({ error: 'Kalit noto\'g\'ri' });
     next();
 }, h('POST twosix/faceid/import', req => twoSix.serviceImport(pool, req.body)));
+// 2+6 sayti avtomat tekshiruvi (Chrome vazifasi): o'tganlar → ikki ✓, o'tmaganlar → ogohlantirish
+const siteCheck = require('../services/twoSixSiteCheck');
+const adminOnly = (req, res, next) => (require('../../js/roleMenu').roleKeyOf(req.user) === 'admin' ? next() : res.status(403).json({ error: 'Faqat admin' }));
+two.post('/faceid/site-check', authRequired, adminOnly, h('POST twosix/faceid/site-check', req => siteCheck.check(req.user, req.body)));
+two.post('/faceid/site-names', authRequired, adminOnly, h('POST twosix/faceid/site-names', req => siteCheck.setNames(req.body)));
 two.post('/faceid/manual', ...w, h('POST twosix/faceid', req => twoSix.manualFaceId(pool, req.user, req.body)));
 two.post('/faceid/:id/revoke', ...w, h('POST twosix/faceid/revoke', req => twoSix.revokeFaceId(pool, req.user, req.params.id, req.body?.reason)));
 two.post('/price', ...w, h('POST twosix/price', req => twoSix.setPrice(pool, req.user, String(req.body?.studentId || ''), Boolean(req.body?.legacy))));
