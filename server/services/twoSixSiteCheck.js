@@ -79,7 +79,7 @@ async function loadPeople(date) {
     // menejer: lid → students.extra_data.managerId
     const ids = [...people.keys()];
     if (ids.length) {
-        const { rows } = await pool.query(`SELECT s.id, COALESCE(l.manager_id, NULLIF(s.extra_data->>'managerId','')) AS mid
+        const { rows } = await pool.query(`SELECT s.id, COALESCE(NULLIF(s.extra_data->>'managerId',''), NULLIF(l.manager_id,'')) AS mid
             FROM students s LEFT JOIN leads l ON l.id = s.extra_data->'leadRef'->>'id' WHERE s.id = ANY($1)`, [ids]);
         for (const r of rows) { const p = people.get(r.id); if (p && !p.managerId && r.mid) p.managerId = r.mid; }
     }
