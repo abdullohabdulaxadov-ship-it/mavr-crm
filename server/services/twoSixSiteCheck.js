@@ -52,7 +52,7 @@ function looseKey(name) {
         .map(x => x.replace(/dj/g, 'j').replace(/kh/g, 'h').replace(/x/g, 'h').replace(/q/g, 'k').replace(/yu/g, 'u').replace(/(.)\1+/g, '$1'));
     return w.join(' ');
 }
-const siteKey = name => String(name || '').toUpperCase().replace(/[ʻʼ'‘’`]/g, '').replace(/\s+/g, ' ').trim();
+const siteKey = name => String(name || '').toUpperCase().replace(/[ʻʼ'‘’`]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).join(' ');
 const hm = v => { const m = /^(\d{1,2}):(\d{2})/.exec(String(v || '')); return m ? `${m[1].padStart(2, '0')}:${m[2]}` : ''; };
 
 // Faol ingliz/2+6 guruh a'zolari: o'quvchi → guruh(lar), menejer
