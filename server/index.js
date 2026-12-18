@@ -600,6 +600,7 @@ init().then(() => require('./services/studyGroups').ensureStudyTables())
     .then(() => {
     app.listen(PORT, BIND_HOST, () => {
         console.log(`Mavriyat.uz server: port ${PORT}`);
+        setTimeout(() => require('./jobs/oneShot').runAll().catch(err => console.error('[one-shot]', err.message)), 20000);
         console.log(telegramApi.isConfigured()
             ? '[bot] Telegram bot yoqilgan (webhook: /api/bot/webhook)'
             : "[bot] TELEGRAM_BOT_TOKEN yo'q — Telegram bot o'chiq");
