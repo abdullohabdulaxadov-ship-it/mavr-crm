@@ -54,11 +54,35 @@ async function one(client, it, actor, settings) {
     // Saytdagi to'lovlar bilan solishtirish: bir xil summa (±10 kun) bo'lgan amaldagi to'lov saqlanadi (kassa cheki buzilmaydi);
     // mos kelmagan oddiy to'lov bekor qilinadi; mos kelmagan kassa/maosh to'lovi saqlanadi va hisobotda ko'rsatiladi (qo'lda qaytarish).
     const dd = (x, y) => Math.abs(Date.parse(x) - Date.parse(y)) / 864e5;
-    const keep = new Set(); const toInsert = [];
-    if (mode === 'paid') for (const p of [...pays].sort((x, y) => x.date.localeCompare(y.date))) {
-        const hit = oldPays.filter(e => e.kind === 'payment' && !keep.has(e.id) && Number(e.amount) === Math.round(Number(p.amount)) && dd(d10(e.date), p.date) <= 10)
-            .sort((x, y) => dd(d10(x.date), p.date) - dd(d10(y.date), p.date))[0];
-        if (hit) keep.add(hit.id); else toInsert.push(p);
+    const amt = v => Math.round(Number(v));
+    const keep = new Set(); const toInsert = []; const notes = [];
+    const site = [...pays].sort((x, y) => x.date.localeCompare(y.date)).map(p => ({ ...p, amount: amt(p.amount), used: false }));
+    const olds = oldPays.filter(e => e.kind === 'payment').map(e => ({ ...e, d: d10(e.date), a: amt(e.amount) }));
+    const free = () => olds.filter(e => !keep.has(e.id));
+    if (mode === 'paid') {
+        // a) aniq summa ±10 kun
+        for (const p of site) { const h = free().filter(e => e.a === p.amount && dd(e.d, p.date) <= 10).sort((x, y) => dd(x.d, p.date) - dd(y.d, p.date))[0]; if (h) { keep.add(h.id); p.used = true; } }
+        // b) bitta CRM to'lovi = saytdagi 2–3 ketma-ket to'lov yig'indisi (±10 kun)
+        for (const e of free()) {
+            const near = site.filter(p => !p.used && dd(e.d, p.date) <= 10);
+            for (let i = 0; i < near.length && !keep.has(e.id); i++) for (let k = 2; k <= 3 && i + k <= near.length; k++) {
+                const part = near.slice(i, i + k); if (part.reduce((t, p) => t + p.amount, 0) === e.a) { keep.add(e.id); part.forEach(p => { p.used = true; }); break; }
+            }
+        }
+        // c) yaqin summa (farq ≤ 5 000 yoki 1%) ±10 kun — CRM to'lovi saqlanadi, farq izohda
+        for (const p of site.filter(x => !x.used)) {
+            const h = free().filter(e => Math.abs(e.a - p.amount) <= Math.max(5000, p.amount * 0.01) && dd(e.d, p.date) <= 10).sort((x, y) => Math.abs(x.a - p.amount) - Math.abs(y.a - p.amount))[0];
+            if (h) { keep.add(h.id); p.used = true; notes.push(`${p.date}: CRM ${h.a} / sayt ${p.amount} (farq ${p.amount - h.a})`); }
+        }
+        // d) kassadagi boshqa summa ±10 kun — CRM to'lovi saqlanadi, sayt ko'p bo'lsa farqi qo'shiladi
+        for (const p of site.filter(x => !x.used)) {
+            const h = free().filter(e => dd(e.d, p.date) <= 10).sort((x, y) => dd(x.d, p.date) - dd(y.d, p.date))[0];
+            if (!h) continue;
+            keep.add(h.id); p.used = true;
+            if (p.amount - h.a >= 1000) { toInsert.push({ date: p.date, amount: p.amount - h.a, note: `${p.note || '2+6 sayti'} · CRM'dagi ${h.a} dan tashqari farq` }); notes.push(`${p.date}: CRM ${h.a} + farq ${p.amount - h.a} = sayt ${p.amount}`); }
+            else notes.push(`${p.date}: CRM ${h.a} saytdagidan (${p.amount}) ${h.a - p.amount} ko'p — kassa orqali tekshirish`);
+        }
+        for (const p of site) if (!p.used) toInsert.push(p);
     }
     const stuck = []; const voidIds = [];
     if (mode === 'paid') for (const e of oldPays) {
@@ -122,13 +146,13 @@ async function one(client, it, actor, settings) {
 
     await client.query(`INSERT INTO study_group_events (group_id, student_id, kind, text, data, actor) VALUES ($1,$2,'twosix-rebuild',$3,$4::jsonb,$5)`,
         [target.group_id, studentId, `${target.student_name}: 2+6 moliyasi saytdan qayta qurildi (${mode === 'zero' ? 'hisob 0' : `${pays.length} ta to'lov, narx ${price}`})`,
-            JSON.stringify({ source: 'twosix-rebuild', voidedPayments: voidIds, keptPayments: [...keep], stuck, pays, price, activation: activationSet }), actor]);
+            JSON.stringify({ source: 'twosix-rebuild', voidedPayments: voidIds, keptPayments: [...keep], stuck, notes, pays, price, activation: activationSet }), actor]);
 
     const after = (await sg.balancesFor(client, [studentId])).get(studentId) || {};
     return { ...base, price, p3, activation: activationSet,
         voided: oldPays.filter(e => voidIds.includes(e.id)).map(e => `${d10(e.date)} ${Number(e.amount)} ${e.method || e.kind}`),
         kept: oldPays.filter(e => keep.has(e.id)).map(e => `${d10(e.date)} ${Number(e.amount)}`),
-        added: toInsert.map(p => `${p.date} ${Math.round(Number(p.amount))}`), stuck,
+        added: toInsert.map(p => `${p.date} ${Math.round(Number(p.amount))}`), stuck, notes,
         keptPays: mode === 'zero' ? oldPays.map(e => `${d10(e.date)} ${Number(e.amount)}`) : [],
         before: { charged: before.charged, paid: before.paid, balance: before.balance },
         after: { charged: after.charged, paid: after.paid, balance: after.balance, dueDate: after.dueDate } };
