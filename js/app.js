@@ -40090,7 +40090,7 @@ function renderOpeningGroupHtmlV2() {
     // 2026-12-17: «Darsga yozildi» orqali guruhga qo'shilgan (vaqtinchalik va faol) a'zolar ham ro'yxatda — avval faqat eski «Lid biriktirish» ro'yxati chiqardi
     const trials = _groupTrials.groupId === group.id ? _groupTrials.data : [];
     const memRows = (v.detail.members || []).filter(m => m.status !== 'archived').map(m => ({ studentId: m.studentId, name: m.name, phone: m.phone,
-        category: ({ kk: 'kasblar' })[m.data?.enroll?.category] || m.data?.enroll?.category || (m.twoSix ? '2+6' : 'naqd'), managerName: m.managerName || '', temporary: Boolean(m.data?.temporary), appConnected: Boolean(m.appConnected || m.app) }));
+        category: ({ kk: 'kasblar' })[m.data?.enroll?.category] || m.data?.enroll?.category || (m.twoSix ? '2+6' : 'naqd'), managerName: m.managerName || '', temporary: Boolean(m.data?.temporary), enroll: m.data?.enroll || null, managerId: m.managerId || '', leadId: m.leadId || '', appConnected: Boolean(m.appConnected || m.app) }));
     const list = [...memRows, ...trials.filter(t => !memRows.some(r => r.studentId && r.studentId === t.studentId))];
     const target = group.target || room?.capacity || 12;
     const n26 = list.filter(x => x.category === '2+6').length;
@@ -40109,11 +40109,11 @@ function renderOpeningGroupHtmlV2() {
     const meta = `<div style="display:flex;align-items:center;gap:8px;flex-wrap:nowrap;white-space:nowrap;font-size:13px;color:#16233B">${pill(escapeHtml(group.name), '#16233B', '#fff')}<b>${escapeHtml(course?.name || '')}</b>${group.level ? `<span style="color:#4A5873">· ${escapeHtml(group.level)}</span>` : ''}${teach}<span style="color:#4A5873">${escapeHtml(days)} · ${escapeHtml(groupTimeLabel(group, true))}${room ? ` · ${escapeHtml(room.name)}` : ''}${group.startDate ? ` · ${escapeHtml(grpDayMonth(group.startDate))}` : ''}</span><span style="flex:1"></span>${group.telegramLink ? `<a href="${escapeHtml(group.telegramLink)}" target="_blank" rel="noopener" style="${btn}">Chat</a>` : ''}${canManage ? `<button type="button" data-grp-action="edit-group" style="${btn}">Tahrirlash</button>` : ''}<button type="button" data-grp-action="opening-add" style="${btn}">+ Lid biriktirish</button>${canManage ? '<button type="button" data-grp-action="opening-start" style="height:34px;padding:0 16px;border-radius:12px;border:0;background:#16233B;color:#fff;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit">Guruhni boshlash</button>' : ''}</div>`;
     const LOGO = '<img src="images/v2/twosix-logo.png" alt="2+6" style="height:14px;width:auto;vertical-align:-2px">';
     const TF = { '2+6': [LOGO, '#E8EEF9', '#1D3E7D'], naqd: ['Naqd', 'rgba(22,35,59,.06)', '#16233B'], 'ilm-fan': ['Ilm-fan', '#E8EEF9', '#27519F'], kasblar: ['Kelajak kasblari', '#E8EEF9', '#3568C4'] };
-    const cols = 'grid-template-columns:36px 1.4fr 1.2fr 1.1fr 1.3fr 0.8fr 30px';
-    const hd = `<div style="display:grid;${cols};gap:10px;padding:10px 18px;font-size:11px;font-weight:700;letter-spacing:.06em;color:#4A5873;text-align:center"><span></span><span style="text-align:left">ISM</span><span>TELEFON</span><span>TOIFA</span><span>MENEJER</span><span>ILOVA</span><span></span></div>`;
+    const cols = 'grid-template-columns:36px 1.3fr 1.1fr 1fr 1.2fr 1.5fr 0.8fr 30px';
+    const hd = `<div style="display:grid;${cols};gap:10px;padding:10px 18px;font-size:11px;font-weight:700;letter-spacing:.06em;color:#4A5873;text-align:center"><span></span><span style="text-align:left">ISM</span><span>TELEFON</span><span>TOIFA</span><span>MENEJER</span><span>HOLAT</span><span>ILOVA</span><span></span></div>`;
     const rows = list.map(x => {
         const tf = TF[x.category]; const mName = x.managerName || grpStaffName(x.managerId); const mUrl = window.MavrShell?.avatarUrl?.(x.managerId) || window.MavrShell?.avatarUrl?.(mName) || '';
-        return `<div style="display:grid;${cols};gap:10px;align-items:center;padding:11px 18px;border-top:1px solid rgba(22,35,59,.06);font-size:13.5px;color:#16233B;text-align:center">${grpAv(x.name, '', 30)}<span style="text-align:left;font-weight:600">${escapeHtml(grpFirstLast(x.name))}</span><span style="color:#33415C">${escapeHtml(x.phone || '—')}</span><span>${tf ? pill(tf[0], tf[1], tf[2]) : '<span style="color:#8A97AE">—</span>'}</span><span style="display:flex;align-items:center;justify-content:flex-start;gap:8px;padding-left:22%">${mName ? `${grpAv(mName, mUrl, 26, '#4A6FB5,#27519F')}<span style="font-size:13px">${escapeHtml(mName)}</span>` : '<span style="color:#8A97AE">—</span>'}</span><span>${x.appConnected ? '<span style="color:#1E7B3C;font-weight:600;font-size:12.5px">Ulangan</span>' : '<span style="color:#8A97AE;font-size:12.5px">Ulanmagan</span>'}</span><button type="button" data-grp-action="opening-row" data-sid="${escapeHtml(x.studentId)}" aria-label="Amallar" style="border:0;background:transparent;color:#4A5873;cursor:pointer">${GRP_DOTS}</button></div>`;
+        return `<div style="display:grid;${cols};gap:10px;align-items:center;padding:11px 18px;border-top:1px solid rgba(22,35,59,.06);font-size:13.5px;color:#16233B;text-align:center">${grpAv(x.name, '', 30)}<span style="text-align:left;font-weight:600">${escapeHtml(grpFirstLast(x.name))}</span><span style="color:#33415C">${escapeHtml(x.phone || '—')}</span><span>${tf ? pill(tf[0], tf[1], tf[2]) : '<span style="color:#8A97AE">—</span>'}</span><span style="display:flex;align-items:center;justify-content:flex-start;gap:8px;padding-left:22%">${mName ? `${grpAv(mName, mUrl, 26, '#4A6FB5,#27519F')}<span style="font-size:13px">${escapeHtml(mName)}</span>` : '<span style="color:#8A97AE">—</span>'}</span><span>${x.studentId && (x.enroll || x.temporary) ? (window.MavrEnroll?.pill?.(x.enroll, x.temporary) || '') : '<span style="color:#8A97AE">—</span>'}</span><span>${x.appConnected ? '<span style="color:#1E7B3C;font-weight:600;font-size:12.5px">Ulangan</span>' : '<span style="color:#8A97AE;font-size:12.5px">Ulanmagan</span>'}</span><button type="button" data-grp-action="opening-row" data-sid="${escapeHtml(x.studentId)}" aria-label="Amallar" style="border:0;background:transparent;color:#4A5873;cursor:pointer">${GRP_DOTS}</button></div>`;
     }).join('');
     const empty = `<div style="padding:18px;border-top:1px solid rgba(22,35,59,.06);color:#4A5873;font-size:13px">${_groupTrials.loading ? 'Yuklanmoqda…' : _groupTrials.error ? escapeHtml(_groupTrials.error) : "Hali lid biriktirilmagan."}</div>`;
     return `<div style="display:flex;flex-direction:column;gap:14px"><div style="display:flex;gap:12px">${stat('Yozilganlar', `${list.length} / ${target}`)}${stat('2+6', n26)}${stat('Naqd', nNaqd)}${stat('Ochilishgacha', left)}</div>${meta}<section style="${C};padding:6px 0">${hd}${rows || empty}</section></div>`;
@@ -40141,7 +40141,22 @@ async function startOpeningGroup() {
 
 function openOpeningRowMenu(el) {
     const sid = el.dataset.sid;
-    openGroupPopover(el, [['profile', 'Profilni ochish']]).then(k => { if (k === 'profile' && typeof openStudentDetail === 'function') openStudentDetail(sid); });
+    // 2026-12-18: sotuv menejeri o'zi olib kelgan o'quvchiga davomat qiladi, keyin natija so'raladi
+    const g = _groupsView.detail?.group; const m = (_groupsView.detail?.members || []).find(x => x.studentId === sid);
+    const mine = currentUser?.role === 'sales_manager' && m && currentUser.linkedManagerId && m.managerId === currentUser.linkedManagerId;
+    const items = [...(mine ? [['came', '✓ Darsga keldi'], ['nocame', '✕ Darsga kelmadi']] : []), ['profile', 'Profilni ochish']];
+    openGroupPopover(el, items).then(async k => {
+        if (k === 'profile' && typeof openStudentDetail === 'function') return openStudentDetail(sid);
+        if (k !== 'came' && k !== 'nocame') return;
+        try {
+            const t = groupToday();
+            const r = await apiFetch(`/api/groups/${encodeURIComponent(g.id)}/attendance?month=${t.slice(0, 7)}`);
+            const past = (r.lessons || []).map(x => typeof x === 'string' ? x : x.date).filter(d => d && d <= t).sort();
+            const d = past[past.length - 1] || t;
+            await window.MavrEnroll.put(g.id, sid, d, k === 'came' ? 'present' : 'absent');
+            window.MavrEnroll.outcome(m.leadId, k === 'came', () => openStudyGroupProfile(g.id, { keepTab: true }));
+        } catch (e) { showMiniToast(e.message || 'Saqlanmadi', 5000); }
+    });
 }
 
 function renderGroupProfileHtmlV2() {

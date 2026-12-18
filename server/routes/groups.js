@@ -272,7 +272,9 @@ router.post('/:id/members/:mid/:action', manage, clientVersionRequired, handle('
 // 2-bosqich: davomat — ko'rish: guruhni ko'ra oladiganlar; belgilash: admin / ROP / boshliq va guruh ustozi
 router.get('/:id/attendance', view, handle('GET /api/groups/:id/attendance', req => sg.getAttendance(req.params.id, String(req.query.month || ''), req.user)));
 const mark = allow(sg.MARK_ROLES, "Davomatni faqat ustoz, admin yoki ROP belgilaydi");
-router.put('/:id/attendance', mark, clientVersionRequired,
+// 2026-12-18 (Abdulloh): sotuv menejeri ham davomat qiladi — faqat o'zi olib kelgan o'quvchiga (tekshiruv markAttendance ichida)
+const markOrSales = allow([...sg.MARK_ROLES, 'sales_manager', 'administrator'], "Davomatni faqat ustoz, admin, ROP yoki o'quvchining sotuv menejeri belgilaydi");
+router.put('/:id/attendance', markOrSales, clientVersionRequired,
     handle('PUT /api/groups/:id/attendance', async req => ({ ok: true, ...(await sg.markAttendance(req.params.id, req.body || {}, req.user, actorName(req))) })));
 router.post('/:id/attendance/all-present', mark, clientVersionRequired,
     handle('POST /api/groups/:id/attendance/all-present', async req => ({ ok: true, ...(await sg.markAllPresent(req.params.id, req.body || {}, req.user, actorName(req))) })));

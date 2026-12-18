@@ -187,14 +187,15 @@
         const tag = active ? ['Faol', '#15803D', '#DCF5E5'] : twoSixLike(en) && !en.confirmedAt ? [`Vaqtinchalik · ${en.category === 'kk' ? 'KK' : '2+6'} tasdiqlanmagan`, '#B54708', '#FEF0C7'] : ['Vaqtinchalik', '#B54708', '#FEF0C7'];
         return `<div style="border-radius:16px;background:#fff;padding:12px 14px;display:flex;flex-direction:column;gap:8px;border:1px solid rgba(22,35,59,.08);margin:8px 0">
             <div style="display:flex;align-items:center;gap:8px"><b style="font-size:15px">${esc(en.groupName || 'Guruh')}</b><span style="font-size:12.5px;color:#4A5873">${esc([({ '2+6': '2+6', kk: 'Kelajak kasblari', naqd: 'Naqd' })[en.category] || '', en.startDate ? 'boshlanish ' + dm(en.startDate) : '', en.confirmedAt ? 'tasdiqlandi ' + dm(en.confirmedAt) : ''].filter(Boolean).join(' · '))}</span><span style="flex:1"></span><span style="font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px;color:${tag[1]};background:${tag[2]}">${tag[0]}</span></div>
-            <div style="display:flex;align-items:center;gap:12px"><div data-enatt style="flex:1;font-size:12px;color:#4A5873"></div>${active ? '' : '<button type="button" data-entr style="border:0;background:none;cursor:pointer;font:700 13px Inter,system-ui,sans-serif;color:#27519F;white-space:nowrap">↪ Guruhni almashtirish</button>'}</div>
+            <div>${pill(en, !active)}</div>
+            <div style="display:flex;align-items:center;gap:12px"><div data-enatt style="flex:1;font-size:12px;color:#4A5873"></div>${active ? '' : '<button type="button" data-entr style="height:38px;padding:0 14px;border:1.5px solid #27519F;border-radius:12px;background:#fff;cursor:pointer;font:700 13px Inter,system-ui,sans-serif;color:#27519F;white-space:nowrap">↪ Boshqa guruhga biriktirish</button>'}</div>
             ${active ? '' : `<div style="display:flex;gap:10px">${twoSixLike(en) && !en.confirmedAt ? `<button type="button" data-enconf style="flex:1;height:42px;border:0;border-radius:13px;background:#E6EEFB;color:#1D3E7D;font-weight:700;cursor:pointer">${en.category === 'kk' ? 'KK' : '2+6'} tasdiqlandi</button>` : ''}<button type="button" data-enact style="flex:1;height:42px;border:0;border-radius:13px;background:#15803D;color:#fff;font-weight:700;cursor:pointer">Faollashtirish</button></div>`}</div>`;
     }
     function mount(el, l, onDone) {
         const en = l?.enroll; if (!en?.studentId) return;
         el.querySelector('[data-enconf]')?.addEventListener('click', () => confirm(l, onDone));
         el.querySelector('[data-enact]')?.addEventListener('click', () => activate(l, onDone));
-        el.querySelector('[data-entr]')?.addEventListener('click', () => transfer(l, onDone));
+        el.querySelector('[data-entr]')?.addEventListener('click', () => askCame(l, onDone));
         const box = el.querySelector('[data-enatt]'); if (!box || !en.groupId) return;
         api(`/api/groups/${encodeURIComponent(en.groupId)}/attendance?month=${today().slice(0, 7)}`).then(r => {
             const marks = (r.marks || []).filter(m => m.studentId === en.studentId).sort((a, b) => String(a.date).localeCompare(String(b.date)));
@@ -203,5 +204,57 @@
             box.innerHTML = `<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap"><b style="font-size:11px;letter-spacing:.05em;color:#6B7A95;margin-right:4px">DAVOMAT ${okN}/${marks.length}</b>${marks.slice(-12).map(m => { const y = ['present', 'late'].includes(m.status); return `<span title="${esc(m.date)}" style="width:26px;height:26px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;${y ? 'background:#DCF5E5;color:#15803D' : 'background:#FDE8E7;color:#B42318'}">${y ? '✓' : '✕'}</span>`; }).join('')}</div>`;
         }).catch(() => { box.textContent = ''; });
     }
-    window.MavrEnroll = { open, activate, confirm, block, mount, transfer };
+    // 2026-12-18 — holat belgisi (2+6/KK/Naqd), «Darsga keldimi?» va sotuvchi davomatidan keyingi natija
+    function status(en, temp) {
+        if (!en && !temp) return null;
+        if (!temp) return ["To'lagan", '#1F8A5B', '#E3F5EA', '🟢'];
+        if (en?.category === 'naqd') return ["To'lov kutilmoqda", '#B45309', '#FFEDD5', '🟠'];
+        if (en?.confirmedAt) return ["Tasdiqlangan · to'lov qilmagan", '#B45309', '#FFEDD5', '🟠'];
+        if (en?.registered) return ["Ro'yxatdan o'tgan · tasdiq kutilmoqda", '#8A5A00', '#FEF3C7', '🟡'];
+        return ["Ro'yxatdan o'tishi kerak", '#B91C1C', '#FEE2E2', '🔴'];
+    }
+    function pill(en, temp) { const x = status(en, temp); return x ? `<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:8px;background:${x[2]};color:${x[1]};font-size:12px;font-weight:700;white-space:nowrap">${x[3]} ${esc(x[0])}</span>` : ''; }
+    const put = (gid, sid, date, st) => window.apiFetch(`/api/groups/${encodeURIComponent(gid)}/attendance`, { method: 'PUT', body: JSON.stringify({ studentId: sid, date, status: st }) });
+    async function askCame(l, onDone) {
+        const en = l.enroll || {}; const t = today(); let need = '';
+        try {
+            const r = await api(`/api/groups/${encodeURIComponent(en.groupId)}/attendance?month=${t.slice(0, 7)}`);
+            const marked = new Set((r.marks || []).filter(m => m.studentId === en.studentId).map(m => m.date));
+            const past = (r.lessons || []).map(x => typeof x === 'string' ? x : x.date).filter(d => d && d <= t && (!en.startDate || d >= en.startDate)).sort();
+            const last = past[past.length - 1]; if (last && !marked.has(last)) need = last;
+        } catch { /* */ }
+        if (!need) return transfer(l, onDone);
+        modal(420, () => `${head('Darsga keldimi?', `${l.name || ''} · ${en.groupName || ''} · ${dm(need)}`)}<div style="display:flex;gap:10px"><button type="button" data-c="present" style="flex:1;height:48px;border:0;border-radius:14px;background:#DCF5E5;color:#15803D;font:700 15px Inter,system-ui,sans-serif;cursor:pointer">✓ Keldi</button><button type="button" data-c="absent" style="flex:1;height:48px;border:0;border-radius:14px;background:#FEE2E2;color:#B91C1C;font:700 15px Inter,system-ui,sans-serif;cursor:pointer">✕ Kelmadi</button></div>`, (box, close) => {
+            box.querySelectorAll('[data-c]').forEach(b => b.onclick = async () => { try { await put(en.groupId, en.studentId, need, b.dataset.c); close(); transfer(l, onDone); } catch (e) { toast(e.message); } });
+        });
+    }
+    async function outcome(leadId, came, onDone) {
+        if (!leadId) return onDone?.();
+        let l; try { const r = await api('/api/leads/item/' + encodeURIComponent(leadId)); l = r.lead || r; } catch { return onDone?.(); }
+        const opts = came ? [['like', 'Yoqdi, qoladi', '😊'], ['think', "O'ylayapti", '🤔'], ['pay', "To'lovga tayyor", '💳'], ['nolike', 'Yoqmadi', '🙁']]
+            : [['next', 'Keyingi darsga keladi', '📅'], ['move', "Boshqa guruhga o'tkazish", '↪'], ['nocall', 'Telefonni olmadi', '📵'], ['lost', 'Qiziqmay qoldi', '✕']];
+        let reasons = null, pick = '';
+        const note = text => window.apiFetch(`/api/leads/${encodeURIComponent(l.id)}`, { method: 'PATCH', body: JSON.stringify({ language: l.language, lead: { ...l, comments: [...(l.comments || []), { id: 'c' + Date.now(), type: 'comment', text, author: window.currentUser?.name || '', createdAt: new Date().toISOString() }] } }) });
+        const setSt = (st, reason) => window.apiFetch(`/api/leads/${encodeURIComponent(l.id)}/status`, { method: 'POST', body: JSON.stringify({ status: st, reason, updatedAt: l.updatedAt }) });
+        const TXT = { like: 'Darsga keldi — yoqdi, qoladi', think: "Darsga keldi — o'ylayapti", pay: "Darsga keldi — to'lovga tayyor", nolike: 'Darsga keldi — yoqmadi', next: 'Darsga kelmadi — keyingi darsga keladi', move: "Darsga kelmadi — boshqa guruhga o'tkaziladi", nocall: 'Darsga kelmadi — telefonni olmadi', lost: 'Darsga kelmadi — qiziqmay qoldi' };
+        modal(440, () => `${head(came ? 'Keldi — natija?' : 'Kelmadi — natija?', `${l.name || ''} · lid bosqichi shunga qarab yangilanadi`)}
+            ${opts.map(([k, t, i]) => `<button type="button" data-o="${k}" style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;border:1px solid ${pick === k ? '#27519F' : 'rgba(22,35,59,.1)'};background:#fff;font:600 14.5px Inter,system-ui,sans-serif;color:#16233B;text-align:left;cursor:pointer"><span style="width:24px;text-align:center">${i}</span>${t}</button>`).join('')}
+            ${reasons ? `<div style="font-size:12.5px;color:#4A5873">Sabab</div><div style="display:flex;flex-wrap:wrap;gap:6px">${reasons.map(x => `<button type="button" data-r="${esc(x)}" style="padding:8px 11px;border-radius:11px;border:1px solid rgba(22,35,59,.12);background:#fff;font:500 13px Inter,system-ui,sans-serif;cursor:pointer">${esc(x)}</button>`).join('')}</div>` : ''}
+            <button type="button" data-x style="height:42px;border:0;border-radius:13px;background:rgba(22,35,59,.06);font-weight:600;color:#4A5873;cursor:pointer">Keyinroq</button>`, (box, close, paint) => {
+            const fin = m => { close(); if (m) toast(m); onDone?.(); };
+            box.querySelectorAll('[data-o]').forEach(b => b.onclick = async () => {
+                const k = b.dataset.o;
+                try {
+                    if (k === 'nolike' || k === 'lost') { pick = k; reasons = await api('/api/leads/cancel-reasons').then(x => x.reasons || []).catch(() => []); return paint(); }
+                    await note(TXT[k]);
+                    if (k === 'think') { await setSt('qaror-jarayonida').catch(() => {}); return fin("«Qarorda · o'ylayapti»ga o'tdi"); }
+                    if (k === 'pay') { close(); return activate(l, onDone); }
+                    if (k === 'move') { close(); return transfer(l, onDone); }
+                    fin('Saqlandi');
+                } catch (e) { toast(e.message); }
+            });
+            box.querySelectorAll('[data-r]').forEach(b => b.onclick = async () => { try { await note(TXT[pick]); await setSt('muvaffaqiyatsiz-sotuv', b.dataset.r); fin("«Muvaffaqiyatsiz sotuv»ga o'tdi"); } catch (e) { toast(e.message); } });
+        });
+    }
+    window.MavrEnroll = { open, activate, confirm, block, mount, transfer, status, pill, outcome, askCame, put };
 })();
