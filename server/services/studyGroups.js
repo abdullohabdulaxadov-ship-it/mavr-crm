@@ -1106,7 +1106,8 @@ async function getGroupDetail(id, user) {
         }
         const { rows: members } = await client.query(
             `SELECT m.*, s.name AS student_name, s.phone AS student_phone, s.extra_data AS student_extra,
-                    COALESCE(hm.name, sm.name, '') AS manager_name, COALESCE(hm.avatar, '') AS manager_avatar
+                    COALESCE(hm.name, sm.name, '') AS manager_name, COALESCE(hm.avatar, '') AS manager_avatar,
+                    COALESCE(l.manager_id, NULLIF(s.extra_data->>'managerId', ''), '') AS manager_id, COALESCE(l.id, '') AS lead_id
              FROM study_group_members m JOIN students s ON s.id = m.student_id
              LEFT JOIN leads l ON l.id = s.extra_data->'leadRef'->>'id' AND l.deleted_at IS NULL
              LEFT JOIN sales_managers sm ON sm.id = COALESCE(l.manager_id, NULLIF(s.extra_data->>'managerId', ''))
@@ -1132,7 +1133,7 @@ async function getGroupDetail(id, user) {
             members: memberObjs.map((m, i) => ({
                 ...m,
                 // 2026-12-16 (Abdulloh): har o'quvchining sotuv menejeri (kimniki)
-                managerName: members[i]?.manager_name || '', managerAvatar: String(members[i]?.manager_avatar || '').startsWith('data:') ? '' : (members[i]?.manager_avatar || ''),
+                managerName: members[i]?.manager_name || '', managerId: members[i]?.manager_id || '', leadId: members[i]?.lead_id || '', managerAvatar: String(members[i]?.manager_avatar || '').startsWith('data:') ? '' : (members[i]?.manager_avatar || ''),
                 missed30: missed.get(m.studentId) || 0,
                 balance: balances.get(m.studentId)?.balance ?? 0,
                 dueDate: balances.get(m.studentId)?.dueDate || '',
@@ -1830,6 +1831,13 @@ async function auditAttendance(client, groupId, member, date, previous, next, ac
 
 async function markAttendance(groupId, { studentId, date, status, note }, user, actor) {
     await groupAccessForUser(groupId, user);
+    if (user.role === 'sales_manager') {
+        const { rows: [own] } = await pool.query(`SELECT 1 FROM students s
+            LEFT JOIN leads l ON l.id = s.extra_data->'leadRef'->>'id'
+            JOIN user_sales_manager_links k ON k.user_id = $2
+            WHERE s.id = $1 AND COALESCE(l.manager_id, NULLIF(s.extra_data->>'managerId', '')) = k.manager_id LIMIT 1`, [String(studentId || ''), user.id]);
+        if (!own) throw badRequest("Bu o'quvchi sizniki emas — faqat o'zingiz olib kelgan o'quvchiga davomat qilasiz", 403);
+    }
     const today = todayTashkent();
     checkLessonDate({}, date, today, { offDayMark: true }); // sana/kelajak; dars kuni — tranzaksiyada (mavjud belgi bilan)
     const clear = !status;
