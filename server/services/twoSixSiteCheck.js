@@ -53,20 +53,22 @@ function looseKey(name) {
     return w.join(' ');
 }
 const siteKey = name => String(name || '').toUpperCase().replace(/[ʻʼ'‘’`]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).join(' ');
+// Telegram'da bosib qo'ng'iroq qilsa bo'ladigan ko'rinish: +998XXXXXXXXX
+const telOf = p => { const d = String(p || '').replace(/\D/g, ''); const n = d.length >= 12 && d.startsWith('998') ? d.slice(-12) : d.length >= 9 ? '998' + d.slice(-9) : ''; return n ? `+${n}` : ''; };
 const hm = v => { const m = /^(\d{1,2}):(\d{2})/.exec(String(v || '')); return m ? `${m[1].padStart(2, '0')}:${m[2]}` : ''; };
 
 // Faol ingliz/2+6 guruh a'zolari: o'quvchi → guruh(lar), menejer
 async function loadPeople(date) {
     const { rows: groups } = await pool.query(`SELECT * FROM study_groups WHERE deleted_at IS NULL`);
     const gmap = new Map(groups.map(r => [r.id, sg.rowToGroup(r)]));
-    const { rows: mem } = await pool.query(`SELECT m.group_id, m.student_id, s.name AS student_name
+    const { rows: mem } = await pool.query(`SELECT m.group_id, m.student_id, s.name AS student_name, s.phone AS student_phone
         FROM study_group_members m JOIN students s ON s.id = m.student_id
         WHERE m.status = 'active' AND (m.start_date IS NULL OR m.start_date <= $1::date)`, [date]);
     const people = new Map();
     for (const m of mem) {
         const g = gmap.get(m.group_id);
         if (!g || g.status === 'archived') continue;
-        const p = people.get(m.student_id) || { studentId: m.student_id, name: m.student_name || '', groups: [], managerId: '' };
+        const p = people.get(m.student_id) || { studentId: m.student_id, name: m.student_name || '', phone: m.student_phone || '', groups: [], managerId: '' };
         p.groups.push(g);
         people.set(m.student_id, p);
     }
@@ -184,7 +186,7 @@ async function check(user, body = {}) {
         if (phase === 'end') kind = NO_OUT.has(r.status) ? 'chiqish' : (!CAME.has(r.status) && r.status !== 'absent_excused' ? 'kelmadi' : null);
         if (!kind) continue;
         const g = person ? groupFor(person, date, slot) : null;
-        missing.push({ siteName: r.name, studentId: sid || '', name: person?.name || r.name, kind, status: r.status,
+        missing.push({ siteName: r.name, studentId: sid || '', name: person?.name || r.name, phone: person?.phone || '', kind, status: r.status,
             groupId: g?.id || '', groupName: g?.name || '', teacherId: g?.teacherId || '', chatId: g?.telegramChatId || '', managerId: person?.managerId || '' });
     }
 
@@ -228,7 +230,8 @@ async function buildMessages(missing, { date, slot, phase, settings }) {
     const chats = await rc.resolvedChats().catch(() => []);
     const salesChat = settings.salesGroupChatId || (chats.find(c => c.key === 'sotuv') || {}).chatId;
     const bossChat = (chats.find(c => c.key === 'boshqaruv') || {}).chatId;
-    const line = m => `• ${esc(m.name)}${m.groupName ? ` — ${esc(m.groupName)}` : ''}`;
+    // Xodimlarga: ism — guruh, tagida telefon (bosib qo'ng'iroq qilish uchun). Guruh chatiga telefon yozilmaydi.
+    const line = m => `• ${esc(m.name)}${m.groupName ? ` — ${esc(m.groupName)}` : ''}${telOf(m.phone) ? `\n   📞 ${telOf(m.phone)}` : ''}`;
     const section = (list, by) => kinds.map(k => {
         const xs = list.filter(m => m.kind === k); if (!xs.length) return '';
         return `<b>${head[k]}</b> (${xs.length}):\n` + (by ? by(xs) : xs.map(line).join('\n'));
@@ -265,6 +268,18 @@ async function buildMessages(missing, { date, slot, phase, settings }) {
             ? `📸 <b>Face ID eslatma — ${slot} darsi</b>\n\nQuyidagi o'quvchilar hali Face IDdan o'tmadi:\n${who}\n\nDarsga kirishda Face IDdan o'ting — 15 daqiqadan keyin qabul qilinmaydi va dars hisobga olinmaydi.`
             : `📸 <b>Face ID eslatma — ${slot} darsi</b>\n\nQuyidagi o'quvchilar darsdan chiqishda Face IDdan o'tmadi:\n${who}\n\nChiqishda ham Face IDdan o'tish shart — 15 daqiqa ichida o'ting.`;
         out.push({ to: `Guruh chati: ${list[0].groupName}`, key: `g:${gid}`, chatId, text: txt });
+    }
+    // O'quvchining o'ziga (botga ulangan bo'lsa)
+    for (const m of missing) {
+        if (!m.studentId) continue;
+        if (phase === 'end' && m.kind !== 'chiqish') continue;
+        const r = await ident.recipientByStudentId(m.studentId);
+        if (!r?.chat_id) continue;
+        const first = String(m.name || '').split(/\s+/)[1] || m.name;
+        const txt = phase === 'start'
+            ? `📸 <b>${esc(first)}, Face ID eslatma!</b>\n\nBugungi ${slot} darsiga kirishda hali Face IDdan o'tmadingiz. Face ID dars boshlanganidan 15 daqiqa ichida qabul qilinadi — hoziroq o'ting, aks holda dars 2+6 platformasida hisobga olinmaydi.`
+            : `📸 <b>${esc(first)}, Face ID eslatma!</b>\n\n${slot} darsidan chiqishda Face IDdan o'tmadingiz. Chiqishda ham Face ID shart — 15 daqiqa ichida o'ting, aks holda dars hisobga olinmaydi.`;
+        out.push({ to: `O'quvchi: ${m.name}`, key: `s:${m.studentId}`, chatId: r.chat_id, text: txt });
     }
     return out;
 }
