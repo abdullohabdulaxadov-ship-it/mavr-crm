@@ -11,6 +11,8 @@
 // Admin-only; preview — butun ish tranzaksiyada bajarilib ROLLBACK qilinadi (natija aynan apply'dagidek).
 const sg = require('./studyGroups');
 const TSA = require('./twoSixActivation');
+const receiptSnapshot = require('./receiptSnapshot');
+const { randomUUID } = require('crypto');
 
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 const isDay = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
@@ -28,7 +30,7 @@ async function journaled(client, id) {
     return j.op || j.receipt || j.refund;
 }
 
-async function one(client, it, actor, settings) {
+async function one(client, it, actor, settings, actorId) {
     const { studentId, memberId, mode } = it;
     if (typeof studentId !== 'string' || typeof memberId !== 'string' || !['paid', 'zero'].includes(mode)) throw fail(`Noto'g'ri element: ${JSON.stringify(it).slice(0, 200)}`);
     const price = mode === 'zero' ? 0 : Math.round(Number(it.price));
@@ -78,6 +80,7 @@ async function one(client, it, actor, settings) {
         for (const p of site.filter(x => !x.used)) {
             const h = free().filter(e => dd(e.d, p.date) <= 10).sort((x, y) => dd(x.d, p.date) - dd(y.d, p.date))[0];
             if (!h) continue;
+            if (h.a > p.amount) { p.used = true; toInsert.push(p); notes.push(`${p.date}: CRM ${h.a} bekor, sayt ${p.amount} yozildi`); continue; }
             keep.add(h.id); p.used = true;
             if (p.amount - h.a >= 1000) { toInsert.push({ date: p.date, amount: p.amount - h.a, note: `${p.note || '2+6 sayti'} · CRM'dagi ${h.a} dan tashqari farq` }); notes.push(`${p.date}: CRM ${h.a} + farq ${p.amount - h.a} = sayt ${p.amount}`); }
             else notes.push(`${p.date}: CRM ${h.a} saytdagidan (${p.amount}) ${h.a - p.amount} ko'p — kassa orqali tekshirish`);
@@ -87,7 +90,9 @@ async function one(client, it, actor, settings) {
     const stuck = []; const voidIds = [];
     if (mode === 'paid') for (const e of oldPays) {
         if (keep.has(e.id)) continue;
-        let locked = e.kind === 'payment' && await journaled(client, e.id);
+        // kassa chekli to'lov ham bekor qilinadi (rahbar ruxsati 2026-12-18); faqat qaytarish so'rovi yoki tasdiqlangan maosh bo'lsa — qoladi
+        const { rows: [rq] } = await client.query(`SELECT to_regclass('study_refund_requests') IS NOT NULL AND EXISTS(SELECT 1 FROM study_refund_requests WHERE original_payment_id = $1) AS r`, [e.id]);
+        let locked = Boolean(rq?.r);
         if (!locked && e.kind === 'payment') { try { await require('./salaryPaymentVoidGuard').assertCashVoidAllowed(client, e.id); } catch { locked = true; } }
         if (locked) stuck.push(`${d10(e.date)} ${Number(e.amount)} ${e.method || ''}`); else voidIds.push(e.id);
     }
@@ -130,10 +135,21 @@ async function one(client, it, actor, settings) {
     }
 
     // 4) saytdagi to'lovlar
-    if (mode === 'paid') for (const p of toInsert)
-        await client.query(`INSERT INTO study_ledger (student_id, group_id, member_id, kind, amount, date, method, note, created_by)
-            VALUES ($1, $2, $3, 'payment', $4, $5, 'yonda', $6, $7)`,
-        [studentId, target.group_id, memberId, Math.round(Number(p.amount)), p.date, String(p.note || '2+6 sayti').slice(0, 300), actor]);
+    if (mode === 'paid') for (const p of toInsert) {
+        const amount = Math.round(Number(p.amount));
+        const { rows: [entry] } = await client.query(`INSERT INTO study_ledger (student_id, group_id, member_id, kind, amount, date, method, note, created_by)
+            VALUES ($1, $2, $3, 'payment', $4, $5::date, 'yonda', $6, $7) RETURNING id::text`,
+        [studentId, target.group_id, memberId, amount, p.date, String(p.note || '2+6 sayti').slice(0, 300), actor]);
+        const { rows: [cj] } = await client.query(`SELECT to_regclass('study_cash_operations') IS NOT NULL AS ops, to_regclass('study_receipts') IS NOT NULL AS rec`);
+        if (cj.ops) await client.query('INSERT INTO study_cash_operations(ledger_id,kind,actor_id) VALUES($1,$2,$3)', [entry.id, 'payment', String(actorId)]);
+        if (cj.rec) {
+            const snapshot = { version: 1, fiscal: false, issuerName: 'Mavriyat', studentId, studentName: target.student_name,
+                groupId: target.group_id, groupName: target.group_data?.name || '', courseName: 'Ingliz tili (2+6)', amount, method: 'yonda', paidDate: p.date,
+                transactionId: entry.id, cashierId: String(actorId), cashierName: actor, capturedAt: new Date().toISOString() };
+            await client.query('INSERT INTO study_receipts(id,payment_ledger_id,snapshot_version,snapshot,snapshot_hash) VALUES($1,$2,1,$3::jsonb,$4)',
+                [randomUUID(), entry.id, receiptSnapshot.canonicalJson(snapshot), receiptSnapshot.digest(snapshot)]);
+        }
+    }
 
     // 5) faollashgan sana
     let activation = it.activation;
@@ -161,6 +177,7 @@ async function one(client, it, actor, settings) {
 async function run(pool, items, user, apply) {
     if (!Array.isArray(items) || !items.length || items.length > 200) throw fail("items ro'yxati noto'g'ri");
     const actor = String(user?.name || user?.email || 'admin').slice(0, 120);
+    const actorId = String(user?.id || 'admin');
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
@@ -169,9 +186,11 @@ async function run(pool, items, user, apply) {
         const results = [];
         for (const it of items) {
             await client.query('SAVEPOINT it');
-            try { results.push(await one(client, it, actor, settings)); await client.query('RELEASE SAVEPOINT it'); }
+            try { results.push(await one(client, it, actor, settings, actorId)); await client.query('RELEASE SAVEPOINT it'); }
             catch (err) { await client.query('ROLLBACK TO SAVEPOINT it'); results.push({ studentId: it?.studentId, error: err.message }); }
         }
+        // kechiktirilgan kassa tekshiruvlari preview'da ham ishlasin
+        await client.query('SET CONSTRAINTS ALL IMMEDIATE');
         await client.query(apply ? 'COMMIT' : 'ROLLBACK');
         return { applied: Boolean(apply), results };
     } catch (err) {
