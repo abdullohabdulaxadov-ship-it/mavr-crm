@@ -11,6 +11,7 @@ const loginDupes = require('../services/studentLoginDupes');
 const twoSixFlag = require('../services/twoSixFlagMigration');
 const studentDelete = require('../services/studentDelete');
 const atkazClose = require('../services/atkazClose');
+const twoSixRebuild = require('../services/twoSixRebuild');
 
 const r = express.Router();
 const adminOnly = (req, res, next) => (req.user?.role === 'admin' && req.user?.realRole !== 'administrator'
@@ -47,5 +48,8 @@ r.post('/student-delete/:id/apply', h('POST student-delete apply', req => studen
 // «Atkaz qildi»: a'zolikni atkaz sanasi bilan yopish, hisoblarni bekor qilish, keyingi davomatni olib tashlash
 r.post('/atkaz-close/preview', h('POST atkaz-close preview', req => atkazClose.run(pool, req.body?.items, req.user, false)));
 r.post('/atkaz-close/apply', h('POST atkaz-close apply', req => atkazClose.run(pool, req.body?.items, req.user, true)));
+// 2+6 moliyasini 2+6 saytidan qayta qurish (eski to'lovlar storno, 2 oy narx + 3-oydan 0, saytdagi to'lovlar)
+r.post('/twosix-rebuild/preview', h('POST twosix-rebuild preview', async req => { await sg.ensureStudyTables(); return twoSixRebuild.run(pool, req.body?.items, req.user, false); }));
+r.post('/twosix-rebuild/apply', h('POST twosix-rebuild apply', async req => { await sg.ensureStudyTables(); return twoSixRebuild.run(pool, req.body?.items, req.user, true); }));
 
 module.exports = r;
