@@ -255,7 +255,10 @@ async function buildMessages(missing, { date, slot, phase, settings }) {
         const r = rcp.get(tid);
         out.push({ to: `Ustoz: ${names.get(tid) || tid}`, key: `t:${tid}`, chatId: r?.chat_id || '', text: `${title}\n\nGuruhingizdagi o'quvchilar:\n\n${section(list)}\n\nIltimos, o'quvchilarga Face IDdan o'tishni eslating.` });
     }
-    for (const [gid, list] of group('groupId')) {
+    for (const [gid, all] of group('groupId')) {
+        // Guruh chatiga: boshida — kirmaganlar; oxirida — faqat chiqishda o'tmaganlar (kelmaganlar guruhga yozilmaydi)
+        const list = all.filter(m => (phase === 'start' ? m.kind === 'kirish' : m.kind === 'chiqish'));
+        if (!list.length) continue;
         const chatId = list[0].chatId ? rc.canonChatId(list[0].chatId) : '';
         const who = list.map(m => `• ${esc(m.name)}`).join('\n');
         const txt = phase === 'start'
