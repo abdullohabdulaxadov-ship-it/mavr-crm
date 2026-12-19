@@ -52,4 +52,15 @@ r.post('/atkaz-close/apply', h('POST atkaz-close apply', req => atkazClose.run(p
 r.post('/twosix-rebuild/preview', h('POST twosix-rebuild preview', async req => { await sg.ensureStudyTables(); return twoSixRebuild.run(pool, req.body?.items, req.user, false); }));
 r.post('/twosix-rebuild/apply', h('POST twosix-rebuild apply', async req => { await sg.ensureStudyTables(); return twoSixRebuild.run(pool, req.body?.items, req.user, true); }));
 
+// 3-komanda Google Sheets (CRM → jadval): holat, namuna va majburiy yuborish
+r.get('/sheet3/status', authRequired, adminOnly, h('sheet3 status', async () => {
+    const s3 = require('../services/sheet3Sync');
+    return { configured: Boolean(process.env.SHEET3_WEBHOOK_URL), ...s3.state, timer: undefined };
+}));
+r.get('/sheet3/preview', authRequired, adminOnly, h('sheet3 preview', async req => {
+    const rows = await require('../services/sheet3Sync').buildRows(pool);
+    return { count: rows.length, sample: rows.slice(0, Number(req.query.n) || 5) };
+}));
+r.post('/sheet3/push', authRequired, adminOnly, h('sheet3 push', () => require('../services/sheet3Sync').push(pool, { force: true })));
+
 module.exports = r;

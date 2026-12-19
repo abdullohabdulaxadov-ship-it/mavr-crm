@@ -617,6 +617,8 @@ init().then(() => require('./services/studyGroups').ensureStudyTables())
         startBotScheduler();
         // Face ID jarimalari bot xabarlaridan mustaqil hisoblanadi.
         startPenaltyScheduler();
+        // 3-komanda Google Sheets — CRM o'zgarishlarini jadvalga yuborish (SHEET3_WEBHOOK_URL bo'lsa)
+        require('./services/sheet3Sync').start(require('./db').pool);
         if (task9ReceiptWorkerEnabled) {
             const delivery = require('./services/studentReceiptDelivery').createService({ pool: require('./db').pool });
             require('./services/studentReceiptWorker').createWorker({ delivery, enabled: true }).start();

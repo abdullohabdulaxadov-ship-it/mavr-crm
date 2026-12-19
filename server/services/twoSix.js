@@ -587,4 +587,5 @@ module.exports = {
     migrate, list, detail, setStage, setCategory, addComment, markTest,
     certs, certPhoto, addCert, deleteCert, recordFaceId, manualFaceId, revokeFaceId, setPrice, faceStats,
     subsidy, PROGRAM_MONTHS, MONTH_LABELS,
+    leadFromRow, loadContext, linkedStudents, rowFor,
 };
