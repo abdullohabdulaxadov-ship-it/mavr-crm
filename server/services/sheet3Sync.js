@@ -50,7 +50,7 @@ async function buildRows(pool) {
     const { rows: emp } = await pool.query('SELECT id, name FROM hr_employees WHERE id = ANY($1)', [ids]);
     const names = new Map(emp.map(e => [e.id, e.name]));
     const { rows } = await pool.query('SELECT * FROM leads WHERE deleted_at IS NULL AND manager_id = ANY($1) ORDER BY created_at', [ids]);
-    const leads = rows.map(twoSix.leadFromRow);
+    const leads = rows.map(r => ({ ...twoSix.leadFromRow(r), language: r.language }));
     const ctx = await twoSix.loadContext(pool, leads.map(l => l.activeStudentId).concat(await twoSix.linkedStudents(pool, leads.map(l => l.id))));
     const out = leads.map(l => {
         const participant = TS.isParticipant(l);
@@ -75,7 +75,7 @@ async function buildRows(pool) {
             pays[0]?.sum || '', pays[0]?.date || '', pays[1]?.sum || '', pays[1]?.date || '',
             fmtDate(member?.start_date || ''), face, gName || '', schedParts[0] || '', schedParts[1] || '', att,
             fmtTime(l.createdAt), l.firstContactAt ? fmtTime(l.firstContactAt) : '',
-            l.utmCampaign || '', l.utmContent || '', l.fbLeadId || '', r.cancelReason || '', l.id, 0,
+            l.utmCampaign || '', l.utmContent || '', l.fbLeadId ? "'" + l.fbLeadId : '', r.cancelReason || '', l.id, 0,
         ] };
     });
     out.sort((a, b) => a.order - b.order || a.reg.localeCompare(b.reg) || String(a.cells[1]).localeCompare(String(b.cells[1])));
