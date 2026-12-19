@@ -69,7 +69,7 @@ async function buildRows(pool) {
         const first = pays[0]?.date || '';
         const order = (ORDER[holat] || 6) * 100000 + (holat === "To'lov qildi" ? (dateKey(first) % 100000) : dateKey(reg) % 100000);
         return { order, reg, cells: [
-            0, l.name, l.phone, LANG[l.language] || l.language || '', l.source || '', names.get(l.managerId) || '',
+            0, l.name, l.phone ? "'" + l.phone : '', LANG[l.language] || l.language || '', l.source || '', names.get(l.managerId) || '',
             reg, fmtDate(r.confirmedAt), holat, LS.STATUS_LABELS?.[l.status] || l.status || '',
             pays.reduce((a, p) => a + p.sum, 0) || '', first,
             pays[0]?.sum || '', pays[0]?.date || '', pays[1]?.sum || '', pays[1]?.date || '',
