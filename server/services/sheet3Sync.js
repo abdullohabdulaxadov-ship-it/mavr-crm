@@ -10,7 +10,8 @@ const LS = require('../../js/leadStagesV2');
 
 const ROP_ID = process.env.SHEET3_ROP_ID || 'hr1796814464145';
 const LANG = { english: 'Ingliz tili', german: 'Nemis tili', korean: 'Koreys tili', russian: 'Rus tili', pmt: 'PMT' };
-const ORDER = { "To'lov qildi": 1, 'Tasdiqlandi': 2, "Ro'yxatdan o'tdi": 3, 'Atkaz qildi': 4, "Ro'yxatdan o'tish kk": 5 };
+// Saralash: holat bo'yicha (Abdulloh 2026-12-19), Atkaz eng oxirida; ichida — yangi lid tepada
+const ORDER = { "To'lov qildi": 1, 'Tasdiqlandi': 2, "Ro'yxatdan o'tdi": 3, "Ro'yxatdan o'tish kk": 4, "Bog'lanildi": 5, "Bog'lanilmoqda": 6, 'Yangi lid': 7, 'Atkaz qildi': 8 };
 const state = { timer: null, lastHash: '', lastPushAt: null, lastError: null, lastCount: 0 };
 
 const pad = n => String(n).padStart(2, '0');
@@ -67,8 +68,8 @@ async function buildRows(pool) {
         const schedParts = String(sched || '').split(' ');
         const reg = fmtDate(r.registeredAt || l.twoSixRegisteredAt || '');
         const first = pays[0]?.date || '';
-        const order = (ORDER[holat] || 6) * 100000 + (holat === "To'lov qildi" ? (dateKey(first) % 100000) : dateKey(reg) % 100000);
-        return { order, reg, cells: [
+        const order = ORDER[holat] || 9;
+        return { order, ts: new Date(l.createdAt || 0).getTime(), cells: [
             0, l.name, l.phone ? "'" + l.phone : '', LANG[l.language] || l.language || '', l.source || '', names.get(l.managerId) || '',
             reg, fmtDate(r.confirmedAt), holat, LS.STATUS_LABELS?.[l.status] || l.status || '',
             pays.reduce((a, p) => a + p.sum, 0) || '', first,
@@ -78,7 +79,7 @@ async function buildRows(pool) {
             l.utmCampaign || '', l.utmContent || '', l.fbLeadId ? "'" + l.fbLeadId : '', r.cancelReason || '', l.id, 0,
         ] };
     });
-    out.sort((a, b) => a.order - b.order || a.reg.localeCompare(b.reg) || String(a.cells[1]).localeCompare(String(b.cells[1])));
+    out.sort((a, b) => a.order - b.order || b.ts - a.ts);
     return out.map((o, i) => { o.cells[0] = i + 1; o.cells[29] = o.order; return o.cells; });
 }
 
