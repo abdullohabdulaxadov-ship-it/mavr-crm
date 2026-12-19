@@ -57,6 +57,7 @@ two.post('/faceid/import', (req, res, next) => {
 const siteCheck = require('../services/twoSixSiteCheck');
 const adminOnly = (req, res, next) => (require('../../js/roleMenu').roleKeyOf(req.user) === 'admin' ? next() : res.status(403).json({ error: 'Faqat admin' }));
 two.post('/faceid/site-check', authRequired, adminOnly, h('POST twosix/faceid/site-check', req => siteCheck.check(req.user, req.body)));
+two.get('/faceid/site-checks', authRequired, adminOnly, h('GET twosix/faceid/site-checks', req => siteCheck.recent(req.query.limit)));
 two.post('/faceid/site-names', authRequired, adminOnly, h('POST twosix/faceid/site-names', req => siteCheck.setNames(req.body)));
 two.post('/faceid/manual', ...w, h('POST twosix/faceid', req => twoSix.manualFaceId(pool, req.user, req.body)));
 two.post('/faceid/:id/revoke', ...w, h('POST twosix/faceid/revoke', req => twoSix.revokeFaceId(pool, req.user, req.params.id, req.body?.reason)));

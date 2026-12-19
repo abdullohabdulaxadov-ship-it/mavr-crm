@@ -284,4 +284,10 @@ async function buildMessages(missing, { date, slot, phase, settings }) {
     return out;
 }
 
-module.exports = { check, setNames, looseKey, siteKey, initSchema };
+async function recent(limit = 20) {
+    await initSchema();
+    const { rows } = await pool.query(`SELECT id, date::text AS date, slot, phase, dry_run, result, created_at FROM twosix_site_checks ORDER BY id DESC LIMIT $1`, [Math.min(100, Math.max(1, Number(limit) || 20))]);
+    return { items: rows.map(r => ({ id: r.id, date: r.date, slot: r.slot, phase: r.phase, at: r.created_at, matched: r.result?.matched, unmatched: r.result?.unmatched, faceAdded: r.result?.faceAdded, presentAdded: r.result?.presentAdded, missing: (r.result?.missing || []).length, sent: r.result?.sent })) };
+}
+
+module.exports = { check, setNames, recent, looseKey, siteKey, initSchema };
