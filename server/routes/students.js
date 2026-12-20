@@ -41,14 +41,16 @@ function createStudentRouter({ authRequired, profiles, roster, trials, promotion
     if (promotion) router.post('/promotions', trialVersion, handle(req => promotion.promote(req.body, req.user)));
     // Lid bosqichlari v4: Darsga yozildi → vaqtinchalik o'quvchi; 2+6/KK tasdiqlash; Faollashtirish
     if (enroll) {
-        router.get('/enroll/groups', handle(req => enroll.groupOptions(req.query, req.user)));
-        router.post('/enroll', trialVersion, handle(req => enroll.enroll(req.body, req.user)));
-        router.post('/enroll/confirm', trialVersion, handle(req => enroll.confirm(req.body, req.user)));
-        router.post('/enroll/transfer', trialVersion, handle(req => enroll.transfer(req.body, req.user)));
-        router.post('/enroll/drop', trialVersion, handle(req => enroll.drop(req.body, req.user)));
-        router.post('/enroll/note', trialVersion, handle(req => enroll.note(req.body, req.user)));
-        router.post('/enroll/activate', trialVersion, handle(req => enroll.activate(req.body, req.user)));
-        router.post('/enroll/activate-member/:mid', trialVersion, handle(req => enroll.activateMember(req.params.mid, req.user)));
+        router.get('/enroll/groups', handle(async req => enroll.groupOptions(req.query, await namedUser(req.user))));
+        // Amallar jurnalida login (telefon) emas, xodimning ismi chiqsin
+        const namedUser = async u => { if (!u || u.name) return u; try { const n = await require('../services/botLiveFeed').whoName(u.id); return n ? { ...u, name: n } : u; } catch { return u; } };
+        router.post('/enroll', trialVersion, handle(async req => enroll.enroll(req.body, await namedUser(req.user))));
+        router.post('/enroll/confirm', trialVersion, handle(async req => enroll.confirm(req.body, await namedUser(req.user))));
+        router.post('/enroll/transfer', trialVersion, handle(async req => enroll.transfer(req.body, await namedUser(req.user))));
+        router.post('/enroll/drop', trialVersion, handle(async req => enroll.drop(req.body, await namedUser(req.user))));
+        router.post('/enroll/note', trialVersion, handle(async req => enroll.note(req.body, await namedUser(req.user))));
+        router.post('/enroll/activate', trialVersion, handle(async req => enroll.activate(req.body, await namedUser(req.user))));
+        router.post('/enroll/activate-member/:mid', trialVersion, handle(async req => enroll.activateMember(req.params.mid, await namedUser(req.user))));
     }
     if (createStudent) router.post('/', trialVersion, handle(req => createStudent.create(req.body, req.user)));
     if (bulkMessages) {
