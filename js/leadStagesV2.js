@@ -38,7 +38,7 @@
     const QUALITY_REASON = 'Sifatsiz lid';
     // «Keyin o'qimoqchi» (Abdulloh, 2026-12-21): kamida 15 kundan keyin boshlamoqchi — sana va sabab majburiy
     const LATER_STATUS = 'keyin-oqimoqchi';
-    const LATER_MIN_DAYS = 15;
+    const LATER_MIN_DAYS = 10;
     const LATER_REASONS = ["Hozir pul yo'q — keyinroq to'laydi", 'Maktab / imtihonlar tugashini kutyapti', "Ta'tildan / safardan keyin", 'Yangi oydan / yangi yildan boshlaydi',
         "Ota-onasi bilan maslahatlashib, keyinroq", "Hozir boshqa kursda o'qiyapti", "Vaqti to'g'ri kelmayapti — keyinroq bo'shaydi", "Kasal / sog'lig'i tiklanishini kutyapti", 'Guruh ochilishini kutyapti'];
     // Standart sabablar (Sozlamalarda o'zgartiriladi — json_data.leadCancelReasons)
