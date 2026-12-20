@@ -40145,8 +40145,8 @@ async function startOpeningGroup() {
 // 2026-12-20 (Abdulloh): ochilayotgan guruhga qulf — admin/boshqaruvchi qo'yadi, sotuvchi ro'yxatni ko'radi lekin yoza olmaydi
 function canEnrollLock() { return ['admin', 'boshqaruvchi', 'boshliq'].includes(getCurrentUser()?.role); }
 function grpLockHtml(g, showToggle) {
-    const pill = g.enrollLocked ? '<span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:7px;background:#FEE2E2;color:#B91C1C;font-size:11.5px;font-weight:700">🔒 Qabul yopiq</span>' : '';
-    const btn = showToggle && canEnrollLock() ? `<button type="button" data-grp-action="enroll-lock" data-gid="${escapeHtml(g.id)}" data-on="${g.enrollLocked ? 1 : ''}" style="margin-left:6px;height:26px;padding:0 9px;border-radius:8px;border:1px solid ${g.enrollLocked ? '#B91C1C' : 'rgba(22,35,59,.15)'};background:${g.enrollLocked ? '#FEE2E2' : '#fff'};color:${g.enrollLocked ? '#B91C1C' : '#16233B'};font:700 11.5px inherit;cursor:pointer">${g.enrollLocked ? '🔓 Ochish' : '🔒 Qulflash'}</button>` : '';
+    const btn = showToggle && canEnrollLock() ? `<button type="button" data-grp-action="enroll-lock" data-gid="${escapeHtml(g.id)}" data-on="${g.enrollLocked ? 1 : ''}" title="${g.enrollLocked ? 'Qulflangan — bosib oching' : 'Ochiq — bosib qulflang'}" style="margin-left:6px;width:32px;height:28px;padding:0;border-radius:8px;border:1.5px solid ${g.enrollLocked ? '#DC2626' : 'rgba(22,35,59,.15)'};background:${g.enrollLocked ? '#FEE2E2' : '#fff'};font-size:15px;line-height:1;cursor:pointer">${g.enrollLocked ? '🔒' : '🔓'}</button>` : '';
+    const pill = g.enrollLocked && !btn ? '<span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:7px;background:#FEE2E2;color:#B91C1C;font-size:11.5px;font-weight:700">🔒 Qabul yopiq</span>' : '';
     return pill + btn;
 }
 async function toggleEnrollLock(el) {
