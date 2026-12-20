@@ -294,7 +294,7 @@
         window.V2Ops?.syncLock();
         // Yangi dizayn: qulf belgisi faqat Bosh sahifada; qayta chizilgan sahifalarda qidiruv maydoni o'rniga lupa
         document.body.classList.toggle('v2-home', tab === 'dashboard');
-        document.body.classList.toggle('v2-lupa', (['guruhlar', 'students', 'timetable'].includes(tab) || (tab === 'v2page' && ['debtors', 'student'].includes(ctx.v2page))));
+        document.body.classList.toggle('v2-lupa', (['guruhlar', 'students', 'timetable', 'finance'].includes(tab) || (tab === 'v2page' && ['debtors', 'student'].includes(ctx.v2page))));
         document.body.classList.remove('v2-lupa-open');
         if (tab === 'dashboard') setTitle(greeting(), `${dateLine()} · ${ROLE_VIEW[roleKey] || ''}`);
         else if (!['leads2', 'twosix', 'books2', 'v2page'].includes(tab)) setTitle(best ? (MENU.ITEMS[best].dlabel || MENU.ITEMS[best].label) : (tab === 'settings' ? 'Sozlamalar' : tab === 'profile' ? 'Mening kabinetim' : ''), '');

@@ -12822,6 +12822,8 @@ function renderFinance() {
     document.querySelectorAll('[data-finance-lang]').forEach(b =>
         b.classList.toggle('active', b.dataset.financeLang === _financeLang)
     );
+    // Moliya v3 (2026-12-21): Umumiy · Tushumlar · Chiqim · Kassa — js/molV3.js (eski ekranlar «Maoshlar · Kommunal · Hisobot» orqali)
+    if (document.body.classList.contains('v2') && window.MolV3 && !_tabContext.molOld && window.MolV3.route(_tabContext.financeSection)) return;
     // V2 (D-F0): «Umumiy» — moliya bosh sahifasi kanvas markupi (bo'lim tanlanmagan yoki 'kpi')
     if (document.body.classList.contains('v2') && window.V2Ops?.financeHome && (!_tabContext.financeSection || _tabContext.financeSection === 'kpi')) { window.V2Ops.financeHome(); return; }
     if (document.body.classList.contains('v2') && window.V2Ops?.expenses && _tabContext.financeSection === 'xarajatlar') { window.V2Ops.expenses(); return; }
