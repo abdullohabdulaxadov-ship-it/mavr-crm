@@ -14,6 +14,8 @@ const validId = v => typeof v === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(v);
 const isDate = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
 const CATS = { '2+6': '2+6', kk: 'Kelajak kasblari', naqd: 'Naqd' };
 const ENROLL_ROLES = new Set(['admin', 'boshliq', 'boshqaruvchi', 'rop', 'sales_manager', 'administrator']);
+// «O'qimaydigan bo'ldi» sabablari (Abdulloh, 2026-12-20): «Sifatsiz lid» yo'q — darsga yozilgan lid sifatli
+const DROP_REASONS = ['Qimmat', "Vaqti to'g'ri kelmadi", 'Boshqa markazni tanladi', 'Javob bermadi', 'Uzoq', 'Fikridan qaytdi', 'Qiziqmay qoldi', "Ota-onasi rozi bo'lmadi", "Darsni tushunmadi / qiyin bo'ldi", "O'qishga vaqti yo'q"];
 const actorOf = u => String(u?.name || u?.email || u?.id || '').slice(0, 120);
 
 function createService({ pool, groups, upsertLeadWithClient, appLoginAuto = null, sendTelegram = null, logger = console }) {
@@ -281,6 +283,8 @@ function createService({ pool, groups, upsertLeadWithClient, appLoginAuto = null
         const { leadId } = body;
         const date = isDate(body.date) ? body.date : groups.todayTashkent();
         if (!validId(leadId)) throw fail('Lid noto‘g‘ri');
+        const reason = String(body.reason || '').trim().slice(0, 80);
+        if (!DROP_REASONS.includes(reason)) throw fail('Sababni tanlang');
         const client = await pool.connect();
         let en, m, lead;
         try {
@@ -295,18 +299,18 @@ function createService({ pool, groups, upsertLeadWithClient, appLoginAuto = null
         const MON = ['', 'yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
         const dm = d => `${Number(d.slice(8))}-${MON[Number(d.slice(5, 7))]}`;
         const start = m.start_date ? new Date(m.start_date).toISOString().slice(0, 10) : '';
-        const note = `«${gName}» guruhiga darsga chaqirilgan${start ? ` (${dm(start)}dan)` : ''}, ${dm(date)} darsiga kelmadi — o'qimaydigan bo'ldi`;
+        const note = `«${gName}» guruhiga darsga chaqirilgan${start ? ` (${dm(start)}dan)` : ''}, ${dm(date)} darsiga kelmadi — o'qimaydigan bo'ldi. Sabab: ${reason}`;
         await groups.removeMember(m.group_id, m.id, { reason: 'Boshqa', note, date }, actorOf(user));
         try {
             const { rows: [fresh] } = await pool.query('SELECT * FROM leads WHERE id = $1', [leadId]);
             let comments = []; try { comments = typeof fresh?.comments === 'string' ? JSON.parse(fresh.comments || '[]') : (fresh?.comments || []); } catch { comments = []; }
-            await upsertLeadWithClient(pool, { id: leadId, comments: [...comments, { id: 'c' + Date.now(), type: 'failed-sale', text: `Muvaffaqiyatsiz sotuv (${dm(date)}): ${note}`, reason: note, author: actorOf(user), createdAt: new Date().toISOString() }] },
+            await upsertLeadWithClient(pool, { id: leadId, cancelReason: reason, failedSaleReason: reason, comments: [...comments, { id: 'c' + Date.now(), type: 'failed-sale', text: `Muvaffaqiyatsiz sotuv (${dm(date)}): ${note}`, reason: note, author: actorOf(user), createdAt: new Date().toISOString() }] },
                 fresh.language, { actor: user, requireVersion: false });
         } catch (e) { logger.warn('[enroll] drop comment', e.code || e.message); }
         return { ok: true, groupName: gName };
     }
 
-    return { enroll, confirm, activate, activateMember, transfer, groupOptions, drop };
+    return { enroll, confirm, activate, activateMember, transfer, groupOptions, drop, DROP_REASONS };
 }
 
 module.exports = { createService, CATS };
