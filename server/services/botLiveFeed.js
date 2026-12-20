@@ -308,8 +308,18 @@ async function run(ctx) {
 
 // 2026-12-20 (Abdulloh): sotuvchining guruhdagi harakatlari (davomat, natija, guruh almashtirish, chiqarish) —
 // darhol admin/boshqaruvchi va o'sha menejerning ROP(lar)iga
-async function salesAction(managerId, text, key = '') {
+async function whoName(userId) {
+    if (!userId) return '';
     try {
+        const { rows: [r] } = await pool.query(`SELECT COALESCE(NULLIF(h.name,''), NULLIF(sm.name,''), NULLIF(u.name,''), u.email) AS n FROM users u
+            LEFT JOIN user_sales_manager_links k ON k.user_id = u.id LEFT JOIN hr_employees h ON h.id = k.manager_id LEFT JOIN sales_managers sm ON sm.id = k.manager_id
+            WHERE u.id = $1 LIMIT 1`, [userId]);
+        return r?.n || '';
+    } catch { return ''; }
+}
+async function salesAction(managerId, text, key = '', actorUserId = '') {
+    try {
+        if (text.includes('{WHO}')) text = text.split('{WHO}').join(esc(await whoName(actorUserId) || 'Xodim'));
         const [admins, rops, teamMap] = await Promise.all([recipients(['admin']), recipients(['rop']), teams()]);
         const ropIds = ropsOf(managerId, teamMap);
         const to = [...admins, ...rops.filter(u => ropIds === null || ropIds.includes(u.employee_id))];
@@ -321,4 +331,4 @@ async function salesAction(managerId, text, key = '') {
         }
     } catch (e) { console.warn('[salesAction]', e.code || e.message); }
 }
-module.exports = { run, salesAction, enrollLines, detailLines, leadType, _parts: { leadLive, staffArrivals, staffPenalties, hrApplications } };
+module.exports = { run, salesAction, whoName, enrollLines, detailLines, leadType, _parts: { leadLive, staffArrivals, staffPenalties, hrApplications } };
