@@ -172,7 +172,7 @@ async function leadLive(ctx) {
         else {
             if ((r.old_manager || '') !== (r.manager_id || '') && r.manager_id)
                 events.push({ kind: 'assign', text: `👤 <b>${esc(r.name)}</b> lidi <b>${esc(r.manager_name || '—')}</b>ga biriktirildi` });
-            if ((r.old_status || '') !== (r.status || ''))
+            if ((r.old_status || '') !== (r.status || '') && !isQuiet(r.id))
                 events.push({ kind: 'stage', text: [`${ICON[r.status] || '🔄'} <b>${esc(r.name)}</b>: ${esc(stage(r.old_status))} → <b>${esc(stage(r.status))}</b>`,
                     `📍 ${esc(leadType(r))}`, ...(await enrollLines(r)), ...detailLines(r), r.manager_name ? `👤 ${esc(r.manager_name)}` : ''].filter(Boolean).join('\n') });
         }
@@ -331,4 +331,25 @@ async function salesAction(managerId, text, key = '', actorUserId = '') {
         }
     } catch (e) { console.warn('[salesAction]', e.code || e.message); }
 }
-module.exports = { run, salesAction, whoName, enrollLines, detailLines, leadType, _parts: { leadLive, staffArrivals, staffPenalties, hrApplications } };
+// Bitta o'quvchi (kartochka) bo'yicha ketma-ket harakatlar 25 soniya ichida bitta xabarga jamlanadi
+const CARD_BUF = new Map(); const QUIET_LEADS = new Map();
+function salesCard({ card, managerId = '', actorUserId = '', title = '', line = '', leadId = '' }) {
+    if (leadId) QUIET_LEADS.set(leadId, Date.now());
+    const k = `${actorUserId}:${card}`;
+    let b = CARD_BUF.get(k);
+    if (!b) { b = { managerId, actorUserId, title, lines: [], leadIds: new Set() }; CARD_BUF.set(k, b); }
+    if (!b.title && title) b.title = title;
+    if (managerId && !b.managerId) b.managerId = managerId;
+    if (leadId) b.leadIds.add(leadId);
+    if (line && !b.lines.includes(line)) b.lines.push(line);
+    clearTimeout(b.timer);
+    b.timer = setTimeout(() => {
+        CARD_BUF.delete(k);
+        for (const id of b.leadIds) QUIET_LEADS.set(id, Date.now());
+        const text = `🧾 <b>{WHO}</b>\n${b.title}\n\n${b.lines.join('\n')}`;
+        void salesAction(b.managerId, text, `card:${k}:${Date.now()}`, b.actorUserId);
+    }, 25000);
+    b.timer.unref?.();
+}
+const isQuiet = id => { const t = QUIET_LEADS.get(id); if (!t) return false; if (Date.now() - t > 10 * 60000) { QUIET_LEADS.delete(id); return false; } return true; };
+module.exports = { run, salesAction, salesCard, whoName, enrollLines, detailLines, leadType, _parts: { leadLive, staffArrivals, staffPenalties, hrApplications } };

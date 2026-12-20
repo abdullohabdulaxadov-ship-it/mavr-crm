@@ -223,7 +223,7 @@ function createService({ pool, groups, upsertLeadWithClient, appLoginAuto = null
         const { rows: [to] } = await pool.query('SELECT data FROM study_groups WHERE id = $1', [toGroupId]);
         const fromName = from?.data?.name || '', toName = to?.data?.name || '';
         const text = `↪ ${lead.name}: «${fromName}» → «${toName}» guruhiga o'tkazildi (${date}).`;
-        void salesNotify(user, lead.manager_id, `↪ <b>{WHO}</b> guruhni almashtirdi\n👤 ${hx(lead.name)}: «${hx(fromName)}» → «<b>${hx(toName)}</b>» (${date})`, `tr:${leadId}:${toGroupId}:${date}`);
+        salesCard(user, lead, en.studentId, `👤 ${hx(lead.name)} · 🏫 ${hx(fromName)}`, `↪ Guruh almashtirildi: «${hx(fromName)}» → «<b>${hx(toName)}</b>» (${date}dan)`);
         for (const tid of [...new Set([from?.data?.teacherId, to?.data?.teacherId].filter(Boolean))]) {
             try { const { rows } = await pool.query(`SELECT chat_id FROM bot_users WHERE active AND NOT blocked AND kind <> 'student' AND employee_id = $1 ORDER BY last_seen_at DESC LIMIT 1`, [tid]);
                 if (rows[0]?.chat_id) await tgSend(rows[0].chat_id, text); } catch (e) { logger.warn('[enroll] transfer notify', e.code || e.message); }
@@ -312,7 +312,7 @@ function createService({ pool, groups, upsertLeadWithClient, appLoginAuto = null
             await upsertLeadWithClient(pool, { id: leadId, cancelReason: reason, failedSaleReason: reason, comments: [...comments, { id: 'c' + Date.now(), type: 'failed-sale', text: `Muvaffaqiyatsiz sotuv (${dm(date)}): ${note}`, reason: note, author: (await require('./botLiveFeed').whoName(user?.id)) || actorOf(user), createdAt: new Date().toISOString() }] },
                 fresh.language, { actor: user, requireVersion: false });
         } catch (e) { logger.warn('[enroll] drop comment', e.code || e.message); }
-        void salesNotify(user, lead.manager_id, `✕ <b>{WHO}</b>: o'quvchi o'qimaydigan bo'ldi\n👤 ${hx(lead.name)} · 🏫 ${hx(gName)}\n${hx(dm(date))} darsiga kelmadi · Sabab: <b>${hx(reason)}</b>\nLid → Muvaffaqiyatsiz sotuv`, `drop:${leadId}`);
+        salesCard(user, lead, en.studentId, `👤 ${hx(lead.name)} · 🏫 ${hx(gName)}`, `✕ O'qimaydigan bo'ldi · Sabab: <b>${hx(reason)}</b>\n➡️ Lid → Muvaffaqiyatsiz sotuv`);
         return { ok: true, groupName: gName };
     }
 
@@ -328,8 +328,11 @@ function createService({ pool, groups, upsertLeadWithClient, appLoginAuto = null
         let comments = []; try { comments = typeof lead.comments === 'string' ? JSON.parse(lead.comments || '[]') : (lead.comments || []); } catch { comments = []; }
         await upsertLeadWithClient(pool, { id: leadId, comments: [...comments, { id: 'c' + Date.now(), type: 'comment', text, author: (await require('./botLiveFeed').whoName(user?.id)) || actorOf(user), createdAt: new Date().toISOString() }] }, lead.language, { actor: user, requireVersion: false });
         const en = lead.extra_data?.enroll || {};
-        void salesNotify(user, lead.manager_id, `📝 <b>{WHO}</b>: ${hx(lead.name)}${en.groupName ? ` · 🏫 ${hx(en.groupName)}` : ''}\n${hx(text)}`, `note:${leadId}:${Date.now()}`);
+        salesCard(user, lead, en.studentId || leadId, `👤 ${hx(lead.name)}${en.groupName ? ` · 🏫 ${hx(en.groupName)}` : ''}`, `📝 ${hx(text)}`);
         return { ok: true };
+    }
+    function salesCard(user, lead, card, title, line) {
+        try { require('./botLiveFeed').salesCard({ card: card || lead.id, managerId: lead.manager_id || '', actorUserId: user?.id || '', leadId: lead.id, title, line }); } catch (e) { logger.warn('[enroll] card', e.message); }
     }
     async function salesNotify(user, managerId, text, key) {
         try { await require('./botLiveFeed').salesAction(managerId || '', text, key, user?.id || ''); } catch (e) { logger.warn('[enroll] notify', e.code || e.message); }

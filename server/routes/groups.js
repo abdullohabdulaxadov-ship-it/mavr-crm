@@ -290,15 +290,15 @@ router.put('/:id/attendance', markOrSales, clientVersionRequired,
 async function notifySalesAttendance(req) {
     const { pool } = require('../db');
     const b = req.body || {}; const sid = String(b.studentId || '');
-    const { rows: [r] } = await pool.query(`SELECT s.name, g.data->>'name' AS gname, k.manager_id FROM students s
+    const { rows: [r] } = await pool.query(`SELECT s.name, g.data->>'name' AS gname, k.manager_id, s.extra_data->'leadRef'->>'id' AS lead_id FROM students s
         JOIN study_groups g ON g.id = $2 LEFT JOIN user_sales_manager_links k ON k.user_id = $3 WHERE s.id = $1`, [sid, req.params.id, req.user.id]);
     if (!r) return;
     const ST = { present: '✅ Keldi', late: '🕑 Kechikdi', absent: '❌ Kelmadi', excused: '❌ Kelmadi (sababli)', '': '↺ belgi olib tashlandi' };
     const MON = ['', 'yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
     const d = String(b.date || ''); const dd = /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${Number(d.slice(8))}-${MON[Number(d.slice(5, 7))]}` : d;
     const e = x => String(x ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-    const text = `📋 <b>{WHO}</b> davomat qildi\n👤 ${e(r.name)} · 🏫 ${e(r.gname)} · ${e(dd)}\n${ST[b.status || ''] || e(b.status)}`;
-    await require('../services/botLiveFeed').salesAction(r.manager_id || '', text, `att:${req.params.id}:${sid}:${d}:${b.status || ''}`, req.user.id);
+    require('../services/botLiveFeed').salesCard({ card: sid, managerId: r.manager_id || '', actorUserId: req.user.id, leadId: r.lead_id || '',
+        title: `👤 ${e(r.name)} · 🏫 ${e(r.gname)}`, line: `📋 ${e(dd)} davomat: ${ST[b.status || ''] || e(b.status)}` });
 }
 router.post('/:id/attendance/all-present', mark, clientVersionRequired,
     handle('POST /api/groups/:id/attendance/all-present', async req => ({ ok: true, ...(await sg.markAllPresent(req.params.id, req.body || {}, req.user, actorName(req))) })));
