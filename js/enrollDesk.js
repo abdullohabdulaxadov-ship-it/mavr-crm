@@ -222,13 +222,13 @@
         const en = l.enroll || {}; const t = today(); let need = '';
         try {
             const r = await api(`/api/groups/${encodeURIComponent(en.groupId)}/attendance?month=${t.slice(0, 7)}`);
-            const marked = new Set((r.marks || []).filter(m => m.studentId === en.studentId).map(m => m.date));
-            const past = (r.lessons || []).map(x => typeof x === 'string' ? x : x.date).filter(d => d && d <= t && (!en.startDate || d >= en.startDate)).sort();
+            const det = await api(`/api/groups/${encodeURIComponent(en.groupId)}`).catch(() => null); const mm0 = (det?.members || []).find(x => x.studentId === en.studentId && x.status !== 'archived'); const mst = mm0?.startDate || en.startDate || ''; const marked = new Set((r.marks || []).filter(m => m.studentId === en.studentId).map(m => m.date));
+            const past = (r.lessons || []).map(x => typeof x === 'string' ? x : x.date).filter(d => d && d <= t && (!mst || d >= mst)).sort();
             const last = past[past.length - 1]; if (last && !marked.has(last)) need = last;
         } catch { /* */ }
         if (!need) return transfer(l, onDone);
         modal(420, () => `${head('Darsga keldimi?', `${l.name || ''} · ${en.groupName || ''} · ${dm(need)}`)}<div style="display:flex;gap:10px"><button type="button" data-c="present" style="flex:1;height:48px;border:0;border-radius:14px;background:#DCF5E5;color:#15803D;font:700 15px Inter,system-ui,sans-serif;cursor:pointer">✓ Keldi</button><button type="button" data-c="absent" style="flex:1;height:48px;border:0;border-radius:14px;background:#FEE2E2;color:#B91C1C;font:700 15px Inter,system-ui,sans-serif;cursor:pointer">✕ Kelmadi</button></div>`, (box, close) => {
-            box.querySelectorAll('[data-c]').forEach(b => b.onclick = async () => { try { await put(en.groupId, en.studentId, need, b.dataset.c); close(); transfer(l, onDone); } catch (e) { toast(e.message); } });
+            box.querySelectorAll('[data-c]').forEach(b => b.onclick = async () => { try { await put(en.groupId, en.studentId, need, b.dataset.c); } catch { /* sana a'zolikdan oldin */ } close(); transfer(l, onDone); });
         });
     }
     const DROPR = ["Qimmat", "Vaqti to'g'ri kelmadi", 'Boshqa markazni tanladi', 'Javob bermadi', 'Uzoq', 'Fikridan qaytdi', 'Qiziqmay qoldi', "Ota-onasi rozi bo'lmadi", "Darsni tushunmadi / qiyin bo'ldi", "O'qishga vaqti yo'q"];
