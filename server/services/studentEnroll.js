@@ -304,7 +304,7 @@ function createService({ pool, groups, upsertLeadWithClient, appLoginAuto = null
             let to;
             if (active) {
                 await deactivateInTx(client, { lead, en, m, user, upsertLeadWithClient, note: why });
-                to = en.category === 'naqd' ? 'naqd' : 'tas';
+                to = en.category === 'naqd' ? 'naqd' : en.confirmedAt ? 'tas' : en.registered ? 'reg' : 'kk';
             } else if (en.confirmedAt) {
                 const hist = Array.isArray(m.data?.trialHistory) ? m.data.trialHistory : [];
                 const last = hist[hist.length - 1];
@@ -316,7 +316,7 @@ function createService({ pool, groups, upsertLeadWithClient, appLoginAuto = null
                 await client.query(`UPDATE students SET extra_data = jsonb_set(COALESCE(extra_data,'{}'::jsonb), '{enroll}', (COALESCE(extra_data->'enroll','{}'::jsonb) - 'confirmedAt')) WHERE id = $1`, [en.studentId]);
                 const enroll = { ...en }; delete enroll.confirmedAt; delete enroll.confirmedBy;
                 await upsertLeadWithClient(client, { id: lead.id, enroll }, lead.language, { actor: user, requireVersion: false });
-                to = 'reg';
+                to = en.registered ? 'reg' : 'kk';
             } else if (en.registered) {
                 await client.query(`UPDATE study_group_members SET data = jsonb_set(data, '{enroll}', (COALESCE(data->'enroll','{}'::jsonb) - 'registeredAt') || '{"registered":false}'::jsonb), updated_at = now() WHERE id = $1`, [m.id]);
                 await client.query(`UPDATE students SET extra_data = jsonb_set(COALESCE(extra_data,'{}'::jsonb), '{enroll}', (COALESCE(extra_data->'enroll','{}'::jsonb) - 'registeredAt') || '{"registered":false}'::jsonb) WHERE id = $1`, [en.studentId]);

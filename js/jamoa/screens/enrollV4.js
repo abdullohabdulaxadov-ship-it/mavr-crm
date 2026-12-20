@@ -230,7 +230,7 @@ export function backSheet(l) {
   const en = l.enroll || {}; const active = !!en.activatedAt || !!l.activeStudentId;
   const cur = active ? 'pay' : en.confirmedAt ? 'tas' : en.registered ? 'reg' : '';
   if (!cur) return toast('Bu birinchi bosqich', true);
-  const to = { pay: en.category === 'naqd' ? 'naqd' : 'tas', tas: 'reg', reg: 'kk' }[cur];
+  const to = { pay: en.category === 'naqd' ? 'naqd' : en.confirmedAt ? 'tas' : en.registered ? 'reg' : 'kk', tas: en.registered ? 'reg' : 'kk', reg: 'kk' }[cur];
   sheet(`${head('Bosqichni orqaga qaytarish', `${l.name || ''} · ${en.groupName || ''}`)}
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${stagePill(cur)}<span style="font-weight:700;color:#4A5873">→</span>${stagePill(to)}</div>
     ${cur === 'pay' ? `<div style="border-radius:14px;background:#FEF3C7;color:#16233B;font-size:12.5px;line-height:1.45;padding:10px 12px">O'quvchi yana vaqtinchalik bo'ladi, lid «Darsga yozildi»ga qaytadi. Kiritilgan to'lov kassada saqlanib qoladi — kerak bo'lsa kassadan qaytarish qiling.</div>` : cur === 'tas' ? `<div style="border-radius:14px;background:#FEF3C7;color:#16233B;font-size:12.5px;line-height:1.45;padding:10px 12px">Tasdiqlangan sanadan yozilgan hisob bekor bo'ladi, o'quvchi yana sinovga o'tadi.</div>` : ''}
