@@ -159,8 +159,8 @@
     // ── 2026-12-21 (Abdulloh): 2+6 bosqichlar zinasi — Ro'yxatdan o'tishi kerak → Ro'yxatdan o'tdi → Tasdiqlandi → To'lov qildi.
     // Telefon (enrollV4.js) bilan bir xil. Sana bir marta kiritiladi; «To'lov qildi» — kassada to'lovda o'zi (faollashadi).
     const STAGES = {
-        kk: ["Ro'yxatdan o'tishi kerak", "Ro'yx. kerak", '#B91C1C', '#FEE2E2'], reg: ["Ro'yxatdan o'tdi", "Ro'yxatdan o'tdi", '#8A5A00', '#FEF3C7'],
-        tas: ['Tasdiqlandi', 'Tasdiqlandi', '#B45309', '#FFEDD5'], pay: ["To'lov qildi", "To'lov qildi", '#1F8A5B', '#E3F5EA'],
+        kk: ["Ro'yxatdan o'tishi kerak", "Ro'yx. kerak", '#B91C1C', '#FEE2E2'], reg: ["Ro'yxatdan o'tdi", "Ro'yx. o'tdi", '#8A5A00', '#FEF3C7'],
+        tas: ['Tasdiqlandi', 'Tasdiq', '#B45309', '#FFEDD5'], pay: ["To'lov qildi", "To'lagan", '#1F8A5B', '#E3F5EA'],
         naqd: ["Naqd · to'lov kutilmoqda", 'Naqd', '#1D3E7D', '#E6EEFB'], bekor: ['Bekor qildi', 'Bekor', '#4A5873', '#E8ECF3'],
     };
     const LADDER = ['kk', 'reg', 'tas', 'pay'];

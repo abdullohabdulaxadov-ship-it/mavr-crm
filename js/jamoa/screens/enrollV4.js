@@ -164,9 +164,9 @@ const isTwoSixLike = en => en && en.category && en.category !== 'naqd';
 // «To'lov qildi» — kassada to'lov kiritilganda o'zi qo'yiladi (o'quvchi faol bo'ladi); alohida «Faollashtirish» tugmasi yo'q.
 export const STAGES = {
   kk: ["Ro'yxatdan o'tishi kerak", "Ro'yx. kerak", '#B91C1C', '#FEE2E2'],
-  reg: ["Ro'yxatdan o'tdi", "Ro'yxatdan o'tdi", '#8A5A00', '#FEF3C7'],
-  tas: ['Tasdiqlandi', 'Tasdiqlandi', '#B45309', '#FFEDD5'],
-  pay: ["To'lov qildi", "To'lov qildi", '#1F8A5B', '#E3F5EA'],
+  reg: ["Ro'yxatdan o'tdi", "Ro'yx. o'tdi", '#8A5A00', '#FEF3C7'],
+  tas: ['Tasdiqlandi', 'Tasdiq', '#B45309', '#FFEDD5'],
+  pay: ["To'lov qildi", "To'lagan", '#1F8A5B', '#E3F5EA'],
   naqd: ["Naqd · to'lov kutilmoqda", 'Naqd', '#1D3E7D', '#E6EEFB'],
   bekor: ['Bekor qildi', 'Bekor', '#4A5873', '#E8ECF3'],
 };
@@ -186,7 +186,7 @@ export function stageKey(en, temp, gone = false) {
 export const memberStage = m => stageKey(m?.data?.enroll ? { ...m.data.enroll, confirmedAt: m.data.enroll.confirmedAt || m.data.confirmedAt } : (m?.data?.confirmedAt ? { confirmedAt: m.data.confirmedAt } : null), !!m?.data?.temporary, m?.status === 'archived');
 export function enrollStatus(en, temp) { const k = stageKey(en, temp); return k ? [STAGES[k][0], STAGES[k][2], STAGES[k][3], k] : null; }
 export const stagePill = (k, { small = false, date = '' } = {}) => { const s = STAGES[k]; if (!s) return ''; const t = small ? s[1] : s[0];
-  return `<span title="${esc(s[0])}" style="display:inline-flex;align-self:flex-start;align-items:center;gap:4px;max-width:100%;padding:${small ? '1px 6px' : '2px 8px'};border-radius:7px;background:${s[3]};color:${s[2]};font-size:${small ? 10 : 11}px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${dotSvg(s[2], small ? 6 : 7)}${esc(t)}${date ? ' · ' + esc(ddmm(date)) : ''}</span>`; };
+  return `<span title="${esc(s[0])}" style="display:inline-flex;align-self:flex-start;align-items:center;gap:3px;max-width:100%;padding:${small ? '1px 5px' : '2px 8px'};border-radius:7px;background:${s[3]};color:${s[2]};font-size:${small ? 10 : 11}px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${dotSvg(s[2], small ? 6 : 7)}${esc(t)}${date ? ' · ' + esc(ddmm(date)) : ''}</span>`; };
 export const statusPill = (en, temp, small = false) => stagePill(stageKey(en, temp), { small });
 
 function ladder(en) {
