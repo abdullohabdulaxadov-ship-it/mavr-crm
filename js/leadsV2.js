@@ -440,11 +440,11 @@
     }
     // «Keyin o'qimoqchi»: qachondan (kamida 15 kun keyin) va sabab (variant yoki «Boshqa» + izoh)
     function askLater(it) {
-        const minD = new Date(Date.now() + 5 * 3600e3 + (ST.LATER_MIN_DAYS || 10) * 864e5).toISOString().slice(0, 10);
+        const minD = new Date(Date.now() + 5 * 3600e3 + (ST.LATER_MIN_DAYS || 7) * 864e5).toISOString().slice(0, 10);
         const R = ST.LATER_REASONS || [];
         return new Promise(resolve => {
             window.openModal(`${esc(it.name || 'Lid')} — keyin o'qimoqchi`,
-                `<div class="form-group"><label for="v2LtD">Qachondan boshlamoqchi? (kamida ${ST.LATER_MIN_DAYS || 10} kundan keyin)</label><input type="date" id="v2LtD" class="form-control" min="${minD}" value="${minD}"></div>
+                `<div class="form-group"><label for="v2LtD">Qachondan boshlamoqchi? (kamida ${ST.LATER_MIN_DAYS || 7} kundan keyin)</label><input type="date" id="v2LtD" class="form-control" min="${minD}" value="${minD}"></div>
                 <div class="form-group"><label>Nima uchun keyin?</label><div style="display:flex;flex-direction:column;gap:6px">${[...R, 'Boshqa'].map((r, i) => `<label style="display:flex;gap:8px;align-items:center;font-size:14px;cursor:pointer"><input type="radio" name="v2LtR" value="${esc(r)}"${i === 0 ? '' : ''}> ${esc(r)}</label>`).join('')}</div></div>
                 <div class="form-group" id="v2LtOW" style="display:none"><label for="v2LtO">Izoh (boshqa sabab)</label><textarea id="v2LtO" class="form-control" rows="2" placeholder="Sababni yozing"></textarea></div><div id="v2LtErr" style="color:#B42318;font-size:13px"></div>`,
                 '<button type="button" class="btn-ghost" id="v2LtNo">Bekor qilish</button><button type="button" class="btn-primary-sm" id="v2LtOk">Saqlash</button>');
