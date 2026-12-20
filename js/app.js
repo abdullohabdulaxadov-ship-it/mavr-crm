@@ -39254,7 +39254,7 @@ function renderGroupsListHtml() {
             <div class="grp-cell grp-cell--name">
                 <b>${groupPinned(g) ? '<span class="grp-pin" title="Mahkamlangan">📌</span>' : ''}${escapeHtml(g.name)}${g.telegramLink ? ` <a href="${escapeHtml(g.telegramLink)}" target="_blank" rel="noopener" title="Telegram guruh" onclick="event.stopPropagation()">✈️</a>` : ' <span title="Telegram havola yo\'q" style="color:#B42318">✈︎?</span>'}</b>
                 ${status !== 'active' ? `<span class="grp-status grp-status--${status}">${GROUP_STATUS_LABELS[status]}</span>` : ''}
-                ${grpLockHtml(g, status === 'upcoming')}
+                ${grpLockHtml(g, status !== 'finished')}
                 ${(g.tags || []).length ? `<span class="grp-tags">${g.tags.map(t => `<i>${escapeHtml(t)}</i>`).join('')}</span>` : ''}
             </div>
             <div class="grp-cell" data-label="Kurs">${escapeHtml(course?.name || '—')}</div>
@@ -39347,7 +39347,7 @@ function renderGroupsListHtmlV2() {
         : (getCurrentUser()?.role === 'teacher' ? `<button type="button" data-grp-action="teachers-report" style="${GRP_PILLBTN};padding:0 12px;font-size:13px;font-weight:600">Dars soatlari</button>` : '');
     const toolbar = `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div class="g" role="tablist" style="display:flex;gap:4px;padding:4px;border-radius:14px">${tab('active', 'Mavjud')}${tab('upcoming', 'Ochilayotgan')}${tab('all', 'Hammasi')}</div>${canManage ? '<button type="button" data-grp-action="create" style="height:34px;padding:0 14px;border-radius:12px;border:0;background:#16233B;color:#fff;font-size:13px;font-weight:700">+ Guruh ochish</button>' : ''}${gear}<div style="margin-left:auto;display:flex;gap:6px">${v.q ? search : ''}${teacherSel}<button type="button" data-grp-lang="pmt" aria-pressed="${v.lang === 'pmt'}" aria-label="PMT guruhlari" style="${GRP_PILLBTN};padding:0 14px;font-size:13px;font-weight:800;letter-spacing:.03em;${v.lang === 'pmt' ? 'background:#16233B;color:#fff' : ''}">PMT</button>${langBtn('english')}${langBtn('german')}${langBtn('korean')}</div></div>`;
     const menuBtn = g => `<button type="button" data-grp-menu="${escapeHtml(g.id)}" aria-label="Amallar" style="width:30px;height:30px;border-radius:10px;border:0;background:transparent;color:#4A5873;display:flex;align-items:center;justify-content:center">${GRP_DOTS}</button>`;
-    const nameCell = g => `<span style="display:flex;align-items:center;gap:8px"><b class="h" style="font-size:15px;color:${groupStatusOf(g) === 'upcoming' ? '#16233B' : '#1D3E7D'}">${escapeHtml(g.name)}</b>${grpFlagDot(grpLangOf(g))}${grpLockHtml(g, groupStatusOf(g) === 'upcoming')}${groupPinned(g) ? '<span title="Mahkamlangan" style="font-size:11px">📌</span>' : ''}</span>`;
+    const nameCell = g => `<span style="display:flex;align-items:center;gap:8px"><b class="h" style="font-size:15px;color:${groupStatusOf(g) === 'upcoming' ? '#16233B' : '#1D3E7D'}">${escapeHtml(g.name)}</b>${grpFlagDot(grpLangOf(g))}${grpLockHtml(g, groupStatusOf(g) !== 'finished')}${groupPinned(g) ? '<span title="Mahkamlangan" style="font-size:11px">📌</span>' : ''}</span>`;
     const courseName = g => escapeHtml(grpLangOf(g) === 'pmt' ? 'PMT' : String(groupCourse(g)?.name || '—'));
     const COLS = '120px 105px 100px 145px 1fr 75px 140px 92px 30px';
     const OCOLS = '100px 100px 100px 135px 200px 70px 1fr 140px 30px';
