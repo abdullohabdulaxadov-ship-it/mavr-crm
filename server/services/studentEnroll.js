@@ -16,6 +16,7 @@ const CATS = { '2+6': '2+6', kk: 'Kelajak kasblari', naqd: 'Naqd' };
 const ENROLL_ROLES = new Set(['admin', 'boshliq', 'boshqaruvchi', 'rop', 'sales_manager', 'administrator']);
 // «O'qimaydigan bo'ldi» sabablari (Abdulloh, 2026-12-20): «Sifatsiz lid» yo'q — darsga yozilgan lid sifatli
 const DROP_REASONS = ['Qimmat', "Vaqti to'g'ri kelmadi", 'Boshqa markazni tanladi', 'Javob bermadi', 'Uzoq', 'Fikridan qaytdi', 'Qiziqmay qoldi', "Ota-onasi rozi bo'lmadi", "Darsni tushunmadi / qiyin bo'ldi", "O'qishga vaqti yo'q"];
+const addDays = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 const actorOf = u => String(u?.name || u?.email || u?.id || '').slice(0, 120);
 
 function createService({ pool, groups, upsertLeadWithClient, appLoginAuto = null, sendTelegram = null, logger = console }) {
@@ -61,7 +62,9 @@ function createService({ pool, groups, upsertLeadWithClient, appLoginAuto = null
             const group = groupRow.data || {};
             if (group.enrollLocked && !['admin', 'boshqaruvchi', 'boshliq'].includes(user.role)) throw fail('Bu guruhga hozir o‘quvchi qabul qilinmayapti — yetarli o‘quvchi bor. Boshqa vaqtni tanlang.', 423, 'GROUP_LOCKED');
             const today = groups.todayTashkent();
-            const startDate = isDate(group.startDate) && group.startDate > today ? group.startDate : today;
+            let startDate = isDate(group.startDate) && group.startDate > today ? group.startDate : today;
+            // 2026-12-20 (Abdulloh): mavjud guruhga — sotuvchi «qaysi sanadan keladi»ni tanlaydi; davomat shu sanadan ochiladi
+            if (isDate(body.startDate) && !group.opening && body.startDate >= startDate && body.startDate <= addDays(today, 60)) startDate = body.startDate;
             const { rows: linked } = await client.query(`SELECT id, extra_data FROM students WHERE extra_data->'leadRef'->>'id' = $1 FOR UPDATE`, [leadId]);
             if (linked.length > 1) throw fail('Bu lidga bir nechta o‘quvchi bog‘langan', 409, 'LEAD_STUDENT_CONFLICT');
             const studentId = linked[0]?.id || `s_${randomBytes(10).toString('hex')}`;

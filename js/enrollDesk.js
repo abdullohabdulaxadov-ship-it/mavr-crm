@@ -7,6 +7,7 @@
     const api = (p, body) => window.apiFetch(p, body ? { method: 'POST', body: JSON.stringify(body) } : {});
     const toast = m => (window.showMiniToast || alert)(m);
     const today = () => { const t = new Date(Date.now() + 5 * 3600e3); return t.toISOString().slice(0, 10); };
+    const tdy = () => { const t = new Date(Date.now() + 5 * 3600e3 + 864e5); return t.toISOString().slice(0, 10); };
     const MON = ['', 'yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
     const dm = d => { if (!d) return ''; const [, m, dd] = String(d).split('-'); return `${Number(dd)}-${MON[Number(m)]}`; };
     const WD = ['', 'Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya'];
@@ -97,7 +98,7 @@
             <div style="display:flex;padding:4px;border-radius:13px;background:rgba(22,35,59,.06);gap:4px">${[['o', `Ochilayotgan · ${cnt('o')}`], ['m', `Mavjud · ${cnt('m')}`], ['h', 'Hammasi']].map(([k, t]) => `<button type="button" data-tab="${k}" style="flex:1;height:34px;border:0;border-radius:9px;cursor:pointer;font:600 13px Inter,system-ui,sans-serif;background:${st.tab === k ? '#16233B' : 'transparent'};color:${st.tab === k ? '#fff' : '#4A5873'}">${t}</button>`).join('')}</div>
             <div style="display:flex;gap:8px;width:100%">${ddSel('dy', 'Kunlar', st.days, [['', 'Hammasi'], ['toq', 'Toq · Du-Chor-Ju'], ['juft', 'Juft · Se-Pay-Sha']])}${ddSel('lv', 'Daraja', st.lvl, [['', 'Hammasi'], ...lvls().map(x => [x, x])])}</div></div>
             <div data-mid style="flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start;padding:2px 2px 10px">${list().map(g => richCard(g, { on: st.gid === g.id, cur: g.id === curId })).join('') || '<div style="grid-column:1/-1;font-size:13px;color:#4A5873;padding:24px 0;text-align:center">Mos guruh yo\'q — filtrni o\'zgartiring</div>'}</div>
-            <div style="flex:none;display:flex;align-items:center;gap:10px;padding-top:10px;border-top:1px solid rgba(22,35,59,.08)"><div style="flex:1;display:flex;align-items:center;gap:10px">${extraFoot()}<span style="flex:1"></span>${st.gid ? `<span style="font-size:13px;color:#4A5873">Tanlandi: <b style="color:#16233B">${esc(all.find(g => g.id === st.gid)?.name || '')}</b></span>` : ''}</div>${foot(okLabel).replace('margin-top:6px', 'margin-top:0')}</div>`;
+            <div style="flex:none;display:flex;align-items:center;gap:10px;padding-top:10px;border-top:1px solid rgba(22,35,59,.08)"><div style="flex:1;display:flex;align-items:center;gap:10px">${extraFoot(st, all)}<span style="flex:1"></span>${st.gid ? `<span style="font-size:13px;color:#4A5873">Tanlandi: <b style="color:#16233B">${esc(all.find(g => g.id === st.gid)?.name || '')}</b></span>` : ''}</div>${foot(okLabel).replace('margin-top:6px', 'margin-top:0')}</div>`;
         modal(980, html, (box, close, paint) => {
             box.style.height = 'min(820px, calc(100vh - 40px))'; box.style.overflow = 'hidden'; box.style.gap = '0';
             const keep = fn => () => { const m = box.querySelector('[data-mid]'); const y = m ? m.scrollTop : 0; fn(); paint(); const m2 = box.querySelector('[data-mid]'); if (m2) m2.scrollTop = y; };
@@ -133,11 +134,12 @@
                 if (!st.cat) return toast('Toifani tanlang');
                 if (st.cat !== 'naqd' && st.reg === null) return toast("Ro'yxatdan o'tganini belgilang");
                 close();
+                let sd = tdy();
                 picker(l, { title: 'Guruh tanlash', sub: `${l.name || ''} · ${({ '2+6': '2+6', kk: 'Kelajak kasblari', naqd: 'Naqd' })[st.cat]} · 2-qadam / 2`, okLabel: 'Darsga yozish',
-                    extraFoot: () => `<button type="button" data-back1 style="border:0;background:none;padding:0;cursor:pointer;font:700 13px Inter,system-ui,sans-serif;color:#27519F">← Toifa</button>`,
-                    bindExtra: (bx, c2) => { const b = bx.querySelector('[data-back1]'); if (b) b.onclick = () => { c2(); open({ ...l, twoSixCategory: st.cat === '2+6' ? '2+6' : l.twoSixCategory }, onDone); }; },
+                    extraFoot: (pst, pall) => { const g = (pall || []).find(x => x.id === pst?.gid); return `<button type="button" data-back1 style="border:0;background:none;padding:0;cursor:pointer;font:700 13px Inter,system-ui,sans-serif;color:#27519F">← Toifa</button>${g && g.status === 'active' ? `<label style="display:flex;align-items:center;gap:8px;margin-left:10px;background:#FFF7E6;border:1.5px solid #F5B94A;border-radius:11px;padding:5px 10px;font-size:13px;font-weight:600;color:#8A5A00">Qaysi sanadan keladi?<input type="date" data-sd value="${sd}" min="${tdy()}" style="border:0;background:transparent;font:700 13px Inter,system-ui,sans-serif;color:#16233B"></label>` : ''}`; },
+                    bindExtra: (bx, c2) => { const di = bx.querySelector('[data-sd]'); if (di) di.onchange = () => { sd = di.value; }; const b = bx.querySelector('[data-back1]'); if (b) b.onclick = () => { c2(); open({ ...l, twoSixCategory: st.cat === '2+6' ? '2+6' : l.twoSixCategory }, onDone); }; },
                     onOk: async (ps, c2) => {
-                        const r = await api('/api/students/enroll', { leadId: l.id, groupId: ps.gid, category: st.cat, registered: !!st.reg, registeredAt: st.reg ? st.regAt : undefined, sms: st.sms, expectedLeadUpdatedAt: l.updatedAt });
+                        const r = await api('/api/students/enroll', { leadId: l.id, groupId: ps.gid, startDate: sd, category: st.cat, registered: !!st.reg, registeredAt: st.reg ? st.regAt : undefined, sms: st.sms, expectedLeadUpdatedAt: l.updatedAt });
                         c2(); toast(`${r.groupName}: darsga yozildi · guruhda ${r.count} kishi`); onDone?.();
                     } });
             };
