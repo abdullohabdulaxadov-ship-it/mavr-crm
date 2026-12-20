@@ -39254,6 +39254,7 @@ function renderGroupsListHtml() {
             <div class="grp-cell grp-cell--name">
                 <b>${groupPinned(g) ? '<span class="grp-pin" title="Mahkamlangan">📌</span>' : ''}${escapeHtml(g.name)}${g.telegramLink ? ` <a href="${escapeHtml(g.telegramLink)}" target="_blank" rel="noopener" title="Telegram guruh" onclick="event.stopPropagation()">✈️</a>` : ' <span title="Telegram havola yo\'q" style="color:#B42318">✈︎?</span>'}</b>
                 ${status !== 'active' ? `<span class="grp-status grp-status--${status}">${GROUP_STATUS_LABELS[status]}</span>` : ''}
+                ${grpLockHtml(g, status === 'upcoming')}
                 ${(g.tags || []).length ? `<span class="grp-tags">${g.tags.map(t => `<i>${escapeHtml(t)}</i>`).join('')}</span>` : ''}
             </div>
             <div class="grp-cell" data-label="Kurs">${escapeHtml(course?.name || '—')}</div>
@@ -39346,7 +39347,7 @@ function renderGroupsListHtmlV2() {
         : (getCurrentUser()?.role === 'teacher' ? `<button type="button" data-grp-action="teachers-report" style="${GRP_PILLBTN};padding:0 12px;font-size:13px;font-weight:600">Dars soatlari</button>` : '');
     const toolbar = `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div class="g" role="tablist" style="display:flex;gap:4px;padding:4px;border-radius:14px">${tab('active', 'Mavjud')}${tab('upcoming', 'Ochilayotgan')}${tab('all', 'Hammasi')}</div>${canManage ? '<button type="button" data-grp-action="create" style="height:34px;padding:0 14px;border-radius:12px;border:0;background:#16233B;color:#fff;font-size:13px;font-weight:700">+ Guruh ochish</button>' : ''}${gear}<div style="margin-left:auto;display:flex;gap:6px">${v.q ? search : ''}${teacherSel}<button type="button" data-grp-lang="pmt" aria-pressed="${v.lang === 'pmt'}" aria-label="PMT guruhlari" style="${GRP_PILLBTN};padding:0 14px;font-size:13px;font-weight:800;letter-spacing:.03em;${v.lang === 'pmt' ? 'background:#16233B;color:#fff' : ''}">PMT</button>${langBtn('english')}${langBtn('german')}${langBtn('korean')}</div></div>`;
     const menuBtn = g => `<button type="button" data-grp-menu="${escapeHtml(g.id)}" aria-label="Amallar" style="width:30px;height:30px;border-radius:10px;border:0;background:transparent;color:#4A5873;display:flex;align-items:center;justify-content:center">${GRP_DOTS}</button>`;
-    const nameCell = g => `<span style="display:flex;align-items:center;gap:8px"><b class="h" style="font-size:15px;color:${groupStatusOf(g) === 'upcoming' ? '#16233B' : '#1D3E7D'}">${escapeHtml(g.name)}</b>${grpFlagDot(grpLangOf(g))}${groupPinned(g) ? '<span title="Mahkamlangan" style="font-size:11px">📌</span>' : ''}</span>`;
+    const nameCell = g => `<span style="display:flex;align-items:center;gap:8px"><b class="h" style="font-size:15px;color:${groupStatusOf(g) === 'upcoming' ? '#16233B' : '#1D3E7D'}">${escapeHtml(g.name)}</b>${grpFlagDot(grpLangOf(g))}${grpLockHtml(g, groupStatusOf(g) === 'upcoming')}${groupPinned(g) ? '<span title="Mahkamlangan" style="font-size:11px">📌</span>' : ''}</span>`;
     const courseName = g => escapeHtml(grpLangOf(g) === 'pmt' ? 'PMT' : String(groupCourse(g)?.name || '—'));
     const COLS = '120px 105px 100px 145px 1fr 75px 140px 92px 30px';
     const OCOLS = '100px 100px 100px 135px 200px 70px 1fr 140px 30px';
@@ -39507,6 +39508,7 @@ function handleGroupAction(action, el) {
         case 'edit-group': return openStudyGroupForm(v.groupId);
         case 'opening-start': return startOpeningGroup();
         case 'opening-row': return openOpeningRowMenu(el);
+        case 'enroll-lock': return toggleEnrollLock(el);
         case 'opening-add': showMiniToast("Lidni Sotuv bo'limida «Sinov darsi»ga o'tkazib, shu guruhni tanlang", 4500); return window.switchTab?.('leads2');
         case 'copy-tg': {
             const link = v.detail?.group?.telegramLink;
@@ -40116,7 +40118,8 @@ function renderOpeningGroupHtmlV2() {
         return `<div style="display:grid;${cols};gap:10px;align-items:center;padding:11px 18px;border-top:1px solid rgba(22,35,59,.06);font-size:13.5px;color:#16233B;text-align:center">${grpAv(x.name, '', 30)}<span style="text-align:left;font-weight:600">${escapeHtml(grpFirstLast(x.name))}</span><span style="color:#33415C">${escapeHtml(x.phone || '—')}</span><span>${tf ? pill(tf[0], tf[1], tf[2]) : '<span style="color:#8A97AE">—</span>'}</span><span style="display:flex;align-items:center;justify-content:flex-start;gap:8px;padding-left:22%">${mName ? `${grpAv(mName, mUrl, 26, '#4A6FB5,#27519F')}<span style="font-size:13px">${escapeHtml(mName)}</span>` : '<span style="color:#8A97AE">—</span>'}</span><span>${x.studentId && (x.enroll || x.temporary) ? (window.MavrEnroll?.pill?.(x.enroll, x.temporary) || '') : '<span style="color:#8A97AE">—</span>'}</span><span>${x.appConnected ? '<span style="color:#1E7B3C;font-weight:600;font-size:12.5px">Ulangan</span>' : '<span style="color:#8A97AE;font-size:12.5px">Ulanmagan</span>'}</span><button type="button" data-grp-action="opening-row" data-sid="${escapeHtml(x.studentId)}" aria-label="Amallar" style="border:0;background:transparent;color:#4A5873;cursor:pointer">${GRP_DOTS}</button></div>`;
     }).join('');
     const empty = `<div style="padding:18px;border-top:1px solid rgba(22,35,59,.06);color:#4A5873;font-size:13px">${_groupTrials.loading ? 'Yuklanmoqda…' : _groupTrials.error ? escapeHtml(_groupTrials.error) : "Hali lid biriktirilmagan."}</div>`;
-    return `<div style="display:flex;flex-direction:column;gap:14px"><div style="display:flex;gap:12px">${stat('Yozilganlar', `${list.length} / ${target}`)}${stat('2+6', n26)}${stat('Naqd', nNaqd)}${stat('Ochilishgacha', left)}</div>${meta}<section style="${C};padding:6px 0">${hd}${rows || empty}</section></div>`;
+    const lockBar = group.enrollLocked || canEnrollLock() ? `<div style="${C};padding:12px 16px;display:flex;align-items:center;gap:12px;${group.enrollLocked ? 'background:#FEE2E2;border-color:#FCA5A5' : ''}"><span style="flex:1;font-size:14px;font-weight:700;color:${group.enrollLocked ? '#B91C1C' : '#16233B'}">${group.enrollLocked ? "🔒 Bu guruhga hozir o'quvchi qabul qilinmayapti — yetarli o'quvchi bor" : 'Qabul ochiq'}</span>${canEnrollLock() ? `<button type="button" data-grp-action="enroll-lock" data-gid="${escapeHtml(group.id)}" data-on="${group.enrollLocked ? 1 : ''}" style="height:36px;padding:0 14px;border-radius:12px;border:0;background:${group.enrollLocked ? '#fff' : '#16233B'};color:${group.enrollLocked ? '#B91C1C' : '#fff'};font:700 13px inherit;cursor:pointer">${group.enrollLocked ? '🔓 Qabulni ochish' : '🔒 Qulflash'}</button>` : ''}</div>` : '';
+    return `<div style="display:flex;flex-direction:column;gap:14px">${lockBar}<div style="display:flex;gap:12px">${stat('Yozilganlar', `${list.length} / ${target}`)}${stat('2+6', n26)}${stat('Naqd', nNaqd)}${stat('Ochilishgacha', left)}</div>${meta}<section style="${C};padding:6px 0">${hd}${rows || empty}</section></div>`;
 }
 
 async function startOpeningGroup() {
@@ -40139,11 +40142,29 @@ async function startOpeningGroup() {
     return openStudyGroupProfile(group.id, { keepTab: true });
 }
 
+// 2026-12-20 (Abdulloh): ochilayotgan guruhga qulf — admin/boshqaruvchi qo'yadi, sotuvchi ro'yxatni ko'radi lekin yoza olmaydi
+function canEnrollLock() { return ['admin', 'boshqaruvchi', 'boshliq'].includes(getCurrentUser()?.role); }
+function grpLockHtml(g, showToggle) {
+    const pill = g.enrollLocked ? '<span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:7px;background:#FEE2E2;color:#B91C1C;font-size:11.5px;font-weight:700">🔒 Qabul yopiq</span>' : '';
+    const btn = showToggle && canEnrollLock() ? `<button type="button" data-grp-action="enroll-lock" data-gid="${escapeHtml(g.id)}" data-on="${g.enrollLocked ? 1 : ''}" style="margin-left:6px;height:26px;padding:0 9px;border-radius:8px;border:1px solid ${g.enrollLocked ? '#B91C1C' : 'rgba(22,35,59,.15)'};background:${g.enrollLocked ? '#FEE2E2' : '#fff'};color:${g.enrollLocked ? '#B91C1C' : '#16233B'};font:700 11.5px inherit;cursor:pointer">${g.enrollLocked ? '🔓 Ochish' : '🔒 Qulflash'}</button>` : '';
+    return pill + btn;
+}
+async function toggleEnrollLock(el) {
+    el.disabled = true;
+    try {
+        const r = await apiFetch(`/api/groups/${encodeURIComponent(el.dataset.gid)}/enroll-lock`, { method: 'POST', body: JSON.stringify({ locked: !el.dataset.on }) });
+        if (r.group) upsertGroupInCache(r.group);
+        showMiniToast(r.group?.enrollLocked ? 'Guruh qulflandi — yangi o‘quvchi yozilmaydi' : 'Qabul ochildi', 2500);
+        if (_groupsView.detail?.group?.id === el.dataset.gid) return openStudyGroupProfile(el.dataset.gid, { keepTab: true });
+        paintGroups();
+    } catch (e) { showMiniToast(e.message || 'Saqlanmadi', 4000); el.disabled = false; }
+}
+
 function openOpeningRowMenu(el) {
     const sid = el.dataset.sid;
     // 2026-12-18: sotuv menejeri o'zi olib kelgan o'quvchiga davomat qiladi, keyin natija so'raladi
     const g = _groupsView.detail?.group; const m = (_groupsView.detail?.members || []).find(x => x.studentId === sid);
-    const mine = currentUser?.role === 'sales_manager' && m && currentUser.linkedManagerId && m.managerId === currentUser.linkedManagerId;
+    const cu = getCurrentUser(); const mine = cu?.role === 'sales_manager' && m && cu.linkedManagerId && m.managerId === cu.linkedManagerId;
     const items = [...(mine ? [['came', '✓ Darsga keldi'], ['nocame', '✕ Darsga kelmadi']] : []), ['profile', 'Profilni ochish']];
     openGroupPopover(el, items).then(async k => {
         if (k === 'profile' && typeof openStudentDetail === 'function') return openStudentDetail(sid);

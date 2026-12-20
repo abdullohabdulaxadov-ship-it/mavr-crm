@@ -33,7 +33,8 @@ export function richCard(g, { on = false, cur = false } = {}) {
   const av = avaSrc(g.teacherAvatar);
   const ms = g.members || [];
   return `<div style="border-radius:18px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;${cur ? 'opacity:.5;' : ''}${on ? 'border:2px solid #27519F;background:#EEF3FC' : 'border:1px solid rgba(22,35,59,.08);background:#fff'};box-shadow:0 4px 14px rgba(22,35,59,.05)">
-    <button type="button" ${cur ? 'disabled' : `data-g="${esc(g.id)}"`} style="display:flex;flex-direction:column;gap:8px;border:0;background:none;padding:0;text-align:left;font-family:inherit;color:#16233B;width:100%">
+    ${g.locked ? `<div style="display:flex;align-items:center;gap:6px;padding:7px 10px;border-radius:11px;background:#FEE2E2;color:#B91C1C;font-size:12px;font-weight:700">🔒 Bu guruhga hozir o'quvchi qabul qilinmayapti — yetarli o'quvchi bor</div>` : ''}
+    <button type="button" ${cur || g.locked ? 'disabled' : `data-g="${esc(g.id)}"`} style="display:flex;flex-direction:column;gap:8px;border:0;background:none;padding:0;text-align:left;font-family:inherit;color:#16233B;width:100%;${g.locked ? 'opacity:.55' : ''}">
       <span style="display:flex;align-items:center;gap:8px;width:100%"><span style="width:20px;height:20px;border-radius:50%;box-sizing:border-box;flex-shrink:0;border:${on ? '6px solid #27519F' : '2px solid #C7D3EA'}"></span><b style="font-size:16px">${esc(g.name)}</b>${g.level ? `<span style="font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:8px;color:#5B21B6;background:#EDE9FE">${esc(g.level)}</span>` : ''}${cur ? '<span style="font-size:10px;font-weight:800;color:#4A5873">HOZIRGI</span>' : ''}<span style="flex:1"></span><span style="font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:9px;${full ? 'color:#B42318;background:#FDE8E7' : up ? 'color:#B54708;background:#FEF0C7' : 'color:#15803D;background:#DCF5E5'}">${g.count}${g.capacity ? '/' + g.capacity : ''}</span></span>
       <span style="display:flex;gap:6px;flex-wrap:wrap;padding-left:28px">${tag(daysTxt(g))}${g.timeStart ? tag(`${g.timeStart}–${g.timeEnd}`) : ''}${g.room ? tag(g.room) : ''}</span>
       <span style="display:flex;align-items:center;gap:8px;padding-left:28px;width:100%;box-sizing:border-box">${av ? `<img src="${esc(av)}" alt="" style="width:24px;height:24px;border-radius:50%;object-fit:cover">` : ''}<span style="font-size:12.5px;font-weight:600">${esc(g.teacher || 'Ustoz belgilanmagan')}</span><span style="flex:1"></span><span style="font-size:11.5px;color:#4A5873">${stat}</span></span></button>
@@ -92,7 +93,7 @@ async function pickerSheet(l, { title, sub, curId = '', okLabel, extraFoot = () 
       const dy = s.querySelector('[data-dy]'); if (dy) dy.onchange = () => { st.days = dy.value; paint(false); };
       const lv = s.querySelector('[data-lv]'); if (lv) lv.onchange = () => { st.lvl = lv.value; paint(false); };
       s.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { st.gid = b.dataset.g; paint(); });
-      s.querySelectorAll('[data-mem]').forEach(b => b.onclick = () => { const g = all.find(x => x.id === b.dataset.mem); if (g) membersOverlay(g, g.id === curId ? null : () => { st.gid = g.id; paint(); }); });
+      s.querySelectorAll('[data-mem]').forEach(b => b.onclick = () => { const g = all.find(x => x.id === b.dataset.mem); if (g) membersOverlay(g, g.id === curId || g.locked ? null : () => { st.gid = g.id; paint(); }); });
       bindExtra(s, st);
       s.querySelector('[data-ok]').onclick = async ev => {
         if (!st.gid) return toast('Guruhni tanlang', true);

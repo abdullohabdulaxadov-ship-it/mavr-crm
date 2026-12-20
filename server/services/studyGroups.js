@@ -927,6 +927,17 @@ async function setLessonDateOverrides(groupId, month, dates, actor, { client = n
     return client ? run(client) : tx(run);
 }
 
+async function setEnrollLock(id, locked, actor) {
+    return tx(async client => {
+        const row = await lockGroup(client, id);
+        const data = { ...(row.data || {}) };
+        if (locked) data.enrollLocked = { by: actor, at: new Date().toISOString() }; else delete data.enrollLocked;
+        const { rows: [saved] } = await client.query('UPDATE study_groups SET data = $2, updated_at = now() WHERE id = $1 RETURNING *', [id, JSON.stringify(data)]);
+        await logEvent(client, { groupId: id, kind: locked ? 'enroll-locked' : 'enroll-unlocked', text: locked ? "Qabul yopildi (qulf)" : 'Qabul ochildi', actor });
+        return rowToGroup(saved);
+    });
+}
+
 // 2026-12-13: guruh o'chirilmaydi — avval arxivga o'tadi; arxivdagini butunlay o'chirish faqat boshqaruvchi va rahbar
 async function deleteGroup(id, actor, user = null) {
     const cur = await tx(async client => rowToGroup(await lockGroup(client, id)));
@@ -3080,7 +3091,7 @@ module.exports = { getSettings, repriceMember, rowToGroup, groupStatus,
     dailySummary,
     accrueCharges, rowToMember,
     getBalances, getMemberLedger, recordPayment, voidEntry, voidEntryInTx, setDiscount, removeDiscount,
-    ATTENDANCE_STATUSES, ATTENDANCE_MISSED, RISK_WINDOW_DAYS, RISK_THRESHOLD, MARK_ROLES,
+    setEnrollLock, ATTENDANCE_STATUSES, ATTENDANCE_MISSED, RISK_WINDOW_DAYS, RISK_THRESHOLD, MARK_ROLES,
     dateWeekday, shiftDate, monthBounds, lessonDates, isFrozenOn, isTrialOn, trialMember, memberCoversDate, checkLessonDate,
     normalizeScheduleHistory, scheduleHistoryOf, scheduleOn, daysOn, isLessonWeekday, isLessonDate, scheduleChange, setScheduleHistory, weekdaysText, scheduleLockedUntil, canBackdateSchedule, firstScheduleDiff, lessonDateOverride, setLessonDateOverrides,
     getAttendance, markAttendance, markAllPresent, getAlerts,
