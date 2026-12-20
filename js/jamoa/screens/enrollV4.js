@@ -6,6 +6,7 @@ import { api, esc, toast, sheet, iso, store } from '../core.js';
 import { groupsList, daysLabel, staffName } from './teach.js';
 
 const CAT = [['2+6', '2+6'], ['kk', 'Kelajak kasblari'], ['naqd', 'Naqd']];
+const tdy = () => { const t = new Date(Date.now() + 5 * 3600e3 + 864e5); return t.toISOString().slice(0, 10); };
 const refresh = () => dispatchEvent(new HashChangeEvent('hashchange'));
 const dm = d => { if (!d) return ''; const [y, m, dd] = String(d).split('-'); return `${Number(dd)}-${['', 'yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'][Number(m)]}`; };
 const chipS = on => `flex:1;min-height:40px;padding:6px 4px;border-radius:12px;font:700 13px Inter,system-ui,sans-serif;border:${on ? '0' : '1px solid #C7D3EA'};background:${on ? '#16233B' : '#fff'};color:${on ? '#fff' : '#16233B'}`;
@@ -82,7 +83,7 @@ async function pickerSheet(l, { title, sub, curId = '', okLabel, extraFoot = () 
   const mid = () => list().map(g => richCard(g, { on: st.gid === g.id, cur: g.id === curId })).join('') || `<div style="font-size:13px;color:#4A5873;padding:24px 0;text-align:center">Mos guruh yo'q — filtrni o'zgartiring</div>`;
   const body = () => `<div style="flex:none;display:flex;flex-direction:column;gap:10px;padding-bottom:10px">${top()}</div>
     <div data-mid style="flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:8px;margin:0 -16px;padding:2px 16px 10px">${mid()}</div>
-    <div style="flex:none;display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid rgba(22,35,59,.08)"><div style="display:flex;align-items:center;gap:8px;font-size:12.5px">${extraFoot()}<span style="flex:1"></span>${st.gid ? `<span style="color:#4A5873">Tanlandi: <b style="color:#16233B">${esc(all.find(g => g.id === st.gid)?.name || '')}</b></span>` : ''}</div>${foot(okLabel)}</div>`;
+    <div style="flex:none;display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid rgba(22,35,59,.08)"><div style="display:flex;align-items:center;gap:8px;font-size:12.5px">${extraFoot(st, all)}<span style="flex:1"></span>${st.gid ? `<span style="color:#4A5873">Tanlandi: <b style="color:#16233B">${esc(all.find(g => g.id === st.gid)?.name || '')}</b></span>` : ''}</div>${foot(okLabel)}</div>`;
   sheet(body(), { onMount: (s, close) => {
     s.classList.add('cs');
     s.style.cssText += ';height:88vh;max-height:88vh;overflow:hidden;display:flex;flex-direction:column;gap:0';
@@ -130,11 +131,12 @@ export async function enrollSheet(l) {
         if (!st.cat) return toast('Toifani tanlang', true);
         if (st.cat !== 'naqd' && st.reg === null) return toast("Ro'yxatdan o'tganini belgilang", true);
         close();
+        let sd = tdy();
         pickerSheet(l, { title: 'Guruh tanlash', sub: `${l.name || ''} · ${({ '2+6': '2+6', kk: 'Kelajak kasblari', naqd: 'Naqd' })[st.cat]} · 2-qadam / 2`, okLabel: 'Darsga yozish',
-          extraFoot: () => `<button type="button" data-back1 style="border:0;background:none;padding:0;font:700 13px Inter,system-ui,sans-serif;color:#27519F">← Toifa</button>`,
-          bindExtra: (s2) => { const b = s2.querySelector('[data-back1]'); if (b) b.onclick = () => enrollSheet({ ...l, twoSixCategory: st.cat === '2+6' ? '2+6' : l.twoSixCategory }); },
+          extraFoot: (pst, pall) => { const g = (pall || []).find(x => x.id === pst?.gid); return `<button type="button" data-back1 style="border:0;background:none;padding:0;cursor:pointer;font:700 13px Inter,system-ui,sans-serif;color:#27519F">← Toifa</button>${g && g.status === 'active' ? `<label style="display:flex;align-items:center;gap:8px;margin-left:10px;background:#FFF7E6;border:1.5px solid #F5B94A;border-radius:11px;padding:5px 10px;font-size:13px;font-weight:600;color:#8A5A00">Qaysi sanadan keladi?<input type="date" data-sd value="${sd}" min="${tdy()}" style="border:0;background:transparent;font:700 13px Inter,system-ui,sans-serif;color:#16233B"></label>` : ''}`; },
+          bindExtra: (s2) => { const di = s2.querySelector('[data-sd]'); if (di) di.onchange = () => { sd = di.value; }; const b = s2.querySelector('[data-back1]'); if (b) b.onclick = () => enrollSheet({ ...l, twoSixCategory: st.cat === '2+6' ? '2+6' : l.twoSixCategory }); },
           onOk: async (ps, close2) => {
-            const r = await api('/api/students/enroll', { method: 'POST', body: { leadId: l.id, groupId: ps.gid, category: st.cat, registered: !!st.reg, registeredAt: st.reg ? st.regAt : undefined, sms: st.sms, expectedLeadUpdatedAt: l.updatedAt } });
+            const r = await api('/api/students/enroll', { method: 'POST', body: { leadId: l.id, groupId: ps.gid, startDate: sd, category: st.cat, registered: !!st.reg, registeredAt: st.reg ? st.regAt : undefined, sms: st.sms, expectedLeadUpdatedAt: l.updatedAt } });
             close2(); toast(`${r.groupName}: darsga yozildi · guruhda ${r.count} kishi${r.appLogin?.login ? ' · login ' + r.appLogin.login : ''}`); refresh();
           } });
       };
