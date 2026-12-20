@@ -4,7 +4,7 @@ import { route, store, api, esc, fmt, loadState } from '../core.js';
 import { svg, avatar } from '../ui.js';
 import { groupsList, daysLabel, staffName, courseOf } from './teach.js';
 import { FLAG } from './leadsV3.js';
-import { statusPill, outcomeSheet } from './enrollV4.js';
+import { statusPill, outcomeSheet, transferSheet } from './enrollV4.js';
 import { myManagerId } from './sales.js';
 
 export const CSS = `<style>
@@ -187,6 +187,29 @@ route('/ak/g/:id', async ({ id, q }) => {
       const done = async fn => { try { await fn(); close(); location.hash = location.hash.replace(/&?_r=\d+/, '') + (location.hash.includes('?') ? '&' : '?') + '_r=' + Date.now(); } catch (e) { alert(e.message || 'Saqlanmadi'); } };
       ov.querySelectorAll('[data-k]').forEach(x => x.onclick = () => {
         const k = x.dataset.k;
+        if (k === 'absent' && SALES) {
+          const mm = mem.find(x => x.studentId === sid);
+          const opt = (kk, t, sub, ic) => `<button type="button" data-ab="${kk}" style="display:flex;align-items:center;gap:12px;width:100%;padding:12px 8px;border:0;border-top:1px solid rgba(22,35,59,.07);background:transparent;text-align:left;font:inherit"><span style="width:44px;height:36px;border-radius:10px;background:#F1F4FA;display:flex;align-items:center;justify-content:center;font-size:18px">${ic}</span><span><b style="font-size:15px;color:#16233B">${t}</b><div style="font-size:12px;color:#6B7A95">${sub}</div></span></button>`;
+          ov.querySelector('[data-l]').innerHTML = `<div style="padding:2px 6px 8px;font-size:12px;color:#6B7A95">Kelmadi — nima bo'ldi?</div>${opt('next', 'Keyingi darsga keladi', 'davomatga «kelmadi», izohga yoziladi', '📅')}${opt('move', "Guruhini o'zgartirish", "boshqa guruhni tanlab o'tkazasiz", '↪')}${opt('drop', "O'qimaydigan bo'ldi", "guruhdan chiqadi, lid «Muvaffaqiyatsiz sotuv»ga o'tadi", '✕')}`;
+          const reload = () => { location.hash = location.hash.replace(/&?_r=\d+/, '') + (location.hash.includes('?') ? '&' : '?') + '_r=' + Date.now(); };
+          const dmx = x => `${Number(x.slice(8))}-${MON[Number(x.slice(5, 7)) - 1].toLowerCase()}`;
+          ov.querySelectorAll('[data-ab]').forEach(z => z.onclick = async () => {
+            const a = z.dataset.ab;
+            try {
+              if (a === 'drop') {
+                ov.querySelector('[data-l]').innerHTML = `<div style="padding:6px 6px 10px;display:flex;flex-direction:column;gap:10px"><b style="font-size:16px;color:#16233B">O'quvchi guruhdan chiqarilishini tasdiqlaysizmi?</b><div style="font-size:13.5px;line-height:1.5;color:#33415C">${esc(mm?.name || '')} «vaqtinchalik o'quvchi» holatidan chiqadi va lid <b>«Muvaffaqiyatsiz sotuv»</b>ga o'tadi. U guruh ro'yxatidan chiqadi, lid izohiga ${esc(dmx(d))} darsiga kelmagani yoziladi. Rozimisiz?</div><div style="display:flex;gap:8px"><button type="button" data-no style="flex:1;height:46px;border:0;border-radius:13px;background:rgba(22,35,59,.06);font:600 14px inherit">Yo'q</button><button type="button" data-yes style="flex:1;height:46px;border:0;border-radius:13px;background:#B91C1C;color:#fff;font:700 14px inherit">Ha, roziman</button></div></div>`;
+                ov.querySelector('[data-no]').onclick = close;
+                ov.querySelector('[data-yes]').onclick = async ev => { ev.currentTarget.disabled = true; try { await put(sid, d, 'absent'); await api('/api/students/enroll/drop', { method: 'POST', body: { leadId: mm?.leadId, date: d } }); close(); reload(); } catch (e) { alert(e.message || 'Saqlanmadi'); ev.currentTarget.disabled = false; } };
+                return;
+              }
+              await put(sid, d, 'absent');
+              const r = mm?.leadId ? await api('/api/leads/item/' + encodeURIComponent(mm.leadId)).catch(() => null) : null; const l = r ? (r.lead || r) : null;
+              if (a === 'next') { if (l) await api(`/api/leads/${encodeURIComponent(l.id)}`, { method: 'PATCH', body: { language: l.language, lead: { ...l, comments: [...(l.comments || []), { id: 'c' + Date.now(), type: 'comment', text: `${dmx(d)} darsiga kelmadi — keyingi darsga keladi`, author: store.user?.name || '', createdAt: new Date().toISOString() }] } } }).catch(() => {}); close(); return reload(); }
+              if (a === 'move') { close(); if (l) return transferSheet(l); return reload(); }
+            } catch (e) { alert(e.message || 'Saqlanmadi'); }
+          });
+          return;
+        }
         if (k === 'absent') { ov.querySelector('[data-l]').innerHTML = `<div style="padding:2px 6px 8px;font-size:12px;color:#6B7A95">Kelmaganlik sababi</div>${[['excused', 'Kasal', CELL.e], ['excused', 'Oilaviy', CELL.e], ['absent', 'Sababsiz', CELL.x]].map(([s2, l, cl]) => `<button type="button" data-s="${s2}" style="display:flex;align-items:center;gap:12px;width:100%;padding:11px 8px;border:0;border-top:1px solid rgba(22,35,59,.07);background:transparent;text-align:left;font:inherit">${cl.replace('width:30px;height:28px', 'width:44px;height:32px')}<b style="font-size:14px;color:#16233B">${l}</b></button>`).join('')}`; ov.querySelectorAll('[data-s]').forEach(z => z.onclick = () => { if (SALES) { const mm = mem.find(x => x.studentId === sid); return (async () => { try { await put(sid, d, z.dataset.s); close(); outcomeSheet(mm?.leadId, false, () => { location.hash = location.hash.replace(/&?_r=\d+/, '') + (location.hash.includes('?') ? '&' : '?') + '_r=' + Date.now(); }); } catch (e) { alert(e.message || 'Saqlanmadi'); } })(); } return done(() => put(sid, d, z.dataset.s)); }); return; }
         if (k === 'activate') { const mm = mem.find(x => x.studentId === sid); return done(() => api(`/api/students/enroll/activate-member/${encodeURIComponent(mm.id)}`, { method: 'POST', body: {} })); }
         if (k === 'none') return done(() => put(sid, d, ''));
