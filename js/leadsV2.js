@@ -305,6 +305,7 @@
         korean: ['Koreys', '#BE185D', 'rgba(219,39,119,0.10)'], pmt: ['PMT', '#047857', 'rgba(5,150,105,0.11)'],
         russian: ['Rus', '#B91C1C', 'rgba(220,38,38,0.09)'],
     };
+    const fmtLaterD = d => { const M = ['', 'yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr']; return `${Number(d.slice(8))}-${M[Number(d.slice(5, 7))]}`; };
     function card(it) {
         const meta = fmtPhone(it.phone) || it.source || '—'; // maktab — faqat lid kartasi ichida (doskada emas)
         const type = TYPE_LABEL[it.leadType] || (/target|reklama/i.test(it.source || '') ? 'Target' : 'Organik');
@@ -316,10 +317,11 @@
         const SHORT_DIR = { '2+6 loyihasi': '2+6', "Naqd to'lovchi": 'Naqd', 'Kelajak kasblari': 'Kasblar' };
         const prog = SHORT_DIR[it.direction] || it.direction || it.program;
         const chips = `<span style="${CHIP_BLUE}">${esc(type)}</span>${courseChip}${prog ? `<span style="${CHIP_GREY};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:96px" title="${esc(prog)}">${esc(prog)}</span>` : ''}${ST.CANCEL_STATUSES.includes(it.status) && it.cancelReason ? `<span style="${CHIP_RED}">${esc(it.cancelReason)}</span>` : ''}`;
+        const laterChip = it.laterStart ? `<div style="font-size:12px;font-weight:700;color:#6D28D9;background:#F5F3FF;border-radius:8px;padding:3px 8px;align-self:flex-start">📅 ${esc(fmtLaterD(it.laterStart))}dan boshlaydi</div>` : '';
         const picked = SEL.has(String(it.id));
         return `<article class="g v2-lcard${picked ? ' picked' : ''}" tabindex="0" draggable="${canStage()}" data-lead="${esc(it.id)}" aria-label="${esc(it.name || 'Lid')}">${canBulk() ? `<button type="button" class="v2-ck${picked ? ' on' : ''}" data-ck aria-label="Belgilash" aria-pressed="${picked}"></button>` : ''}
 <div style="display: flex; align-items: center; gap: 8px"><span style="font-weight: 700; font-size: 13.5px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">${esc(it.name || '—')}</span>${mgrAvatar(it.managerId)}</div>
-<span style="font-size: 12.5px; color: #33415C">${esc(meta)}</span>
+<span style="font-size: 12.5px; color: #33415C">${esc(meta)}</span>${laterChip}
 <div style="display: flex; align-items: center; gap: 6px; min-width: 0">${chips}<span style="margin-left: auto; display: flex; align-items: center; gap: 4px; font-size: 12px; color: #4A5873; white-space: nowrap">${ICON.clock}${esc(cardTime(it.createdAt))}</span></div></article>`;
     }
     function column(col) {
@@ -371,6 +373,9 @@
             { key: 'dkut', status: 'sinov-darsida', pred: it => !it.enrollAtt, cnt: c => c.count - (c.attYes || 0) - (c.attNo || 0), title: 'Dars hali boshlanmagan / belgilanmagan', btn: '🎓 Darsga yozildi', icon: ICO.ok, cls: 'ok' }] },
         { id: 'qarorda', label: 'Qarorda', ask: 'qarorda', parts: [
             { key: 'oyl', status: 'qaror-jarayonida', title: "O'ylayotganlar", btn: "🤔 O'ylab ko'ryapti", icon: '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/></svg>', cls: 'wait' },] },
+        // 2026-12-21: «Keyin o'qimoqchi» — 15+ kundan keyin boshlamoqchi (sana va sabab bilan)
+        { id: 'keyin', label: "Keyin o'qimoqchi", ask: "keyin o'qimoqchi", parts: [
+            { key: 'keyin', status: 'keyin-oqimoqchi', title: "Keyin o'qimoqchi", btn: "📅 Keyin o'qimoqchi", icon: '', cls: 'wait' }] },
     ];
     S.sub = S.sub || {};
     const partStatuses = p => [p.status, ...(p.also || [])];
@@ -433,6 +438,28 @@
         if (!S.reasons) S.reasons = (await api('/api/leads/cancel-reasons')).reasons || [];
         return S.reasons;
     }
+    // «Keyin o'qimoqchi»: qachondan (kamida 15 kun keyin) va sabab (variant yoki «Boshqa» + izoh)
+    function askLater(it) {
+        const minD = new Date(Date.now() + 5 * 3600e3 + (ST.LATER_MIN_DAYS || 15) * 864e5).toISOString().slice(0, 10);
+        const R = ST.LATER_REASONS || [];
+        return new Promise(resolve => {
+            window.openModal(`${esc(it.name || 'Lid')} — keyin o'qimoqchi`,
+                `<div class="form-group"><label for="v2LtD">Qachondan boshlamoqchi? (kamida ${ST.LATER_MIN_DAYS || 15} kundan keyin)</label><input type="date" id="v2LtD" class="form-control" min="${minD}" value="${minD}"></div>
+                <div class="form-group"><label>Nima uchun keyin?</label><div style="display:flex;flex-direction:column;gap:6px">${[...R, 'Boshqa'].map((r, i) => `<label style="display:flex;gap:8px;align-items:center;font-size:14px;cursor:pointer"><input type="radio" name="v2LtR" value="${esc(r)}"${i === 0 ? '' : ''}> ${esc(r)}</label>`).join('')}</div></div>
+                <div class="form-group" id="v2LtOW" style="display:none"><label for="v2LtO">Izoh (boshqa sabab)</label><textarea id="v2LtO" class="form-control" rows="2" placeholder="Sababni yozing"></textarea></div><div id="v2LtErr" style="color:#B42318;font-size:13px"></div>`,
+                '<button type="button" class="btn-ghost" id="v2LtNo">Bekor qilish</button><button type="button" class="btn-primary-sm" id="v2LtOk">Saqlash</button>');
+            document.querySelectorAll('[name="v2LtR"]').forEach(r => r.onchange = () => { document.getElementById('v2LtOW').style.display = r.value === 'Boshqa' && r.checked ? '' : 'none'; });
+            document.getElementById('v2LtNo').onclick = () => { window.closeModal(); resolve(null); };
+            document.getElementById('v2LtOk').onclick = () => {
+                const d = document.getElementById('v2LtD').value; const r = document.querySelector('[name="v2LtR"]:checked')?.value || '';
+                const o = document.getElementById('v2LtO').value.trim(); const err = document.getElementById('v2LtErr');
+                if (!d || d < minD) { err.textContent = `Sana kamida ${minD} bo'lishi kerak`; return; }
+                if (!r) { err.textContent = 'Sababni tanlang'; return; }
+                if (r === 'Boshqa' && !o) { err.textContent = 'Boshqa sababni yozing'; return; }
+                window.closeModal(); resolve({ laterDate: d, laterReason: r === 'Boshqa' ? `Boshqa: ${o}` : r });
+            };
+        });
+    }
     async function askReason() {
         const reasons = await getReasons();
         return new Promise(resolve => {
@@ -474,6 +501,12 @@
             if (!full) { window.showMiniToast?.("Lid ma'lumoti yuklanmadi — sahifani yangilang"); return; }
             const done = async () => { await refresh(); };
             return toStatus === 'sinov-darsida' ? window.MavrEnroll.open(full, done) : window.MavrEnroll.activate(full, done);
+        }
+        if (toStatus === 'keyin-oqimoqchi') {
+            const v = await askLater(it); if (!v) return;
+            try { await api(`/api/leads/${encodeURIComponent(id)}/status`, { method: 'POST', body: JSON.stringify({ status: toStatus, ...v }) }); window.showMiniToast?.("Bosqich: Keyin o'qimoqchi"); }
+            catch (e) { window.showMiniToast?.(e.message || 'Saqlanmadi'); }
+            return refresh();
         }
         if (from === toStatus) return;
         if (toStatus === ST.OTHER_COLUMN) { window.showMiniToast?.("«Boshqa» ustuniga ko'chirib bo'lmaydi — bosqichni tanlang"); return; }

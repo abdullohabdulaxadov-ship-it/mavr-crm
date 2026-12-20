@@ -40,9 +40,9 @@ test('bosqich → saqlash statusi va Bekor sababi', () => {
 test('Kanban ustunlari — eski CRM bosqichlari (har kurs o\'z tartibida), noma\'lum status «Boshqa»da', () => {
     const ids = c => STAGES.statusColumns(c).map(x => x.id);
     assert.deepEqual(ids('english'), ['yangi-lidlar', 'boglanishga-urinilmoqda', 'malumot-berildi', 'level-testga-yozildi', 'kelmadi', 'test-topshirdi',
-        'yonalish-tanlandi', 'sinov-darsida', 'qaror-jarayonida', 'tolov-jarayonida', 'tolov-yopildi', 'muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar', 'boshqa']);
+        'yonalish-tanlandi', 'sinov-darsida', 'qaror-jarayonida', 'keyin-oqimoqchi', 'tolov-jarayonida', 'tolov-yopildi', 'muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar', 'boshqa']);
     assert.deepEqual(ids('pmt'), ['yangi-lidlar', 'boglanishga-urinilmoqda', 'boglanildi', 'testga-yozildi', 'testga-kelmadi', 'test-topshirdi',
-        'sinov-darsida', 'qaror-jarayonida', 'tolov-kutilyapti', 'tolov-jarayonida', 'tolov-yopildi', 'muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar', 'boshqa']);
+        'sinov-darsida', 'qaror-jarayonida', 'keyin-oqimoqchi', 'tolov-kutilyapti', 'tolov-jarayonida', 'tolov-yopildi', 'muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar', 'boshqa']);
     assert.deepEqual(ids('russian'), ids('english'));
     // Hammasi: barcha statuslar
     for (const id of [...ids('english'), ...ids('pmt')]) assert.ok(ids('').includes(id), id);

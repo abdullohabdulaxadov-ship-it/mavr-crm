@@ -417,6 +417,18 @@ router.post('/:id/status', authRequired, clientVersionRequired, leadMutationRequ
     // To'lovi yopilgan lid orqa bosqichga (yoki bekor) bu yo'l bilan qaytarilmaydi — to'lov/qaytarish oqimi orqali
     if (existing.status === 'tolov-yopildi' && status !== existing.status) throw httpError(409, "To'lov yopilgan — lid bosqichi bu yerdan o'zgarmaydi", 'PAYMENT_CLOSED');
     const patch = { updatedAt: req.body?.updatedAt || existing.updatedAt, status };
+    if (status === LEAD_STAGES_V2.LATER_STATUS) {
+        const d = String(req.body?.laterDate || '');
+        const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tashkent' }).format(new Date());
+        const minD = new Date(Date.parse(`${today}T00:00:00Z`) + LEAD_STAGES_V2.LATER_MIN_DAYS * 864e5).toISOString().slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw httpError(400, 'Qachondan boshlamoqchi — sanani kiriting', 'LATER_DATE');
+        if (d < minD) throw httpError(400, `Sana kamida ${LEAD_STAGES_V2.LATER_MIN_DAYS} kundan keyin bo'lishi kerak (${minD} dan) — yaqinroq bo'lsa «Qarorda»ga qo'ying`, 'LATER_DATE');
+        const reason = String(req.body?.laterReason || '').trim().slice(0, 300);
+        if (!reason) throw httpError(400, 'Sababni tanlang yoki yozing', 'LATER_REASON');
+        patch.laterStart = d; patch.laterReason = reason;
+        patch.comments = [...(existing.comments || []), { id: 'c' + Date.now(), type: 'later', text: `Keyin o'qimoqchi: ${d} dan boshlaydi. Sabab: ${reason}`, reason, laterStart: d,
+            author: req.user?.name || '', createdAt: new Date().toISOString() }];
+    }
     if (LEAD_STAGES_V2.CANCEL_STATUSES.includes(status)) {
         let reason = String(req.body?.reason || '').trim();
         if (!reason && status === 'sifatsiz-lidlar') reason = LEAD_STAGES_V2.QUALITY_REASON;
