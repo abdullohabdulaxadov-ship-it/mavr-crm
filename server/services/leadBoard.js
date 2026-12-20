@@ -238,6 +238,7 @@ function slimRow(r) {
         // Jamoa App v3: eng yaqin ochiq eslatma (izohdagi reminderAt) va bosqichga o'tgan vaqt
         reminderAt: (Array.isArray(comments) ? comments : []).filter(c => c && c.reminderAt && !c.done && !c.reminderDone).map(c => c.reminderAt).sort().pop() || '',
         statusChangedAt: r.status_changed_at || '',
+        ...(r.later_start && r.status === 'keyin-oqimoqchi' ? { laterStart: r.later_start } : {}),
         ...(r.enroll_group ? { enrollGroup: r.enroll_group, enrollAtt: r.enroll_att || '' } : {}),
     };
 }
@@ -260,7 +261,7 @@ async function board(pool, user, query = {}) {
                    COALESCE(CASE WHEN extra_data->'pmtInfo'->>'institutionType' = 'none' THEN 'Maktabda o''qimaydi · ' || COALESCE(extra_data->'pmtInfo'->>'school', '') END,
                             NULLIF(extra_data->'pmtInfo'->>'schoolName', ''), NULLIF(extra_data->'schoolInfo'->>'name', ''),
                             NULLIF(extra_data->'pmtInfo'->>'school', ''), NULLIF(extra_data->>'school', '')) AS school_name,
-                   NULLIF(extra_data->>'program', '') AS program, NULLIF(extra_data->>'twoSixStatus', '') AS two_six, NULLIF(extra_data->'englishDirection'->>'direction', '') AS direction, NULLIF(extra_data->'paymentSurvey'->>'paidAmount', '') AS paid_amount,
+                   NULLIF(extra_data->>'program', '') AS program, NULLIF(extra_data->>'laterStart', '') AS later_start, NULLIF(extra_data->>'twoSixStatus', '') AS two_six, NULLIF(extra_data->'englishDirection'->>'direction', '') AS direction, NULLIF(extra_data->'paymentSurvey'->>'paidAmount', '') AS paid_amount,
                    ROW_NUMBER() OVER (PARTITION BY stage ORDER BY created_at DESC, id) AS rn
             FROM leads WHERE ${whereSql} AND stage = ANY($${n + 1})
         ) t WHERE rn > $${n + 2} AND rn <= $${n + 3} ORDER BY stage, rn`, pageParams);
@@ -318,7 +319,7 @@ async function statusBoard(pool, user, query = {}) {
                    COALESCE(CASE WHEN extra_data->'pmtInfo'->>'institutionType' = 'none' THEN 'Maktabda o''qimaydi · ' || COALESCE(extra_data->'pmtInfo'->>'school', '') END,
                             NULLIF(extra_data->'pmtInfo'->>'schoolName', ''), NULLIF(extra_data->'schoolInfo'->>'name', ''),
                             NULLIF(extra_data->'pmtInfo'->>'school', ''), NULLIF(extra_data->>'school', '')) AS school_name,
-                   NULLIF(extra_data->>'program', '') AS program, NULLIF(extra_data->>'twoSixStatus', '') AS two_six, NULLIF(extra_data->'englishDirection'->>'direction', '') AS direction, NULLIF(extra_data->'paymentSurvey'->>'paidAmount', '') AS paid_amount, NULLIF(extra_data->>'statusChangedAt', '') AS status_changed_at,
+                   NULLIF(extra_data->>'program', '') AS program, NULLIF(extra_data->>'laterStart', '') AS later_start, NULLIF(extra_data->>'twoSixStatus', '') AS two_six, NULLIF(extra_data->'englishDirection'->>'direction', '') AS direction, NULLIF(extra_data->'paymentSurvey'->>'paidAmount', '') AS paid_amount, NULLIF(extra_data->>'statusChangedAt', '') AS status_changed_at,
                    CASE WHEN status = 'sinov-darsida' THEN (SELECT a.status FROM study_attendance a WHERE a.student_id = leads.extra_data->'enroll'->>'studentId' AND a.status <> '' ORDER BY a.date DESC LIMIT 1) END AS enroll_att, NULLIF(extra_data->'enroll'->>'groupName', '') AS enroll_group,
                    ROW_NUMBER() OVER (PARTITION BY ${colSql} ORDER BY created_at DESC, id) AS rn
             FROM leads WHERE ${whereSql} AND ${colSql} = ANY($${n + 1})

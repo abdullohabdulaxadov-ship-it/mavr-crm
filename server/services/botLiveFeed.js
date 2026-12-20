@@ -21,7 +21,7 @@ const STAGE = {
     'yangi-lidlar': 'Yangi lid', 'boglanishga-urinilmoqda': 'Urinilmoqda · Telefonni olmadi', 'malumot-berildi': 'Urinilmoqda · Oldi, gaplashdik',
     boglanildi: 'Urinilmoqda · Oldi, gaplashdik', 'level-testga-yozildi': 'Tashrif · Yozildi', 'testga-yozildi': 'Tashrif · Yozildi',
     kelmadi: 'Tashrif · Kelmadi', 'testga-kelmadi': 'Tashrif · Kelmadi', 'test-topshirdi': 'Tashrif · Keldi', 'yonalish-tanlandi': "Tashrif · Keldi (yo'nalish tanlandi)",
-    'sinov-darsida': 'Darsga yozildi', 'qaror-jarayonida': "Qarorda · O'ylab ko'ryapti",
+    'sinov-darsida': 'Darsga yozildi', 'qaror-jarayonida': "Qarorda · O'ylab ko'ryapti", 'keyin-oqimoqchi': "Keyin o'qimoqchi",
     'tolov-kutilyapti': "To'lov · Qarzdor", 'tolov-jarayonida': "Faollashtirish · To'lov", 'tolov-yopildi': "To'lov · To'liq to'landi",
     'muvaffaqiyatsiz-sotuv': 'Muvaffaqiyatsiz sotuv', 'sifatsiz-lidlar': 'Sifatsiz lid',
 };

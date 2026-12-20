@@ -52,7 +52,7 @@ export function stageFlow(l, st) {
   const m = {
     'boglanishga-urinilmoqda': contactFail, 'malumot-berildi': infoProvided, 'level-testga-yozildi': levelTest, 'testga-yozildi': levelTest,
     'test-topshirdi': lang === 'pmt' ? pmtTestResult : testResult, 'testga-kelmadi': pmtNoShow, 'kelmadi': pmtNoShow,
-    'yonalish-tanlandi': direction, 'sinov-darsida': (x) => import('./enrollV4.js').then(E => E.enrollSheet(x)), 'tolov-jarayonida': (x) => import('./enrollV4.js').then(E => E.activateSheet(x)), 'qaror-jarayonida': decision, 'tolov-kutilyapti': pmtWait,
+    'yonalish-tanlandi': direction, 'sinov-darsida': (x) => import('./enrollV4.js').then(E => E.enrollSheet(x)), 'tolov-jarayonida': (x) => import('./enrollV4.js').then(E => E.activateSheet(x)), 'qaror-jarayonida': decision, 'keyin-oqimoqchi': later, 'tolov-kutilyapti': pmtWait,
     'muvaffaqiyatsiz-sotuv': failSale, 'sifatsiz-lidlar': failSale
   }[st];
   if (m) { m(l, st); return true; }
@@ -207,6 +207,27 @@ export function trialMove(l) {
   open(`${head(l, "Sinov darsini ko'chirish", cur.groupName ? `Avval: ${esc(dateLabel(cur.date))} · ${esc(cur.groupName)}` : '')}<div style="font-size:13px;font-weight:700">Avvalgi sinov darsi bilan nima yuz berdi?</div>${opts('out', TRIAL_OUT.map(x => [x, x]))}${foot('Davom etish')}`, ctx => {
     wire(ctx.s, 'out', ctx.st);
     ctx.s.querySelector('[data-ok]').onclick = () => { if (!ctx.st.out) return toast('Variantni tanlang', true); ctx.close(); trial(l, 'sinov-darsida', ctx.st.out); };
+  });
+}
+
+// «Keyin o'qimoqchi» (2026-12-21): qachondan (kamida 15 kun keyin) va sabab — server /status (laterDate, laterReason)
+function later(l) {
+  const ST = window.MAVR_LEAD_STAGES || {};
+  const R = [...(ST.LATER_REASONS || []), 'Boshqa'].map(x => [x, x]);
+  const minD = new Date(Date.now() + 5 * 3600e3 + (ST.LATER_MIN_DAYS || 15) * 864e5).toISOString().slice(0, 10);
+  open(`${head(l, "Keyin o'qimoqchi", `Kamida ${ST.LATER_MIN_DAYS || 15} kundan keyin boshlaydiganlar`)}${field('Qachondan boshlamoqchi?', `id="ld" type="date" min="${minD}" value="${minD}"`)}
+    <div style="font-size:13px;font-weight:700">Nima uchun keyin?</div>${opts('lr', R)}${area("Izoh («Boshqa» uchun majburiy)", 'id="lo" rows="2" placeholder="Sababni yozing"')}${foot()}`, ctx => {
+    const s = ctx.s; wire(s, 'lr', ctx.st);
+    s.querySelector('[data-ok]').onclick = async () => {
+      const d = s.querySelector('#ld').value; const r = ctx.st.lr; const o = s.querySelector('#lo').value.trim();
+      if (!d || d < minD) return toast(`Sana kamida ${minD} bo'lishi kerak`, true);
+      if (!r) return toast('Sababni tanlang', true);
+      if (r === 'Boshqa' && !o) return toast('«Boshqa» uchun izoh yozing', true);
+      try {
+        await api(`/api/leads/${encodeURIComponent(l.id)}/status`, { method: 'POST', body: { status: 'keyin-oqimoqchi', laterDate: d, laterReason: r === 'Boshqa' ? `Boshqa: ${o}` : (o ? `${r} — ${o}` : r) } });
+        ctx.close(); toast("«Keyin o'qimoqchi»ga o'tdi"); refresh();
+      } catch (e) { toast(e.message, true); }
+    };
   });
 }
 
