@@ -18,4 +18,8 @@ const handle = (where, fn) => async (req, res) => {
 router.get('/locked', authRequired, handle('GET /api/locks/locked', req => locks.lockedList(pool, req.user)));
 router.post('/unlock', authRequired, clientVersionRequired, handle('POST /api/locks/unlock', req => locks.unlock(pool, req.user, req.body || {})));
 
+// Sotuvchi davomat qulfi (services/attLock.js)
+router.get('/attendance-mine', authRequired, handle('GET /api/locks/attendance-mine', req => require('../services/attLock').mine(pool, req.user)));
+router.post('/attendance-snooze', authRequired, clientVersionRequired, handle('POST /api/locks/attendance-snooze', req => require('../services/attLock').snooze(pool, req.user, req.body || {})));
+
 module.exports = router;

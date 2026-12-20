@@ -15,7 +15,7 @@ const tz = require('./faceAttendance/time');
 
 const MINUTES = [5, 15, 30];
 const DAILY_LIMIT = 3;
-const TYPES = { lead: 'Lid qulfi', survey: 'So‘rovnoma qulfi' };
+const TYPES = { lead: 'Lid qulfi', survey: 'So‘rovnoma qulfi', davomat: 'Davomat qulfi' };
 // Lid qulfi qoidasi (avval server/routes/leads.js ichida edi)
 const STALE_LOCK_FROM = Date.parse('2026-12-08T00:00:00+05:00');
 const STALE_HOURS = 10;
@@ -162,13 +162,13 @@ async function unlock(pool, actor, body = {}, now = new Date()) {
     const wholeDay = body.minutes === 'day' || body.day === true;
     const dayEnd = new Date(Date.parse(`${tz.tashkentDate(now)}T23:59:59+05:00`));
     const minutes = wholeDay ? Math.max(1, Math.ceil((dayEnd - now) / 60e3)) : Number(body.minutes);
-    if (!Object.prototype.hasOwnProperty.call(TYPES, type)) throw fail(400, 'Qulf turi noto‘g‘ri (lead yoki survey)', 'BAD_TYPE');
+    if (!Object.prototype.hasOwnProperty.call(TYPES, type)) throw fail(400, 'Qulf turi noto‘g‘ri', 'BAD_TYPE');
     if (!wholeDay && !MINUTES.includes(minutes)) throw fail(400, 'Muddat faqat 5, 15, 30 daqiqa yoki bugun to‘liq', 'BAD_MINUTES');
     if (!canManage(actor)) throw fail(403, 'Qulfni faqat admin, boshqaruvchi yoki ROP vaqtincha ocha oladi', 'FORBIDDEN');
     const target = await resolveTarget(pool, body);
     if (!target) throw fail(404, 'Xodim topilmadi', 'NOT_FOUND');
     await assertCanUnlock(pool, actor, target);
-    const locked = type === 'lead' ? (await staleLeads(pool, target.managerId, now)).length : (await pendingSurvey(pool, target.employeeId)).length;
+    const locked = type === 'lead' ? (await staleLeads(pool, target.managerId, now)).length : type === 'davomat' ? (target.managerId ? (await require('./attLock').pending(pool, target.managerId, now)).length : 0) : (await pendingSurvey(pool, target.employeeId)).length;
     if (!locked) throw fail(409, `Bu xodimda hozir ${TYPES[type].toLowerCase()} yo‘q`, 'NOT_LOCKED');
     const day = tz.tashkentDate(now);
     const by = await actorName(pool, actor);
@@ -233,6 +233,15 @@ async function lockedList(pool, actor, now = new Date()) {
         for (const r of rows) put(r, { type: 'survey', label: TYPES.survey, count: r.n, since: r.first,
             reason: `${r.n} ta kelmagan kun uchun majburiy izoh (so‘rovnoma) to‘ldirilmagan` });
     }
+    try {
+        const cnt = await require('./attLock').countsByManager(pool, now);
+        if (cnt.size) {
+            const { rows } = await pool.query(`SELECT l.user_id, l.manager_id, u.name, u.role, u.avatar, e.id AS employee_id FROM user_sales_manager_links l
+                JOIN users u ON u.id = l.user_id LEFT JOIN hr_employees e ON e.login <> '' AND LOWER(e.login) = LOWER(u.email) WHERE l.manager_id = ANY($1)`, [[...cnt.keys()]]);
+            for (const r of rows) if (r.role === 'sales_manager') put(r, { type: 'davomat', label: TYPES.davomat, count: cnt.get(r.manager_id), since: now.toISOString(),
+                reason: `${cnt.get(r.manager_id)} ta o‘quvchining bugungi darsi davomati belgilanmagan` });
+        }
+    } catch (e) { console.warn('[locks] davomat', e.message); }
     let list = [...people.values()].filter(p => p.userId !== String(actor.id));
     const isRop = roleKey(actor) === 'rop';
     if (isRop) { const team = await ropTeam(pool, actor); list = list.filter(p => inTeam(team, p)); }
@@ -257,5 +266,5 @@ async function lockedList(pool, actor, now = new Date()) {
     return { scope: isRop ? 'team' : 'all', limit: DAILY_LIMIT, minutes: MINUTES, count: list.filter(p => p.lockedNow).length, items: list, now: now.toISOString() };
 }
 
-module.exports = { MINUTES, DAILY_LIMIT, TYPES, STALE_HOURS, STALE_LOCK_FROM, ensure, canManage, staleLeads, staleMine, applySurvey,
+module.exports = { activeUnlockOf: (...a) => activeUnlock(...a), MINUTES, DAILY_LIMIT, TYPES, STALE_HOURS, STALE_LOCK_FROM, ensure, canManage, staleLeads, staleMine, applySurvey,
     pendingSurvey, activeUnlock, usedToday, resolveTarget, assertCanUnlock, unlock, lockedList, inTeam };
