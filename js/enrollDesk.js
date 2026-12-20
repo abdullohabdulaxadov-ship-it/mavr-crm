@@ -229,11 +229,11 @@
             box.querySelectorAll('[data-c]').forEach(b => b.onclick = async () => { try { await put(en.groupId, en.studentId, need, b.dataset.c); close(); transfer(l, onDone); } catch (e) { toast(e.message); } });
         });
     }
-    async function outcome(leadId, came, onDone) {
+    async function outcome(leadId, came, onDone, dropDate = '') {
         if (!leadId) return onDone?.();
         let l; try { const r = await api('/api/leads/item/' + encodeURIComponent(leadId)); l = r.lead || r; } catch { return onDone?.(); }
         const opts = came ? [['like', 'Yoqdi, qoladi', '😊'], ['think', "O'ylayapti", '🤔'], ['pay', "To'lovga tayyor", '💳'], ['nolike', 'Yoqmadi', '🙁']]
-            : [['next', 'Keyingi darsga keladi', '📅'], ['move', "Boshqa guruhga o'tkazish", '↪'], ['nocall', 'Telefonni olmadi', '📵'], ['lost', 'Qiziqmay qoldi', '✕']];
+            : [['next', 'Keyingi darsga keladi', '📅'], ['move', "Guruhini o'zgartirish", '↪'], ['drop', "O'qimaydigan bo'ldi", '✕']];
         let reasons = null, pick = '';
         const note = text => window.apiFetch(`/api/leads/${encodeURIComponent(l.id)}`, { method: 'PATCH', body: JSON.stringify({ language: l.language, lead: { ...l, comments: [...(l.comments || []), { id: 'c' + Date.now(), type: 'comment', text, author: (window.getCurrentUser?.() || {}).name || '', createdAt: new Date().toISOString() }] } }) });
         const setSt = (st, reason) => window.apiFetch(`/api/leads/${encodeURIComponent(l.id)}/status`, { method: 'POST', body: JSON.stringify({ status: st, reason, updatedAt: l.updatedAt }) });
@@ -246,6 +246,12 @@
             box.querySelectorAll('[data-o]').forEach(b => b.onclick = async () => {
                 const k = b.dataset.o;
                 try {
+                    if (k === 'drop') {
+                        close();
+                        return modal(460, () => `${head("O'quvchi guruhdan chiqarilishini tasdiqlaysizmi?", l.name || '')}<div style="font-size:14px;line-height:1.55;color:#33415C">O'quvchi «vaqtinchalik o'quvchi» holatidan chiqadi va lid <b>«Muvaffaqiyatsiz sotuv»</b>ga o'tadi. U guruh ro'yxatidan chiqadi, lid izohiga darsga kelmagani va shu sana yoziladi. Rozimisiz?</div><div style="display:flex;gap:10px;justify-content:flex-end"><button type="button" data-x style="height:44px;padding:0 20px;border:0;border-radius:13px;background:#fff;font-weight:600;cursor:pointer">Yo'q</button><button type="button" data-yes style="height:44px;padding:0 20px;border:0;border-radius:13px;background:#B91C1C;color:#fff;font-weight:700;cursor:pointer">Ha, roziman</button></div>`, (b2, c2) => {
+                            b2.querySelector('[data-yes]').onclick = async ev => { ev.currentTarget.disabled = true; try { await api('/api/students/enroll/drop', { leadId: l.id, date: dropDate || undefined }); c2(); toast("«Muvaffaqiyatsiz sotuv»ga o'tdi"); onDone?.(); } catch (e) { toast(e.message); ev.currentTarget.disabled = false; } };
+                        });
+                    }
                     if (k === 'nolike' || k === 'lost') { pick = k; reasons = await api('/api/leads/cancel-reasons').then(x => x.reasons || []).catch(() => []); return paint(); }
                     await note(TXT[k]);
                     if (k === 'think') { await setSt('qaror-jarayonida').catch(() => {}); return fin("«Qarorda · o'ylayapti»ga o'tdi"); }

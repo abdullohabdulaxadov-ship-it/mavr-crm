@@ -273,7 +273,40 @@ function createService({ pool, groups, upsertLeadWithClient, appLoginAuto = null
         return { groups: out, today };
     }
 
-    return { enroll, confirm, activate, activateMember, transfer, groupOptions };
+    // 2026-12-20 (Abdulloh): sotuvchi davomatida «Kelmadi → O'qimaydigan bo'ldi»: vaqtinchalik o'quvchi guruhdan chiqadi,
+    // lid «Muvaffaqiyatsiz sotuv»ga o'tadi (removeMemberInTx), izohga dars sanasi va sabab yoziladi.
+    async function drop(body = {}, user) {
+        if (!user) throw fail('Avtorizatsiya talab qilinadi', 401);
+        if (!ENROLL_ROLES.has(user.role)) throw fail('Ruxsat yo‘q', 403);
+        const { leadId } = body;
+        const date = isDate(body.date) ? body.date : groups.todayTashkent();
+        if (!validId(leadId)) throw fail('Lid noto‘g‘ri');
+        const client = await pool.connect();
+        let en, m, lead;
+        try {
+            await client.query('BEGIN');
+            lead = await lockLead(client, leadId, user);
+            ({ en, m } = await liveMember(client, lead));
+            await client.query('COMMIT');
+        } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
+        if (!m.data?.temporary || lead.extra_data?.activeStudentId) throw fail('Bu o‘quvchi faollashtirilgan — guruhdan chiqarishni admin qiladi', 409);
+        const { rows: [g] } = await pool.query('SELECT data FROM study_groups WHERE id = $1', [m.group_id]);
+        const gName = g?.data?.name || '';
+        const MON = ['', 'yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+        const dm = d => `${Number(d.slice(8))}-${MON[Number(d.slice(5, 7))]}`;
+        const start = m.start_date ? new Date(m.start_date).toISOString().slice(0, 10) : '';
+        const note = `«${gName}» guruhiga darsga chaqirilgan${start ? ` (${dm(start)}dan)` : ''}, ${dm(date)} darsiga kelmadi — o'qimaydigan bo'ldi`;
+        await groups.removeMember(m.group_id, m.id, { reason: 'Boshqa', note, date }, actorOf(user));
+        try {
+            const { rows: [fresh] } = await pool.query('SELECT * FROM leads WHERE id = $1', [leadId]);
+            let comments = []; try { comments = typeof fresh?.comments === 'string' ? JSON.parse(fresh.comments || '[]') : (fresh?.comments || []); } catch { comments = []; }
+            await upsertLeadWithClient(pool, { id: leadId, comments: [...comments, { id: 'c' + Date.now(), type: 'failed-sale', text: `Muvaffaqiyatsiz sotuv (${dm(date)}): ${note}`, reason: note, author: actorOf(user), createdAt: new Date().toISOString() }] },
+                fresh.language, { actor: user, requireVersion: false });
+        } catch (e) { logger.warn('[enroll] drop comment', e.code || e.message); }
+        return { ok: true, groupName: gName };
+    }
+
+    return { enroll, confirm, activate, activateMember, transfer, groupOptions, drop };
 }
 
 module.exports = { createService, CATS };

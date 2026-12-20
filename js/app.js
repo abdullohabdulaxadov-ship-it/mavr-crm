@@ -40175,7 +40175,7 @@ function openOpeningRowMenu(el) {
             const past = (r.lessons || []).map(x => typeof x === 'string' ? x : x.date).filter(d => d && d <= t).sort();
             const d = past[past.length - 1] || t;
             await window.MavrEnroll.put(g.id, sid, d, k === 'came' ? 'present' : 'absent');
-            window.MavrEnroll.outcome(m.leadId, k === 'came', () => openStudyGroupProfile(g.id, { keepTab: true }));
+            window.MavrEnroll.outcome(m.leadId, k === 'came', () => openStudyGroupProfile(g.id, { keepTab: true }), d);
         } catch (e) { showMiniToast(e.message || 'Saqlanmadi', 5000); }
     });
 }
