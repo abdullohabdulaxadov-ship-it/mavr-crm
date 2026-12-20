@@ -267,7 +267,7 @@ export async function outcomeSheet(leadId, came, onDone = () => {}) {
         const reasons = await api('/api/leads/cancel-reasons').then(x => x.reasons || x || []).catch(() => []);
         el.querySelector('[data-rs]').innerHTML = `<div style="font-size:12.5px;color:#4A5873;margin:4px 2px">Sabab</div><div style="display:flex;flex-wrap:wrap;gap:6px">${reasons.map(x => `<button type="button" data-r="${esc(x)}" style="padding:8px 11px;border-radius:11px;border:1px solid rgba(22,35,59,.12);background:#fff;font:inherit;font-size:13px">${esc(x)}</button>`).join('')}</div>`;
         el.querySelectorAll('[data-r]').forEach(x => x.onclick = async () => { try { await note(k === 'nolike' ? 'Darsga keldi — yoqmadi' : 'Darsga kelmadi — qiziqmay qoldi'); await setSt('muvaffaqiyatsiz-sotuv', x.dataset.r); fin("«Muvaffaqiyatsiz sotuv»ga o'tdi"); } catch (e) { toast(e.message || 'Saqlanmadi', true); } });
-      } catch (e) { toast(e.message || 'Saqlanmadi', true); }
+      } catch (e) { close(); transferSheet(l); }
     });
   } });
 }
@@ -278,8 +278,8 @@ export async function askCameThenTransfer(l) {
   let need = '';
   try {
     const r = await api(`/api/groups/${encodeURIComponent(en.groupId)}/attendance?month=${today.slice(0, 7)}`);
-    const marked = new Set((r.marks || []).filter(m => m.studentId === en.studentId).map(m => m.date));
-    const past = (r.lessons || []).map(x => typeof x === 'string' ? x : x.date).filter(d => d && d <= today && (!en.startDate || d >= en.startDate)).sort();
+    const det = await api(`/api/groups/${encodeURIComponent(en.groupId)}`).catch(() => null); const mm0 = (det?.members || []).find(x => x.studentId === en.studentId && x.status !== 'archived'); const mst = mm0?.startDate || en.startDate || ''; const marked = new Set((r.marks || []).filter(m => m.studentId === en.studentId).map(m => m.date));
+    const past = (r.lessons || []).map(x => typeof x === 'string' ? x : x.date).filter(d => d && d <= today && (!mst || d >= mst)).sort();
     const last = past[past.length - 1];
     if (last && !marked.has(last)) need = last;
   } catch {}
