@@ -306,4 +306,19 @@ async function run(ctx) {
     return n;
 }
 
-module.exports = { run, enrollLines, detailLines, leadType, _parts: { leadLive, staffArrivals, staffPenalties, hrApplications } };
+// 2026-12-20 (Abdulloh): sotuvchining guruhdagi harakatlari (davomat, natija, guruh almashtirish, chiqarish) —
+// darhol admin/boshqaruvchi va o'sha menejerning ROP(lar)iga
+async function salesAction(managerId, text, key = '') {
+    try {
+        const [admins, rops, teamMap] = await Promise.all([recipients(['admin']), recipients(['rop']), teams()]);
+        const ropIds = ropsOf(managerId, teamMap);
+        const to = [...admins, ...rops.filter(u => ropIds === null || ropIds.includes(u.employee_id))];
+        const seen = new Set(); const k = key || `${Date.now()}`;
+        for (const u of to) {
+            if (seen.has(u.chat_id) || (managerId && u.employee_id === managerId)) continue;
+            seen.add(u.chat_id);
+            await sendOnce('sales-action', `${k}:${u.telegram_id}`, u.chat_id, text);
+        }
+    } catch (e) { console.warn('[salesAction]', e.code || e.message); }
+}
+module.exports = { run, salesAction, enrollLines, detailLines, leadType, _parts: { leadLive, staffArrivals, staffPenalties, hrApplications } };

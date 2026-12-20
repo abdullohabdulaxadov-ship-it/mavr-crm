@@ -17,6 +17,7 @@ const ENROLL_ROLES = new Set(['admin', 'boshliq', 'boshqaruvchi', 'rop', 'sales_
 // «O'qimaydigan bo'ldi» sabablari (Abdulloh, 2026-12-20): «Sifatsiz lid» yo'q — darsga yozilgan lid sifatli
 const DROP_REASONS = ['Qimmat', "Vaqti to'g'ri kelmadi", 'Boshqa markazni tanladi', 'Javob bermadi', 'Uzoq', 'Fikridan qaytdi', 'Qiziqmay qoldi', "Ota-onasi rozi bo'lmadi", "Darsni tushunmadi / qiyin bo'ldi", "O'qishga vaqti yo'q"];
 const addDays = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+const hx = x => String(x ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 const actorOf = u => String(u?.name || u?.email || u?.id || '').slice(0, 120);
 
 function createService({ pool, groups, upsertLeadWithClient, appLoginAuto = null, sendTelegram = null, logger = console }) {
@@ -222,6 +223,7 @@ function createService({ pool, groups, upsertLeadWithClient, appLoginAuto = null
         const { rows: [to] } = await pool.query('SELECT data FROM study_groups WHERE id = $1', [toGroupId]);
         const fromName = from?.data?.name || '', toName = to?.data?.name || '';
         const text = `↪ ${lead.name}: «${fromName}» → «${toName}» guruhiga o'tkazildi (${date}).`;
+        void salesNotify(user, lead.manager_id, `↪ <b>${hx(actorOf(user))}</b> guruhni almashtirdi\n👤 ${hx(lead.name)}: «${hx(fromName)}» → «<b>${hx(toName)}</b>» (${date})`, `tr:${leadId}:${toGroupId}:${date}`);
         for (const tid of [...new Set([from?.data?.teacherId, to?.data?.teacherId].filter(Boolean))]) {
             try { const { rows } = await pool.query(`SELECT chat_id FROM bot_users WHERE active AND NOT blocked AND kind <> 'student' AND employee_id = $1 ORDER BY last_seen_at DESC LIMIT 1`, [tid]);
                 if (rows[0]?.chat_id) await tgSend(rows[0].chat_id, text); } catch (e) { logger.warn('[enroll] transfer notify', e.code || e.message); }
@@ -310,10 +312,30 @@ function createService({ pool, groups, upsertLeadWithClient, appLoginAuto = null
             await upsertLeadWithClient(pool, { id: leadId, cancelReason: reason, failedSaleReason: reason, comments: [...comments, { id: 'c' + Date.now(), type: 'failed-sale', text: `Muvaffaqiyatsiz sotuv (${dm(date)}): ${note}`, reason: note, author: actorOf(user), createdAt: new Date().toISOString() }] },
                 fresh.language, { actor: user, requireVersion: false });
         } catch (e) { logger.warn('[enroll] drop comment', e.code || e.message); }
+        void salesNotify(user, lead.manager_id, `✕ <b>${hx(actorOf(user))}</b>: o'quvchi o'qimaydigan bo'ldi\n👤 ${hx(lead.name)} · 🏫 ${hx(gName)}\n${hx(dm(date))} darsiga kelmadi · Sabab: <b>${hx(reason)}</b>\nLid → Muvaffaqiyatsiz sotuv`, `drop:${leadId}`);
         return { ok: true, groupName: gName };
     }
 
-    return { enroll, confirm, activate, activateMember, transfer, groupOptions, drop, DROP_REASONS };
+    // Sotuvchi natija belgisi (Keldi/Kelmadi → yoqdi, o'ylayapti, keyingi darsga keladi…): lid izohiga + botga
+    async function note(body = {}, user) {
+        if (!user) throw fail('Avtorizatsiya talab qilinadi', 401);
+        if (!ENROLL_ROLES.has(user.role)) throw fail('Ruxsat yo‘q', 403);
+        const { leadId } = body; const text = String(body.text || '').trim().slice(0, 300);
+        if (!validId(leadId) || !text) throw fail('Ma’lumot to‘liq emas');
+        const client = await pool.connect(); let lead;
+        try { await client.query('BEGIN'); lead = await lockLead(client, leadId, user); await client.query('COMMIT'); }
+        catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
+        let comments = []; try { comments = typeof lead.comments === 'string' ? JSON.parse(lead.comments || '[]') : (lead.comments || []); } catch { comments = []; }
+        await upsertLeadWithClient(pool, { id: leadId, comments: [...comments, { id: 'c' + Date.now(), type: 'comment', text, author: actorOf(user), createdAt: new Date().toISOString() }] }, lead.language, { actor: user, requireVersion: false });
+        const en = lead.extra_data?.enroll || {};
+        void salesNotify(user, lead.manager_id, `📝 <b>${hx(actorOf(user))}</b>: ${hx(lead.name)}${en.groupName ? ` · 🏫 ${hx(en.groupName)}` : ''}\n${hx(text)}`, `note:${leadId}:${Date.now()}`);
+        return { ok: true };
+    }
+    async function salesNotify(user, managerId, text, key) {
+        try { await require('./botLiveFeed').salesAction(managerId || '', text, key); } catch (e) { logger.warn('[enroll] notify', e.code || e.message); }
+    }
+
+    return { enroll, confirm, activate, activateMember, transfer, groupOptions, drop, note, DROP_REASONS };
 }
 
 module.exports = { createService, CATS };

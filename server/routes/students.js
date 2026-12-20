@@ -46,6 +46,7 @@ function createStudentRouter({ authRequired, profiles, roster, trials, promotion
         router.post('/enroll/confirm', trialVersion, handle(req => enroll.confirm(req.body, req.user)));
         router.post('/enroll/transfer', trialVersion, handle(req => enroll.transfer(req.body, req.user)));
         router.post('/enroll/drop', trialVersion, handle(req => enroll.drop(req.body, req.user)));
+        router.post('/enroll/note', trialVersion, handle(req => enroll.note(req.body, req.user)));
         router.post('/enroll/activate', trialVersion, handle(req => enroll.activate(req.body, req.user)));
         router.post('/enroll/activate-member/:mid', trialVersion, handle(req => enroll.activateMember(req.params.mid, req.user)));
     }

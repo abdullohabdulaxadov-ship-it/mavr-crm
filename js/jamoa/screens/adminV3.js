@@ -206,7 +206,7 @@ route('/ak/g/:id', async ({ id, q }) => {
               }
               await put(sid, d, 'absent');
               const r = mm?.leadId ? await api('/api/leads/item/' + encodeURIComponent(mm.leadId)).catch(() => null) : null; const l = r ? (r.lead || r) : null;
-              if (a === 'next') { if (l) await api(`/api/leads/${encodeURIComponent(l.id)}`, { method: 'PATCH', body: { language: l.language, lead: { ...l, comments: [...(l.comments || []), { id: 'c' + Date.now(), type: 'comment', text: `${dmx(d)} darsiga kelmadi — keyingi darsga keladi`, author: store.user?.name || '', createdAt: new Date().toISOString() }] } } }).catch(() => {}); close(); return reload(); }
+              if (a === 'next') { if (l) await api('/api/students/enroll/note', { method: 'POST', body: { leadId: l.id, text: `${dmx(d)} darsiga kelmadi — keyingi darsga keladi` } }).catch(() => {}); close(); return reload(); }
               if (a === 'move') { close(); if (l) return transferSheet(l); return reload(); }
             } catch (e) { alert(e.message || 'Saqlanmadi'); }
           });

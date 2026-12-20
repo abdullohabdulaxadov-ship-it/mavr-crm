@@ -238,8 +238,8 @@
         const opts = came ? [['like', 'Yoqdi, qoladi', '😊'], ['think', "O'ylayapti", '🤔'], ['pay', "To'lovga tayyor", '💳'], ['nolike', 'Yoqmadi', '🙁']]
             : [['next', 'Keyingi darsga keladi', '📅'], ['move', "Guruhini o'zgartirish", '↪'], ['drop', "O'qimaydigan bo'ldi", '✕']];
         let reasons = null, pick = '';
-        const note = text => window.apiFetch(`/api/leads/${encodeURIComponent(l.id)}`, { method: 'PATCH', body: JSON.stringify({ language: l.language, lead: { ...l, comments: [...(l.comments || []), { id: 'c' + Date.now(), type: 'comment', text, author: (window.getCurrentUser?.() || {}).name || '', createdAt: new Date().toISOString() }] } }) });
-        const setSt = (st, reason) => window.apiFetch(`/api/leads/${encodeURIComponent(l.id)}/status`, { method: 'POST', body: JSON.stringify({ status: st, reason, updatedAt: l.updatedAt }) });
+        const note = text => api('/api/students/enroll/note', { leadId: l.id, text });
+        const setSt = (st, reason) => window.apiFetch(`/api/leads/${encodeURIComponent(l.id)}/status`, { method: 'POST', body: JSON.stringify({ status: st, reason }) });
         const TXT = { like: 'Darsga keldi — yoqdi, qoladi', think: "Darsga keldi — o'ylayapti", pay: "Darsga keldi — to'lovga tayyor", nolike: 'Darsga keldi — yoqmadi', next: 'Darsga kelmadi — keyingi darsga keladi', move: "Darsga kelmadi — boshqa guruhga o'tkaziladi", nocall: 'Darsga kelmadi — telefonni olmadi', lost: 'Darsga kelmadi — qiziqmay qoldi' };
         modal(440, () => `${head(came ? 'Keldi — natija?' : 'Kelmadi — natija?', `${l.name || ''} · lid bosqichi shunga qarab yangilanadi`)}
             ${opts.map(([k, t, i]) => `<button type="button" data-o="${k}" style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;border:1px solid ${pick === k ? '#27519F' : 'rgba(22,35,59,.1)'};background:#fff;font:600 14.5px Inter,system-ui,sans-serif;color:#16233B;text-align:left;cursor:pointer"><span style="width:24px;text-align:center">${i}</span>${t}</button>`).join('')}

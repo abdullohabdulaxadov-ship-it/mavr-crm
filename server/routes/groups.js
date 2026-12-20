@@ -281,7 +281,25 @@ const mark = allow(sg.MARK_ROLES, "Davomatni faqat ustoz, admin yoki ROP belgila
 // 2026-12-18 (Abdulloh): sotuv menejeri ham davomat qiladi — faqat o'zi olib kelgan o'quvchiga (tekshiruv markAttendance ichida)
 const markOrSales = allow([...sg.MARK_ROLES, 'sales_manager', 'administrator'], "Davomatni faqat ustoz, admin, ROP yoki o'quvchining sotuv menejeri belgilaydi");
 router.put('/:id/attendance', markOrSales, clientVersionRequired,
-    handle('PUT /api/groups/:id/attendance', async req => ({ ok: true, ...(await sg.markAttendance(req.params.id, req.body || {}, req.user, actorName(req))) })));
+    handle('PUT /api/groups/:id/attendance', async req => {
+        const out = { ok: true, ...(await sg.markAttendance(req.params.id, req.body || {}, req.user, actorName(req))) };
+        if (req.user?.role === 'sales_manager') void notifySalesAttendance(req).catch(() => {});
+        return out;
+    }));
+// 2026-12-20: sotuvchi davomat qilsa — admin/boshqaruvchi va ROPga @mavriy_bot xabari
+async function notifySalesAttendance(req) {
+    const { pool } = require('../db');
+    const b = req.body || {}; const sid = String(b.studentId || '');
+    const { rows: [r] } = await pool.query(`SELECT s.name, g.data->>'name' AS gname, k.manager_id FROM students s
+        JOIN study_groups g ON g.id = $2 LEFT JOIN user_sales_manager_links k ON k.user_id = $3 WHERE s.id = $1`, [sid, req.params.id, req.user.id]);
+    if (!r) return;
+    const ST = { present: '✅ Keldi', late: '🕑 Kechikdi', absent: '❌ Kelmadi', excused: '❌ Kelmadi (sababli)', '': '↺ belgi olib tashlandi' };
+    const MON = ['', 'yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+    const d = String(b.date || ''); const dd = /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${Number(d.slice(8))}-${MON[Number(d.slice(5, 7))]}` : d;
+    const e = x => String(x ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+    const text = `📋 <b>${e(req.user.name || 'Sotuvchi')}</b> davomat qildi\n👤 ${e(r.name)} · 🏫 ${e(r.gname)} · ${e(dd)}\n${ST[b.status || ''] || e(b.status)}`;
+    await require('../services/botLiveFeed').salesAction(r.manager_id || '', text, `att:${req.params.id}:${sid}:${d}:${b.status || ''}`);
+}
 router.post('/:id/attendance/all-present', mark, clientVersionRequired,
     handle('POST /api/groups/:id/attendance/all-present', async req => ({ ok: true, ...(await sg.markAllPresent(req.params.id, req.body || {}, req.user, actorName(req))) })));
 
