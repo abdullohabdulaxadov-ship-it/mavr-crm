@@ -214,8 +214,8 @@ export function trialMove(l) {
 function later(l) {
   const ST = window.MAVR_LEAD_STAGES || {};
   const R = [...(ST.LATER_REASONS || []), 'Boshqa'].map(x => [x, x]);
-  const minD = new Date(Date.now() + 5 * 3600e3 + (ST.LATER_MIN_DAYS || 15) * 864e5).toISOString().slice(0, 10);
-  open(`${head(l, "Keyin o'qimoqchi", `Kamida ${ST.LATER_MIN_DAYS || 15} kundan keyin boshlaydiganlar`)}${field('Qachondan boshlamoqchi?', `id="ld" type="date" min="${minD}" value="${minD}"`)}
+  const minD = new Date(Date.now() + 5 * 3600e3 + (ST.LATER_MIN_DAYS || 10) * 864e5).toISOString().slice(0, 10);
+  open(`${head(l, "Keyin o'qimoqchi", `Kamida ${ST.LATER_MIN_DAYS || 10} kundan keyin boshlaydiganlar`)}${field('Qachondan boshlamoqchi?', `id="ld" type="date" min="${minD}" value="${minD}"`)}
     <div style="font-size:13px;font-weight:700">Nima uchun keyin?</div>${opts('lr', R)}${area("Izoh («Boshqa» uchun majburiy)", 'id="lo" rows="2" placeholder="Sababni yozing"')}${foot()}`, ctx => {
     const s = ctx.s; wire(s, 'lr', ctx.st);
     s.querySelector('[data-ok]').onclick = async () => {
