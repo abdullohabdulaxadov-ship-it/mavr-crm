@@ -50,6 +50,54 @@ async function activateInTx(client, { lead, en, m, user, date, upsertLeadWithCli
     return { ok: true, studentId: en.studentId, groupId: m.group_id };
 }
 
+// 2026-12-21 (Abdulloh): bosqichni ORQAGA qaytarish — sotuvchi adashsa istalgan vaqt (to'lov ledgerda qoladi).
+// Faol (To'lov qildi) → Tasdiqlandi: o'quvchi yana vaqtinchalik, lid «Darsga yozildi»ga qaytadi.
+async function deactivateInTx(client, { lead, en, m, user, upsertLeadWithClient, toStatus = 'sinov-darsida', note = '' }) {
+    const enroll = { ...en }; delete enroll.activatedAt; delete enroll.activatedBy;
+    await client.query(`UPDATE study_group_members SET data = (data - 'activatedAt' - 'activatedBy') || '{"temporary":true}'::jsonb, updated_at = now() WHERE id = $1`, [m.id]);
+    await client.query(`UPDATE students SET extra_data = (COALESCE(extra_data,'{}'::jsonb) - 'activatedAt') || '{"temporary":true}'::jsonb WHERE id = $1`, [en.studentId]);
+    await upsertLeadWithClient(client, { id: lead.id, status: toStatus, activeStudentId: null, activeSelection: null, enroll },
+        lead.language, { actor: user, requireVersion: false, canonicalDemotion: true });
+    await client.query(`INSERT INTO study_group_events (group_id, student_id, kind, text, data, actor) VALUES ($1,$2,'enroll-step',$3,$4::jsonb,$5)`,
+        [m.group_id, en.studentId, `${lead.name}: «To'lov qildi» bekor — yana vaqtinchalik${note ? ` (${note})` : ''}`, JSON.stringify({ step: 'back-pay' }), actorOf(user)]);
+}
+// Vaqtinchalik a'zolikni jim yopish (lid boshqa bosqichga o'tkazilganda) — lid holatiga tegmaydi
+async function closeTempMemberInTx(client, { m, studentId, user, note }) {
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tashkent' }).format(new Date());
+    const end = m.start_date && new Date(m.start_date).toISOString().slice(0, 10) > today ? new Date(m.start_date).toISOString().slice(0, 10) : today;
+    await client.query(`UPDATE study_group_members SET status = 'archived', end_date = $2, data = data || $3::jsonb, updated_at = now() WHERE id = $1`,
+        [m.id, end, JSON.stringify({ removal: { reason: 'Boshqa', note: note.slice(0, 500), by: actorOf(user), at: new Date().toISOString() } })]);
+    const { rows: others } = await client.query(`SELECT 1 FROM study_group_members WHERE student_id = $1 AND status <> 'archived' AND id <> $2 LIMIT 1`, [studentId, m.id]);
+    if (!others.length) await client.query(`UPDATE students SET extra_data = COALESCE(extra_data,'{}'::jsonb) || '{"status":"inactive","studyGroupId":""}'::jsonb WHERE id = $1`, [studentId]);
+    await client.query(`INSERT INTO study_group_events (group_id, student_id, kind, text, data, actor) VALUES ($1,$2,'member-removed',$3,'{}'::jsonb,$4)`,
+        [m.group_id, studentId, note.slice(0, 300), actorOf(user)]);
+}
+// Lid bosqichi qo'lda o'zgartirilganda (POST /api/leads/:id/status): Darsga yozildi orqali bog'langan o'quvchini moslash.
+// 1) Faol bo'lsa — vaqtinchalikka qaytariladi; 2) yangi bosqich «Darsga yozildi» emas — vaqtinchalik a'zolik yopiladi.
+async function syncEnrollOnStatus(pool, upsertLeadWithClient, leadId, toStatus, user) {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['study-group-writes']);
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['linked-lead-cash']);
+        const { rows: [lead] } = await client.query('SELECT * FROM leads WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [leadId]);
+        const en = lead?.extra_data?.enroll || {};
+        const active = lead?.extra_data?.activeStudentId;
+        if (!lead || !en.studentId || (active && active !== en.studentId)) { await client.query('ROLLBACK'); return { handled: false, converted: !!active }; }
+        const { rows: [m] } = await client.query(`SELECT * FROM study_group_members WHERE student_id = $1 AND status <> 'archived' ORDER BY (group_id = $2) DESC LIMIT 1 FOR UPDATE`, [en.studentId, en.groupId || '']);
+        if (!m) { await client.query('ROLLBACK'); return { handled: false, converted: !!active }; }
+        if (active) await deactivateInTx(client, { lead, en, m, user, upsertLeadWithClient, toStatus: 'sinov-darsida', note: 'bosqich qo\'lda o\'zgartirildi' });
+        if (toStatus !== 'sinov-darsida') {
+            const { rows: [g] } = await client.query('SELECT data FROM study_groups WHERE id = $1', [m.group_id]);
+            await closeTempMemberInTx(client, { m, studentId: en.studentId, user, note: `${lead.name}: lid «${toStatus}» bosqichiga o'tkazildi — «${g?.data?.name || ''}» guruhidagi vaqtinchalik o'rni yopildi` });
+            const enroll = { ...en, removedAt: new Date().toISOString(), removedReason: `bosqich: ${toStatus}` };
+            await upsertLeadWithClient(client, { id: lead.id, enroll }, lead.language, { actor: user, requireVersion: false });
+        }
+        await client.query('COMMIT');
+        return { handled: true };
+    } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
+}
+
 function createService({ pool, groups, upsertLeadWithClient, appLoginAuto = null, sendTelegram = null, logger = console }) {
     const tgSend = sendTelegram || (async (chatId, text) => {
         if (!String(process.env.TELEGRAM_BOT_TOKEN || '').trim()) return;
@@ -237,6 +285,53 @@ function createService({ pool, groups, upsertLeadWithClient, appLoginAuto = null
         } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
     }
 
+
+    // Bir qadam orqaga: To'lov qildi → Tasdiqlandi → Ro'yxatdan o'tdi → Ro'yxatdan o'tishi kerak (sotuvchi ham qila oladi)
+    async function stepBack(body = {}, user) {
+        if (!user) throw fail('Avtorizatsiya talab qilinadi', 401);
+        if (!ENROLL_ROLES.has(user.role)) throw fail('Ruxsat yo‘q', 403);
+        const { leadId } = body;
+        if (!validId(leadId)) throw fail('Lid noto‘g‘ri');
+        const why = String(body.reason || '').trim().slice(0, 200);
+        const client = await pool.connect();
+        try {
+            await client.query('BEGIN');
+            await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['study-group-writes']);
+            await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['linked-lead-cash']);
+            const lead = await lockLead(client, leadId, user);
+            const { en, m } = await liveMember(client, lead);
+            const active = !!lead.extra_data?.activeStudentId || !!en.activatedAt || !m.data?.temporary;
+            let to;
+            if (active) {
+                await deactivateInTx(client, { lead, en, m, user, upsertLeadWithClient, note: why });
+                to = en.category === 'naqd' ? 'naqd' : 'tas';
+            } else if (en.confirmedAt) {
+                const hist = Array.isArray(m.data?.trialHistory) ? m.data.trialHistory : [];
+                const last = hist[hist.length - 1];
+                const nextHist = last && last.endedAt ? hist.map((f, i) => { if (i !== hist.length - 1) return f; const { endedAt, endedBy, ...rest } = f; void endedAt; void endedBy; return rest; })
+                    : last ? hist : [{ from: en.confirmedAt, by: actorOf(user), at: new Date().toISOString(), reason: 'qaytarildi' }];
+                const memEnroll = { ...(m.data?.enroll || {}) }; delete memEnroll.confirmedAt;
+                await client.query(`UPDATE study_group_members SET data = (data - 'confirmedAt') || $2::jsonb, updated_at = now() WHERE id = $1`,
+                    [m.id, JSON.stringify({ trialHistory: nextHist, trial: nextHist[nextHist.length - 1] || null, enroll: memEnroll })]);
+                await client.query(`UPDATE students SET extra_data = jsonb_set(COALESCE(extra_data,'{}'::jsonb), '{enroll}', (COALESCE(extra_data->'enroll','{}'::jsonb) - 'confirmedAt')) WHERE id = $1`, [en.studentId]);
+                const enroll = { ...en }; delete enroll.confirmedAt; delete enroll.confirmedBy;
+                await upsertLeadWithClient(client, { id: lead.id, enroll }, lead.language, { actor: user, requireVersion: false });
+                to = 'reg';
+            } else if (en.registered) {
+                await client.query(`UPDATE study_group_members SET data = jsonb_set(data, '{enroll}', (COALESCE(data->'enroll','{}'::jsonb) - 'registeredAt') || '{"registered":false}'::jsonb), updated_at = now() WHERE id = $1`, [m.id]);
+                await client.query(`UPDATE students SET extra_data = jsonb_set(COALESCE(extra_data,'{}'::jsonb), '{enroll}', (COALESCE(extra_data->'enroll','{}'::jsonb) - 'registeredAt') || '{"registered":false}'::jsonb) WHERE id = $1`, [en.studentId]);
+                const enroll = { ...en, registered: false }; delete enroll.registeredAt; delete enroll.registeredBy;
+                await upsertLeadWithClient(client, { id: lead.id, enroll }, lead.language, { actor: user, requireVersion: false });
+                to = 'kk';
+            } else throw fail('Bu birinchi bosqich — orqaga qaytadigan joy yo‘q', 409);
+            const LBL = { tas: 'Tasdiqlandi', reg: "Ro'yxatdan o'tdi", kk: "Ro'yxatdan o'tishi kerak", naqd: "Naqd · to'lov kutilmoqda" };
+            if (!active) await client.query(`INSERT INTO study_group_events (group_id, student_id, kind, text, data, actor) VALUES ($1,$2,'enroll-step',$3,$4::jsonb,$5)`,
+                [m.group_id, en.studentId, `${lead.name}: bosqich orqaga — «${LBL[to]}»${why ? ` (${why})` : ''}`, JSON.stringify({ step: 'back', to }), actorOf(user)]);
+            await client.query('COMMIT');
+            return { ok: true, stage: to };
+        } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
+    }
+
     async function activate(body = {}, user) {
         if (!user) throw fail('Avtorizatsiya talab qilinadi', 401);
         if (!ENROLL_ROLES.has(user.role)) throw fail('Faollashtirishga ruxsat yo‘q', 403);
@@ -401,7 +496,7 @@ function createService({ pool, groups, upsertLeadWithClient, appLoginAuto = null
         try { await require('./botLiveFeed').salesAction(managerId || '', text, key, user?.id || ''); } catch (e) { logger.warn('[enroll] notify', e.code || e.message); }
     }
 
-    return { enroll, register, confirm, activate, activateMember, transfer, groupOptions, drop, note, DROP_REASONS };
+    return { enroll, register, confirm, stepBack, activate, activateMember, transfer, groupOptions, drop, note, DROP_REASONS };
 }
 
-module.exports = { createService, CATS, activateInTx };
+module.exports = { createService, CATS, activateInTx, deactivateInTx, syncEnrollOnStatus };

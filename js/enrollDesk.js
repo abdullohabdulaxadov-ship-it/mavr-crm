@@ -211,6 +211,24 @@
         });
     }
     function confirm(l, onDone) { return step(l, 'tas', onDone); }
+    // Bir qadam orqaga (sotuvchi adashsa — istalgan vaqt)
+    function back(l, onDone) {
+        const en = l.enroll || {}; const active = !!en.activatedAt || !!l.activeStudentId;
+        const cur = active ? 'pay' : en.confirmedAt ? 'tas' : en.registered ? 'reg' : '';
+        if (!cur) return toast('Bu birinchi bosqich');
+        const to = { pay: en.category === 'naqd' ? 'naqd' : 'tas', tas: 'reg', reg: 'kk' }[cur];
+        modal(460, () => `${head('Bosqichni orqaga qaytarish', `${l.name || ''} · ${en.groupName || ''}`)}
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${stagePill(cur)}<b style="color:#4A5873">→</b>${stagePill(to)}</div>
+            ${cur === 'pay' ? `<div style="border-radius:13px;background:#FEF3C7;font-size:13px;line-height:1.45;padding:10px 12px">O'quvchi yana vaqtinchalik bo'ladi, lid «Darsga yozildi»ga qaytadi. Kiritilgan to'lov kassada saqlanib qoladi — kerak bo'lsa kassadan qaytarish qiling.</div>` : cur === 'tas' ? `<div style="border-radius:13px;background:#FEF3C7;font-size:13px;line-height:1.45;padding:10px 12px">Tasdiqlangan sanadan yozilgan hisob bekor bo'ladi, o'quvchi yana sinovga o'tadi.</div>` : ''}
+            <label style="display:grid;gap:6px;font-size:13px;color:#4A5873">Sabab (ixtiyoriy)<input data-rs maxlength="200" placeholder="masalan: adashib bosilgan" style="height:42px;border:1px solid #C7D3EA;border-radius:11px;padding:0 12px;font:500 14px Inter,system-ui,sans-serif"></label>
+            ${foot('Orqaga qaytarish')}`, (box, close) => {
+            box.querySelector('[data-ok]').onclick = async ev => {
+                ev.currentTarget.disabled = true;
+                try { await api('/api/students/enroll/step-back', { leadId: l.id, reason: box.querySelector('[data-rs]').value.trim() }); close(); toast(`Qaytarildi: ${STAGES[to][0]}`); onDone?.(); }
+                catch (e) { toast(e.message); ev.currentTarget.disabled = false; }
+            };
+        });
+    }
     // To'lov — o'quvchi profilidagi kassa oynasi; to'lov tushgach o'quvchi o'zi faol bo'ladi
     function pay(l) {
         const en = l.enroll || {};
@@ -247,6 +265,7 @@
             <div data-enatt style="font-size:12px;color:#4A5873"></div>
             ${twoSixLike(en) && !active ? `<div style="height:1px;background:rgba(22,35,59,.08)"></div><div style="font-size:11px;font-weight:700;letter-spacing:.06em;color:#6B7A95">${en.category === 'kk' ? 'KK' : '2+6'} BOSQICHI · ${en.confirmedAt ? 3 : en.registered ? 2 : 1} / 4</div>${ladder(en)}` : ''}
             ${nextBtn}
+            ${active || en.registered || en.confirmedAt ? `<button type="button" data-enback style="align-self:flex-start;height:34px;padding:0 14px;border:0;border-radius:11px;background:rgba(22,35,59,.06);color:#33415C;font:600 13px Inter,system-ui,sans-serif;cursor:pointer">↩ Bir qadam orqaga</button>` : ''}
             ${active ? '' : `<div style="display:flex;gap:10px"><button type="button" data-entr style="flex:1;height:40px;border:1.5px solid #27519F;border-radius:12px;background:#fff;cursor:pointer;font:700 13.5px Inter,system-ui,sans-serif;color:#27519F">↪ Boshqa guruhga biriktirish</button><button type="button" data-endrop style="flex:1;height:40px;border:1.5px solid #C7D3EA;border-radius:12px;background:#fff;cursor:pointer;font:700 13.5px Inter,system-ui,sans-serif;color:#4A5873">Bekor qildi</button></div>`}</div>`;
     }
     function mount(el, l, onDone) {
@@ -254,6 +273,7 @@
         el.querySelectorAll('[data-enstep]').forEach(b => b.addEventListener('click', () => step(l, b.dataset.enstep, onDone)));
         el.querySelector('[data-enpay]')?.addEventListener('click', () => pay(l));
         el.querySelector('[data-endrop]')?.addEventListener('click', () => dropModal(l, onDone));
+        el.querySelector('[data-enback]')?.addEventListener('click', () => back(l, onDone));
         el.querySelector('[data-entr]')?.addEventListener('click', () => askCame(l, onDone));
         const box = el.querySelector('[data-enatt]'); if (!box || !en.groupId) return;
         api(`/api/groups/${encodeURIComponent(en.groupId)}/attendance?month=${today().slice(0, 7)}`).then(r => {
@@ -315,5 +335,5 @@
             box.querySelectorAll('[data-r]').forEach(b => b.onclick = async () => { try { await note(TXT[pick]); await setSt('muvaffaqiyatsiz-sotuv', b.dataset.r); fin("«Muvaffaqiyatsiz sotuv»ga o'tdi"); } catch (e) { toast(e.message); } });
         });
     }
-    window.MavrEnroll = { open, activate, confirm, block, mount, transfer, status, pill, outcome, askCame, put, step, pay, stageKey, memberStage, stagePill, STAGES };
+    window.MavrEnroll = { open, activate, confirm, block, mount, transfer, status, pill, outcome, askCame, put, step, pay, back, stageKey, memberStage, stagePill, STAGES };
 })();

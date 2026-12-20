@@ -412,11 +412,19 @@ router.post('/:id/status', authRequired, clientVersionRequired, leadMutationRequ
     const existing = await getLeadById(req.params.id);
     if (!existing || existing.deletedAt) throw httpError(404, 'Lid topilmadi');
     if (!LEAD_STAGES_V2.statusFlow(existing.language).includes(status)) throw httpError(400, "Bosqich bu kurs voronkasida yo'q", 'BAD_STATUS');
-    if (typeof existing.activeStudentId === 'string' && existing.activeStudentId) throw httpError(409, "Lid o'quvchiga aylantirilgan — bosqichi o'zgarmaydi", 'LEAD_CONVERTED');
     if (LEAD_STAGES_V2.PAYMENT_STATUSES.includes(status)) throw httpError(409, "To'lov bosqichi — CRM'dagi to'lov oynasi orqali", 'PAYMENT_FLOW');
-    // To'lovi yopilgan lid orqa bosqichga (yoki bekor) bu yo'l bilan qaytarilmaydi — to'lov/qaytarish oqimi orqali
-    if (existing.status === 'tolov-yopildi' && status !== existing.status) throw httpError(409, "To'lov yopilgan — lid bosqichi bu yerdan o'zgarmaydi", 'PAYMENT_CLOSED');
-    const patch = { updatedAt: req.body?.updatedAt || existing.updatedAt, status };
+    // 2026-12-21 (Abdulloh): sotuvchi adashsa bosqichni istalgan vaqt orqaga qaytara oladi — «Darsga yozildi» orqali
+    // bog'langan o'quvchi bo'lsa: faol → vaqtinchalik, yangi bosqich «Darsga yozildi» emas → vaqtinchalik o'rni yopiladi (to'lovlar ledgerda qoladi)
+    let versionAt = req.body?.updatedAt || existing.updatedAt;
+    const viaEnroll = existing.enroll?.studentId && (!existing.activeStudentId || existing.activeStudentId === existing.enroll.studentId);
+    if (viaEnroll && status !== existing.status) {
+        const r = await require('../services/studentEnroll').syncEnrollOnStatus(pool, require('../db').upsertLeadWithClient, req.params.id, status, req.user);
+        if (r.handled) { const fresh = await getLeadById(req.params.id); versionAt = fresh?.updatedAt || versionAt; }
+    } else {
+        if (typeof existing.activeStudentId === 'string' && existing.activeStudentId) throw httpError(409, "Lid o'quvchiga aylantirilgan — bosqichini admin o'zgartiradi", 'LEAD_CONVERTED');
+        if (existing.status === 'tolov-yopildi' && status !== existing.status) throw httpError(409, "To'lov yopilgan — lid bosqichi bu yerdan o'zgarmaydi", 'PAYMENT_CLOSED');
+    }
+    const patch = { updatedAt: versionAt, status };
     if (status === LEAD_STAGES_V2.LATER_STATUS) {
         const d = String(req.body?.laterDate || '');
         const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tashkent' }).format(new Date());

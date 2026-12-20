@@ -10,11 +10,13 @@ const conversionError=(code)=>Object.assign(new Error('Lidning to‘lov bosqichi
 function verifyLeadConversionTransition(before,after,options={}){
     const old=before&&typeof before==='object'?before:{};
     const next=after&&typeof after==='object'?after:{};
-    if(old.activeStudentId&&old.activeStudentId!==next.activeStudentId)
+    // 2026-12-21: canonicalDemotion — «Darsga yozildi» o'quvchisini bosqich orqaga qaytarilganda vaqtinchalikka qaytarish (studentEnroll.deactivateInTx)
+    const demote=options.canonicalDemotion===true&&!next.activeStudentId;
+    if(old.activeStudentId&&old.activeStudentId!==next.activeStudentId&&!demote)
         throw conversionError('CANONICAL_PROMOTION_REQUIRED');
     if(!isDeepStrictEqual(old.activeStudentId,next.activeStudentId)
         ||!isDeepStrictEqual(old.activeSelection,next.activeSelection)){
-        if(options.canonicalPromotion!==true)throw conversionError('CANONICAL_PROMOTION_REQUIRED');
+        if(options.canonicalPromotion!==true&&!demote)throw conversionError('CANONICAL_PROMOTION_REQUIRED');
     }
     if(old.status===next.status)return;
     if(next.status==='tolov-jarayonida'&&(

@@ -225,6 +225,27 @@ export function stepSheet(l, step) {
 }
 export function confirmSheet(l) { return stepSheet(l, 'tas'); }
 
+// Bir qadam orqaga (sotuvchi adashsa — istalgan vaqt): To'lov qildi → Tasdiqlandi → Ro'yxatdan o'tdi → Ro'yxatdan o'tishi kerak
+export function backSheet(l) {
+  const en = l.enroll || {}; const active = !!en.activatedAt || !!l.activeStudentId;
+  const cur = active ? 'pay' : en.confirmedAt ? 'tas' : en.registered ? 'reg' : '';
+  if (!cur) return toast('Bu birinchi bosqich', true);
+  const to = { pay: en.category === 'naqd' ? 'naqd' : 'tas', tas: 'reg', reg: 'kk' }[cur];
+  sheet(`${head('Bosqichni orqaga qaytarish', `${l.name || ''} · ${en.groupName || ''}`)}
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${stagePill(cur)}<span style="font-weight:700;color:#4A5873">→</span>${stagePill(to)}</div>
+    ${cur === 'pay' ? `<div style="border-radius:14px;background:#FEF3C7;color:#16233B;font-size:12.5px;line-height:1.45;padding:10px 12px">O'quvchi yana vaqtinchalik bo'ladi, lid «Darsga yozildi»ga qaytadi. Kiritilgan to'lov kassada saqlanib qoladi — kerak bo'lsa kassadan qaytarish qiling.</div>` : cur === 'tas' ? `<div style="border-radius:14px;background:#FEF3C7;color:#16233B;font-size:12.5px;line-height:1.45;padding:10px 12px">Tasdiqlangan sanadan yozilgan hisob bekor bo'ladi, o'quvchi yana sinovga o'tadi.</div>` : ''}
+    <label style="display:grid;gap:6px;font-size:13px;color:#4A5873">Sabab (ixtiyoriy)<input data-rs maxlength="200" placeholder="masalan: adashib bosilgan" style="height:44px;border:1px solid #C7D3EA;border-radius:12px;padding:0 12px;font:500 14px Inter,system-ui,sans-serif;color:#16233B;background:#fff"></label>
+    ${foot('Orqaga qaytarish')}`, { onMount: (s, close) => {
+    s.classList.add('cs');
+    s.querySelector('[data-x]').onclick = close;
+    s.querySelector('[data-ok]').onclick = async ev => {
+      ev.currentTarget.disabled = true;
+      try { await api('/api/students/enroll/step-back', { method: 'POST', body: { leadId: l.id, reason: s.querySelector('[data-rs]').value.trim() } }); close(); toast(`Qaytarildi: ${STAGES[to][0]}`); refresh(); }
+      catch (e) { toast(e.message, true); ev.currentTarget.disabled = false; }
+    };
+  } });
+}
+
 // «Bekor qildi» — o'qimaydigan bo'ldi (sabab bilan): vaqtinchalik a'zolik yopiladi, lid «Muvaffaqiyatsiz»ga o'tadi
 const DROPR = ['Qimmat', "Vaqti to'g'ri kelmadi", 'Boshqa markazni tanladi', 'Javob bermadi', 'Uzoq', 'Fikridan qaytdi', 'Qiziqmay qoldi', "Ota-onasi rozi bo'lmadi", "Darsni tushunmadi / qiyin bo'ldi", "O'qishga vaqti yo'q"];
 export function dropSheet(l) {
@@ -273,6 +294,7 @@ export function enrollBlock(l) {
     <div data-enatt style="font-size:12px;color:#4A5873"></div>
     ${isTwoSixLike(en) && !active ? `<div style="height:1px;background:rgba(22,35,59,.08)"></div><div style="font-size:10.5px;font-weight:700;letter-spacing:.06em;color:#6B7A95">${en.category === 'kk' ? 'KK' : '2+6'} BOSQICHI · ${en.confirmedAt ? 3 : en.registered ? 2 : 1} / 4</div>${ladder(en)}` : ''}
     ${nextBtn}
+    ${active || en.registered || en.confirmedAt ? `<button type="button" data-enback style="align-self:center;height:36px;padding:0 14px;border:0;border-radius:12px;background:rgba(22,35,59,.06);color:#33415C;font:600 13px Inter,system-ui,sans-serif">↩ Bir qadam orqaga</button>` : ''}
     ${active ? '' : `<div style="display:flex;gap:8px"><button type="button" data-entr style="flex:1;height:44px;border:1.5px solid #27519F;border-radius:13px;background:#fff;font:700 13.5px Inter,system-ui,sans-serif;color:#27519F">↪ Boshqa guruhga</button><button type="button" data-endrop style="flex:1;height:44px;border:1.5px solid #C7D3EA;border-radius:13px;background:#fff;font:700 13.5px Inter,system-ui,sans-serif;color:#4A5873">Bekor qildi</button></div>`}</div>`;
 }
 export function mountEnrollBlock(el, l) {
@@ -280,6 +302,7 @@ export function mountEnrollBlock(el, l) {
   el.querySelectorAll('[data-enstep]').forEach(b => b.addEventListener('click', () => stepSheet(l, b.dataset.enstep)));
   el.querySelector('[data-enpay]')?.addEventListener('click', () => payNow(l));
   el.querySelector('[data-endrop]')?.addEventListener('click', () => dropSheet(l));
+  el.querySelector('[data-enback]')?.addEventListener('click', () => backSheet(l));
   el.querySelector('[data-entr]')?.addEventListener('click', () => askCameThenTransfer(l));
   // Davomat (guruh jurnalidan): ✓ / ✕ kataklar
   const box = el.querySelector('[data-enatt]'); if (!box || !en.groupId) return;

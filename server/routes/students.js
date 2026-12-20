@@ -45,6 +45,7 @@ function createStudentRouter({ authRequired, profiles, roster, trials, promotion
         // Amallar jurnalida login (telefon) emas, xodimning ismi chiqsin
         const namedUser = async u => { if (!u || u.name) return u; try { const n = await require('../services/botLiveFeed').whoName(u.id); return n ? { ...u, name: n } : u; } catch { return u; } };
         router.post('/enroll', trialVersion, handle(async req => enroll.enroll(req.body, await namedUser(req.user))));
+        router.post('/enroll/step-back', trialVersion, handle(async req => enroll.stepBack(req.body, await namedUser(req.user))));
         router.post('/enroll/register', trialVersion, handle(async req => enroll.register(req.body, await namedUser(req.user))));
         router.post('/enroll/confirm', trialVersion, handle(async req => enroll.confirm(req.body, await namedUser(req.user))));
         router.post('/enroll/transfer', trialVersion, handle(async req => enroll.transfer(req.body, await namedUser(req.user))));
