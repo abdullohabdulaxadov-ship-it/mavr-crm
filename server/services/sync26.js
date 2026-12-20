@@ -30,12 +30,12 @@ const ACTOR = '2+6 jadvalidan sinxron';
 const SHEET_ACTORS = /^2\+6 (import|jadvalidan)/;
 const STATUS_MAP = {
     "Tasdiqlandi": 'qaror-jarayonida', "Ro'yxatdan o'tdi": 'malumot-berildi', "Ro'yxatdan o'tish kk": 'boglanishga-urinilmoqda',
-    "Atkaz qildi": 'muvaffaqiyatsiz-sotuv', "K-Kasblar": 'muvaffaqiyatsiz-sotuv', "To'lov qildi": 'qaror-jarayonida',
+    "Atkaz qildi": 'muvaffaqiyatsiz-sotuv', "Bekor qildi": 'muvaffaqiyatsiz-sotuv', "K-Kasblar": 'muvaffaqiyatsiz-sotuv', "To'lov qildi": 'qaror-jarayonida',
 };
-const SHEET_STAGE = { "Ro'yxatdan o'tish kk": 'kutilmoqda', "Ro'yxatdan o'tdi": 'otdi', 'Tasdiqlandi': 'tasdiqlandi', "To'lov qildi": 'tolov', 'Atkaz qildi': 'bekor', 'K-Kasblar': 'bekor' };
+const SHEET_STAGE = { "Ro'yxatdan o'tish kk": 'kutilmoqda', "Ro'yxatdan o'tdi": 'otdi', 'Tasdiqlandi': 'tasdiqlandi', "To'lov qildi": 'tolov', 'Atkaz qildi': 'bekor', 'Bekor qildi': 'bekor', 'K-Kasblar': 'bekor' };
 const PAYSTAGE = ['tolov-jarayonida', 'tolov-yopildi'];
 const LOST = ['muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar'];
-const SHEET_LOST = ['Atkaz qildi', 'K-Kasblar'];
+const SHEET_LOST = ['Atkaz qildi', 'Bekor qildi', 'K-Kasblar'];
 // CRM'da yopilgan lid: «muvaffaqiyatsiz» holati jadvaldan kelmagan (twoSixStatus «Atkaz» emas) yoki 2+6 bosqichi qo'lda «bekor»
 const isClosed = l => l.twoSixStage === 'bekor' || (LOST.includes(l.status) && !SHEET_LOST.includes(l.twoSixStatus));
 const AMOUNT_MAX = sg.PAYMENT_MAX || 100000000;
@@ -957,7 +957,7 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                 if (live) conflict(name, 'guruh', { sheet: '(guruhsiz)', crm: "CRM'da guruhda", note: 'tegilmadi' });
                 continue;
             }
-            if (['Atkaz qildi', 'K-Kasblar', "Ro'yxatdan o'tish kk"].includes(r.st))
+            if (['Atkaz qildi', 'Bekor qildi', 'K-Kasblar', "Ro'yxatdan o'tish kk"].includes(r.st))
                 conflict(name, 'holat/guruh', { sheet: `${r.st}, ${want}`, crm: '', note: 'jadvalda holat va guruh bir-biriga zid' });
             const group = groups.get(want);
             if (!group) { R.skipped.push({ name, reason: `${want} guruhi CRM'da yo'q` }); continue; }

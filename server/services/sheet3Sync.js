@@ -10,8 +10,8 @@ const LS = require('../../js/leadStagesV2');
 
 const ROP_ID = process.env.SHEET3_ROP_ID || 'hr1796814464145';
 const LANG = { english: 'Ingliz tili', german: 'Nemis tili', korean: 'Koreys tili', russian: 'Rus tili', pmt: 'PMT' };
-// Saralash: holat bo'yicha (Abdulloh 2026-12-19), Atkaz eng oxirida; ichida — yangi lid tepada
-const ORDER = { "To'lov qildi": 1, 'Tasdiqlandi': 2, "Ro'yxatdan o'tdi": 3, "Ro'yxatdan o'tish kk": 4, "Bog'lanildi": 5, "Bog'lanilmoqda": 6, 'Yangi lid': 7, 'Atkaz qildi': 8 };
+// Saralash: holat bo'yicha (Abdulloh 2026-12-19), Bekor eng oxirida («Atkaz» so'zi 2026-12-21 dan «Bekor»); ichida — yangi lid tepada
+const ORDER = { "To'lov qildi": 1, 'Tasdiqlandi': 2, "Ro'yxatdan o'tdi": 3, "Ro'yxatdan o'tish kk": 4, "Bog'lanildi": 5, "Bog'lanilmoqda": 6, 'Yangi lid': 7, 'Bekor qildi': 8, 'Atkaz qildi': 8 };
 const state = { timer: null, lastHash: '', lastPushAt: null, lastError: null, lastCount: 0 };
 
 const pad = n => String(n).padStart(2, '0');
@@ -36,10 +36,10 @@ const dateKey = s => { const m = String(s || '').match(/^(\d{2})\.(\d{2})\.(\d{4
 function holatOf(lead, participant) {
     if (participant) {
         const st = TS.stageOf(lead);
-        return { kutilmoqda: "Ro'yxatdan o'tish kk", otdi: "Ro'yxatdan o'tdi", tasdiqlandi: 'Tasdiqlandi', tolov: "To'lov qildi", bekor: 'Atkaz qildi' }[st] || '';
+        return { kutilmoqda: "Ro'yxatdan o'tish kk", otdi: "Ro'yxatdan o'tdi", tasdiqlandi: 'Tasdiqlandi', tolov: "To'lov qildi", bekor: 'Bekor qildi' }[st] || '';
     }
     if (['tolov-jarayonida', 'tolov-yopildi'].includes(lead.status) || lead.activeStudentId) return "To'lov qildi";
-    if (['muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar'].includes(lead.status)) return 'Atkaz qildi';
+    if (['muvaffaqiyatsiz-sotuv', 'sifatsiz-lidlar'].includes(lead.status)) return 'Bekor qildi';
     if (['new', 'yangi-lidlar', 'target', 'organic'].includes(lead.status)) return 'Yangi lid';
     if (lead.status === 'boglanishga-urinilmoqda') return "Bog'lanilmoqda";
     return "Bog'lanildi";

@@ -159,59 +159,127 @@ export async function transferSheet(l) {
 
 const isTwoSixLike = en => en && en.category && en.category !== 'naqd';
 
-export function confirmSheet(l, thenActivate = false) {
+// ── 2026-12-21 (Abdulloh): 2+6 bosqichlar zinasi — Ro'yxatdan o'tishi kerak → Ro'yxatdan o'tdi → Tasdiqlandi → To'lov qildi ──
+// Har qadam sanasi bir marta kiritiladi (server qayta belgilashni rad etadi, faqat admin sabab bilan tuzatadi).
+// «To'lov qildi» — kassada to'lov kiritilganda o'zi qo'yiladi (o'quvchi faol bo'ladi); alohida «Faollashtirish» tugmasi yo'q.
+export const STAGES = {
+  kk: ["Ro'yxatdan o'tishi kerak", "Ro'yx. kerak", '#B91C1C', '#FEE2E2'],
+  reg: ["Ro'yxatdan o'tdi", "Ro'yxatdan o'tdi", '#8A5A00', '#FEF3C7'],
+  tas: ['Tasdiqlandi', 'Tasdiqlandi', '#B45309', '#FFEDD5'],
+  pay: ["To'lov qildi", "To'lov qildi", '#1F8A5B', '#E3F5EA'],
+  naqd: ["Naqd · to'lov kutilmoqda", 'Naqd', '#1D3E7D', '#E6EEFB'],
+  bekor: ['Bekor qildi', 'Bekor', '#4A5873', '#E8ECF3'],
+};
+const LADDER = ['kk', 'reg', 'tas', 'pay'];
+const ddmm = d => (d ? `${String(d).slice(8, 10)}.${String(d).slice(5, 7)}` : '');
+const dotSvg = (c, s = 7) => `<svg aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 10 10" style="flex-shrink:0"><circle cx="5" cy="5" r="5" fill="${c}"/></svg>`;
+// en = enroll {category, registered, registeredAt, confirmedAt}; temp = vaqtinchalik; gone = guruhdan chiqqan
+export function stageKey(en, temp, gone = false) {
+  if (gone) return 'bekor';
+  if (!en && !temp) return '';
+  if (!temp) return 'pay';
+  if (en?.category === 'naqd') return 'naqd';
+  if (en?.confirmedAt) return 'tas';
+  if (en?.registered) return 'reg';
+  return 'kk';
+}
+export const memberStage = m => stageKey(m?.data?.enroll ? { ...m.data.enroll, confirmedAt: m.data.enroll.confirmedAt || m.data.confirmedAt } : (m?.data?.confirmedAt ? { confirmedAt: m.data.confirmedAt } : null), !!m?.data?.temporary, m?.status === 'archived');
+export function enrollStatus(en, temp) { const k = stageKey(en, temp); return k ? [STAGES[k][0], STAGES[k][2], STAGES[k][3], k] : null; }
+export const stagePill = (k, { small = false, date = '' } = {}) => { const s = STAGES[k]; if (!s) return ''; const t = small ? s[1] : s[0];
+  return `<span title="${esc(s[0])}" style="display:inline-flex;align-self:flex-start;align-items:center;gap:4px;max-width:100%;padding:${small ? '1px 6px' : '2px 8px'};border-radius:7px;background:${s[3]};color:${s[2]};font-size:${small ? 10 : 11}px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${dotSvg(s[2], small ? 6 : 7)}${esc(t)}${date ? ' · ' + esc(ddmm(date)) : ''}</span>`; };
+export const statusPill = (en, temp, small = false) => stagePill(stageKey(en, temp), { small });
+
+function ladder(en) {
+  const cur = en.confirmedAt ? 3 : en.registered ? 2 : 1;
+  const dates = [String(en.at || en.startDate || '').slice(0, 10), en.registeredAt || '', en.confirmedAt || ''];
+  return `<ol aria-label="2+6 bosqichlari" style="list-style:none;margin:0;padding:0;display:flex;gap:2px">${LADDER.map((k, i) => {
+    const c = STAGES[k][2]; const done = i < cur; const now = i === cur;
+    const circ = done ? `<span style="width:26px;height:26px;border-radius:13px;background:${c};color:#fff;display:flex;align-items:center;justify-content:center"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></span>`
+      : now ? `<span style="width:26px;height:26px;border-radius:13px;background:#fff;border:2.5px solid ${c};box-sizing:border-box;display:flex;align-items:center;justify-content:center">${dotSvg(c, 8)}</span>`
+        : '<span style="width:26px;height:26px;border-radius:13px;background:#fff;border:1.5px dashed #C7D3EA;box-sizing:border-box"></span>';
+    const sub = done ? `<span style="font-size:10.5px;font-weight:600;color:#4A5873">${esc(ddmm(dates[i]))}</span>` : now ? `<span style="font-size:10.5px;font-weight:700;color:${c}">hozir</span>` : '<span style="font-size:10.5px;color:#6B7A95">—</span>';
+    const line = i < 3 ? `<span aria-hidden="true" style="position:absolute;top:12px;left:calc(50% + 15px);right:calc(-50% + 15px);height:2px;border-radius:1px;background:${i < cur ? c : '#C7D3EA'}"></span>` : '';
+    return `<li style="position:relative;flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center">${line}${circ}<span style="font-size:10.5px;font-weight:${done || now ? 700 : 600};color:${done || now ? '#16233B' : '#6B7A95'};line-height:1.2">${STAGES[k][0]}</span>${sub}</li>`;
+  }).join('')}</ol>`;
+}
+
+// Qadamni belgilash oynasi: 'reg' — Ro'yxatdan o'tdi, 'tas' — Tasdiqlandi
+export function stepSheet(l, step) {
   const en = l.enroll || {};
-  sheet(`${head(`${en.category === 'kk' ? 'Kelajak kasblari' : '2+6'} tasdiqlandi`, `Tasdiqlangan kundan hisob va ustoz oyligi yoziladi`)}
-    <label style="display:flex;justify-content:space-between;align-items:center;background:#fff;border:1px solid #C7D3EA;border-radius:12px;padding:8px 12px;font-size:13.5px"><span style="color:#4A5873">Tasdiqlangan sana</span><input type="date" data-d value="${esc(iso(new Date()))}" style="border:0;font:700 14px Inter,system-ui,sans-serif;background:transparent;color:#16233B"></label>
-    ${foot(thenActivate ? 'Tasdiqlash va faollashtirish' : 'Saqlash')}`, { onMount: (s, close) => {
+  const kk = en.category === 'kk' ? 'Kelajak kasblari' : '2+6';
+  const T = step === 'reg' ? ["Ro'yxatdan o'tdi", "Ro'yxatdan o'tgan sana", '/api/students/enroll/register', 'Saqlangach bu qadam qotadi — sanani faqat admin, sababini yozib, tuzatadi.', "Ro'yxatdan o'tdi deb saqlash"]
+    : ['Tasdiqlandi', 'Tasdiqlangan sana', '/api/students/enroll/confirm', `Shu kundan ${kk} hisobi va ustoz oyligi yoziladi. Saqlangach bu qadam qotadi — sanani faqat admin, sababini yozib, tuzatadi.`, 'Tasdiqlandi deb saqlash'];
+  sheet(`${head(T[0], `${l.name || ''} · ${en.groupName || ''} · ${kk}`)}${ladder(en)}
+    <label style="display:flex;justify-content:space-between;align-items:center;background:#fff;border:1px solid #C7D3EA;border-radius:12px;padding:10px 12px;font-size:13.5px"><span style="color:#4A5873">${T[1]}</span><input type="date" data-d value="${esc(iso(new Date()))}" max="${esc(iso(new Date()))}" style="border:0;font:700 14px Inter,system-ui,sans-serif;background:transparent;color:#16233B"></label>
+    <div style="border-radius:14px;background:${STAGES[step][3]};color:#16233B;font-size:12.5px;line-height:1.45;padding:10px 12px">${esc(T[3])}</div>
+    ${foot(T[4])}`, { onMount: (s, close) => {
     s.classList.add('cs');
     s.querySelector('[data-x]').onclick = close;
     s.querySelector('[data-ok]').onclick = async ev => {
       const d = s.querySelector('[data-d]').value; if (!d) return toast('Sanani kiriting', true);
       ev.currentTarget.disabled = true;
-      try {
-        await api('/api/students/enroll/confirm', { method: 'POST', body: { leadId: l.id, date: d } });
-        if (thenActivate) await api('/api/students/enroll/activate', { method: 'POST', body: { leadId: l.id, date: d } });
-        close(); toast(thenActivate ? 'Faollashtirildi' : `Tasdiqlandi: ${dm(d)} dan hisob`); refresh();
-      } catch (e) { toast(e.message, true); ev.currentTarget.disabled = false; }
+      try { await api(T[2], { method: 'POST', body: { leadId: l.id, date: d } }); close(); toast(`${T[0]}: ${ddmm(d)}`); refresh(); }
+      catch (e) { toast(e.message, true); ev.currentTarget.disabled = false; }
     };
   } });
 }
+export function confirmSheet(l) { return stepSheet(l, 'tas'); }
 
-export function activateSheet(l) {
-  const en = l.enroll || {};
-  if (!en.studentId) return toast("Avval «Darsga yozildi» orqali guruhga yozing", true);
-  if (isTwoSixLike(en) && !en.confirmedAt) return confirmSheet(l, true);
-  sheet(`${head('Faollashtirish', `${l.name || ''} · ${en.groupName || ''}`)}
-    <div style="font-size:14px;line-height:1.5;color:#33415C">O'quvchi faol bo'ladi, lid «Faollashtirish · to'lov» bosqichiga o'tadi. To'lovni o'quvchi kassasida kiriting.</div>
-    ${foot('Faollashtirish')}`, { onMount: (s, close) => {
+// «Bekor qildi» — o'qimaydigan bo'ldi (sabab bilan): vaqtinchalik a'zolik yopiladi, lid «Muvaffaqiyatsiz»ga o'tadi
+const DROPR = ['Qimmat', "Vaqti to'g'ri kelmadi", 'Boshqa markazni tanladi', 'Javob bermadi', 'Uzoq', 'Fikridan qaytdi', 'Qiziqmay qoldi', "Ota-onasi rozi bo'lmadi", "Darsni tushunmadi / qiyin bo'ldi", "O'qishga vaqti yo'q"];
+export function dropSheet(l) {
+  let rsn = '';
+  sheet(`${head('Bekor qildi', `${l.name || ''} · ${l.enroll?.groupName || ''}`)}
+    <div style="font-size:13.5px;line-height:1.5;color:#33415C">O'quvchi guruhdan chiqadi, lid «Muvaffaqiyatsiz»ga o'tadi. Sababni tanlang:</div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px">${DROPR.map(x => `<button type="button" data-r="${esc(x)}" style="padding:9px 12px;border-radius:12px;border:1px solid #C7D3EA;background:#fff;font:600 13px Inter,system-ui,sans-serif;color:#16233B">${esc(x)}</button>`).join('')}</div>
+    ${foot('Bekor qildi deb saqlash')}`, { onMount: (s, close) => {
     s.classList.add('cs');
     s.querySelector('[data-x]').onclick = close;
+    s.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { rsn = b.dataset.r; s.querySelectorAll('[data-r]').forEach(x => { const on = x === b; x.style.background = on ? '#16233B' : '#fff'; x.style.color = on ? '#fff' : '#16233B'; }); });
     s.querySelector('[data-ok]').onclick = async ev => {
+      if (!rsn) return toast('Avval sababni tanlang', true);
       ev.currentTarget.disabled = true;
-      try { await api('/api/students/enroll/activate', { method: 'POST', body: { leadId: l.id } }); close(); toast('Faollashtirildi'); refresh(); }
+      try { await api('/api/students/enroll/drop', { method: 'POST', body: { leadId: l.id, reason: rsn } }); close(); toast('Bekor qildi — saqlandi'); refresh(); }
       catch (e) { toast(e.message, true); ev.currentTarget.disabled = false; }
     };
   } });
 }
 
-// Lid kartasidagi guruh bloki (kanvas M-VaqtinchalikOquvchi)
+// To'lov — kassa oynasi (o'quvchi profilidagi to'lov oqimi); to'lov tushgach o'quvchi o'zi faol bo'ladi
+async function payNow(l) {
+  const en = l.enroll || {}; if (!en.studentId) return toast("Avval «Darsga yozildi» orqali guruhga yozing", true);
+  const S = await import('./students.js'); return S.payFlow(en.studentId);
+}
+
+export function activateSheet(l) {
+  const en = l.enroll || {};
+  if (!en.studentId) return toast("Avval «Darsga yozildi» orqali guruhga yozing", true);
+  return payNow(l);
+}
+
+// Lid kartasidagi guruh bloki (kanvas S5a): bosqichlar zinasi + bitta «Keyingi qadam» tugmasi
 export function enrollBlock(l) {
   const en = l.enroll; if (!en?.studentId) return '';
   const active = !!en.activatedAt || !!l.activeStudentId;
-  const tag = active ? ['Faol', '#15803D', '#DCF5E5'] : isTwoSixLike(en) && !en.confirmedAt ? [`Vaqtinchalik · ${en.category === 'kk' ? 'KK' : '2+6'} tasdiqlanmagan`, '#B54708', '#FEF0C7'] : ['Vaqtinchalik', '#B54708', '#FEF0C7'];
-  return `<div class="g" style="border-radius:18px;padding:12px 14px;display:flex;flex-direction:column;gap:8px">
-    <div style="display:flex;align-items:center;gap:8px"><b style="font-size:16px">${esc(en.groupName || 'Guruh')}</b><span style="flex:1"></span><span style="font-size:11px;font-weight:700;padding:3px 8px;border-radius:8px;color:${tag[1]};background:${tag[2]}">${tag[0]}</span></div>
-    <div style="font-size:12.5px;color:#4A5873">${esc([({ '2+6': '2+6', kk: 'Kelajak kasblari', naqd: 'Naqd' })[en.category] || '', en.startDate ? 'boshlanish ' + dm(en.startDate) : '', en.confirmedAt ? 'tasdiqlandi ' + dm(en.confirmedAt) : ''].filter(Boolean).join(' · '))}</div>
+  const naqd = en.category === 'naqd';
+  const k = active ? 'pay' : stageKey(en, true);
+  const nextBtn = active ? '' : naqd || en.confirmedAt
+    ? `<button type="button" data-enpay style="height:50px;border:0;border-radius:15px;background:#15803D;color:#fff;font:700 15px Inter,system-ui,sans-serif">To'lov qabul qilish</button>`
+    : en.registered ? `<button type="button" data-enstep="tas" style="height:50px;border:0;border-radius:15px;background:#27519F;color:#fff;font:700 15px Inter,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;gap:8px">${dotSvg('#FFEDD5', 8)}Keyingi qadam: Tasdiqlandi</button>`
+      : `<button type="button" data-enstep="reg" style="height:50px;border:0;border-radius:15px;background:#27519F;color:#fff;font:700 15px Inter,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;gap:8px">${dotSvg('#FEF3C7', 8)}Keyingi qadam: Ro'yxatdan o'tdi</button>`;
+  return `<div class="g" style="border-radius:18px;padding:12px 14px;display:flex;flex-direction:column;gap:10px">
+    <div style="display:flex;align-items:center;gap:8px"><b style="font-size:16px">${esc(en.groupName || 'Guruh')}</b><span style="flex:1"></span>${stagePill(k, { date: k === 'tas' ? en.confirmedAt : k === 'reg' ? en.registeredAt : '' })}</div>
+    <div style="font-size:12.5px;color:#4A5873">${esc([({ '2+6': '2+6', kk: 'Kelajak kasblari', naqd: 'Naqd' })[en.category] || '', en.startDate ? 'boshlanish ' + dm(en.startDate) : ''].filter(Boolean).join(' · '))}</div>
     <div data-enatt style="font-size:12px;color:#4A5873"></div>
-    <div>${statusPill(en, !active)}</div>
-    ${active ? '' : `<button type="button" data-entr style="height:44px;border:1.5px solid #27519F;border-radius:13px;background:#fff;font:700 14px Inter,system-ui,sans-serif;color:#27519F">↪ Boshqa guruhga biriktirish</button>`}
-    ${active ? '' : `<div style="display:flex;gap:8px">${isTwoSixLike(en) && !en.confirmedAt ? `<button type="button" data-enconf style="flex:1;height:44px;border:0;border-radius:13px;background:#E6EEFB;color:#1D3E7D;font-weight:700;font-family:inherit">${en.category === 'kk' ? 'KK' : '2+6'} tasdiqlandi</button>` : ''}<button type="button" data-enact style="flex:1;height:44px;border:0;border-radius:13px;background:#15803D;color:#fff;font-weight:700;font-family:inherit">Faollashtirish</button></div>`}</div>`;
+    ${isTwoSixLike(en) && !active ? `<div style="height:1px;background:rgba(22,35,59,.08)"></div><div style="font-size:10.5px;font-weight:700;letter-spacing:.06em;color:#6B7A95">${en.category === 'kk' ? 'KK' : '2+6'} BOSQICHI · ${en.confirmedAt ? 3 : en.registered ? 2 : 1} / 4</div>${ladder(en)}` : ''}
+    ${nextBtn}
+    ${active ? '' : `<div style="display:flex;gap:8px"><button type="button" data-entr style="flex:1;height:44px;border:1.5px solid #27519F;border-radius:13px;background:#fff;font:700 13.5px Inter,system-ui,sans-serif;color:#27519F">↪ Boshqa guruhga</button><button type="button" data-endrop style="flex:1;height:44px;border:1.5px solid #C7D3EA;border-radius:13px;background:#fff;font:700 13.5px Inter,system-ui,sans-serif;color:#4A5873">Bekor qildi</button></div>`}</div>`;
 }
 export function mountEnrollBlock(el, l) {
   const en = l.enroll; if (!en?.studentId) return;
-  el.querySelector('[data-enconf]')?.addEventListener('click', () => confirmSheet(l));
-  el.querySelector('[data-enact]')?.addEventListener('click', () => activateSheet(l));
+  el.querySelectorAll('[data-enstep]').forEach(b => b.addEventListener('click', () => stepSheet(l, b.dataset.enstep)));
+  el.querySelector('[data-enpay]')?.addEventListener('click', () => payNow(l));
+  el.querySelector('[data-endrop]')?.addEventListener('click', () => dropSheet(l));
   el.querySelector('[data-entr]')?.addEventListener('click', () => askCameThenTransfer(l));
   // Davomat (guruh jurnalidan): ✓ / ✕ kataklar
   const box = el.querySelector('[data-enatt]'); if (!box || !en.groupId) return;
@@ -225,18 +293,6 @@ export function mountEnrollBlock(el, l) {
 }
 void store;
 
-// ── 2026-12-18 (Abdulloh): o'quvchi holati belgisi (2+6 / KK / Naqd) — guruh ro'yxati, davomat, lid kartasi ──
-// en = a'zolik/lid enroll {category, registered, confirmedAt, activatedAt}; temp = vaqtinchalik (to'lov yo'q)
-export function enrollStatus(en, temp) {
-  if (!en && !temp) return null;
-  const cat = en?.category || '';
-  if (!temp) return ["To'lagan", '#1F8A5B', '#E3F5EA', '🟢'];
-  if (cat === 'naqd') return ["To'lov kutilmoqda", '#B45309', '#FFEDD5', '🟠'];
-  if (en?.confirmedAt) return ["Tasdiqlangan · to'lov qilmagan", '#B45309', '#FFEDD5', '🟠'];
-  if (en?.registered) return ["Ro'yxatdan o'tgan · tasdiq kutilmoqda", '#8A5A00', '#FEF3C7', '🟡'];
-  return ["Ro'yxatdan o'tishi kerak", '#B91C1C', '#FEE2E2', '🔴'];
-}
-export const statusPill = (en, temp, small = false) => { const s = enrollStatus(en, temp); return s ? `<span title="${esc(s[0])}" style="display:inline-flex;align-items:center;gap:3px;max-width:100%;padding:${small ? '1px 6px' : '2px 8px'};border-radius:7px;background:${s[2]};color:${s[1]};font-size:${small ? 9.5 : 11}px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${s[3]} ${esc(s[0])}</span>` : ''; };
 
 // ── Sotuvchi davomatidan keyingi savol: Keldi / Kelmadi → natija ──
 export async function outcomeSheet(leadId, came, onDone = () => {}) {

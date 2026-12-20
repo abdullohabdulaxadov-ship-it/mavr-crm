@@ -8,7 +8,7 @@ const fail = (message, status = 400) => Object.assign(new Error(message), { stat
 const isDay = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
 // billFrom — accrueCharges shu sanadan oldingi davrlarga hisob yozmaydi (bekor qilingan hisob qayta yozilmasin)
 const nextDay = d => new Date(Date.parse(`${d}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
-const REASON = "Atkaz qildi — o'qimaydi, qarz emas";
+const REASON = "Bekor qildi — o'qimaydi, qarz emas";
 
 async function one(client, it, actor, apply) {
     const { studentId, memberId, date } = it;
@@ -40,7 +40,7 @@ async function one(client, it, actor, apply) {
     await client.query(`UPDATE study_group_members SET status = 'archived', end_date = $2::date, data = data || $3::jsonb, updated_at = now() WHERE id = $1`,
         [memberId, date, JSON.stringify({ atkaz: audit, removalReason: 'atkaz', billFrom: nextDay(date) })]);
     await client.query(`INSERT INTO study_group_events (group_id, student_id, kind, text, data, actor) VALUES ($1,$2,'charges-voided',$3,$4::jsonb,$5)`,
-        [m.group_id, studentId, `${m.student_name}: atkaz ${date} — a'zolik yopildi, ${charges.length} ta hisob bekor, ${marks.length} ta keyingi davomat belgisi olib tashlandi`,
+        [m.group_id, studentId, `${m.student_name}: bekor qildi ${date} — a'zolik yopildi, ${charges.length} ta hisob bekor, ${marks.length} ta keyingi davomat belgisi olib tashlandi`,
             JSON.stringify({ source: 'atkaz-close', ...audit }), actor.slice(0, 120)]);
     return { ...out, applied: true };
 }

@@ -30,9 +30,11 @@ const GROUPS = [
     { key: 'kelmadi', label: 'Kelmadi', st: ['kelmadi', 'testga-kelmadi'], c: '#B91C1C', i: ico('<path d="M6 6l12 12M18 6L6 18"/>') }] },
   // v4: «Darsga yozildi» — guruh davomatidan Keldi / Kelmadi / Kutilmoqda
   { id: 'dars', label: 'Darsga yozildi', parts: [
-    { key: 'dkeldi', label: 'Keldi', st: ['sinov-darsida'], pred: it => ['present', 'late'].includes(it.enrollAtt), cnt: x => x.attYes || 0, c: '#15803D', i: ico('<path d="M5 12.5l4.5 4.5L19 7"/>') },
-    { key: 'dkelmadi', label: 'Kelmadi', st: ['sinov-darsida'], pred: it => ['absent', 'excused'].includes(it.enrollAtt), cnt: x => x.attNo || 0, c: '#B91C1C', i: ico('<path d="M6 6l12 12M18 6L6 18"/>') },
-    { key: 'dkut', label: 'Kutilmoqda', st: ['sinov-darsida'], pred: it => !it.enrollAtt, cnt: x => x.count - (x.attYes || 0) - (x.attNo || 0), c: '#B45309', i: ico('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>') }] },
+    // 2026-12-21: 2+6 bosqichlari (Google Sheets holatlari); keldi/kelmadi — kartada
+    { key: 'dkk', label: "Ro'yx. kerak", st: ['sinov-darsida'], pred: it => (it.enrollStage || 'kk') === 'kk', cnt: x => x.stageCounts?.kk || 0, c: '#B91C1C', i: ico('<circle cx="12" cy="12" r="5" fill="currentColor"/>') },
+    { key: 'dreg', label: "Ro'yxatdan o'tdi", st: ['sinov-darsida'], pred: it => it.enrollStage === 'reg', cnt: x => x.stageCounts?.reg || 0, c: '#8A5A00', i: ico('<circle cx="12" cy="12" r="5" fill="currentColor"/>') },
+    { key: 'dtas', label: 'Tasdiqlandi', st: ['sinov-darsida'], pred: it => it.enrollStage === 'tas', cnt: x => x.stageCounts?.tas || 0, c: '#B45309', i: ico('<circle cx="12" cy="12" r="5" fill="currentColor"/>') },
+    { key: 'dnaqd', label: 'Naqd', st: ['sinov-darsida'], pred: it => it.enrollStage === 'naqd', cnt: x => x.stageCounts?.naqd || 0, c: '#1D3E7D', i: ico('<circle cx="12" cy="12" r="5" fill="currentColor"/>') }] },
   { id: 'qarorda', label: 'Qarorda', parts: [
     { key: 'oyl', label: "O'ylayapti", st: ['qaror-jarayonida'], c: '#B45309', i: '' }] },
   { id: 'keyin', label: "Keyin o'qimoqchi", parts: [
@@ -119,6 +121,10 @@ function arrived(it) {
   const s2 = it.statusChangedAt || it.updatedAt; const v = s2 && !isNaN(new Date(s2)) ? tk(s2) : '';
   return v && v.slice(0, 10) === t0 ? `bugun ${v.slice(11, 16)}` : 'bugun';
 }
+// 2026-12-21: «Darsga yozildi» kartasida 2+6 bosqichi va oxirgi davomat
+const STG = { kk: ["Ro'yx. kerak", ['#B91C1C', '#FEE2E2']], reg: ["Ro'yxatdan o'tdi", ['#8A5A00', '#FEF3C7']], tas: ['Tasdiqlandi', ['#B45309', '#FFEDD5']], naqd: ["Naqd · to'lov kutilmoqda", ['#1D3E7D', '#E6EEFB']] };
+const dmy = d => (d ? ` · ${String(d).slice(8, 10)}.${String(d).slice(5, 7)}` : '');
+const stageTag = it => { const g = STG[it.enrollStage]; if (!g) return ''; return tag(`● ${g[0]}${it.enrollStage === 'kk' || it.enrollStage === 'naqd' ? '' : dmy(it.enrollDate)}`, g[1]) + (it.enrollAtt ? tag(['present', 'late'].includes(it.enrollAtt) ? '✓ keldi' : '✕ kelmadi', ['present', 'late'].includes(it.enrollAtt) ? ['#15803D', '#DCF5E5'] : ['#B42318', '#FDE8E7']) : ''); };
 function card(it) {
   const tel = String(it.phone || '').replace(/[^\d+]/g, '');
   const sub = [isLead() ? (it.managerId ? shortName(mgrName(it.managerId)) : 'Biriktirilmagan') : '', it.enrollGroup ? '🎓 ' + it.enrollGroup : '', it.source || ''].filter(Boolean).join(' · ');
@@ -129,7 +135,7 @@ function card(it) {
   const call = selMode ? '' : tel ? `<a href="tel:${esc(tel)}" data-call="${esc(it.id)}" aria-label="${esc(it.name || '')} — qo'ng'iroq" style="width:44px;height:44px;border-radius:14px;flex-shrink:0;display:flex;align-items:center;justify-content:center;border:1.5px solid #27519F;color:#27519F;background:#fff">${svg('phone', 19)}</a>` : '';
   return `<div class="g" data-lead="${esc(it.id)}" style="display:flex;align-items:center;gap:10px;padding:8px 10px 8px 12px;border-radius:16px;${on ? 'background:#E6EDF9;border-color:#27519F;' : ''}cursor:pointer;-webkit-user-select:none;user-select:none">${cb}
     <div style="flex:1;min-width:0;display:grid;gap:5px"><div style="display:flex;align-items:baseline;gap:6px;min-width:0"><b style="font-size:15px;white-space:nowrap;color:#16233B">${esc(it.name || '—')}</b>${sub ? `<span style="font-size:12.5px;color:#33415C;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">· ${esc(sub)}</span>` : ''}</div>
-    <div style="display:flex;gap:5px;overflow:hidden">${langPill(it.language)}${t2}</div></div>${call}</div>`;
+    <div style="display:flex;gap:5px;overflow:hidden">${langPill(it.language)}${it.status === 'sinov-darsida' ? stageTag(it) : ''}${t2}</div></div>${call}</div>`;
 }
 
 function sortItems(items) {
@@ -347,7 +353,7 @@ export function leadV3(l, { onStage, saveComment }) {
       <div style="display:grid;justify-items:end;gap:4px"><button type="button" data-langch aria-label="Yo'nalishni o'zgartirish" style="display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:9px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.14);color:#fff;font:600 12.5px Inter,system-ui,sans-serif">${miniFlag(lang)}${esc(LNAME[lang] || lang)} <span aria-hidden="true" style="opacity:.8">▾</span></button><span style="font-size:11.5px;color:rgba(255,255,255,.75)">${esc(l.source || (l.leadType === 'target' ? 'Target' : l.leadType === 'promo' ? 'Promo' : l.leadType === 'sorovnoma' ? "So'rovnoma" : 'Organik'))}</span></div></div>
     ${lastCall ? `<div><span style="display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 10px;border-radius:8px;background:rgba(255,255,255,.12);font-size:12px;font-weight:600">${svg('phone', 13)}Oxirgi qo'ng'iroq: ${esc(when(lastCall.createdAt))} · ${calls.length} urinish</span></div>` : ''}
     ${cancelled ? '' : `<div style="display:flex;gap:4px">${bars}</div>`}
-    <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px"><span><b style="color:#BFE9FB">${esc(stName)}</b>${partLabel(l.status, { enrollAtt: l.enroll?.att || l.enrollAtt || '' }) ? ` <span style="color:#fff">· ${esc(partLabel(l.status, { enrollAtt: l.enroll?.att || l.enrollAtt || '' }))}</span>` : ''}</span>${nextName && !cancelled ? `<span style="color:#fff;font-weight:600">keyingi: ${esc(nextName)}</span>` : ''}</div></section>`;
+    <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px"><span><b style="color:#BFE9FB">${esc(stName)}</b>${partLabel(l.status, { enrollStage: l.enroll ? (l.enroll.category === 'naqd' ? 'naqd' : l.enroll.confirmedAt ? 'tas' : l.enroll.registered ? 'reg' : 'kk') : '' }) ? ` <span style="color:#fff">· ${esc(partLabel(l.status, { enrollStage: l.enroll ? (l.enroll.category === 'naqd' ? 'naqd' : l.enroll.confirmedAt ? 'tas' : l.enroll.registered ? 'reg' : 'kk') : '' }))}</span>` : ''}</span>${nextName && !cancelled ? `<span style="color:#fff;font-weight:600">keyingi: ${esc(nextName)}</span>` : ''}</div></section>`;
   const act = (k, ic, t, main = false) => `<button type="button" data-a="${k}" style="height:70px;border-radius:18px;border:${main ? '0' : '1px solid rgba(255,255,255,.9)'};background:${main ? '#27519F' : 'rgba(255,255,255,.72)'};color:${main ? '#fff' : '#27519F'};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:12.5px;font-weight:700;${main ? 'box-shadow:0 10px 22px rgba(39,81,159,.3)' : ''}">${svg(ic, 21)}<span style="color:${main ? '#fff' : '#16233B'}">${t}</span></button>`;
   const uname = String(l.telegramUsername || (/^@?[A-Za-z]\w{3,}$/.test(String(l.telegram || '')) ? l.telegram : '') || '').replace(/^@/, '');
   const digits = String(l.phone || '').replace(/\D/g, '');

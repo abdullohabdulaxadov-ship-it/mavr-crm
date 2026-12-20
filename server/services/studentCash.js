@@ -288,11 +288,22 @@ function createService({ pool, enabled = false, now = () => new Date(), upsertLe
             [studentId,group.id,'student-'+operation,JSON.stringify({actorId:user.id,transactionId:entry.id,receiptId,intentKey:input.intentKey}),actor.name||'']);
             const balanceAfter = balanceOf([...before, { kind:operation,amount:input.amount }]);
             let leadTransition = null;
+            // 2026-12-21: «To'lov qildi» — vaqtinchalik (Darsga yozildi) o'quvchining to'lovi uni o'zi faollashtiradi
+            let activatedNow = false;
+            if (operation === 'payment' && member.status === 'active' && member.data?.temporary === true && validId(member.data?.fromLeadId) && upsertLeadWithClient) {
+                const { rows: [lead] } = await client.query('SELECT * FROM leads WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [member.data.fromLeadId]);
+                const en = lead?.extra_data?.enroll || {};
+                if (lead && en.studentId === studentId && !lead.extra_data?.activeStudentId) {
+                    const { rows: [mrow] } = await client.query('SELECT * FROM study_group_members WHERE id=$1', [member.id]);
+                    await require('./studentEnroll').activateInTx(client, { lead, en, m: mrow, user: { ...user, name: actor.name }, date: input.date, upsertLeadWithClient, via: 'kassa' });
+                    activatedNow = true;
+                }
+            }
             if (operation === 'payment' && member.status === 'active') {
                 const close = await closeLinkedLeadIfEligible(client, student, user, today, group.id, upsertLeadWithClient);
                 leadTransition = close.leadTransition || null;
             }
-            const result = { intentKey: input.intentKey, transaction: { id:entry.id,kind:operation,studentId,groupId:group.id,memberId:member.id,
+            const result = { ...(activatedNow ? { activated: true } : {}), intentKey: input.intentKey, transaction: { id:entry.id,kind:operation,studentId,groupId:group.id,memberId:member.id,
                 amount: input.amount, method:input.method,date:input.date,note:input.note,...(operation==='debit'?{reason:input.note}:{}) },receiptId,auditId:audit.id,
                 balance: { ...balanceAfter, scope: 'membership', memberId: member.id,
                     asOf: time.toISOString(), historical: true }, archivedDebtCollection: member.status === 'archived', leadTransition };

@@ -306,6 +306,14 @@
         russian: ['Rus', '#B91C1C', 'rgba(220,38,38,0.09)'],
     };
     const fmtLaterD = d => { const M = ['', 'yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr']; return `${Number(d.slice(8))}-${M[Number(d.slice(5, 7))]}`; };
+    // 2026-12-21: «Darsga yozildi» kartasida 2+6 bosqichi (sana bilan) va oxirgi davomat
+    const ENR_ST = { kk: ["Ro'yxatdan o'tishi kerak", '#B91C1C', '#FEE2E2'], reg: ["Ro'yxatdan o'tdi", '#8A5A00', '#FEF3C7'], tas: ['Tasdiqlandi', '#B45309', '#FFEDD5'], naqd: ["Naqd · to'lov kutilmoqda", '#1D3E7D', '#E6EEFB'] };
+    function enrollChip(it) {
+        const g = ENR_ST[it.enrollStage]; if (!g) return '';
+        const d = it.enrollDate && ['reg', 'tas'].includes(it.enrollStage) ? ` · ${String(it.enrollDate).slice(8, 10)}.${String(it.enrollDate).slice(5, 7)}` : '';
+        const att = it.enrollAtt ? (['present', 'late'].includes(it.enrollAtt) ? '<span style="color:#15803D;font-weight:700">✓ keldi</span>' : '<span style="color:#B42318;font-weight:700">✕ kelmadi</span>') : '';
+        return `<div style="display:flex;align-items:center;gap:6px;font-size:11.5px"><span style="display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:7px;background:${g[2]};color:${g[1]};font-weight:700;white-space:nowrap"><svg aria-hidden="true" width="7" height="7" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="${g[1]}"/></svg>${esc(g[0] + d)}</span>${att}</div>`;
+    }
     function card(it) {
         const meta = fmtPhone(it.phone) || it.source || '—'; // maktab — faqat lid kartasi ichida (doskada emas)
         const type = TYPE_LABEL[it.leadType] || (/target|reklama/i.test(it.source || '') ? 'Target' : 'Organik');
@@ -321,7 +329,7 @@
         const picked = SEL.has(String(it.id));
         return `<article class="g v2-lcard${picked ? ' picked' : ''}" tabindex="0" draggable="${canStage()}" data-lead="${esc(it.id)}" aria-label="${esc(it.name || 'Lid')}">${canBulk() ? `<button type="button" class="v2-ck${picked ? ' on' : ''}" data-ck aria-label="Belgilash" aria-pressed="${picked}"></button>` : ''}
 <div style="display: flex; align-items: center; gap: 8px"><span style="font-weight: 700; font-size: 13.5px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">${esc(it.name || '—')}</span>${mgrAvatar(it.managerId)}</div>
-<span style="font-size: 12.5px; color: #33415C">${esc(meta)}</span>${laterChip}
+<span style="font-size: 12.5px; color: #33415C">${esc(meta)}</span>${laterChip}${it.status === 'sinov-darsida' && it.enrollStage ? enrollChip(it) : ''}
 <div style="display: flex; align-items: center; gap: 6px; min-width: 0">${chips}<span style="margin-left: auto; display: flex; align-items: center; gap: 4px; font-size: 12px; color: #4A5873; white-space: nowrap">${ICON.clock}${esc(cardTime(it.createdAt))}</span></div></article>`;
     }
     function column(col) {
@@ -368,9 +376,11 @@
             { key: 'toliq', status: 'tolov-yopildi', title: "To'liq to'lov", btn: "To'liq to'lov", icon: ICO.ok, cls: 'ok' }] },
         // v4: «Darsga yozildi» — vaqtinchalik o'quvchilar, guruh davomatidan Keldi / Kelmadi / Kutilmoqda
         { id: 'dars', label: 'Darsga yozildi', ask: 'darsga yozildi', parts: [
-            { key: 'dkeldi', status: 'sinov-darsida', pred: it => ['present', 'late'].includes(it.enrollAtt), cnt: c => c.attYes || 0, title: 'Darsga keldi', btn: '✅ Keldi', icon: ICO.ok, cls: 'ok' },
-            { key: 'dkelmadi', status: 'sinov-darsida', pred: it => ['absent', 'excused'].includes(it.enrollAtt), cnt: c => c.attNo || 0, title: 'Darsga kelmadi', btn: '❌ Kelmadi', icon: ICO.no, cls: 'bad' },
-            { key: 'dkut', status: 'sinov-darsida', pred: it => !it.enrollAtt, cnt: c => c.count - (c.attYes || 0) - (c.attNo || 0), title: 'Dars hali boshlanmagan / belgilanmagan', btn: '🎓 Darsga yozildi', icon: ICO.ok, cls: 'ok' }] },
+            // 2026-12-21: «Darsga yozildi» ichida 2+6 bosqichlari (Google Sheets holatlari bilan bir xil); keldi/kelmadi — kartada
+            { key: 'dkk', status: 'sinov-darsida', pred: it => (it.enrollStage || 'kk') === 'kk', cnt: c => c.stageCounts?.kk || 0, title: "Ro'yxatdan o'tishi kerak", btn: "🔴 Ro'yx. kerak", icon: '<svg aria-hidden="true" width="12" height="12" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#B91C1C"/></svg>', cls: 'bad' },
+            { key: 'dreg', status: 'sinov-darsida', pred: it => it.enrollStage === 'reg', cnt: c => c.stageCounts?.reg || 0, title: "Ro'yxatdan o'tdi", btn: "🟡 Ro'yxatdan o'tdi", icon: '<svg aria-hidden="true" width="12" height="12" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#C08A00"/></svg>', cls: 'wait' },
+            { key: 'dtas', status: 'sinov-darsida', pred: it => it.enrollStage === 'tas', cnt: c => c.stageCounts?.tas || 0, title: 'Tasdiqlandi — to\'lov kutilmoqda', btn: '🟠 Tasdiqlandi', icon: '<svg aria-hidden="true" width="12" height="12" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#B45309"/></svg>', cls: 'wait' },
+            { key: 'dnaqd', status: 'sinov-darsida', pred: it => it.enrollStage === 'naqd', cnt: c => c.stageCounts?.naqd || 0, title: "Naqd — to'lov kutilmoqda", btn: '💵 Naqd', icon: '<svg aria-hidden="true" width="12" height="12" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#27519F"/></svg>', cls: 'wait' }] },
         { id: 'qarorda', label: 'Qarorda', ask: 'qarorda', parts: [
             { key: 'oyl', status: 'qaror-jarayonida', title: "O'ylayotganlar", btn: "🤔 O'ylab ko'ryapti", icon: '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/></svg>', cls: 'wait' },] },
         // 2026-12-21: «Keyin o'qimoqchi» — 15+ kundan keyin boshlamoqchi (sana va sabab bilan)

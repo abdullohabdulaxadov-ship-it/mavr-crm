@@ -17,6 +17,7 @@ const STATUS_MAP = {
     "Ro'yxatdan o'tdi": 'malumot-berildi',
     "Ro'yxatdan o'tish kk": 'boglanishga-urinilmoqda',
     "Atkaz qildi": 'muvaffaqiyatsiz-sotuv',
+    "Bekor qildi": 'muvaffaqiyatsiz-sotuv',
     "K-Kasblar": 'muvaffaqiyatsiz-sotuv',
 };
 const NEW_GROUPS = {

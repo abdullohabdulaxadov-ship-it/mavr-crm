@@ -34,6 +34,7 @@
         "Ro'yxatdan o'tdi": 'otdi',
         'Tasdiqlandi': 'tasdiqlandi',
         'Atkaz qildi': 'bekor',
+        'Bekor qildi': 'bekor',
         'K-Kasblar': 'bekor',
     };
 
