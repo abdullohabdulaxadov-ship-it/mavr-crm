@@ -249,9 +249,8 @@ export async function outcomeSheet(leadId, came, onDone = () => {}) {
   const h = `<div style="display:flex;flex-direction:column;gap:10px"><div><b class="h" style="font-size:18px">${came ? 'Keldi' : 'Kelmadi'} — natija?</b><div style="font-size:12.5px;color:#4A5873">${esc(l.name || '')} · lid bosqichi shunga qarab yangilanadi</div></div>
     ${opts.map(([k, t, i]) => `<button type="button" data-o="${k}" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:14px;border:1px solid rgba(22,35,59,.1);background:#fff;font:inherit;font-size:14.5px;font-weight:600;color:#16233B;text-align:left"><span style="font-size:18px;width:24px;text-align:center">${i}</span>${t}</button>`).join('')}
     <div data-rs></div><button type="button" data-skip style="height:44px;border:0;border-radius:14px;background:rgba(22,35,59,.06);font:inherit;font-weight:600;color:#4A5873">Keyinroq</button></div>`;
-  const note = async text => { const c = { id: 'c' + Date.now(), type: 'comment', text, author: store.user?.name || '', createdAt: new Date().toISOString() };
-    await api(`/api/leads/${encodeURIComponent(l.id)}`, { method: 'PATCH', body: { language: l.language, lead: { ...l, comments: [...(l.comments || []), c] } } }); };
-  const setSt = (status, reason) => api(`/api/leads/${encodeURIComponent(l.id)}/status`, { method: 'POST', body: { status, reason, updatedAt: l.updatedAt } });
+  const note = text => api('/api/students/enroll/note', { method: 'POST', body: { leadId: l.id, text } });
+  const setSt = (status, reason) => api(`/api/leads/${encodeURIComponent(l.id)}/status`, { method: 'POST', body: { status, reason } });
   sheet(h, { onMount(el, close) {
     const fin = (msg) => { close(); if (msg) toast(msg); onDone(); };
     el.querySelector('[data-skip]').onclick = () => fin();
