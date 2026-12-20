@@ -598,6 +598,24 @@ init().then(() => require('./services/studyGroups').ensureStudyTables())
         .then(r => { if (r.changed) console.log(`[jarimalar] kechikish jarimasi yoqildi, ${r.penalties.lateSince} dan boshlab`); })
         .catch(err => console.error('[jarimalar] kechikish sozlamasi:', err.message)))
     .then(() => {
+    // ONE-OFF 2026-12-20: TemurMalik — D5 da 18-dekabrdan, 18-dekabr «kelmadi» (Abdulloh)
+    setTimeout(async () => {
+        try {
+            const { pool } = require('./db');
+            const D1 = 'g_mxm06xiy7oagd4', D5 = 'g_mxodf6xsg25f3a';
+            const { rows: m5 } = await pool.query(`SELECT m.id, m.student_id FROM study_group_members m JOIN students s ON s.id = m.student_id WHERE m.group_id = $1 AND s.name ILIKE 'TemurMalik%' AND m.status = 'active'`, [D5]);
+            if (m5.length !== 1) { console.log('[TMFIX] topilmadi', m5.length); return; }
+            const sid = m5[0].student_id;
+            await pool.query(`UPDATE study_group_members SET end_date = '2026-12-17', updated_at = now() WHERE group_id = $1 AND student_id = $2 AND status = 'archived'`, [D1, sid]);
+            await pool.query(`DELETE FROM study_attendance WHERE group_id = $1 AND student_id = $2 AND date = '2026-12-18'`, [D1, sid]);
+            await pool.query(`UPDATE study_group_members SET start_date = '2026-12-18', updated_at = now() WHERE id = $1`, [m5[0].id]);
+            await pool.query(`INSERT INTO study_attendance (group_id, student_id, date, status, note, marked_by, marked_at) VALUES ($1,$2,'2026-12-18','absent','','Admin (Abdulloh)', now())
+                ON CONFLICT DO NOTHING`, [D5, sid]);
+            const { rows: chk } = await pool.query(`SELECT group_id, to_char(date,'YYYY-MM-DD') d, status FROM study_attendance WHERE student_id = $1`, [sid]);
+            const { rows: mm } = await pool.query(`SELECT group_id, status, to_char(start_date,'YYYY-MM-DD') s, to_char(end_date,'YYYY-MM-DD') e FROM study_group_members WHERE student_id = $1`, [sid]);
+            console.log('[TMFIX] ok', JSON.stringify({ chk, mm }));
+        } catch (e) { console.log('[TMFIX] xato', e.message); }
+    }, 8000);
     app.listen(PORT, BIND_HOST, () => {
         console.log(`Mavriyat.uz server: port ${PORT}`);
         setTimeout(() => require('./jobs/oneShot').runAll().catch(err => console.error('[one-shot]', err.message)), 20000);
