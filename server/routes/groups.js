@@ -183,6 +183,12 @@ router.patch('/:id/slot', manage, clientVersionRequired,
 router.delete('/:id', manage, clientVersionRequired,
     handle('DELETE /api/groups/:id', async req => ({ ok: true, ...(await sg.deleteGroup(req.params.id, actorName(req), req.user)) })));
 
+// 2026-12-20 (Abdulloh): ochilayotgan guruhga qulf — sotuvchilar yangi o'quvchi yoza olmaydi, ro'yxatni ko'radi
+router.post('/:id/enroll-lock', authRequired, clientVersionRequired, handle('POST /api/groups/:id/enroll-lock', async req => {
+    if (!['admin', 'boshqaruvchi', 'boshliq'].includes(req.user?.role)) { const e = new Error("Qulfni faqat admin yoki boshqaruvchi qo'yadi"); e.status = 403; throw e; }
+    return { ok: true, group: await sg.setEnrollLock(req.params.id, Boolean(req.body?.locked), actorName(req)) };
+}));
+
 // Mahkamlash — har bir foydalanuvchining o'z ro'yxati uchun
 router.post('/:id/pin', view, clientVersionRequired, handle('POST /api/groups/:id/pin', async req => {
     await sg.groupAccessForUser(req.params.id, req.user);

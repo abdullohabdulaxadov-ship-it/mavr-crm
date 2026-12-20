@@ -34,7 +34,8 @@
       const av = avaSrc(g.teacherAvatar);
       const ms = g.members || [];
       return `<div style="border-radius:18px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;${cur ? 'opacity:.5;' : ''}${on ? 'border:2px solid #27519F;background:#EEF3FC' : 'border:1px solid rgba(22,35,59,.08);background:#fff'};box-shadow:0 4px 14px rgba(22,35,59,.05)">
-        <button type="button" ${cur ? 'disabled' : `data-g="${esc(g.id)}"`} style="display:flex;flex-direction:column;gap:8px;border:0;background:none;padding:0;text-align:left;font-family:inherit;color:#16233B;width:100%">
+        ${g.locked ? `<div style="padding:7px 10px;border-radius:11px;background:#FEE2E2;color:#B91C1C;font-size:12px;font-weight:700">🔒 Bu guruhga hozir o'quvchi qabul qilinmayapti — yetarli o'quvchi bor</div>` : ''}
+        <button type="button" ${cur || g.locked ? 'disabled' : `data-g="${esc(g.id)}"`} style="${g.locked ? 'opacity:.55;cursor:not-allowed;' : ''}display:flex;flex-direction:column;gap:8px;border:0;background:none;padding:0;text-align:left;font-family:inherit;color:#16233B;width:100%">
           <span style="display:flex;align-items:center;gap:8px;width:100%"><span style="width:20px;height:20px;border-radius:50%;box-sizing:border-box;flex-shrink:0;border:${on ? '6px solid #27519F' : '2px solid #C7D3EA'}"></span><b style="font-size:16px">${esc(g.name)}</b>${g.level ? `<span style="font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:8px;color:#5B21B6;background:#EDE9FE">${esc(g.level)}</span>` : ''}${cur ? '<span style="font-size:10px;font-weight:800;color:#4A5873">HOZIRGI</span>' : ''}<span style="flex:1"></span><span style="font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:9px;${full ? 'color:#B42318;background:#FDE8E7' : up ? 'color:#B54708;background:#FEF0C7' : 'color:#15803D;background:#DCF5E5'}">${g.count}${g.capacity ? '/' + g.capacity : ''}</span></span>
           <span style="display:flex;gap:6px;flex-wrap:wrap;padding-left:28px">${tag(daysTxt(g))}${g.timeStart ? tag(`${g.timeStart}–${g.timeEnd}`) : ''}${g.room ? tag(g.room) : ''}</span>
           <span style="display:flex;align-items:center;gap:8px;padding-left:28px;width:100%;box-sizing:border-box">${av ? `<img src="${esc(av)}" alt="" style="width:24px;height:24px;border-radius:50%;object-fit:cover">` : ''}<span style="font-size:12.5px;font-weight:600">${esc(g.teacher || 'Ustoz belgilanmagan')}</span><span style="flex:1"></span><span style="font-size:11.5px;color:#4A5873">${stat}</span></span></button>
@@ -104,7 +105,7 @@
             const dy = box.querySelector('[data-dy]'); if (dy) dy.onchange = () => { st.days = dy.value; paint(); };
             const lv = box.querySelector('[data-lv]'); if (lv) lv.onchange = () => { st.lvl = lv.value; paint(); };
             box.querySelectorAll('[data-g]').forEach(b => b.onclick = keep(() => { st.gid = b.dataset.g; }));
-            box.querySelectorAll('[data-mem]').forEach(b => b.onclick = () => { const g = all.find(x => x.id === b.dataset.mem); if (g) membersOverlay(g, g.id === curId ? null : keep(() => { st.gid = g.id; })); });
+            box.querySelectorAll('[data-mem]').forEach(b => b.onclick = () => { const g = all.find(x => x.id === b.dataset.mem); if (g) membersOverlay(g, g.id === curId || g.locked ? null : keep(() => { st.gid = g.id; })); });
             bindExtra(box, close);
             box.querySelector('[data-ok]').onclick = async ev => {
                 if (!st.gid) return toast('Guruhni tanlang');
@@ -234,7 +235,7 @@
         const opts = came ? [['like', 'Yoqdi, qoladi', '😊'], ['think', "O'ylayapti", '🤔'], ['pay', "To'lovga tayyor", '💳'], ['nolike', 'Yoqmadi', '🙁']]
             : [['next', 'Keyingi darsga keladi', '📅'], ['move', "Boshqa guruhga o'tkazish", '↪'], ['nocall', 'Telefonni olmadi', '📵'], ['lost', 'Qiziqmay qoldi', '✕']];
         let reasons = null, pick = '';
-        const note = text => window.apiFetch(`/api/leads/${encodeURIComponent(l.id)}`, { method: 'PATCH', body: JSON.stringify({ language: l.language, lead: { ...l, comments: [...(l.comments || []), { id: 'c' + Date.now(), type: 'comment', text, author: window.currentUser?.name || '', createdAt: new Date().toISOString() }] } }) });
+        const note = text => window.apiFetch(`/api/leads/${encodeURIComponent(l.id)}`, { method: 'PATCH', body: JSON.stringify({ language: l.language, lead: { ...l, comments: [...(l.comments || []), { id: 'c' + Date.now(), type: 'comment', text, author: (window.getCurrentUser?.() || {}).name || '', createdAt: new Date().toISOString() }] } }) });
         const setSt = (st, reason) => window.apiFetch(`/api/leads/${encodeURIComponent(l.id)}/status`, { method: 'POST', body: JSON.stringify({ status: st, reason, updatedAt: l.updatedAt }) });
         const TXT = { like: 'Darsga keldi — yoqdi, qoladi', think: "Darsga keldi — o'ylayapti", pay: "Darsga keldi — to'lovga tayyor", nolike: 'Darsga keldi — yoqmadi', next: 'Darsga kelmadi — keyingi darsga keladi', move: "Darsga kelmadi — boshqa guruhga o'tkaziladi", nocall: 'Darsga kelmadi — telefonni olmadi', lost: 'Darsga kelmadi — qiziqmay qoldi' };
         modal(440, () => `${head(came ? 'Keldi — natija?' : 'Kelmadi — natija?', `${l.name || ''} · lid bosqichi shunga qarab yangilanadi`)}

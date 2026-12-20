@@ -57,6 +57,7 @@ function createService({ pool, groups, upsertLeadWithClient, appLoginAuto = null
             const { rows: [groupRow] } = await client.query('SELECT id, data FROM study_groups WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [groupId]);
             if (!groupRow || groupRow.data?.archived) throw fail('Guruh topilmadi', 404);
             const group = groupRow.data || {};
+            if (group.enrollLocked && !['admin', 'boshqaruvchi', 'boshliq'].includes(user.role)) throw fail('Bu guruhga hozir o‘quvchi qabul qilinmayapti — yetarli o‘quvchi bor. Boshqa vaqtni tanlang.', 423, 'GROUP_LOCKED');
             const today = groups.todayTashkent();
             const startDate = isDate(group.startDate) && group.startDate > today ? group.startDate : today;
             const { rows: linked } = await client.query(`SELECT id, extra_data FROM students WHERE extra_data->'leadRef'->>'id' = $1 FOR UPDATE`, [leadId]);
@@ -209,6 +210,8 @@ function createService({ pool, groups, upsertLeadWithClient, appLoginAuto = null
             await client.query('COMMIT');
         } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
         if (m.group_id === toGroupId) throw fail('O‘quvchi shu guruhda', 409);
+        { const { rows: [tg] } = await pool.query('SELECT data FROM study_groups WHERE id = $1', [toGroupId]);
+          if (tg?.data?.enrollLocked && !['admin', 'boshqaruvchi', 'boshliq'].includes(user.role)) throw fail('Bu guruhga hozir o‘quvchi qabul qilinmayapti — yetarli o‘quvchi bor. Boshqa vaqtni tanlang.', 423, 'GROUP_LOCKED'); }
         const { rows: [from] } = await pool.query('SELECT data FROM study_groups WHERE id = $1', [m.group_id]);
         const r = await groups.transferMember(m.group_id, m.id, { toGroupId, date, force: true }, actorOf(user));
         const { rows: [to] } = await pool.query('SELECT data FROM study_groups WHERE id = $1', [toGroupId]);
@@ -262,7 +265,7 @@ function createService({ pool, groups, upsertLeadWithClient, appLoginAuto = null
             const ms = mem.filter(x => x.group_id === g.id);
             out.push({ id: g.id, name: g.name || '', level: g.level || '', status: g.status, salesLang: g.salesLang || '', days: g.days || '', weekdays: g.weekdays || [],
                 timeStart: g.timeStart || '', timeEnd: g.timeStart ? hhmm(toMin(g.timeStart) + dur) : '', room: room?.name || '', capacity: room?.capacity || null,
-                teacher: empName(g.teacherId), teacherAvatar: empAva(g.teacherId), startDate: g.startDate || '',
+                teacher: empName(g.teacherId), teacherAvatar: empAva(g.teacherId), startDate: g.startDate || '', locked: Boolean(g.enrollLocked),
                 daysToStart: g.startDate && g.startDate > today ? Math.round((Date.parse(g.startDate) - Date.parse(today)) / 864e5) : null,
                 lessonsDone, months, count: ms.length, tempCount: ms.filter(x => x.temp === 'true').length,
                 members: ms.map(x => ({ name: x.name, manager: x.manager, managerAvatar: x.manager_avatar || '', avatar: (() => { try { return require('./studentAvatar').effectiveStudentAvatar(x.extra_data || {}, x.id, x.name) || ''; } catch { return ''; } })(), temporary: x.temp === 'true' })).sort((a, b) => String(a.name).localeCompare(String(b.name))) });
