@@ -115,6 +115,7 @@ r.get('/home-summary', authRequired, h('GET home summary', async req => {
             target: ['admin', 'targetolog', 'target'].includes(key) || req.user.role === 'targetolog' ? { n: sum('tn'), sum: sum('tsum') } : null } };
 }));
 // D-F1/F4/F6: oy to'lovlari jurnali, qarzdorlik va qaytarish so'rovlari
+r.get('/finance/streams', authRequired, h('GET fin streams', req => require('../services/financeStreams').streams(pool, req.user, String(req.query.month || ''))));
 r.get('/finance/ledger', authRequired, h('GET fin ledger', req => require('../services/financeLedger').ledger(pool, req.user, String(req.query.month || ''))));
 r.get('/institutions', authRequired, h('GET inst', req => inst.list(pool, req.user)));
 r.post('/institutions', ...w, h('POST inst', req => inst.add(pool, req.user, req.body)));

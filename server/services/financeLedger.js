@@ -17,7 +17,7 @@ async function ledger(pool, user, month) {
         pool.query(`SELECT COUNT(*)::int AS n FROM study_refund_requests WHERE state = 'pending'`).catch(() => ({ rows: [{ n: null }] })),
     ]);
     // Tushum — yagona manba (services/revenue.js): study_ledger + eski kassa jadvali
-    return { month: inc.month, items: inc.items.slice(0, 500), total: inc.total, methods: inc.methods, debt: Number(debt.rows[0].debt) || 0, debtors: debt.rows[0].n, refunds: ref.rows[0].n };
+    return { month: inc.month, items: inc.items.slice(0, 2000), total: inc.total, methods: inc.methods, byMethod: inc.byMethod, byLang: inc.byLang, debt: Number(debt.rows[0].debt) || 0, debtors: debt.rows[0].n, refunds: ref.rows[0].n };
 }
 
 module.exports = { ledger };
