@@ -1387,7 +1387,7 @@ function renderTab(tab, ctx = {}) {
         case 'finance': renderFinance(); break;
         case 'guides': renderMyGuides(); break;
         case 'assistant-sessions': renderAssistantSessions(); break;
-        case 'guruhlar': if (ctx?.groupId) Object.assign(_groupsView, { mode: 'profile', groupId: ctx.groupId, tab: 'attendance' }); else if (_groupsView.mode === 'profile' && !ctx?.keep) Object.assign(_groupsView, { mode: 'list', groupId: null, detail: null }); renderGuruhlar(); break;
+        case 'guruhlar': if (ctx?.groupId) Object.assign(_groupsView, { mode: 'profile', groupId: ctx.groupId, tab: 'attendance', openNext: 'att' }); else if (_groupsView.mode === 'profile' && !ctx?.keep) Object.assign(_groupsView, { mode: 'list', groupId: null, detail: null }); renderGuruhlar(); break;
     }
     if (typeof renderNotificationPanel === 'function') renderNotificationPanel();
 }
@@ -39513,6 +39513,8 @@ function handleGroupAction(action, el) {
             return paintGroups();
         case 'edit-group': return openStudyGroupForm(v.groupId);
         case 'opening-start': return startOpeningGroup();
+        case 'opening-att': v.openView = 'att'; v.tab = 'attendance'; return paintGroups();
+        case 'opening-list': v.openView = 'list'; return paintGroups();
         case 'opening-row': return openOpeningRowMenu(el);
         case 'enroll-lock': return toggleEnrollLock(el);
         case 'opening-add': showMiniToast("Lidni Sotuv bo'limida «Sinov darsi»ga o'tkazib, shu guruhni tanlang", 4500); return window.switchTab?.('leads2');
@@ -39913,7 +39915,8 @@ async function openStudyGroupProfile(groupId, { keepTab = false } = {}) {
             ? Promise.all([loadGroupAttendance(groupId, m0), loadGroupAttendancePrev(groupId, groupShiftMonth(m0, -1))]).catch(() => null) : null;
         const detail = await groupsApi('GET', `/${encodeURIComponent(groupId)}`);
         if (pre) await pre;
-        Object.assign(_groupsView, { mode: 'profile', groupId, detail, detailStale: false, ...(keepTab ? {} : { tab: 'attendance', showArchived: false, attMonth: '' }) });
+        Object.assign(_groupsView, { mode: 'profile', groupId, detail, detailStale: false, ...(keepTab ? {} : { tab: 'attendance', showArchived: false, attMonth: '', openView: '' }) });
+        if (_groupsView.openNext) { _groupsView.openView = _groupsView.openNext; _groupsView.openNext = ''; }
         if (_groupsData && detail.today) _groupsData.today = detail.today;
         upsertGroupInCache({
             ...detail.group,
@@ -40115,7 +40118,7 @@ function renderOpeningGroupHtmlV2() {
     const teach = tName ? `<span style="display:inline-flex;align-items:center;gap:8px;padding:4px 12px 4px 4px;border-radius:999px;background:#fff;border:1px solid rgba(22,35,59,.08)">${grpAv(tName, tUrl, 28, '#27519F,#16233B')}<span style="font-weight:600">${escapeHtml(String(tName).split(' ')[0])}</span></span>` : '';
     const days = { toq: 'Toq kunlari', juft: 'Juft kunlari', daily: 'Har kuni' }[group.days] || groupDaysLabel(group);
     const canManage = canManageStudyGroups();
-    const meta = `<div style="display:flex;align-items:center;gap:8px;flex-wrap:nowrap;white-space:nowrap;font-size:13px;color:#16233B">${pill(escapeHtml(group.name), '#16233B', '#fff')}<b>${escapeHtml(course?.name || '')}</b>${group.level ? `<span style="color:#4A5873">· ${escapeHtml(group.level)}</span>` : ''}${teach}<span style="color:#4A5873">${escapeHtml(days)} · ${escapeHtml(groupTimeLabel(group, true))}${room ? ` · ${escapeHtml(room.name)}` : ''}${group.startDate ? ` · ${escapeHtml(grpDayMonth(group.startDate))}` : ''}</span><span style="flex:1"></span>${group.telegramLink ? `<a href="${escapeHtml(group.telegramLink)}" target="_blank" rel="noopener" style="${btn}">Chat</a>` : ''}${canManage ? `<button type="button" data-grp-action="edit-group" style="${btn}">Tahrirlash</button>` : ''}<button type="button" data-grp-action="opening-add" style="${btn}">+ Lid biriktirish</button>${canManage ? '<button type="button" data-grp-action="opening-start" style="height:34px;padding:0 16px;border-radius:12px;border:0;background:#16233B;color:#fff;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit">Guruhni boshlash</button>' : ''}</div>`;
+    const meta = `<div style="display:flex;align-items:center;gap:8px;flex-wrap:nowrap;white-space:nowrap;font-size:13px;color:#16233B">${pill(escapeHtml(group.name), '#16233B', '#fff')}<b>${escapeHtml(course?.name || '')}</b>${group.level ? `<span style="color:#4A5873">· ${escapeHtml(group.level)}</span>` : ''}${teach}<span style="color:#4A5873">${escapeHtml(days)} · ${escapeHtml(groupTimeLabel(group, true))}${room ? ` · ${escapeHtml(room.name)}` : ''}${group.startDate ? ` · ${escapeHtml(grpDayMonth(group.startDate))}` : ''}</span><span style="flex:1"></span><button type="button" data-grp-action="opening-att" style="${btn}">Davomat</button>${group.telegramLink ? `<a href="${escapeHtml(group.telegramLink)}" target="_blank" rel="noopener" style="${btn}">Chat</a>` : ''}${canManage ? `<button type="button" data-grp-action="edit-group" style="${btn}">Tahrirlash</button>` : ''}<button type="button" data-grp-action="opening-add" style="${btn}">+ Lid biriktirish</button>${canManage ? '<button type="button" data-grp-action="opening-start" style="height:34px;padding:0 16px;border-radius:12px;border:0;background:#16233B;color:#fff;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit">Guruhni boshlash</button>' : ''}</div>`;
     const LOGO = '<img src="images/v2/twosix-logo.png" alt="2+6" style="height:14px;width:auto;vertical-align:-2px">';
     const TF = { '2+6': [LOGO, '#E8EEF9', '#1D3E7D'], naqd: ['Naqd', 'rgba(22,35,59,.06)', '#16233B'], 'ilm-fan': ['Ilm-fan', '#E8EEF9', '#27519F'], kasblar: ['Kelajak kasblari', '#E8EEF9', '#3568C4'] };
     const cols = 'grid-template-columns:36px 1.3fr 1.1fr 1fr 1.2fr 1.5fr 0.8fr 30px';
@@ -40190,7 +40193,10 @@ function openOpeningRowMenu(el) {
 function renderGroupProfileHtmlV2() {
     const v = _groupsView;
     const { group, members, events } = v.detail;
-    if (groupStatusOf(group) === 'upcoming') return renderOpeningGroupHtmlV2();
+    // 2026-12-21: ochilayotgan guruhda darslar boshlangan bo'lsa (a'zo boshlanish sanasi o'tgan) — avtomatik Davomat; «Ro'yxat»/«Davomat» tugmasi bilan almashadi
+    const upcoming = groupStatusOf(group) === 'upcoming';
+    if (upcoming && !v.openView) v.openView = (members || []).some(m => m.status !== 'archived' && m.startDate && m.startDate <= groupToday()) ? 'att' : 'list';
+    if (upcoming && v.openView !== 'att') return renderOpeningGroupHtmlV2();
     const course = groupCourse(group);
     const room = groupRoom(group);
     const live = members.filter(m => m.status !== 'archived');
@@ -40208,7 +40214,7 @@ function renderGroupProfileHtmlV2() {
     const localStu = new Map((getItem(STORAGE_KEYS.students, []) || []).map(st => [st.id, st]));
     const appCount = live.filter(m => m.status === 'active').filter(m => { const st = localStu.get(m.studentId) || {}; return st.appLinked || st.appLastSeen || st.studentAppLogin || (m.avatarUrl && !/^\/images\/students\//.test(m.avatarUrl)); }).length;
     const hStat = (k, val, red) => `<div style="display:flex;flex-direction:column;gap:1px;padding:0 18px;border-left:1px solid rgba(22,35,59,.08)"><span style="font-size:10.5px;font-weight:700;color:#8A97AE;letter-spacing:.05em">${k}</span><b class="h" style="font-size:18px;color:${red ? '#C24141' : '#16233B'};white-space:nowrap">${val}</b></div>`;
-    const headExtra = `<a href="#" data-grp-action="back" style="order:-1;height:36px;padding:0 12px;border-radius:12px;background:#fff;border:1px solid rgba(22,35,59,.08);font-size:13px;color:#1D3E7D;font-weight:600;text-decoration:none;display:inline-flex;align-items:center;flex:none">‹ Guruhlar</a><span style="margin-left:14px;padding-left:4px;border-left:1px solid rgba(22,35,59,.12);display:flex">${hStat("O'QUVCHILAR", `${activeCount}${cap ? '/' + cap : ''}`)}${hStat('DAVOMAT', attPct)}${hStat('QARZDOR', `${debtors} ta`, debtors > 0)}${hStat('ILOVADA', `${appCount}/${activeCount}`)}</span>`;
+    const headExtra = `<a href="#" data-grp-action="back" style="order:-1;height:36px;padding:0 12px;border-radius:12px;background:#fff;border:1px solid rgba(22,35,59,.08);font-size:13px;color:#1D3E7D;font-weight:600;text-decoration:none;display:inline-flex;align-items:center;flex:none">‹ Guruhlar</a>${upcoming ? `<button type="button" data-grp-action="opening-list" style="order:-1;margin-left:8px;height:36px;padding:0 12px;border-radius:12px;background:#FEF3C7;border:1px solid #F5D08A;font-size:13px;color:#B45309;font-weight:700;cursor:pointer;font-family:inherit;flex:none">Ochilayotgan · Ro'yxat</button>` : ''}<span style="margin-left:14px;padding-left:4px;border-left:1px solid rgba(22,35,59,.12);display:flex">${hStat("O'QUVCHILAR", `${activeCount}${cap ? '/' + cap : ''}`)}${hStat('DAVOMAT', attPct)}${hStat('QARZDOR', `${debtors} ta`, debtors > 0)}${hStat('ILOVADA', `${appCount}/${activeCount}`)}</span>`;
     window.MavrShell?.setTitle('Guruh tafsilotlari', '', headExtra);
     const lang = grpLangOf(group);
     const days = { toq: 'Toq kunlari', juft: 'Juft kunlari', daily: 'Har kuni' }[group.days] || groupDaysLabel(group);
