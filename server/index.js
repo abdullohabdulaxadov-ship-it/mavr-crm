@@ -598,6 +598,25 @@ init().then(() => require('./services/studyGroups').ensureStudyTables())
         .then(r => { if (r.changed) console.log(`[jarimalar] kechikish jarimasi yoqildi, ${r.penalties.lateSince} dan boshlab`); })
         .catch(err => console.error('[jarimalar] kechikish sozlamasi:', err.message)))
     .then(() => {
+    // ONE-OFF 2026-12-21: sotuv nazorati boti samaradorligi (faqat o'qish)
+    setTimeout(async () => {
+        try {
+            const { pool } = require('./db');
+            const q = async (t, sql) => { try { const { rows } = await pool.query(sql); console.log('[SCSTAT] ' + t + ' ' + JSON.stringify(rows)); } catch (e) { console.log('[SCSTAT] ' + t + ' ERR ' + e.message); } };
+            await q('emp', `SELECT h.name, m.kind, COUNT(*) sent, COUNT(m.answered_at) ans, COUNT(*) FILTER (WHERE m.answer='done') done, COUNT(*) FILTER (WHERE m.answer='now') now_, COUNT(*) FILTER (WHERE m.answer='hour') hour_, COUNT(m.warned_at) warned,
+                ROUND(AVG(EXTRACT(EPOCH FROM (m.answered_at - m.sent_at))/60)::numeric,0) avgmin
+                FROM sales_checklist_msgs m LEFT JOIN hr_employees h ON h.id = m.employee_id GROUP BY 1,2 ORDER BY 1,2`);
+            await q('day', `SELECT to_char(local_date,'MM-DD') d, COUNT(*) sent, COUNT(answered_at) ans, COUNT(warned_at) warned FROM sales_checklist_msgs GROUP BY 1 ORDER BY 1`);
+            await q('att', `SELECT to_char(a.marked_at AT TIME ZONE 'Asia/Tashkent','MM-DD') d, COUNT(*) n, COUNT(DISTINCT a.marked_by) who FROM study_attendance a
+                WHERE a.marked_at > now() - interval '14 days' AND a.marked_by IN (SELECT name FROM users WHERE role='sales_manager') GROUP BY 1 ORDER BY 1`);
+            await q('audit', `SELECT to_char(created_at AT TIME ZONE 'Asia/Tashkent','MM-DD') d, COUNT(*) n, COUNT(DISTINCT lead_id) leads FROM lead_audit
+                WHERE created_at > now() - interval '14 days' AND actor_id IN (SELECT id FROM users WHERE role='sales_manager') GROUP BY 1 ORDER BY 1`);
+            await q('reg', `SELECT to_char((extra_data->'enroll'->>'registeredAt')::timestamptz AT TIME ZONE 'Asia/Tashkent','MM-DD') d, COUNT(*) n FROM leads
+                WHERE extra_data->'enroll'->>'registeredAt' > to_char(now() - interval '14 days','YYYY-MM-DD') GROUP BY 1 ORDER BY 1`);
+            await q('conf', `SELECT to_char((extra_data->'enroll'->>'confirmedAt')::timestamptz AT TIME ZONE 'Asia/Tashkent','MM-DD') d, COUNT(*) n FROM leads
+                WHERE extra_data->'enroll'->>'confirmedAt' > to_char(now() - interval '14 days','YYYY-MM-DD') GROUP BY 1 ORDER BY 1`);
+        } catch (e) { console.log('[SCSTAT] xato', e.message); }
+    }, 9000);
     app.listen(PORT, BIND_HOST, () => {
         console.log(`Mavriyat.uz server: port ${PORT}`);
         setTimeout(() => require('./jobs/oneShot').runAll().catch(err => console.error('[one-shot]', err.message)), 20000);
