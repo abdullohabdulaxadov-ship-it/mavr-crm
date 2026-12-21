@@ -132,7 +132,11 @@ async function sendTracked(kind, key, u, text, { ref = '', attendance = false, d
 }
 
 // 1 soat javobsiz qolgan xabarlar — «Sotuv bo'limi» guruhida menejerni belgilab ogohlantirish (har xabar bir marta)
+// 2026-12-21 (Abdulloh): «Sotuv bo'limi» guruhidagi ogohlantirishlar vaqtincha O'CHIQ — xabarlar faqat lichkaga.
+// Qayta yoqish: notify.salesChecklistGroupWarn = true (sozlamalar) yoki shu yerda GROUP_WARN = true.
+const GROUP_WARN = false;
 async function warnSilent(ctx) {
+    if (!GROUP_WARN && ctx?.settings?.notify?.salesChecklistGroupWarn !== true) return 0;
     await initSchema();
     const { rows } = await pool.query(`SELECT m.id, m.employee_id, m.kind, b.telegram_id, b.name FROM sales_checklist_msgs m
         JOIN bot_users b ON b.employee_id = m.employee_id AND b.active
