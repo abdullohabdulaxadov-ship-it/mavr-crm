@@ -598,22 +598,6 @@ init().then(() => require('./services/studyGroups').ensureStudyTables())
         .then(r => { if (r.changed) console.log(`[jarimalar] kechikish jarimasi yoqildi, ${r.penalties.lateSince} dan boshlab`); })
         .catch(err => console.error('[jarimalar] kechikish sozlamasi:', err.message)))
     .then(() => {
-    // ONE-OFF 2026-12-21: «Ibrohimova» Student App hisobini topish (faqat o'qish)
-    setTimeout(async () => {
-        try {
-            const { pool } = require('./db');
-            const { rows: keys } = await pool.query(`SELECT key, length(data::text) n FROM json_data WHERE key ILIKE '%progress%' OR key ILIKE '%coin%' OR key ILIKE '%app%'`);
-            console.log('[FINDST] keys ' + JSON.stringify(keys));
-            for (const k of keys) {
-                const { rows: [r] } = await pool.query('SELECT data FROM json_data WHERE key = $1', [k.key]);
-                const t = JSON.stringify(r.data || {});
-                let i = -1, c = 0; while ((i = t.indexOf('1151', i + 1)) >= 0 && c < 6) { console.log('[FINDST] hit ' + k.key + ' ' + t.slice(Math.max(0, i - 260), i + 60)); c++; }
-                let j = -1, d = 0; while ((j = t.indexOf('677', j + 1)) >= 0 && d < 4) { console.log('[FINDST] hit677 ' + k.key + ' ' + t.slice(Math.max(0, j - 200), j + 40)); d++; }
-            }
-            const { rows } = await pool.query(`SELECT id, name, phone, extra_data->>'appSeenAt' seen, extra_data->>'login' login FROM students WHERE name ILIKE '%ibrohim%' OR name ILIKE '%ikrom%' OR name ILIKE '%ikram%' OR extra_data::text ILIKE '%Ibrohimova%'`);
-            console.log('[FINDST] st ' + JSON.stringify(rows));
-        } catch (e) { console.log('[FINDST] xato', e.message); }
-    }, 9000);
     app.listen(PORT, BIND_HOST, () => {
         console.log(`Mavriyat.uz server: port ${PORT}`);
         setTimeout(() => require('./jobs/oneShot').runAll().catch(err => console.error('[one-shot]', err.message)), 20000);
