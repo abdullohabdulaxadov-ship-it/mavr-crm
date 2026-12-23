@@ -69,7 +69,8 @@ const tag = (u, name) => (u?.telegram_id ? `<a href="tg://user?id=${Number(u.tel
 async function build(date, settings = {}) {
     const items = await collect(date);
     const { rows: emps } = await pool.query("SELECT id, name FROM hr_employees WHERE COALESCE(status, 'active') <> 'inactive'");
-    const nameOf = new Map(emps.map(e => [String(e.id), e.name]));
+    // «Anonim ROP» — 3-komandaning vaqtinchalik (egasiz) rahbar yozuvi: xabarda jamoa nomi bilan
+    const nameOf = new Map(emps.map(e => [String(e.id), /^anonim\b/i.test(e.name || '') ? '3-komanda' : e.name]));
     const teams = await require('./staffTeam').effectiveTeams(pool).catch(() => ({}));
     const byMgr = new Map(); const orphans = [];
     for (const x of items) { if (!nameOf.has(x.managerId)) { orphans.push(x); continue; } if (!byMgr.has(x.managerId)) byMgr.set(x.managerId, []); byMgr.get(x.managerId).push(x); }
