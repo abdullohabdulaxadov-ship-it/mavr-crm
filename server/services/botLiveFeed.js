@@ -4,7 +4,7 @@
 // Kalitlar (standart O'CHIQ):
 //   notify.leadLive     — lid harakatlari: yangi lid, menejerga biriktirildi/almashdi, bosqich o'zgardi.
 //                         Menejerga — o'ziga biriktirilgan lid; ROP'ga — o'z jamoasi (salesTeams) va menejersiz lidlar;
-//                         rahbariyatga (admin: rahbar, boshqaruvchi) — hammasi. Telefon raqami yuborilmaydi.
+//                         rahbariyatga (admin: rahbar, boshqaruvchi) — hammasi. Telefon — faqat lid berilgani haqidagi xabarda (2026-12-23).
 //   notify.staffArrivals — xodimlar davomati (Face ID): har kelgan / ketgan xodim — rahbariyatga, sotuvchilar — o'z ROP'iga ham;
 //                         kechikkan alohida belgilanadi; ish boshlanishidan 30 daq keyin «kelmaganlar» ro'yxati.
 //   notify.hrApplications — HR botdan yangi ariza (hr_candidates) — rahbariyat va HR xodimlariga.
@@ -132,36 +132,61 @@ function initState() {
         manager_id TEXT NOT NULL DEFAULT '', seen_at TIMESTAMPTZ NOT NULL DEFAULT now())`).catch(e => { stateReady = null; throw e; });
     return stateReady;
 }
+// 2026-12-23 (Abdulloh): bir menejerga birdaniga bir nechta lid berilsa — har biriga emas, bitta xabar: ism va telefon ro'yxati
+const phoneText = v => { let d = String(v || '').replace(/\D/g, ''); if (d.length === 9) d = '998' + d; return d ? `+${d}` : ''; };
+const leadRow = (r, i) => `${i + 1}. ${esc(r.name || 'Nomsiz')} — ${[r.phone, r.phone2].map(phoneText).filter(Boolean).join(', ') || "telefoni yo'q"}`;
+const isGiven = r => Boolean(r.manager_id) && (r.seen ? (r.old_manager || '') !== r.manager_id : Boolean(r.fresh));
+function givenText(list, forManager) {
+    const n = list.length, body = list.map(leadRow).join('\n');
+    return forManager ? `📥 <b>Sizga ${n} ta lid biriktirildi</b>\n\n${body}\n\nTezroq bog'laning — tezlik sotuvning yarmi ⚡️`
+        : `👤 <b>${esc(list[0].manager_name || 'Menejer')}</b>\n📥 Lid berildi: <b>${n} ta</b>\n\n${body}`;
+}
+const HOLD_MS = 20000; // ommaviy berish hali davom etayotgan bo'lsa — keyingi daqiqada hammasi birga
 async function leadLive(ctx) {
     await initState();
     const { rows: [{ n: known }] } = await pool.query('SELECT COUNT(*)::int AS n FROM bot_lead_state');
-    const { rows } = await pool.query(`SELECT l.id, l.name, l.status, l.manager_id, l.source, l.language, l.lead_type, l.extra_data, l.comments, (l.created_at > now() - interval '15 minutes') AS fresh,
+    const { rows: found } = await pool.query(`SELECT l.id, l.name, l.phone, l.phone2, l.updated_at, l.status, l.manager_id, l.source, l.language, l.lead_type, l.extra_data, l.comments, (l.created_at > now() - interval '15 minutes') AS fresh,
         s.status AS old_status, s.manager_id AS old_manager, (s.lead_id IS NOT NULL) AS seen, h.name AS manager_name
         FROM leads l LEFT JOIN bot_lead_state s ON s.lead_id = l.id LEFT JOIN hr_employees h ON h.id = l.manager_id
         WHERE l.deleted_at IS NULL AND l.updated_at > now() - interval '3 days'
           AND (s.lead_id IS NULL OR s.status <> COALESCE(l.status,'') OR s.manager_id <> COALESCE(l.manager_id,''))
         ORDER BY l.updated_at LIMIT 300`);
+    const hot = new Set(found.filter(r => known && isGiven(r) && r.updated_at && Date.now() - new Date(r.updated_at).getTime() < HOLD_MS).map(r => r.manager_id));
+    const rows = found.filter(r => !(hot.has(r.manager_id) && isGiven(r)));
     if (!rows.length) return 0;
     const save = r => pool.query(`INSERT INTO bot_lead_state (lead_id, status, manager_id) VALUES ($1,$2,$3)
         ON CONFLICT (lead_id) DO UPDATE SET status = EXCLUDED.status, manager_id = EXCLUDED.manager_id, seen_at = now()`, [r.id, r.status || '', r.manager_id || '']);
     if (!known) { for (const r of rows) await save(r); return 0; } // birinchi marta — jim yoziladi
     const [admins, rops, sales, teamMap] = await Promise.all([recipients(['admin']), recipients(['rop']), recipients(['sales']), teams()]);
     let n = 0;
+    const given = new Map();
+    for (const r of rows) if (isGiven(r)) { if (!given.has(r.manager_id)) given.set(r.manager_id, []); given.get(r.manager_id).push(r); }
+    const listed = new Set();
+    for (const [mid, list] of given) {
+        if (list.length < 2) continue;
+        list.forEach(r => listed.add(r.id));
+        const key = `${ctx.now.date}:${mid}:${require('crypto').createHash('sha1').update(list.map(r => r.id).sort().join()).digest('hex').slice(0, 16)}`;
+        const me = sales.find(u => u.employee_id === mid) || rops.find(u => u.employee_id === mid);
+        if (me && await sendOnce('lead-given-mine', key, me.chat_id, givenText(list, true))) n += 1;
+        const ropIds = ropsOf(mid, teamMap); const seen = new Set();
+        for (const u of [...admins, ...rops.filter(x => ropIds === null || ropIds.includes(x.employee_id))]) {
+            if (seen.has(u.chat_id) || u.employee_id === mid) continue; seen.add(u.chat_id);
+            if (await sendOnce('lead-given', `${key}:${u.telegram_id}`, u.chat_id, givenText(list, false))) n += 1;
+        }
+    }
     // Ommaviy o'zgarish (import, 2+6 sinxronizatsiyasi va h.k.) — har lid uchun emas, bitta jamlangan xabar
     if (rows.length > 15) {
-        const fresh = rows.filter(r => !r.seen && r.fresh).length;
+        const fresh = rows.filter(r => !r.seen && r.fresh && !listed.has(r.id)).length;
         const staged = rows.filter(r => r.seen && (r.old_status || '') !== (r.status || '')).length;
         for (const r of rows) await save(r);
-        if (!fresh && !staged) return 0;
         const text = `📦 <b>Lidlarda ommaviy o'zgarish</b> (import yoki sinxronizatsiya)\n\n🆕 Yangi lidlar: <b>${fresh}</b>\n🔄 Bosqichi o'zgargan: <b>${staged}</b>\n\nBatafsil — CRM → Lidlar`;
         const key = `${ctx.now.date}:${Math.floor(ctx.now.minutes / 5)}`;
         const seen = new Set();
-        for (const u of [...admins, ...rops]) { if (seen.has(u.chat_id)) continue; seen.add(u.chat_id); if (await sendOnce('lead-bulk', `${key}:${u.telegram_id}`, u.chat_id, text)) n += 1; }
-        const perManager = new Map();
-        for (const r of rows) if (r.manager_id && ((!r.seen && r.fresh) || (r.seen && (r.old_manager || '') !== r.manager_id))) perManager.set(r.manager_id, (perManager.get(r.manager_id) || 0) + 1);
-        for (const [mid, cnt] of perManager) {
+        if (fresh || staged) for (const u of [...admins, ...rops]) { if (seen.has(u.chat_id)) continue; seen.add(u.chat_id); if (await sendOnce('lead-bulk', `${key}:${u.telegram_id}`, u.chat_id, text)) n += 1; }
+        for (const [mid, list] of given) { // bittadan berilganlar (ko'plari yuqorida ro'yxat bo'lib ketgan)
+            if (list.length !== 1) continue;
             const m = sales.find(u => u.employee_id === mid) || rops.find(u => u.employee_id === mid);
-            if (m && await sendOnce('lead-mine-bulk', `${key}:${mid}`, m.chat_id, `📥 <b>Sizga ${cnt} ta lid biriktirildi</b>\n\nCRM → Lidlar bo'limida ko'ring va tezroq bog'laning ⚡️`)) n += 1;
+            if (m && await sendOnce('lead-given-mine', `${key}:${mid}`, m.chat_id, givenText(list, true))) n += 1;
         }
         return n;
     }
@@ -170,10 +195,10 @@ async function leadLive(ctx) {
         const events = [];
         // 2026-12-23 (Abdulloh): xabar boshida — sotuv menejerining ismi (kimga aloqadorligi darhol ko'rinsin)
         const head = r.manager_name ? `👤 <b>${esc(r.manager_name)}</b>` : r.manager_id ? '' : '⚠️ <b>Menejer biriktirilmagan</b>';
-        if (!r.seen) { if (!r.fresh) continue; events.push({ kind: 'new', text: `${head ? head + '\n' : ''}🆕 <b>Yangi lid</b>: ${esc(r.name)}\n📍 Turi: <b>${esc(leadType(r))}</b>` }); }
+        if (!r.seen) { if (!r.fresh || listed.has(r.id)) continue; events.push({ kind: 'new', text: `${head ? head + '\n' : ''}🆕 <b>Yangi lid</b>: ${esc(r.name)}\n📍 Turi: <b>${esc(leadType(r))}</b>` }); }
         else {
-            if ((r.old_manager || '') !== (r.manager_id || '') && r.manager_id)
-                events.push({ kind: 'assign', text: `${head ? head + '\n' : ''}📥 Lid biriktirildi: <b>${esc(r.name)}</b>` });
+            if ((r.old_manager || '') !== (r.manager_id || '') && r.manager_id && !listed.has(r.id))
+                events.push({ kind: 'assign', text: `${head ? head + '\n' : ''}📥 Lid berildi: <b>${esc(r.name)}</b>${phoneText(r.phone) ? ` — ${phoneText(r.phone)}` : ''}` });
             if ((r.old_status || '') !== (r.status || '') && !isQuiet(r.id))
                 events.push({ kind: 'stage', text: [head, `${ICON[r.status] || '🔄'} <b>${esc(r.name)}</b>: ${esc(stage(r.old_status))} → <b>${esc(stage(r.status))}</b>`,
                     `📍 ${esc(leadType(r))}`, ...(await enrollLines(r)), ...detailLines(r)].filter(Boolean).join('\n') });
@@ -185,7 +210,7 @@ async function leadLive(ctx) {
             // Menejerning o'ziga — faqat unga biriktirilganda (o'zi qilgan bosqich o'zgarishi unga qaytarilmaydi)
             if ((ev.kind === 'assign' || ev.kind === 'new') && r.manager_id) {
                 const m = sales.find(u => u.employee_id === r.manager_id) || rops.find(u => u.employee_id === r.manager_id);
-                if (m) await sendOnce('lead-mine', key, m.chat_id, `📥 <b>Sizga yangi lid biriktirildi</b>\n\n👤 ${esc(r.name)}\n📍 Turi: ${esc(leadType(r))}\n\n5 daqiqa ichida bog'laning — tezlik sotuvning yarmi ⚡️`);
+                if (m) await sendOnce('lead-mine', key, m.chat_id, `📥 <b>Sizga yangi lid biriktirildi</b>\n\n👤 ${esc(r.name)}${phoneText(r.phone) ? `\n📞 ${phoneText(r.phone)}` : ''}\n📍 Turi: ${esc(leadType(r))}\n\n5 daqiqa ichida bog'laning — tezlik sotuvning yarmi ⚡️`);
             }
             const seen = new Set();
             for (const u of to) {

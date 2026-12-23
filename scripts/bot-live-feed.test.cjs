@@ -102,9 +102,25 @@ test('ommaviy o\'zgarish (16+ lid): bitta jamlangan xabar, menejerga son bilan',
     st.state.set('X', { status: 'a', manager_id: '' });
     st.leads = Array.from({ length: 20 }, (_, i) => ({ id: 'B' + i, name: 'L' + i, status: 'tolov-jarayonida', manager_id: 'm1', fresh: true }));
     await feed.run(ctx());
-    assert.deepEqual(sent.map(s => s.chatId).sort(), ['1', '2', '3', '4']);
-    assert.match(sent.find(s => s.chatId === '1').text, /Yangi lidlar: <b>20/);
-    assert.match(sent.find(s => s.chatId === '4').text, /Sizga 20 ta lid/);
+    assert.deepEqual(sent.map(s => s.chatId).sort(), ['1', '2', '4']); // menejer, rahbar, o'z ROP'i — bittadan
+    assert.match(sent.find(s => s.chatId === '1').text, /Lid berildi: <b>20 ta/);
+    assert.match(sent.find(s => s.chatId === '4').text, /Sizga 20 ta lid[\s\S]*20\. L19/);
+});
+
+test('birdaniga bir nechta lid berilsa — bitta xabar, ism va telefon bilan; davom etayotgan bo\'lsa kutiladi', async () => {
+    reset();
+    data.attendanceToday = async () => ({ rows: [] });
+    const L = (id, x) => ({ id, name: 'Lid ' + id, status: 'yangi-lidlar', manager_id: 'm1', manager_name: 'Dilnoza', phone: '90123456' + id, updated_at: new Date(Date.now() - 60000), ...x });
+    for (const id of ['1', '2', '3']) st.state.set(id, { status: 'yangi-lidlar', manager_id: '' });
+    st.leads = [L('1'), L('2'), L('3', { updated_at: new Date() })];
+    await feed.run(ctx()); assert.equal(sent.length, 0, 'hali berilyapti');
+    st.leads[2].updated_at = new Date(Date.now() - 60000);
+    await feed.run(ctx());
+    assert.deepEqual(sent.map(s => s.chatId).sort(), ['1', '2', '4']);
+    assert.match(sent.find(s => s.chatId === '1').text, /^👤 <b>Dilnoza<\/b>\n📥 Lid berildi: <b>3 ta<\/b>\n\n1\. Lid 1 — \+998901234561\n2\./);
+    await feed.run(ctx()); assert.equal(sent.length, 3);
+    st.state.set('5', { status: 'yangi-lidlar', manager_id: '' }); st.leads.push(L('5')); sent.length = 0;
+    await feed.run(ctx()); assert.match(sent.find(s => s.chatId === '1').text, /Lid berildi: <b>Lid 5<\/b> — \+998901234565/);
 });
 
 test('tafsilot: turi, olmadi sababi, sifatsiz sababi, tashrif vaqti, izoh', () => {
