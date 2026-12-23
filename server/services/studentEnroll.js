@@ -121,6 +121,7 @@ function createService({ pool, groups, upsertLeadWithClient, appLoginAuto = null
         const { leadId, groupId, category, registered, registeredAt, sms } = body;
         if (!validId(leadId) || !validId(groupId)) throw fail('Lid va guruhni tanlang');
         if (!CATS[category]) throw fail('Toifani tanlang: 2+6, Kelajak kasblari yoki Naqd');
+        const price = groups.parseMonthlyPrice(body.monthlyPrice); // null — narxsiz: hisob yozilmaydi, to'lovda so'raladi
         if (registered && registeredAt && !isDate(registeredAt)) throw fail('Ro‘yxatdan o‘tgan sana noto‘g‘ri');
         await groups.ensureStudyTables?.();
         const client = await pool.connect();
@@ -170,6 +171,7 @@ function createService({ pool, groups, upsertLeadWithClient, appLoginAuto = null
             await client.query(`INSERT INTO study_group_members (id, group_id, student_id, status, start_date, data)
                 VALUES ($1,$2,$3,'active',$4::date,$5::jsonb)`, [memberId, groupId, studentId, startDate, JSON.stringify({
                 addedBy: actorOf(user), fromLeadId: leadId, temporary: true, enroll: enrollInfo, ...program,
+                ...(price === null ? {} : { discounts: [groups.priceRecord(price, startDate, actorOf(user))] }),
                 ...(tr ? { trialHistory: [tr], trial: tr } : {}) })]);
             await upsertLeadWithClient(client, leadForUpsert(lead, { status: 'sinov-darsida',
                 enroll: { studentId, memberId, groupId, groupName: group.name || '', startDate, ...enrollInfo, at: new Date().toISOString(), by: actorOf(user) } }),

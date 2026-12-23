@@ -102,11 +102,13 @@
             const group=addAvailable.find(g=>g.id===groupId),bounds=addDateBounds(data.today,group);
             if(!group||!day(startDate)||startDate<bounds.min||bounds.max&&startDate>bounds.max){error('Guruh yoki boshlanish sanasini tekshiring.');return;}
             if(!confirm(`${group.name} guruhiga ${startDate} sanadan qo‘shiladi. Davom etasizmi?`))return;
+            const ask=typeof window!=='undefined'&&window.MavrPrice?.ask,monthlyPrice=ask?await ask({text:'Bu o‘quvchi oyiga qancha to‘laydi?'}):undefined;
+            if(monthlyPrice===null)return;
             saving=true;find('[data-sm-close]').disabled=true;
             form.querySelectorAll('input,select,button').forEach(el=>{el.disabled=true;});
             try{
                 const result=await request(`/api/groups/${encodeURIComponent(groupId)}/members`,{method:'POST',
-                    headers:{'X-Client-Version':version},body:JSON.stringify({studentId,startDate})});
+                    headers:{'X-Client-Version':version},body:JSON.stringify({studentId,startDate,...(monthlyPrice===undefined?{}:{monthlyPrice})})});
                 if(result?.ok!==true||result.member?.studentId!==studentId||result.member?.groupId!==groupId
                     ||result.member?.status!=='active')throw Error('Tasdiq mos kelmadi');
                 dialog.close();Promise.resolve().then(()=>onSaved(studentId)).catch(()=>{});

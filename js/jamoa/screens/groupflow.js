@@ -39,7 +39,7 @@ export function memberActions(g, m) {
   const items = [
     ['wallet', "To'lov va balans", 'pay', C.ok, T.ok],
     ...(can() ? [[m.status === 'frozen' ? 'sun' : 'clock', m.status === 'frozen' ? 'Muzlatishdan chiqarish' : 'Muzlatish', 'frz', ...TEAL],
-      ['coin', 'Chegirmali narx', 'disc', C.ok, T.ok],
+      ['coin', 'Oylik narx', 'disc', C.ok, T.ok],
       ['phone', 'Ota-ona telefoni', 'cont', C.brand, T.brand]] : []),
     ...(['admin'].includes(store.cab) ? [['send', 'Ota-ona Telegram ulanishi', 'par', ...TEAL]] : []),
     ['bell', 'Eslatmalar', 'task', C.warn, T.warn],
@@ -70,7 +70,7 @@ function payHtml(g, L, mname) {
   const sum = L.summary || {}; const bal = Number(sum.balance ?? ((sum.paid || 0) - (sum.charged || 0)));
   const ent = (L.entries || []).filter(e => !e.voided).sort((a, b) => b.date.localeCompare(a.date) || Number(b.id) - Number(a.id));
   const box = (v, l, c) => `<div style="background:rgba(255,255,255,.7);border-radius:18px;padding:12px;display:flex;flex-direction:column;gap:6px;min-width:0"><div style="font-size:20px;font-weight:800;color:${c};letter-spacing:-.4px;white-space:nowrap">${v}</div><div style="font-size:12px;color:${C.muted};font-weight:500">${l}</div></div>`;
-  return { bal, html: `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">${box(`${bal < 0 ? '−' : ''}${fmt(Math.abs(bal))}`, `Balans${sum.dueDate ? ' · ' + dm(sum.dueDate) : ''}`, bal < 0 ? C.bad : C.ok)}${box(fmt(L.price?.course || 0), 'Oylik narx', C.navy)}${box(fmt(L.price?.effective ?? L.price?.course ?? 0), 'Hisobga olingan (sof)', C.ok)}</div>
+  return { bal, html: `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">${box(`${bal < 0 ? '−' : ''}${fmt(Math.abs(bal))}`, `Balans${sum.dueDate ? ' · ' + dm(sum.dueDate) : ''}`, bal < 0 ? C.bad : C.ok)}${box(L.price?.effective == null ? '—' : fmt(L.price.effective), L.price?.effective == null ? 'Narx yozilmagan' : 'Oylik narx', L.price?.effective == null ? C.bad : C.navy)}${box(fmt(sum.paid || 0), "To'lagan", C.ok)}</div>
     <div style="font-size:13px;font-weight:700;color:${C.muted}">To'lovlar va hisoblar tarixi</div>
     <div class="g" style="border-radius:20px;padding:8px;display:flex;flex-direction:column;gap:0;overflow:auto;min-height:0">${ent.map(e => { const cr = credit(e); const z = !Number(e.amount); return `<div style="display:flex;justify-content:space-between;gap:8px;font-size:13.5px;padding:7px 0;border-bottom:1px solid rgba(22,35,59,.07);${e.voided ? 'opacity:.45;text-decoration:line-through' : ''}"><span><b>${esc(entTitle(e))}</b><span style="color:${C.muted}"> · ${dm(e.date)}${e.note ? ' · ' + esc(e.note) : ''}</span></span><span style="font-weight:700;color:${z ? C.muted : cr ? C.ok : C.bad};white-space:nowrap">${z ? '+0' : (cr ? '+' : '−') + fmt(Math.abs(e.amount))}</span></div>`; }).join('') || `<div style="font-size:13px;color:${C.muted};padding:7px 0">Hali yozuv yo'q</div>`}</div>
     ${can() || store.cab === 'rec' ? `<button type="button" class="btn p" data-pay style="flex:none;height:50px;border-radius:16px">${svg('plus', 18)}To'lov qo'shish</button>` : ''}` };
@@ -123,12 +123,12 @@ function unfreeze(g, m) {
 async function discount(g, m) {
   const L = await api(`${M(g.id, m.id)}/ledger`).catch(() => ({}));
   const cur = L.price?.discount;
-  open(`${shead('Chegirmali narx', `${esc(m.name)} · asosiy narx ${fmt(L.price?.course || 0)}`)}${cf("Oylik narx (so'm)", 'coin', 'id="p" type="number" inputmode="numeric"', cur?.price || '')}${cf('Sababi', '', 'id="r" placeholder="Masalan: aka-uka chegirmasi, grant"', cur?.reason || '')}
-    ${two(cf('Qaysi sanadan', 'cal', `id="f" type="date" value="${esc(cur?.from || iso())}"`), cf('Qaysi sanagacha (ixtiyoriy)', 'cal', `id="u" type="date" value="${esc(cur?.until || '')}"`))}
-    ${cur?.id ? btn("Chegirmani bekor qilish", 'x', 's', 'data-del') : ''}${foot()}`, (s, close) => {
-    s.querySelector('[data-del]') && (s.querySelector('[data-del]').onclick = e => run(e, () => api(`${M(g.id, m.id)}/discounts/${encodeURIComponent(cur.id)}`, { method: 'DELETE' }), 'Chegirma olib tashlandi', close));
-    s.querySelector('[data-ok]').onclick = e => { const price = Number(s.querySelector('#p').value); if (!(price >= 0) || s.querySelector('#p').value === '') return toast('Narxni kiriting', true); const reason = s.querySelector('#r').value.trim(); if (!reason) return toast('Sababini yozing', true);
-      run(e, () => api(`${M(g.id, m.id)}/discounts`, { method: 'POST', body: { price, reason, from: s.querySelector('#f').value, until: s.querySelector('#u').value || null } }), 'Chegirma saqlandi', close); };
+  open(`${shead('Oylik narx', `${esc(m.name)} · ${L.price?.effective == null ? 'hali yozilmagan' : `hozir ${fmt(L.price.effective)}`}`)}${cf("Oylik narx (so'm)", 'coin', 'id="p" type="number" inputmode="numeric"', cur?.price || '')}${cf('Sababi', '', 'id="r" placeholder="Masalan: aka-uka chegirmasi, grant"', cur?.reason || '')}
+    ${two(cf('Qaysi sanadan', 'cal', `id="f" type="date" value="${esc(cur?.from || (L.price?.effective == null && m.startDate) || iso())}"`), cf('Qaysi sanagacha (ixtiyoriy)', 'cal', `id="u" type="date" value="${esc(cur?.until || '')}"`))}
+    ${cur?.id ? btn("Narxni bekor qilish", 'x', 's', 'data-del') : ''}${foot()}`, (s, close) => {
+    s.querySelector('[data-del]') && (s.querySelector('[data-del]').onclick = e => run(e, () => api(`${M(g.id, m.id)}/discounts/${encodeURIComponent(cur.id)}`, { method: 'DELETE' }), 'Narx bekor qilindi', close));
+    s.querySelector('[data-ok]').onclick = e => { const price = Number(s.querySelector('#p').value); if (!(price >= 0) || s.querySelector('#p').value === '') return toast('Narxni kiriting', true); const reason = s.querySelector('#r').value.trim();
+      run(e, () => api(`${M(g.id, m.id)}/discounts`, { method: 'POST', body: { price, reason, from: s.querySelector('#f').value, until: s.querySelector('#u').value || null } }), 'Narx saqlandi', close); };
   }, 464);
 }
 
@@ -528,5 +528,5 @@ async function deliveriesSheet() {
   sheet(`<h3>Xabar yuborish nazorati</h3>${r.error ? `<div class="empty">${esc(r.error)}</div>` : card(items.slice(0, 80).map(x => row(tile(x.status === 'failed' ? 'alert' : 'send', x.status === 'failed' ? C.bad : C.ok, x.status === 'failed' ? T.bad : T.ok, 34), x.studentName || x.name || x.phone || 'Xabar', [x.kind || x.type, dateLabel(x.createdAt || x.date)].filter(Boolean).join(' · '), pill(x.status || 'navbatda'))).join('') || empty("Navbatda xabar yo'q"), 'tight')}`);
 }
 function settingsSheet(set) {
-  sheet(`<h3>Kurslar va xonalar</h3>${card(sect('Kurslar') + (set.courses || []).filter(c => !c.archived).map(c => kv(c.name, fmt(c.price || 0) + " so'm")).join(''), '', 'gap:6px')}${card(sect('Xonalar') + (set.rooms || []).map(r => kv(r.name, r.capacity ? r.capacity + ' joy' : '—')).join(''), '', 'gap:6px')}<div style="font-size:12.5px;color:${C.muted}">O'zgartirish — CRM kompyuter versiyasida.</div>`);
+  sheet(`<h3>Kurslar va xonalar</h3>${card(sect('Kurslar') + (set.courses || []).filter(c => !c.archived).map(c => kv(c.name, '')).join(''), '', 'gap:6px')}${card(sect('Xonalar') + (set.rooms || []).map(r => kv(r.name, r.capacity ? r.capacity + ' joy' : '—')).join(''), '', 'gap:6px')}<div style="font-size:12.5px;color:${C.muted}">O'zgartirish — CRM kompyuter versiyasida.</div>`);
 }

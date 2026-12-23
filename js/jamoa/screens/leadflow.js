@@ -180,7 +180,7 @@ async function trialGroups(l) {
   return (d.groups || []).filter(g => g.status !== 'finished' && ((g.salesLang || courses.find(c => c.id === g.courseId)?.lang) === l.language)).map(g => {
     const cap = rooms.find(r => r.id === g.roomId)?.capacity; const n = (g.counts?.active || 0) + (g.counts?.frozen || 0);
     return { ...g, daysLabel: DAYS[g.days] || (g.weekdays || []).map(w => ['', 'Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya'][w]).join(', '), teacherName: g.teacherName || emp.find(e => e.id === g.teacherId)?.name || '',
-      free: cap ? Math.max(0, cap - n) : null, price: Number(courses.find(c => c.id === g.courseId)?.price) || 0 };
+      free: cap ? Math.max(0, cap - n) : null };
   });
 }
 async function trial(l, st = 'sinov-darsida', moveReason = null) {
@@ -332,28 +332,29 @@ export async function paymentFlow(l) {
   let gs; try { gs = await trialGroups(l); } catch (e) { return toast(e.message, true); }
   if (!gs.length) return toast("Bu yo'nalishda ochiq guruh yo'q", true);
   const pre = (l.englishTrialGroup || l.pmtTrialGroup || l.pmtPaymentWait || {}).groupId || gs[0].id;
-  const price = g => g.price || 0;
   open(`${head(l, "To'lov jarayoni", "Lid tanlangan guruhga o'quvchi sifatida biriktiriladi. Kassada to'lov olinsa — «To'lov yopildi» ga avtomatik o'tadi.")}
     <div style="font-size:13px;font-weight:700">To'lov turi</div><div class="seg" role="tablist">${[['full', "To'liq"], ['partial', 'Qisman'], ['installment', 'Nasiya']].map(([v, t], i) => `<button type="button" class="${i ? '' : 'on'}" data-pt="${v}">${t}</button>`).join('')}</div>
     ${select('Guruh', gs.map(g => [g.id, `${g.name} · ${g.timeStart || ''} · ${g.telegramLink ? '✈️ Telegram' : '⚠️ Telegram havola yoʻq'}`]), pre, 'id="gr"')}
-    <div data-tarif style="display:flex;justify-content:space-between;padding:12px 14px;border-radius:16px;background:${T.brand};font-weight:600"></div>
+    ${field("Oylik narx (so'm)", 'id="mp" type="number" inputmode="numeric" min="0" placeholder="Summani yozing"')}
     <div data-sum style="display:flex;justify-content:space-between;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.75);font-weight:600"></div>
     <div data-part style="display:none;flex-direction:column;gap:10px"><div style="font-size:13px;font-weight:700">Qisman to'lov</div><div class="grid2">${field("To'ladi", 'id="pp" type="number" inputmode="numeric"')}${field('Qarz', 'id="pq" type="number" readonly')}</div>${field("Keyingi to'lov", `id="pn" type="date"`)}</div>
     ${field('Boshlanish sanasi', `id="sd" type="date" value="${iso()}"`)}${foot('Keyingi bosqich')}`, ctx => {
     const s = ctx.s; ctx.st.pt = 'full';
     const g = () => gs.find(x => x.id === s.querySelector('#gr').value);
-    const paint = () => { s.querySelector('[data-tarif]').innerHTML = `<span>Tarif</span><span>Oylik ${fmt(price(g()))}</span>`; s.querySelector('#pq').value = Math.max(0, price(g()) - (Number(s.querySelector('#pp').value) || 0)); s.querySelector('[data-part]').style.display = ctx.st.pt === 'full' ? 'none' : 'flex';
+    const price = () => Number(s.querySelector('#mp').value) || 0;
+    const paint = () => { s.querySelector('#pq').value = Math.max(0, price(g()) - (Number(s.querySelector('#pp').value) || 0)); s.querySelector('[data-part]').style.display = ctx.st.pt === 'full' ? 'none' : 'flex';
       const sum = ctx.st.pt === 'full' ? price(g()) : Number(s.querySelector('#pp').value) || 0; s.querySelector('[data-sum]').innerHTML = `<span>Summa</span><span>${fmt(sum)} so'm</span>`; };
     s.querySelectorAll('[data-pt]').forEach(b => b.onclick = () => { ctx.st.pt = b.dataset.pt; s.querySelectorAll('[data-pt]').forEach(x => x.classList.toggle('on', x === b)); paint(); });
-    s.querySelector('#gr').onchange = paint; s.querySelector('#pp').oninput = paint; paint();
+    s.querySelector('#gr').onchange = paint; s.querySelector('#mp').oninput = paint; s.querySelector('#pp').oninput = paint; paint();
     s.querySelector('[data-ok]').onclick = async e => {
+      if (s.querySelector('#mp').value === '') return toast("Oylik narxni yozing (bepul bo'lsa 0)", true);
       const grp = g(); const paid = ctx.st.pt === 'full' ? price(grp) : Number(s.querySelector('#pp').value) || 0;
       if (ctx.st.pt !== 'full' && !(paid > 0)) return toast("To'langan summani kiriting", true);
       e.target.disabled = true;
       try {
         await saveLead(l.language, { ...l, englishPayment: { type: ctx.st.pt, groupId: grp.id, tariff: price(grp), paidAmount: paid, debt: Math.max(0, price(grp) - paid), nextDate: s.querySelector('#pn').value || '', updatedAt: now(), updatedBy: ME() } });
         const fresh = allLeads().find(x => x.id === l.id) || l;
-        const r = await api('/api/students/promotions', { method: 'POST', body: { leadId: l.id, language: l.language, groupId: grp.id, startDate: s.querySelector('#sd').value, expectedLeadUpdatedAt: fresh.updatedAt } });
+        const r = await api('/api/students/promotions', { method: 'POST', body: { leadId: l.id, language: l.language, groupId: grp.id, startDate: s.querySelector('#sd').value, expectedLeadUpdatedAt: fresh.updatedAt, monthlyPrice: price() } });
         await loadState(true); ctx.close();
         // Student App logini avtomatik (server): natija — parolsiz
         const al = r.appLogin; toast(al?.status === 'created' ? (al.bot === 'sent' ? `Guruhga biriktirildi ✓ · ilova logini ${al.login} — botingizga yuborildi` : `Guruhga biriktirildi ✓ · ilova logini ${al.login}, parol — telefonning oxirgi 4 raqami (bot xabari ketmadi)`) : al?.notice ? `Guruhga biriktirildi ✓ · ${al.notice}` : 'Guruhga biriktirildi ✓', !!al?.notice);

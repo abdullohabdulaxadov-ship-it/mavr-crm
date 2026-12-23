@@ -43,7 +43,7 @@ function scopedBalance(snapshot, groups, today) {
         const group = snapshot.groups.find(g => g.id === m.groupId);
         const course = snapshot.courses.find(c => c.id === group?.courseId);
         const discounts = m.data?.discounts ?? [];
-        return course && moneyKnown(course.price) && Array.isArray(discounts)
+        return course && Array.isArray(discounts)
             && discounts.every(d => d && (d.removedAt || moneyKnown(d.price) && groups.isDate(d.from)
                 && (!d.until || groups.isDate(d.until) && d.until >= d.from)));
     });

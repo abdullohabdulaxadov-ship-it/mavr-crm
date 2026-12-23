@@ -23,11 +23,12 @@ function projectCharges(snapshot, billing, today) {
             if (expected.get(entry.periodIndex) === dateKey(entry.date)) expected.delete(entry.periodIndex);
             else ignored.add(entry.id);
         }
-        const price = course.price || 0;
         for (const [periodIndex, date] of expected) {
+            const amount = billing.effectivePrice(member, date);
+            if (amount === null) continue; // o'quvchiga narx yozilmagan — hisob yo'q
             ledger.push({ id: `projected:${member.id}:${periodIndex}`, studentId: member.studentId,
                 groupId: member.groupId, memberId: member.id, kind: 'charge', periodIndex, date,
-                amount: billing.effectivePrice(member, price, date), projected: true });
+                amount, projected: true });
         }
     }
     return { ...snapshot, ledger: ledger.filter(e => !ignored.has(e.id)),

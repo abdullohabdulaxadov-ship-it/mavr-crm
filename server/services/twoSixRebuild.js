@@ -130,7 +130,7 @@ async function one(client, it, actor, settings, actorId) {
     await sg.accrueCharges(client, [accrMember], new Map([[group.id, group]]), settings);
     const { rows: charges } = await client.query(`SELECT id, amount, date FROM study_ledger WHERE member_id = $1 AND kind = 'charge' AND voided_at IS NULL`, [memberId]);
     for (const c of charges) {
-        const amount = sg.effectivePrice(accrMember, 0, d10(c.date));
+        const amount = sg.effectivePrice(accrMember, d10(c.date)) ?? 0;
         if (Number(c.amount) !== amount) await client.query(`UPDATE study_ledger SET amount = $2, note = COALESCE(note,'') || $3 WHERE id = $1`, [c.id, amount, ` · 2+6: ${amount}`]);
     }
 
