@@ -116,6 +116,23 @@ async function onJoinMessage(message) {
     if (staff.every(Boolean)) await tg.deleteMessage(g.chatId, message.message_id).catch(err => console.warn('[staff-groups] xizmat xabari:', g.name, err.message));
 }
 
+// Botga guruhda «Anonim qolish» + «Admin qo'shish» huquqi berildi — shu guruhdagi xodimlar darhol anonim qilinadi
+async function onBotRights(ev) {
+    const m = ev?.new_chat_member; const chatId = String(ev?.chat?.id || '');
+    reset();
+    if (m?.status !== 'administrator' || !m.is_anonymous || !m.can_promote_members || !(await enabled())) return 0;
+    if (!(await groups()).some(g => g.chatId === chatId)) return 0;
+    let n = 0;
+    for (const u of await staffUsers()) { done.delete(`${chatId}:${u.telegram_id}`); if ((await hide(chatId, u.telegram_id)).now) n += 1; }
+    return n;
+}
+// Bot hamma guruhda anonim qila oladimi — xabarda shundagina va'da qilinadi
+async function canHideAll(list) {
+    const me = Number((await tg.getMe().catch(() => null))?.id) || 0;
+    const r = await Promise.all(list.map(g => tg.call('getChatMember', { chat_id: g.chatId, user_id: me }).then(m => Boolean(m?.is_anonymous && m?.can_promote_members), () => false)));
+    return r.length > 0 && r.every(Boolean);
+}
+
 async function staffUsers() {
     const { rows } = await pool.query(`SELECT b.* FROM bot_users b LEFT JOIN hr_employees h ON h.id = NULLIF(b.employee_id, '')
         WHERE b.active AND NOT b.blocked AND b.kind <> 'student' AND COALESCE(h.status, 'active') <> 'inactive' AND b.role = ANY($1)`, [[...HIDDEN_ROLES]]);
@@ -163,13 +180,13 @@ function linksText(list) {
     return [...by].filter(x => x[1].length).map(([k, v]) => `${k}: ${v.join(' · ')}`).join('\n');
 }
 const HIDE_NOTE = "🔒 Guruhda ismingiz ko'rinmaydi: bot sizni anonim qiladi, yozsangiz guruh nomidan chiqadi.";
-function dmText(u, list) {
+function dmText(u, list, hidden = false) {
     return [`👥 <b>${list.length > 1 ? 'Guruhlarga' : 'Guruhga'} a'zo bo'ling</b>`, u.role === 'sales' ? "Bu yerda sizning o'quvchilaringiz bor. Guruh nomini bosib qo'shiling:" : "Guruh nomini bosib qo'shiling:", '',
-        linksText(list), '', "⚠️ A'zo bo'lmaguningizcha CRM ochilmaydi.", HIDE_NOTE].join('\n');
+        linksText(list), '', "⚠️ A'zo bo'lmaguningizcha CRM ochilmaydi.", ...(hidden ? [HIDE_NOTE] : [])].join('\n');
 }
-function boardText(list) {
+function boardText(list, hidden = false) {
     return ["👥 <b>Yangi o'quv guruhlari — a'zo bo'ling</b>", "Boshqaruv, sotuv bo'limi rahbarlari va qabulxona hammasiga qo'shilishi shart. Guruh nomini bosing:", '', linksText(list), '',
-        "Sotuv menejerlari o'quvchisi bor guruhlarga qo'shiladi, ularga havola shaxsiy boradi.", "⚠️ A'zo bo'lmaganlarda CRM ochilmaydi.", HIDE_NOTE].join('\n');
+        "Sotuv menejerlari o'quvchisi bor guruhlarga qo'shiladi, ularga havola shaxsiy boradi.", "⚠️ A'zo bo'lmaganlarda CRM ochilmaydi.", ...(hidden ? [HIDE_NOTE] : [])].join('\n');
 }
 async function run(ctx) {
     if (ctx.settings.notify.staffGroups !== true) return 0;
@@ -181,7 +198,7 @@ async function run(ctx) {
     if (fresh.length) {
         const board = String((await rc().resolvedChats().catch(() => [])).find(c => c.key === 'boshqaruv')?.chatId || '');
         if (board) { for (const g of fresh) await ident.rememberSent('staff-group-board', `${g.id}:${g.chatId}`, board);
-            try { await tg.sendMessage(board, boardText(fresh)); n += 1; } catch (err) { console.warn('[staff-groups] boshqaruv:', err.message); for (const g of fresh) await ident.forgetSent('staff-group-board', `${g.id}:${g.chatId}`); } }
+            try { await tg.sendMessage(board, boardText(fresh, await canHideAll(fresh))); n += 1; } catch (err) { console.warn('[staff-groups] boshqaruv:', err.message); for (const g of fresh) await ident.forgetSent('staff-group-board', `${g.id}:${g.chatId}`); } }
     }
     // Shaxsiy: talab qilinadigan, hali a'zo bo'lmagan guruhlar — har guruh uchun bir marta, hammasi bitta xabarda
     for (const u of await staffUsers()) {
@@ -194,7 +211,7 @@ async function run(ctx) {
         }
         if (!list.length) continue;
         for (const g of list) await ident.rememberSent('staff-group-dm', `${g.id}:${g.chatId}:${u.telegram_id}`, u.chat_id);
-        try { await tg.sendMessage(u.chat_id, dmText(u, list)); n += 1; } catch (err) { console.warn('[staff-groups] shaxsiy:', u.name, err.message); if (!err.unreachable) for (const g of list) await ident.forgetSent('staff-group-dm', `${g.id}:${g.chatId}:${u.telegram_id}`); }
+        try { await tg.sendMessage(u.chat_id, dmText(u, list, await canHideAll(list))); n += 1; } catch (err) { console.warn('[staff-groups] shaxsiy:', u.name, err.message); if (!err.unreachable) for (const g of list) await ident.forgetSent('staff-group-dm', `${g.id}:${g.chatId}:${u.telegram_id}`); }
         require('./botGate').invalidate();
     }
     // Ishdan ketganlar: bot bergan anonim adminlik olinadi
@@ -215,4 +232,4 @@ async function run(ctx) {
     return n;
 }
 
-module.exports = { requirements, groups, groupsFor, hide, onChatMember, onJoinMessage, report, sweep, run, reset, dmText, boardText, linksText };
+module.exports = { requirements, groups, groupsFor, hide, onBotRights, onChatMember, onJoinMessage, report, sweep, run, reset, dmText, boardText, linksText };

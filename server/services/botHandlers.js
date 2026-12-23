@@ -1210,6 +1210,7 @@ async function handleChatMember(event) {
     if (['member', 'administrator'].includes(status)) {
         await ident.upsertGroup(chat.id, chat.title || '', chat.type || '');
         console.log(`[bot] guruhga qo'shildi: ${chat.title || ''} (${chat.id})`);
+        require('./staffGroups').onBotRights(event).catch(err => console.warn('[bot] staff-groups:', err.message)); // fonda
     } else if (['left', 'kicked'].includes(status)) {
         await ident.deactivateGroup(chat.id);
         console.log(`[bot] guruhdan chiqarildi: ${chat.title || ''} (${chat.id})`);
