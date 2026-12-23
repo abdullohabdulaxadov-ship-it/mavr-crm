@@ -19,14 +19,15 @@ const legacyEvidence = extra => Object.entries(extra || {}).some(([key, value]) 
 
 function parsePromotion(body) {
     if (!body || typeof body !== 'object' || Array.isArray(body)
-        || Object.keys(body).some(key => !['leadId', 'language', 'groupId', 'startDate', 'expectedLeadUpdatedAt'].includes(key))) {
+        || Object.keys(body).some(key => !['leadId', 'language', 'groupId', 'startDate', 'expectedLeadUpdatedAt', 'monthlyPrice'].includes(key))) {
         throw fail('Faollashtirish ma’lumotlari noto‘g‘ri');
     }
     const selection = parseSelection({ leadId: body.leadId, language: body.language, groupId: body.groupId,
         date: body.startDate, time: '00:00', expectedLeadUpdatedAt: body.expectedLeadUpdatedAt });
     if (!validDate(selection.date)) throw fail('Boshlanish sanasi noto‘g‘ri');
     return { leadId: selection.leadId, language: selection.language, groupId: selection.groupId,
-        startDate: selection.date, expectedLeadUpdatedAt: selection.expectedLeadUpdatedAt };
+        startDate: selection.date, expectedLeadUpdatedAt: selection.expectedLeadUpdatedAt,
+        ...(body.monthlyPrice === undefined ? {} : { monthlyPrice: body.monthlyPrice }) };
 }
 
 function createService({ pool, groups, upsertLeadWithClient, ensure = () => {}, appLoginAuto = null }) {
@@ -36,6 +37,7 @@ function createService({ pool, groups, upsertLeadWithClient, ensure = () => {}, 
             throw fail('Talabani faollashtirishga ruxsat yo‘q', 403);
         }
         const input = parsePromotion(body);
+        const price = groups.parseMonthlyPrice(input.monthlyPrice); // o'quvchining o'z narxi; null — hisob yozilmaydi
         const today = groups.todayTashkent();
         if (input.startDate < groups.shiftDate(today, -30) || input.startDate > groups.shiftDate(today, 365)) {
             throw fail('Boshlanish sanasi bugundan 30 kun oldin yoki 1 yildan keyin bo‘lishi mumkin emas');
@@ -65,12 +67,8 @@ function createService({ pool, groups, upsertLeadWithClient, ensure = () => {}, 
                 throw fail('Billing boshlanish sanasi sozlanmagan yoki tanlangan sanadan keyin', 409, 'BILLING_NOT_READY');
             }
             const course = Array.isArray(settings.courses) ? settings.courses.find(item => item?.id === group.courseId) : null;
-            const priceKnown = typeof course?.price === 'number'
-                || typeof course?.price === 'string' && /^\d+$/.test(course.price);
-            const price = Number(course?.price);
-            if (!course || !priceKnown || !Number.isSafeInteger(price) || price < 0 || price > 100000000
-                || (groupRow.sales_lang || course.lang) !== input.language) {
-                throw fail('Kurs yo‘nalishi yoki narxi tasdiqlanmagan', 409, 'COURSE_NOT_READY');
+            if (!course || (groupRow.sales_lang || course.lang) !== input.language) {
+                throw fail('Kurs yo‘nalishi tasdiqlanmagan', 409, 'COURSE_NOT_READY');
             }
             const { rows: linked } = await client.query(`SELECT id, group_name, extra_data FROM students
                 WHERE extra_data->'leadRef'->>'id' = $1 FOR UPDATE`, [input.leadId]);
@@ -128,9 +126,10 @@ function createService({ pool, groups, upsertLeadWithClient, ensure = () => {}, 
                 (id, group_id, student_id, status, start_date, data)
                 VALUES ($1,$2,$3,'active',$4::date,$5::jsonb)`, [memberId, input.groupId, studentId, input.startDate,
                 JSON.stringify({ addedBy: String(user.name || user.id || '').slice(0, 120),
-                    activatedAt: new Date().toISOString(), fromLeadId: input.leadId, ...program26 })]);
+                    activatedAt: new Date().toISOString(), fromLeadId: input.leadId, ...program26,
+                    ...(price === null ? {} : { discounts: [groups.priceRecord(price, input.startDate, String(user.name || user.id || '').slice(0, 120))] }) })]);
             let chargeTotal = 0;
-            if (input.startDate <= today) {
+            if (price !== null && input.startDate <= today) {
                 const schedule = groups.chargeSchedule({ id: memberId, studentId, groupId: input.groupId,
                     status: 'active', startDate: input.startDate, data: {} }, input.startDate, today);
                 for (const period of schedule) {

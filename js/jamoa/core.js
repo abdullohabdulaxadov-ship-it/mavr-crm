@@ -30,7 +30,11 @@ export class ApiError extends Error { constructor(msg, status, data) { super(msg
 
 // O'zgartiruvchi so'rovlar hisoblagichi — qisqa keshlar shu orqali eskiradi
 export const apiMut = { n: 0 };
-export async function api(path, { method = 'GET', body, timeout = 20000, raw = false, headers: extra = {} } = {}) {
+export function api(path, opts = {}) {
+  // Narx so'rash (js/price-ask.js): o'quvchi kiritish va narxsiz o'quvchidan to'lov
+  return window.MavrPrice ? window.MavrPrice.wrap(o => apiRaw(path, o), path, opts) : apiRaw(path, opts);
+}
+async function apiRaw(path, { method = 'GET', body, timeout = 20000, raw = false, headers: extra = {} } = {}) {
   if (method !== 'GET') apiMut.n++;
   const headers = { 'Content-Type': 'application/json', ...extra };
   const t = token(); if (t) headers.Authorization = `Bearer ${t}`;

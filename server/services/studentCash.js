@@ -33,7 +33,7 @@ function validDate(value) {
     return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 function parsePayment(body, key, today) {
-    if (!object(body) || Object.keys(body).some(k => !['groupId', 'memberId', 'amount', 'method', 'date', 'note', 'twoSixActivatedAt'].includes(k))
+    if (!object(body) || Object.keys(body).some(k => !['groupId', 'memberId', 'amount', 'method', 'date', 'note', 'twoSixActivatedAt', 'monthlyPrice'].includes(k))
         || !validId(body.groupId) || !validId(body.memberId)) throw error('To‘lov guruhi yoki ma’lumotlari noto‘g‘ri');
     if (typeof key !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(key)) throw error('To‘lov so‘rovining UUID kaliti talab qilinadi');
     const raw = body.amount;
@@ -47,7 +47,8 @@ function parsePayment(body, key, today) {
     if (body.twoSixActivatedAt !== undefined && (!validDate(body.twoSixActivatedAt) || body.twoSixActivatedAt > today || body.twoSixActivatedAt < '2024-01-01'))
         throw error('2+6 faollashish sanasi noto‘g‘ri yoki kelajakda', 400, 'TWOSIX_ACTIVATION_FUTURE');
     return { groupId: body.groupId, memberId: body.memberId, amount, method: body.method, date: body.date,
-        note: (body.note || '').trim(), intentKey: key.toLowerCase(), ...(body.twoSixActivatedAt ? { twoSixActivatedAt: body.twoSixActivatedAt } : {}) };
+        note: (body.note || '').trim(), intentKey: key.toLowerCase(), ...(body.twoSixActivatedAt ? { twoSixActivatedAt: body.twoSixActivatedAt } : {}),
+        ...(body.monthlyPrice === undefined || body.monthlyPrice === null ? {} : { monthlyPrice: body.monthlyPrice }) };
 }
 function parseDebit(body, key, today) {
     if (!object(body) || Object.keys(body).some(k => !['groupId','memberId','amount','date','reason'].includes(k))
@@ -91,7 +92,7 @@ function membershipBalance(entries, extra) {
 // A future membership has no posted charge yet. Only a known first-period
 // tariff covered by real, non-voided cash can close the linked sales stage.
 // This projection never becomes a ledger balance or a receipt.
-function futurePrepayment(member, entries, coursePrice, today, extra) {
+function futurePrepayment(member, entries, today, extra) {
     if (member.status !== 'active' || !validDate(member.start_date) || member.start_date <= today)
         return { eligible: false, basis: 'not-future' };
     if (extra?.debtAmount != null && ![0, '0'].includes(extra.debtAmount)
@@ -103,7 +104,7 @@ function futurePrepayment(member, entries, coursePrice, today, extra) {
     const discounts = Array.isArray(member.data?.discounts) ? member.data.discounts : [];
     const discount = [...discounts].reverse().find(d => d && !d.removedAt
         && d.from <= member.start_date && (!d.until || member.start_date <= d.until));
-    const price = discount ? Number(discount.price) : Number(coursePrice);
+    const price = discount ? Number(discount.price) : NaN; // narx faqat o'quvchining o'zidan
     if (!Number.isSafeInteger(price) || price <= 0 || price > 100000000)
         return { eligible: false, basis: 'unknown-tariff' };
     const freezes = Array.isArray(member.data?.freezeHistory) ? member.data.freezeHistory : [];
@@ -159,7 +160,7 @@ async function closeLinkedLeadIfEligible(client, student, user, today, expectedG
         if (member.status !== 'active') return { closed: false, reason: 'MEMBERSHIP_REVIEW' };
         const course = courses.find(c => c?.id === member.group_data?.courseId);
         if (member.start_date > today) {
-            const future = futurePrepayment(member, entries, course?.price, today, student.extra_data);
+            const future = futurePrepayment(member, entries, today, student.extra_data);
             if (!future.eligible) return { closed: false, reason: future.basis };
         } else {
             const balance = membershipBalance(entries, student.extra_data);
@@ -241,6 +242,15 @@ function createService({ pool, enabled = false, now = () => new Date(), upsertLe
                 throw error('2+6 loyihasida qaysi sanadan faollashdi? Sanani kiriting', 409, 'TWOSIX_ACTIVATION_REQUIRED');
             if (!['active', 'frozen', 'archived'].includes(member.status)) throw error('Guruhdagi holat tekshirilishi kerak', 409, 'MEMBERSHIP_UNKNOWN');
             const { rows: [actor] } = await client.query('SELECT id,name FROM users WHERE id=$1', [user.id]);
+            // 2026-12-23 (Abdulloh): standart narx yo'q — narxsiz o'quvchidan to'lov olinayotganda oylik narx so'raladi
+            if (operation === 'payment' && member.status !== 'archived') {
+                const sg = require('./studyGroups');
+                const own = (Array.isArray(member.data?.discounts) ? member.data.discounts : []).some(d => d && !d.removedAt && (!d.until || d.until >= today));
+                if (!own) {
+                    if (input.monthlyPrice === undefined) throw error('Bu o‘quvchiga oylik narx yozilmagan. Narxni kiriting', 409, 'PRICE_REQUIRED');
+                    await sg.setMemberPriceInTx(client, group.id, member.id, { price: input.monthlyPrice }, String(actor?.name || user.id).slice(0, 120));
+                }
+            }
             if (!actor) throw error('CRM akkaunti topilmadi', 401);
             const { rows: claimed } = await client.query(`INSERT INTO study_cash_intents(actor_id,intent_key,operation,student_id,payload_hash)
                 VALUES($1,$2,$3,$4,$5) ON CONFLICT(actor_id,intent_key) DO NOTHING RETURNING intent_key`, [user.id,input.intentKey,operation,studentId,hash]);

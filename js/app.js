@@ -25520,7 +25520,7 @@ async function openCanonicalPromotionModal(lang, leadId) {
         body.style.cssText = 'display: grid; gap: 12px';
         body.innerHTML = `<div style="${LBL}">1. Guruh<div data-cards style="display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; max-height: 106px; overflow: auto; padding: 2px"></div></div>
             <div data-bar style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: rgba(39,81,159,0.08)"></div>
-            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px"><label style="${LBL}">2. Boshlanish sanasi<input id="canonicalPromotionDate" type="date" required style="${INP}"></label><label style="${LBL}">3. Tarif<input data-tarif readonly style="${INP}"></label><label style="${LBL}">Birinchi oy<input data-first readonly style="${INP}"></label></div>
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px"><label style="${LBL}">2. Boshlanish sanasi<input id="canonicalPromotionDate" type="date" required style="${INP}"></label><label style="${LBL}">3. Oylik narx (so'm)<input data-tarif inputmode="numeric" autocomplete="off" placeholder="Summani yozing" style="${INP}"></label><label style="${LBL}">Birinchi oy<input data-first readonly style="${INP}"></label></div>
             <p id="canonicalPromotionError" role="alert" tabindex="-1" style="margin: 0; color: #B42318; font-size: 13px; font-weight: 600"></p>
             <div style="display: flex; justify-content: flex-end; gap: 10px"><button type="button" data-cancel class="g" style="height: 48px; padding: 0 18px; border-radius: 14px; font-weight: 700; font-size: 14.5px; color: #16233B">Bekor qilish</button><button type="button" id="canonicalPromotionSave" style="height: 48px; padding: 0 22px; border-radius: 14px; border: 0; background: #16233B; color: #FFFFFF; font-weight: 700; font-size: 14.5px">Aylantirish → to'lov oynasi</button></div>`;
         body.querySelector('[data-cancel]').onclick = close;
@@ -25531,7 +25531,6 @@ async function openCanonicalPromotionModal(lang, leadId) {
             body.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { sel = b.dataset.g; paint(); refreshDate(); });
             const g = groups.find(x => x.id === sel);
             body.querySelector('[data-bar]').innerHTML = `<span style="font-size: 13px; color: #4A5873">Biriktirilyapti:</span><b class="h" style="font-size: 17px">${esc([g.name, cName(g), tName(g)].filter(Boolean).join(' · '))}</b><span style="font-size: 13px; color: #33415C">${esc([days(g), g.timeStart].filter(Boolean).join(' '))}</span><span style="flex: 1"></span>${g.hasTelegram ? `<span style="display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; border-radius: 14px; background: rgba(34,158,217,0.12); color: #1D6FA5; font-size: 13px; font-weight: 700">${tg(true)}${esc(g.name)} Telegram guruhi</span>` : ''}`;
-            body.querySelector('[data-tarif]').value = cName(g) || '—';
         };
         const refreshDate = () => {
             const group = groups.find(item => item.id === sel);
@@ -25544,11 +25543,15 @@ async function openCanonicalPromotionModal(lang, leadId) {
             body.querySelector('[data-first]').value = dateInput.value && Number(dateInput.value.slice(8)) > 1 ? 'chala oy · boshlanish sanasidan' : 'toʻliq oy';
         };
         dateInput.onchange = refreshDate;
+        const priceInput = body.querySelector('[data-tarif]');
+        priceInput.oninput = () => { const d = priceInput.value.replace(/\D/g, '').slice(0, 9); priceInput.value = d ? d.replace(/\B(?=(\d{3})+(?!\d))/g, ' ') : ''; };
         paint(); refreshDate();
         save.onclick = async () => {
             const group = groups.find(item => item.id === sel);
             const error = body.querySelector('#canonicalPromotionError');
             if (!group || !dateInput.value || dateInput.value < dateInput.min || dateInput.value > dateInput.max) { error.textContent = 'Guruh va boshlanish sanasini tekshiring.'; error.focus(); return; }
+            const monthlyPrice = priceInput.value.replace(/\D/g, '');
+            if (monthlyPrice === '') { error.textContent = "Oylik narxni yozing (bepul bo'lsa 0)."; priceInput.focus(); return; }
             save.disabled = true;
             try {
                 await waitForLeadPersistence(leadId);
@@ -25557,7 +25560,7 @@ async function openCanonicalPromotionModal(lang, leadId) {
                 const version = new Date(rawVersion || '');
                 if (!Number.isFinite(version.getTime())) throw Error('Lid versiyasi noma’lum. Sahifani yangilang.');
                 const res = await apiFetch('/api/students/promotions', { method: 'POST', body: JSON.stringify({
-                    leadId, language: lang, groupId: group.id, startDate: dateInput.value,
+                    leadId, language: lang, groupId: group.id, startDate: dateInput.value, monthlyPrice: Number(monthlyPrice),
                     expectedLeadUpdatedAt: version.toISOString(),
                 }), timeout: 30000 });
                 window.StudentRoster?.refresh();
@@ -39517,6 +39520,7 @@ function handleGroupAction(action, el) {
         case 'opening-list': v.openView = 'list'; return paintGroups();
         case 'opening-row': return openOpeningRowMenu(el);
         case 'enroll-lock': return toggleEnrollLock(el);
+        case 'price-ask': return askGroupMemberPrice(el.dataset.mid);
         case 'opening-add': showMiniToast("Lidni Sotuv bo'limida «Sinov darsi»ga o'tkazib, shu guruhni tanlang", 4500); return window.switchTab?.('leads2');
         case 'copy-tg': {
             const link = v.detail?.group?.telegramLink;
@@ -39993,7 +39997,7 @@ function renderGroupProfileHtml() {
                 ${isNew ? '<i class="grp-badge grp-badge--new">Yangi</i>' : ''}
                 ${m.missed30 > (v.detail.risk?.threshold ?? 3) ? `<i class="grp-badge grp-badge--risk">⚠ 30 kunda ${m.missed30} ta dars qoldirdi</i>` : ''}
                 ${m.hasLedger && m.balance < 0 ? `<i class="grp-badge grp-badge--risk" title="Qarz">${escapeHtml(groupSum(m.balance))}</i>` : ''}
-                ${m.discount ? `<i class="grp-badge grp-badge--new" title="Chegirmali narx">🏷 ${escapeHtml(groupSum(m.price))}</i>` : ''}
+                ${m.discount ? `<i class="grp-badge grp-badge--new" title="Oylik narx">🏷 ${escapeHtml(groupSum(m.price))}</i>` : ''}
                 ${groupShowCoins() ? `<i class="grp-badge grp-badge--coin" title="Coin">🪙 ${groupStudentCoins(m.studentId) ?? 0}</i>` : ''}
                 ${m.parentPhone ? `<i class="grp-badge" title="Ota-ona telefoni">👪 ${escapeHtml(formatPhoneDisplay(m.parentPhone) || m.parentPhone)}</i>` : ''}
                 ${m.startDate ? `<i class="grp-badge">${groupFmtDate(m.startDate)} dan</i>` : ''}
@@ -40007,7 +40011,7 @@ function renderGroupProfileHtml() {
             <span class="grp-member-phone">${escapeHtml(formatPhoneDisplay(m.phone) || m.phone || '—')}</span>
             <span class="grp-member-badges"><i class="grp-badge">${groupFmtDate(m.startDate) || '…'} — ${groupFmtDate(m.endDate) || '…'}</i><i class="grp-badge grp-badge--gray">${escapeHtml(m.data?.removal?.reason || 'Chiqarilgan')}</i></span>
         </div>`;
-    const tabs = [['attendance', 'Davomat'], ['grades', 'Baholash'], ['materials', 'Onlayn darslar va materiallar'], ['discounts', 'Chegirmali narx'], ['exams', 'Imtihonlar'], ['history', 'Tarix'], ['notes', 'Izohlar']];
+    const tabs = [['attendance', 'Davomat'], ['grades', 'Baholash'], ['materials', 'Onlayn darslar va materiallar'], ['discounts', 'Oylik narx'], ['exams', 'Imtihonlar'], ['history', 'Tarix'], ['notes', 'Izohlar']];
     return `<div class="grp-wrap">
         <button type="button" class="btn-ghost grp-back" data-grp-action="back">← Guruhlar</button>
         <div class="grp-profile-head">
@@ -40027,7 +40031,6 @@ function renderGroupProfileHtml() {
                 <dl class="grp-facts">
                     <div><dt>Kurs</dt><dd>${escapeHtml(course?.name || '—')}</dd></div>
                     <div><dt>O'qituvchi</dt><dd>${escapeHtml(groupTeacherName(group.teacherId) || '—')}${group.secondTeacherId ? `, ${escapeHtml(groupTeacherName(group.secondTeacherId))}` : ''}</dd></div>
-                    <div><dt>Narx</dt><dd>${course?.price ? groupMoney(course.price) : 'Kiritilmagan'}</dd></div>
                     <div><dt>Vaqt</dt><dd>${escapeHtml(groupDaysLabel(group))} · ${escapeHtml(groupTimeLabel(group, true))}</dd></div>
                     ${groupScheduleHistoryHtml(group)}
                     <div><dt>Xona</dt><dd>${escapeHtml(room?.name || '—')}</dd></div>
@@ -40140,7 +40143,7 @@ async function startOpeningGroup() {
     for (const x of list) {
         try {
             if (!x.leadId || !x.leadUpdatedAt) throw new Error('lid topilmadi');
-            await apiFetch('/api/students/promotions', { method: 'POST', body: JSON.stringify({ leadId: x.leadId, language: x.language, groupId: group.id, startDate: today, expectedLeadUpdatedAt: x.leadUpdatedAt }) });
+            await apiFetch('/api/students/promotions', { method: 'POST', body: JSON.stringify({ leadId: x.leadId, language: x.language, groupId: group.id, startDate: today, expectedLeadUpdatedAt: x.leadUpdatedAt, monthlyPrice: null }) });
         } catch (e) { errs.push(`${x.name}: ${e.message}`); }
     }
     try {
@@ -40322,7 +40325,7 @@ function openGroupMemberMenu(anchor, memberId) {
     items.push(['history', "📒 To'lovlar tarixi"]);
     if (groupMemberCanAct()) {
         items.push(member.status === 'frozen' ? ['unfreeze', '☀️ Muzlatishdan chiqarish'] : ['freeze', '❄️ Muzlatish']);
-        items.push(['discount', '🏷 Chegirmali narx']);
+        items.push(['discount', '🏷 Oylik narx']);
         items.push(['contact', '👪 Ota-ona telefoni']);
     }
     if (window.StudyParents?.canManage()) items.push(['parent-link', '👪 Ota-ona Telegram ulanishi']);
@@ -41076,7 +41079,7 @@ function renderGroupAttendanceHtmlV2(detail) {
             : `<span style="width:82px;display:flex;align-items:center;gap:6px;padding-left:12px;font-size:12.5px;font-weight:700;color:#8A5A00;font-variant-numeric:tabular-nums"><img src="images/v2/mavr-coin.png" alt="" style="width:16px;height:16px;flex-shrink:0" onerror="this.style.display='none'">${coins.toLocaleString('ru-RU').replace(/,/g, ' ')}</span>`;
         const risk = m.missed30 > (detail.risk?.threshold ?? 3);
         return `<div style="display:flex;align-items:center;padding:4px 10px;border-radius:12px;background:rgba(255,255,255,.55)${gone ? ';opacity:.6' : ''}">
-<div style="width:270px;flex-shrink:0;display:flex;align-items:center;gap:9px">${groupAttStudentAvatar(m, 30)}<span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><button type="button" data-grp-action="open-student" data-sid="${escapeHtml(m.studentId)}" style="min-width:0;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:0;background:transparent;padding:0;text-align:left;color:#16233B;cursor:pointer;font-family:inherit">${escapeHtml(grpNameFL(m.name))}</button><span style="display:flex;align-items:center;gap:6px;min-width:0">${stOf(m) && window.MavrEnroll?.stagePill ? window.MavrEnroll.stagePill(stOf(m), { small: true }) : ''}${m.managerName ? `<span title="Sotuv menejeri: ${escapeHtml(m.managerName)}" style="font-size:11px;font-weight:600;color:#27519F;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">👤 ${escapeHtml(String(m.managerName).trim().split(/\s+/)[0])}</span>` : ''}</span></span><span style="width:34px;flex-shrink:0;display:flex;justify-content:center;margin-right:10px">${is26(m) ? LOGO : m.data?.trial ? '<span title="Sinovda — oylik hisoblanmaydi" style="font-size:9.5px;font-weight:700;color:#3568C4;background:#E6EEFB;padding:1px 5px;border-radius:6px">Sinov</span>' : ''}</span></div>
+<div style="width:270px;flex-shrink:0;display:flex;align-items:center;gap:9px">${groupAttStudentAvatar(m, 30)}<span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><button type="button" data-grp-action="open-student" data-sid="${escapeHtml(m.studentId)}" style="min-width:0;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:0;background:transparent;padding:0;text-align:left;color:#16233B;cursor:pointer;font-family:inherit">${escapeHtml(grpNameFL(m.name))}</button><span style="display:flex;align-items:center;gap:6px;min-width:0">${stOf(m) && window.MavrEnroll?.stagePill ? window.MavrEnroll.stagePill(stOf(m), { small: true }) : ''}${m.managerName ? `<span title="Sotuv menejeri: ${escapeHtml(m.managerName)}" style="font-size:11px;font-weight:600;color:#27519F;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">👤 ${escapeHtml(String(m.managerName).trim().split(/\s+/)[0])}</span>` : ''}${m.price == null && !gone && canManageStudyGroups() ? `<button type="button" data-grp-action="price-ask" data-mid="${escapeHtml(m.id)}" title="Oylik narx yozilmagan — hisob va qarz yozilmaydi. Bosib narx yozing" style="flex:none;border:0;border-radius:7px;background:#FEF3C7;color:#8A5A00;font:700 10.5px Inter,system-ui,sans-serif;padding:2px 6px;cursor:pointer;white-space:nowrap">narx yo'q</button>` : ''}</span></span><span style="width:34px;flex-shrink:0;display:flex;justify-content:center;margin-right:10px">${is26(m) ? LOGO : m.data?.trial ? '<span title="Sinovda — oylik hisoblanmaydi" style="font-size:9.5px;font-weight:700;color:#3568C4;background:#E6EEFB;padding:1px 5px;border-radius:6px">Sinov</span>' : ''}</span></div>
 <div style="display:flex;gap:6px">${lessons.map(d => cell(m, d)).join('')}</div>
 <span style="margin-left:auto;padding-left:10px;display:flex;align-items:center"><b style="width:56px;text-align:center;font-size:13px;color:${pctCol};font-variant-numeric:tabular-nums">${pct == null ? '—' : pct + '%'}</b>${coinCell}${gone ? '<span style="width:32px"></span>' : `<button type="button" data-grp-member-menu="${escapeHtml(m.id)}" aria-label="O‘quvchi amallari" style="width:26px;height:28px;margin-left:2px;margin-right:4px;border:0;background:transparent;color:#4A5873;display:flex;align-items:center;justify-content:center;cursor:pointer">${DOTS}</button>`}</span></div>`;
     }).join('');
@@ -41368,7 +41371,7 @@ async function openGroupPaymentModal(member) {
     openModal(`${member.name} — to'lov`,
         `<div class="grp-balance-box ${s.balance < 0 ? 'is-debt' : s.hasLedger ? 'is-ok' : ''}">
             <div><small>Balans</small><b>${escapeHtml(groupSum(s.balance))}</b>${s.dueDate ? `<em>qarz ${escapeHtml(groupFmtDate(s.dueDate))} dan</em>` : ''}</div>
-            <div><small>Oylik narx</small><b>${ledger.price.effective ? escapeHtml(groupSum(ledger.price.effective)) : 'Kiritilmagan'}</b>${ledger.price.discount ? `<em>chegirmali (asl narx ${escapeHtml(groupSum(ledger.price.course))})</em>` : ''}</div>
+            <div><small>Oylik narx</small><b>${ledger.price.effective ? escapeHtml(groupSum(ledger.price.effective)) : 'Kiritilmagan'}</b>${ledger.price.discount ? '' : ''}</div>
             <div><small>Hisobga olingan (sof)</small><b>${escapeHtml(groupSum(s.paid))}</b><em>Qabul qilingan: ${escapeHtml(groupSum(s.grossReceived || 0))} · qaytarilgan: ${escapeHtml(groupSum(s.refunded || 0))}</em>${s.lastPaymentDate ? `<em>oxirgi to‘lov ${escapeHtml(groupFmtDate(s.lastPaymentDate))}</em>` : ''}</div>
          </div>
          <p class="grp-hint">Bu tarix faqat ko‘rish uchun. To‘lov va qaytarishlar tasdiqlanadigan kassa oynasida bajariladi. Hisob har 30 kunlik davr boshida yoziladi (muzlatilgan kunlar sanalmaydi)${ledger.billingStart ? `, ${escapeHtml(groupFmtDate(ledger.billingStart))} dan boshlab` : ''}.</p>
@@ -41383,32 +41386,33 @@ function renderGroupDiscountsHtml(detail) {
     const course = groupCourse(detail.group);
     const live = sortGroupMembers(detail.members.filter(m => m.status !== 'archived'), 'az');
     if (!live.length) return '<p class="grp-empty">Guruhda o\'quvchi yo\'q.</p>';
-    return `<div class="grp-card-head"><h3>Chegirmali narx <span>standart narx: ${course?.price ? escapeHtml(groupSum(course.price)) : 'kiritilmagan'}</span></h3></div>
+    return `<div class="grp-card-head"><h3>Oylik narx <span>har o'quvchining o'z narxi — kurs yoki guruhning standart narxi yo'q</span></h3></div>
         <div class="grp-discounts">${live.map(m => {
             const history = (m.data?.discounts || []).slice().reverse();
             return `<div class="grp-discount-row">
-                <div class="grp-discount-name"><b>${escapeHtml(m.name)}</b><small>Hozirgi narx: ${escapeHtml(groupSum(m.price))}${m.discount ? ' · chegirmali' : ''}</small></div>
+                <div class="grp-discount-name"><b>${escapeHtml(m.name)}</b><small>${m.price == null ? '<b style="color:#B42318">Narx yozilmagan — hisob va qarz yozilmaydi</b>' : `Hozirgi narx: ${escapeHtml(groupSum(m.price))}`}</small></div>
                 <div class="grp-discount-list">${history.length ? history.map(d => `<span class="grp-badge${d.removedAt ? ' grp-badge--gray grp-struck' : ' grp-badge--new'}" title="${escapeHtml(`${d.by || ''}${d.reason ? ` · ${d.reason}` : ''}`)}">${escapeHtml(groupSum(d.price))} · ${escapeHtml(groupFmtDate(d.from))}${d.until ? `–${escapeHtml(groupFmtDate(d.until))}` : ' dan'}${d.reason ? ` · ${escapeHtml(d.reason)}` : ''}${canManage && !d.removedAt ? ` <button type="button" class="grp-inline-x" data-grp-action="discount-remove" data-mid="${escapeHtml(m.id)}" data-did="${escapeHtml(d.id)}" title="Bekor qilish">✕</button>` : ''}</span>`).join('') : '<span class="grp-hint">Chegirma yo\'q</span>'}</div>
-                ${canManage ? `<button type="button" class="btn-ghost" data-grp-action="discount-add" data-mid="${escapeHtml(m.id)}">+ Chegirma</button>` : ''}
+                ${canManage ? `<button type="button" class="btn-ghost" data-grp-action="discount-add" data-mid="${escapeHtml(m.id)}">${m.price == null ? '+ Narx yozish' : "Narxni o'zgartirish"}</button>` : ''}
             </div>`;
         }).join('')}</div>
-        <p class="grp-hint">Chegirma keyingi davr hisoblaridan boshlab qo'llanadi (yozilgan hisoblar o'zgarmaydi).</p>`;
+        <p class="grp-hint">Narx tanlangan sanadan amal qiladi: shu sanadan keyingi yozilgan hisoblar ham yangi narxga keltiriladi.</p>`;
 }
 
 function openGroupDiscountModal(memberId) {
     const member = _groupsView.detail?.members.find(m => m.id === memberId);
     if (!member) return;
     const course = groupCourse(_groupsView.detail.group);
-    openModal(`${member.name} — chegirmali narx`,
-        `<p class="grp-hint">Standart narx: ${course?.price ? escapeHtml(groupSum(course.price)) : 'kiritilmagan'}. Grant uchun 0 kiriting.</p>
+    openModal(`${member.name} — oylik narx`,
+        `<p class="grp-hint">${member.price == null ? 'Hali narx yozilmagan.' : `Hozirgi narx: ${escapeHtml(groupSum(member.price))}.`} Bepul (grant) bo'lsa 0 kiriting.</p>
          <div class="grp-form-grid">
-            <div class="form-group"><label>Oylik narx (so'm)</label><input type="number" class="form-control" id="grpDiscPrice" min="0" step="1000" value="${escapeHtml(String(Math.round((course?.price || 0) * 0.9)))}"></div>
+            <div class="form-group"><label>Oylik narx (so'm)</label><input type="number" class="form-control" id="grpDiscPrice" min="0" step="1000" value="" placeholder="Summani yozing"></div>
             <div class="form-group"><label>Sababi</label><input class="form-control" id="grpDiscReason" maxlength="300" placeholder="Masalan: aka-uka chegirmasi, grant"></div>
-            <div class="form-group"><label>Qaysi sanadan</label><input type="date" class="form-control" id="grpDiscFrom" value="${groupToday()}"></div>
+            <div class="form-group"><label>Qaysi sanadan</label><input type="date" class="form-control" id="grpDiscFrom" value="${member.price == null && member.startDate ? escapeHtml(member.startDate) : groupToday()}"></div>
             <div class="form-group"><label>Qaysi sanagacha <span class="grp-optional">(ixtiyoriy)</span></label><input type="date" class="form-control" id="grpDiscUntil"></div>
          </div>`,
         `<button type="button" class="btn-primary-sm" id="grpDiscSave">Saqlash</button>`);
     document.getElementById('grpDiscSave').onclick = async () => {
+        if (document.getElementById('grpDiscPrice').value === '') { showMiniToast('Narxni yozing', 3000); return; }
         try {
             await groupsApi('POST', `/${encodeURIComponent(_groupsView.groupId)}/members/${encodeURIComponent(memberId)}/discounts`, {
                 price: Number(document.getElementById('grpDiscPrice').value),
@@ -41417,7 +41421,7 @@ function openGroupDiscountModal(memberId) {
                 until: document.getElementById('grpDiscUntil').value,
             });
             closeModal();
-            showMiniToast('Chegirma saqlandi');
+            showMiniToast('Narx saqlandi');
             await refreshGroupDetail();
         } catch (err) {
             showMiniToast(err.message, 4000);
@@ -41425,11 +41429,22 @@ function openGroupDiscountModal(memberId) {
     };
 }
 
+// Narxi yozilmagan o'quvchi: bitta savol — oylik narx (a'zolik boshidan amal qiladi)
+async function askGroupMemberPrice(memberId) {
+    const m = _groupsView.detail?.members.find(x => x.id === memberId); if (!m || !window.MavrPrice) return;
+    const price = await window.MavrPrice.ask({ text: `${m.name} oyiga qancha to'laydi?` });
+    if (price === null) return;
+    try {
+        await groupsApi('POST', `/${encodeURIComponent(_groupsView.groupId)}/members/${encodeURIComponent(memberId)}/price`, { price });
+        showMiniToast('Narx saqlandi'); await refreshGroupDetail();
+    } catch (err) { showMiniToast(err.message, 4000); }
+}
+
 async function removeGroupDiscount(memberId, discountId) {
-    if (!confirm('Chegirma bekor qilinsinmi? Keyingi hisoblar standart narxda yoziladi.')) return;
+    if (!confirm("Shu narx bekor qilinsinmi? Boshqa narx yozilmaguncha yangi hisob yozilmaydi.")) return;
     try {
         await groupsApi('DELETE', `/${encodeURIComponent(_groupsView.groupId)}/members/${encodeURIComponent(memberId)}/discounts/${encodeURIComponent(discountId)}`);
-        showMiniToast('Chegirma bekor qilindi');
+        showMiniToast('Narx bekor qilindi');
         await refreshGroupDetail();
     } catch (err) {
         showMiniToast(err.message, 4000);

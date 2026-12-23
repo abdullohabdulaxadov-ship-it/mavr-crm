@@ -1131,7 +1131,7 @@ async function run(input, actorName = ACTOR, actorId = 'sync26') {
                 for (const period of sg.chargeSchedule(memberObj, start, T)) {
                     const res = await client.query(`INSERT INTO study_ledger (student_id, group_id, member_id, kind, amount, period_index, date, note, created_by)
                         VALUES ($1,$2,$3,'charge',$4,$5,$6::date,$7,'Tizim') ON CONFLICT DO NOTHING`,
-                    [student.id, group.id, mid, sg.effectivePrice(memberObj, PRICE, period.date), period.periodIndex, period.date, `${group.name} — ${period.periodIndex + 1}-davr (2+6)`]);
+                    [student.id, group.id, mid, (sg.effectivePrice(memberObj, period.date) ?? PRICE), period.periodIndex, period.date, `${group.name} — ${period.periodIndex + 1}-davr (2+6)`]);
                     R.changes.charges += res.rowCount;
                 }
             }

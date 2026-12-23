@@ -211,7 +211,7 @@ async function run({ rows, attendance, dryRun = true }, actorName = ACTOR, actor
             // ---- Hisoblar (2+6 narxida, startdan bugungacha)
             const memberObj = { id: member.id, studentId: student.id, groupId: group.id, status: 'active', startDate: start, data: { discounts } };
             for (const period of sg.chargeSchedule(memberObj, start, T)) {
-                const amount = sg.effectivePrice(memberObj, PRICE, period.date);
+                const amount = sg.effectivePrice(memberObj, period.date) ?? PRICE;
                 await client.query(`INSERT INTO study_ledger (student_id, group_id, member_id, kind, amount, period_index, date, note, created_by)
                     VALUES ($1,$2,$3,'charge',$4,$5,$6::date,$7,$8) ON CONFLICT DO NOTHING`,
                 [student.id, group.id, member.id, amount, period.periodIndex, period.date, `${group.name} — ${period.periodIndex + 1}-davr (2+6)`, 'Tizim']);

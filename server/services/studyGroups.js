@@ -32,9 +32,9 @@ const DEFAULT_DURATION = 90;
 const SETTINGS_KEY = 'studySettings';
 
 const DEFAULT_COURSES = [
-    { id: 'c-english', name: 'Ingliz tili', lang: 'english', price: 400000, lessonsPerMonth: 12 },
-    { id: 'c-two-six', name: '2+6 Loyihasi', lang: 'english', price: 600000, lessonsPerMonth: 12 },
-    { id: 'c-pmt', name: 'Prezident maktabiga tayyorlov (PMT)', lang: 'pmt', price: 750000, lessonsPerMonth: 12 },
+    { id: 'c-english', name: 'Ingliz tili', lang: 'english', price: 0, lessonsPerMonth: 12 },
+    { id: 'c-two-six', name: '2+6 Loyihasi', lang: 'english', price: 0, lessonsPerMonth: 12 },
+    { id: 'c-pmt', name: 'Prezident maktabiga tayyorlov (PMT)', lang: 'pmt', price: 0, lessonsPerMonth: 12 },
     ...['russian', 'german', 'korean', 'math', 'native', 'homework', 'programming']
         .map(lang => ({ id: `c-${lang}`, name: LANG_LABELS[lang], lang, price: 0, lessonsPerMonth: 12 })),
 ];
@@ -100,7 +100,7 @@ function normalizeCourse(raw) {
         id: text(src.id, 40) || newId('c-'),
         name,
         lang: LEAD_LANGS.includes(src.lang) ? src.lang : '',
-        price: int(Math.round(Number(src.price)), 0, 100000000, 0),
+        price: 0, // 2026-12-23 (Abdulloh): kursga narx bog'lanmaydi — narx har o'quvchining o'zida (data.discounts)
         lessonsPerMonth: int(Number(src.lessonsPerMonth), 1, 31, 12),
         archived: Boolean(src.archived),
     };
@@ -1149,7 +1149,7 @@ async function getGroupDetail(id, user) {
                 balance: balances.get(m.studentId)?.balance ?? 0,
                 dueDate: balances.get(m.studentId)?.dueDate || '',
                 hasLedger: Boolean(balances.get(m.studentId)?.hasLedger),
-                price: effectivePrice(m, course?.price || 0, today),
+                price: effectivePrice(m, today), // null — narx yozilmagan
                 discount: activeDiscount(m, today),
             })),
             events: events.map(rowToEvent),
@@ -1257,7 +1257,8 @@ async function applyStudentPatch(client, studentId, { core = {}, extra = {} }) {
     };
 }
 
-async function addMember(groupId, { studentId, startDate, force }, actor) {
+async function addMember(groupId, { studentId, startDate, force, monthlyPrice }, actor) {
+    const price = parseMonthlyPrice(monthlyPrice);
     const settings = await getSettings();
     return tx(async client => {
         const group = rowToGroup(await lockGroup(client, groupId));
@@ -1273,7 +1274,7 @@ async function addMember(groupId, { studentId, startDate, force }, actor) {
         const { rows: [row] } = await client.query(
             `INSERT INTO study_group_members (id, group_id, student_id, status, start_date, data)
              VALUES ($1, $2, $3, 'active', $4, $5) RETURNING *`,
-            [id, groupId, student.id, start, JSON.stringify({ addedBy: actor })]
+            [id, groupId, student.id, start, JSON.stringify({ addedBy: actor, ...(price === null ? {} : { discounts: [priceRecord(price, start, actor)] }) })]
         );
         const others = await otherLiveMemberships(client, student.id, id);
         const studentPatch = others.length ? null : await applyStudentPatch(client, student.id, studentFieldsForGroup(group, settings));
@@ -1474,6 +1475,12 @@ function carryTemp(data, day, actor) {
     return out;
 }
 
+// Ko'chirilganda o'quvchining o'z narxi ham ko'chadi (ilgari yo'qolib, standart kurs narxiga qaytib qolardi)
+function carryPrice(data, day) {
+    const list = (Array.isArray(data?.discounts) ? data.discounts : []).filter(d => d && !d.removedAt && (!d.until || d.until >= day));
+    return list.length ? { discounts: list } : {};
+}
+
 async function transferMemberInTx(client, settings, groupId, memberId, { toGroupId, date, force }, actor) {
         const m = await lockMember(client, groupId, memberId);
         if (!['active', 'frozen'].includes(m.status)) throw badRequest("Faqat jonli a’zolikni ko‘chirish mumkin", 409);
@@ -1498,7 +1505,7 @@ async function transferMemberInTx(client, settings, groupId, memberId, { toGroup
         const { rows: [row] } = await client.query(
             `INSERT INTO study_group_members (id, group_id, student_id, status, start_date, data)
              VALUES ($1, $2, $3, 'active', $4, $5) RETURNING *`,
-            [newMemberId, toGroupId, m.student_id, day, JSON.stringify({ transferFrom: groupId, addedBy: actor, ...carryTemp(m.data, day, actor) })]
+            [newMemberId, toGroupId, m.student_id, day, JSON.stringify({ transferFrom: groupId, addedBy: actor, ...carryPrice(m.data, day), ...carryTemp(m.data, day, actor) })]
         );
         // v4: vaqtinchalik (Darsga yozildi) o'quvchi — lid kartasidagi guruh yangilanadi
         if (m.data?.temporary && m.data?.fromLeadId) {
@@ -2005,11 +2012,24 @@ async function billingStartDate(client) {
     return today;
 }
 
-function effectivePrice(member, coursePrice, date) {
-    const discounts = Array.isArray(member?.data?.discounts) ? member.data.discounts : [];
-    const hit = [...discounts].reverse().find(d => d && !d.removedAt && d.from <= date && (!d.until || date <= d.until));
-    return hit ? Number(hit.price) || 0 : Number(coursePrice) || 0;
+// O'quvchining O'Z oylik narxi (data.discounts). Kurs/guruhning standart narxi YO'Q (Abdulloh, 2026-12-23):
+// narx yozilmagan bo'lsa null — bunday o'quvchiga hisob ham, qarz ham yozilmaydi.
+function effectivePrice(member, date) {
+    const hit = activeDiscount(member, date);
+    if (hit) return Number(hit.price) || 0;
+    // Sana birinchi narxdan oldin (masalan boshlanish sanasi orqaga surilgan) — o'sha birinchi narx
+    const live = (Array.isArray(member?.data?.discounts) ? member.data.discounts : []).filter(d => d && !d.removedAt && d.from).sort((a, b) => String(a.from).localeCompare(String(b.from)));
+    return live.length && date < live[0].from ? Number(live[0].price) || 0 : null;
 }
+
+// Kiritilayotgandagi narx: '' / null / undefined — narx hali aytilmagan (null)
+function parseMonthlyPrice(value) {
+    if (value === undefined || value === null || value === '') return null;
+    const n = Number(value);
+    if (!Number.isSafeInteger(n) || n < 0 || n > PAYMENT_MAX || (n > 0 && n < 1000)) throw badRequest("Oylik narx noto'g'ri");
+    return n;
+}
+const priceRecord = (price, from, actor, reason = 'Oylik narx') => ({ id: newId('d_'), price, from, until: '', reason, by: actor, at: new Date().toISOString() });
 
 function activeDiscount(member, date) {
     const discounts = Array.isArray(member?.data?.discounts) ? member.data.discounts : [];
@@ -2068,10 +2088,17 @@ async function accrueCharges(client, members, groupsById, settings, today = toda
             .filter(p => p.date >= billingStart && (m.startDate || p.periodIndex > 0) && (!billFrom || p.date >= billFrom))
             .map(p => [p.periodIndex, p.date]));
         const { rows: existing } = await client.query(
-            `SELECT id, period_index, date FROM study_ledger WHERE member_id = $1 AND kind = 'charge' AND voided_at IS NULL`, [m.id]
+            `SELECT id, period_index, date, created_by FROM study_ledger WHERE member_id = $1 AND kind = 'charge' AND voided_at IS NULL`, [m.id]
         );
         for (const row of existing) {
             const date = rowToMark({ date: row.date }).date;
+            // 2+6 / Kelajak kasblari o'quvchisiga narxsiz (eski standart kurs narxi bilan) yozilgan avtomatik hisob — bekor
+            const program = m.data?.program === '2+6' || m.twoSix || ['2+6', 'kk'].includes(m.data?.enroll?.category);
+            if (program && row.created_by === 'Tizim' && effectivePrice(m, date) === null) {
+                await client.query(`UPDATE study_ledger SET voided_at = now(), voided_by = 'Tizim', void_reason = $2 WHERE id = $1`,
+                    [row.id, "O'quvchiga narx yozilmagan — standart kurs narxi bekor qilindi"]);
+                continue;
+            }
             if (expected.get(row.period_index) === date) {
                 expected.delete(row.period_index);
                 continue;
@@ -2082,13 +2109,13 @@ async function accrueCharges(client, members, groupsById, settings, today = toda
             );
         }
         for (const [periodIndex, date] of expected) {
-            const amount = effectivePrice(m, course?.price || 0, date);
-            const discount = activeDiscount(m, date);
+            const amount = effectivePrice(m, date);
+            if (amount === null) continue; // narx yozilmagan — hisob yo'q; narx kiritilganda shu davr ham yoziladi
             const res = await client.query(
                 `INSERT INTO study_ledger (student_id, group_id, member_id, kind, amount, period_index, date, note, created_by)
                  VALUES ($1, $2, $3, 'charge', $4, $5, $6, $7, 'Tizim') ON CONFLICT DO NOTHING`,
                 [m.studentId, m.groupId, m.id, amount, periodIndex, date,
-                    `${group.name} — ${periodIndex + 1}-davr${discount ? ' (chegirmali narx)' : ''}`]
+                    `${group.name} — ${periodIndex + 1}-davr`]
             );
             inserted += res.rowCount;
         }
@@ -2270,7 +2297,7 @@ async function getMemberLedger(groupId, memberId, user) {
         const today = todayTashkent();
         return {
             member, entries: list, summary: summarizeLedger(list),
-            price: { course: course?.price || 0, effective: effectivePrice(member, course?.price || 0, today), discount: activeDiscount(member, today) },
+            price: { course: null, effective: effectivePrice(member, today), discount: activeDiscount(member, today) },
             groupNames: Object.fromEntries([...groups].map(([id, g]) => [id, g.name])),
             billingStart: (await getSettings(client)).billing.startDate, today,
         };
@@ -2375,22 +2402,43 @@ async function setDiscount(groupId, memberId, { price, from, until, reason }, ac
 
 async function repriceMemberCharges(client, groupId, memberRow, from, until, actor) {
     const { rows: [g] } = await client.query('SELECT * FROM study_groups WHERE id = $1', [groupId]);
-    const settings = await getSettings(client);
-    const course = (settings.courses || []).find(c => c.id === g?.data?.courseId);
     const member = rowToMember(memberRow);
     const { rows } = await client.query(`SELECT id, amount, date FROM study_ledger WHERE member_id = $1 AND kind = 'charge' AND voided_at IS NULL`, [member.id]);
     let n = 0;
     for (const r of rows) {
         const date = rowToMark({ date: r.date }).date;
         if (date < from || (until && date > until)) continue;
-        const amount = effectivePrice(member, course?.price || 0, date);
-        if (Number(r.amount) === amount) continue;
+        const amount = effectivePrice(member, date);
+        if (amount === null || Number(r.amount) === amount) continue;
         await client.query(`UPDATE study_ledger SET amount = $2, note = COALESCE(note, '') || $3 WHERE id = $1`, [r.id, amount, ` · narx ${fmtSum(amount)} ga yangilandi`]);
         n++;
     }
     if (n) await logEvent(client, { groupId, studentId: memberRow.student_id, kind: 'discount', text: `${memberRow.student_name || ''}: ${n} ta hisob yangi narxga keltirildi`, actor });
     return n;
 }
+
+// O'quvchining oylik narxi (tranzaksiya ichida). Birinchi marta yozilsa — a'zolik boshidan amal qiladi (yozilmay turgan
+// davrlar ham hisoblanadi), keyingi o'zgarish — faqat ko'rsatilgan/bugungi sanadan.
+async function setMemberPriceInTx(client, groupId, memberId, { price, from, onlyIfUnset = false }, actor) {
+    const sum = parseMonthlyPrice(price);
+    if (sum === null) throw badRequest('Oylik narxni kiriting');
+    const row0 = await lockMember(client, groupId, memberId);
+    const m = rowToMember(row0); const today = todayTashkent();
+    const list = Array.isArray(row0.data?.discounts) ? row0.data.discounts : [];
+    const had = list.some(d => d && !d.removedAt && (!d.until || d.until >= today));
+    if (had && onlyIfUnset) throw badRequest("Narx allaqachon yozilgan — uni admin yoki ROP o'zgartiradi", 409);
+    const start = isDate(from) ? from : (had ? today : (m.startDate && m.startDate < today ? m.startDate : today));
+    const discounts = [...list, priceRecord(sum, had ? start : (m.startDate && m.startDate < start ? m.startDate : start), actor)];
+    const { rows: [row] } = await client.query(`UPDATE study_group_members SET data = data || $2::jsonb, updated_at = now() WHERE id = $1 RETURNING *`,
+        [memberId, JSON.stringify({ discounts })]);
+    await logEvent(client, { groupId, studentId: m.studentId, kind: 'discount', text: `${m.name}: oylik narx ${fmtSum(sum)} so'm (${discounts[discounts.length - 1].from} dan)`, actor });
+    const full = { ...row0, ...row };
+    const repriced = await repriceMemberCharges(client, groupId, full, discounts[discounts.length - 1].from, '', actor);
+    const group = rowToGroup(await lockGroup(client, groupId));
+    if (m.status !== 'archived') await accrueCharges(client, [rowToMember(full)], new Map([[group.id, group]]), await getSettings(client));
+    return { member: rowToMember(full), price: sum, repriced };
+}
+const setMemberPrice = (groupId, memberId, input, actor) => tx(client => setMemberPriceInTx(client, groupId, memberId, input, actor));
 
 async function repriceMember(groupId, memberId, actor) {
     return tx(async client => { const m = await lockMember(client, groupId, memberId); return { repriced: await repriceMemberCharges(client, groupId, m, '0000-01-01', '', actor) }; });
@@ -3087,7 +3135,7 @@ module.exports = { getSettings, repriceMember, rowToGroup, groupStatus,
     getGrades, setGrade, listExams, createExam, saveExamResults, deleteExam, listMaterials, addMaterial, deleteMaterial,
     setParentContact, notifyParents, runAbsenceJobs, deliveryQueue, resolveDelivery, runDailyJobs, startStudyScheduler, teachersReport, importFromModme,
     PAYMENT_METHODS, PAYMENT_METHOD_LABELS, BILLING_PERIOD_DAYS, PAYMENT_MIN, PAYMENT_MAX,
-    effectivePrice, activeDiscount, billingWindow, chargeSchedule, activeDaysBetween, summarizeLedger, transferCredit,
+    effectivePrice, parseMonthlyPrice, priceRecord, setMemberPrice, setMemberPriceInTx, activeDiscount, billingWindow, chargeSchedule, activeDaysBetween, summarizeLedger, transferCredit,
     dailySummary,
     accrueCharges, rowToMember,
     getBalances, getMemberLedger, recordPayment, voidEntry, voidEntryInTx, setDiscount, removeDiscount,
