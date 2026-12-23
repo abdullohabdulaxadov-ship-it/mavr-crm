@@ -1283,6 +1283,26 @@ async function addMember(groupId, { studentId, startDate, force, monthlyPrice },
     });
 }
 
+// 2026-12-23 (Abdulloh): adashib chiqarilgan o'quvchini o'z o'rniga qaytarish — boshlangan sanasi, davomati va hisoblari o'zgarmaydi
+async function restoreMember(groupId, memberId, actor) {
+    const settings = await getSettings();
+    return tx(async client => {
+        const group = rowToGroup(await lockGroup(client, groupId));
+        const m = await lockMember(client, groupId, memberId);
+        if (m.status !== 'archived') throw badRequest("O'quvchi guruhda turibdi", 409);
+        const { rows: dup } = await client.query(`SELECT 1 FROM study_group_members WHERE group_id = $1 AND student_id = $2 AND status <> 'archived'`, [groupId, m.student_id]);
+        if (dup.length) throw badRequest("O'quvchi bu guruhda allaqachon bor", 409);
+        const others = await otherLiveMemberships(client, m.student_id, memberId);
+        if (others.length) throw badRequest("O'quvchi boshqa guruhda o'qiyapti", 409);
+        const data = { ...(m.data || {}) };
+        if (data.removal) { data.removalHistory = [...(data.removalHistory || []), { ...data.removal, restoredAt: new Date().toISOString(), restoredBy: actor }]; delete data.removal; }
+        const { rows: [row] } = await client.query(`UPDATE study_group_members SET status = 'active', end_date = NULL, data = $2::jsonb, updated_at = now() WHERE id = $1 RETURNING *`, [memberId, JSON.stringify(data)]);
+        const studentPatch = await applyStudentPatch(client, m.student_id, studentFieldsForGroup(group, settings));
+        await logEvent(client, { groupId, studentId: m.student_id, kind: 'member-added', text: `${m.student_name} guruhga qaytarildi (davomati saqlangan)`, actor });
+        return { member: rowToMember({ ...m, ...row }), studentPatch };
+    });
+}
+
 async function lockMember(client, groupId, memberId) {
     const { rows } = await client.query(
         `SELECT m.*, s.name AS student_name, s.phone AS student_phone, s.extra_data AS student_extra
@@ -3173,7 +3193,7 @@ module.exports = { getSettings, repriceMember, rowToGroup, groupStatus,
     todayTashkent, isDate, isTime, addMinutes, normalizeSettings, normalizeGroupInput, groupStatus, salesSlotFromName,
     salesGroupName, compactName, salesEntryFromGroup, weekdaysFor, findRoomConflict,
     ensureStudyTables, getSettings, saveSettings, saveGroup, deleteGroup, togglePin, listGroups, getGroupDetail,
-    addMember, removeMember, archiveStudentMemberships, freezeMember, unfreezeMember, transferMember, transferMemberInTx, bulkTransferMembers,
+    addMember, restoreMember, removeMember, archiveStudentMemberships, freezeMember, unfreezeMember, transferMember, transferMemberInTx, bulkTransferMembers,
     addNote, setTaskDone, groupAccessForUser, reconcile,
     parseBulkTransfer,
     parseStudentArchive,

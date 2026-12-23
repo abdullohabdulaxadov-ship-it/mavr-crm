@@ -239,6 +239,7 @@ router.post('/:id/ledger/:eid/void', manage, clientVersionRequired,
 
 const memberAction = {
     remove: (req) => sg.removeMember(req.params.id, req.params.mid, req.body || {}, actorName(req)),
+    restore: (req) => sg.restoreMember(req.params.id, req.params.mid, actorName(req)),
     freeze: (req) => sg.freezeMember(req.params.id, req.params.mid, req.body || {}, actorName(req)),
     unfreeze: (req) => sg.unfreezeMember(req.params.id, req.params.mid, actorName(req), { force: Boolean(req.body?.force) }),
     trial: (req) => sg.trialMember(req.params.id, req.params.mid, { from: req.body?.from, on: true }, actorName(req)),
