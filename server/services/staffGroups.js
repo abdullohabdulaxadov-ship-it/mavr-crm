@@ -6,6 +6,8 @@
 //      yozsa guruh nomidan chiqadi. «… guruhga qo'shildi» xizmat xabari ham o'chiriladi. Guruhda faqat ustoz va o'quvchilar ko'rinadi.
 //   3) XABAR: yangi guruh bog'lansa yoki menejer yangi guruhga o'quvchi yozsa — shaxsiyga havola; yangi guruhlar «Boshqaruv»ga ham.
 //   4) Ishdan ketgan xodimning bot bergan anonim adminligi olinadi va guruhdan chiqariladi.
+//   5) USTOZ: o'zi dars beradigan guruhda (teacherId / secondTeacherId) admin bo'ladi, «Ustoz» yorlig'i bilan va ANONIM EMAS —
+//      o'quvchilar uni ko'rib turadi (Abdulloh, 2026-12-23).
 // Kalit: notify.staffGroups (standart O'CHIQ — guruhlar bog'lab bo'lingach yoqiladi).
 const { pool } = require('../db');
 const tg = require('./telegramApi');
@@ -35,7 +37,7 @@ async function load() {
         const st = await rc().botChatStatus(chatId);
         if (!st.admin || !st.canInvite) return null;
         const invite = await staffInvite(r.id, chatId, r.data);
-        return invite ? { id: r.id, name: r.data?.name || 'Guruh', chatId, invite } : null;
+        return invite ? { id: r.id, name: r.data?.name || 'Guruh', chatId, invite, teachers: [r.data?.teacherId, r.data?.secondTeacherId].filter(Boolean).map(String) } : null;
     }))).filter(Boolean);
     return out.sort((a, b) => a.name.localeCompare(b.name, 'uz', { numeric: true }));
 }
@@ -95,6 +97,46 @@ async function hide(chatId, telegramId, member = null) {
         return save({ ok: true, state: 'anonim', now: true });
     } catch (err) { console.warn('[staff-groups] anonim:', chatId, telegramId, err.message); return save({ ok: false, state: 'xato', error: err.message }); }
 }
+// Ustoz — ochiq admin: ismi ko'rinadi, «Ustoz» yorlig'i bor. Guruhdan odam chiqarish huquqi berilmaydi.
+const TEACHER_RIGHTS = ['can_manage_chat', 'can_delete_messages', 'can_pin_messages', 'can_invite_users', 'can_manage_video_chats'];
+const TEACHER_TITLE = 'Ustoz';
+const teaches = (g, u) => u?.role === 'teacher' && Boolean(u.employee_id) && g.teachers.includes(String(u.employee_id));
+async function showTeacher(chatId, telegramId, member = null) {
+    const key = `ustoz:${chatId}:${telegramId}`;
+    const hit = done.get(key);
+    if (hit && !member && Date.now() - hit.at < (hit.ok ? 6 * 3600e3 : 600e3)) return hit;
+    const save = v => { const r = { at: Date.now(), ...v }; done.set(key, r); return r; };
+    const id = { chat_id: chatId, user_id: Number(telegramId) };
+    try {
+        const m = member || await tg.call('getChatMember', id);
+        if (m.status === 'creator') return save({ ok: !m.is_anonymous, state: 'egasi' });
+        if (!['member', 'administrator'].includes(m.status)) return save({ ok: false, state: 'azo-emas' });
+        if (m.status === 'administrator' && m.can_be_edited === false) return save({ ok: !m.is_anonymous, state: 'boshqa-admin' });
+        const isAdmin = m.status === 'administrator';
+        if (!isAdmin || m.is_anonymous) {
+            const me = await tg.call('getChatMember', { chat_id: chatId, user_id: Number((await tg.getMe()).id) });
+            const keep = isAdmin ? Object.keys(m).filter(k => /^can_/.test(k) && k !== 'can_be_edited' && m[k] === true) : [];
+            const rights = Object.fromEntries([...new Set([...keep, ...TEACHER_RIGHTS])].filter(k => k === 'can_manage_chat' || me?.[k] === true).map(k => [k, true]));
+            await tg.call('promoteChatMember', { ...id, ...rights, is_anonymous: false });
+        }
+        if (!m.custom_title) await tg.call('setChatAdministratorCustomTitle', { ...id, custom_title: TEACHER_TITLE }).catch(err => console.warn('[staff-groups] yorliq:', chatId, err.message));
+        return save({ ok: true, state: 'ustoz-admin', now: !isAdmin || Boolean(m.is_anonymous) });
+    } catch (err) { console.warn('[staff-groups] ustoz:', chatId, telegramId, err.message); return save({ ok: false, state: 'xato', error: err.message }); }
+}
+async function teacherUsers() {
+    const { rows } = await pool.query(`SELECT b.* FROM bot_users b LEFT JOIN hr_employees h ON h.id = NULLIF(b.employee_id, '')
+        WHERE b.active AND NOT b.blocked AND b.kind <> 'student' AND COALESCE(h.status, 'active') <> 'inactive' AND b.role = 'teacher'`);
+    return rows;
+}
+async function showTeachers(chatId = '') {
+    const all = (await groups()).filter(g => !chatId || g.chatId === chatId); const out = [];
+    for (const u of await teacherUsers()) for (const g of all) {
+        if (!teaches(g, u)) continue;
+        if (chatId) done.delete(`ustoz:${chatId}:${u.telegram_id}`);
+        out.push({ group: g.name, name: u.name, ...(await showTeacher(g.chatId, u.telegram_id)) });
+    }
+    return out;
+}
 async function hiddenStaff(telegramId) {
     const u = await ident.getBotUser(telegramId);
     if (!u || u.kind === 'student' || !u.active || !HIDDEN_ROLES.has(u.role)) return null;
@@ -105,7 +147,10 @@ async function onChatMember(ev) {
     const m = ev?.new_chat_member; const uid = m?.user?.id;
     if (!uid || m.status !== 'member' || !(await enabled())) return;
     const g = (await groups()).find(x => x.chatId === String(ev.chat?.id));
-    if (g && await hiddenStaff(uid)) await hide(g.chatId, uid, m);
+    if (!g) return;
+    if (await hiddenStaff(uid)) return void await hide(g.chatId, uid, m);
+    const u = await ident.getBotUser(uid);
+    if (u?.active && teaches(g, u)) await showTeacher(g.chatId, uid, m);
 }
 // «X guruhga qo'shildi» xizmat xabari — xodim bo'lsa o'chiriladi (ismi ko'rinmasin)
 async function onJoinMessage(message) {
@@ -125,6 +170,7 @@ async function onBotRights(ev) {
     if (!(await groups()).some(g => g.chatId === chatId)) return 0;
     let n = 0;
     for (const u of await staffUsers()) { done.delete(`${chatId}:${u.telegram_id}`); if ((await hide(chatId, u.telegram_id)).now) n += 1; }
+    await showTeachers(chatId);
     return n;
 }
 // Bot hamma guruhda anonim qila oladimi — xabarda shundagina va'da qilinadi
@@ -154,7 +200,13 @@ async function report() {
     const me = Number((await tg.getMe().catch(() => null))?.id) || 0;
     const bot = await Promise.all(all.map(async g => { const m = await tg.call('getChatMember', { chat_id: g.chatId, user_id: me }).catch(() => null);
         return { name: g.name, promote: Boolean(m?.can_promote_members), anonymous: Boolean(m?.is_anonymous), del: Boolean(m?.can_delete_messages), invite: Boolean(m?.can_invite_users) }; }));
-    return { groups: all.map(g => g.name), bot, staff: out };
+    const teachers = [];
+    for (const u of await teacherUsers()) for (const g of all) {
+        if (!teaches(g, u)) continue;
+        const m = await tg.call('getChatMember', { chat_id: g.chatId, user_id: Number(u.telegram_id) }).catch(() => null);
+        teachers.push({ group: g.name, name: u.name, status: m?.status || '?', anonymous: Boolean(m?.is_anonymous), title: m?.custom_title || '' });
+    }
+    return { groups: all.map(g => g.name), bot, staff: out, teachers };
 }
 // Hozir a'zo bo'lganlarni ham anonim qilish — hamma bog'langan guruhlar bo'yicha (o'quvchisi yo'q guruhdagi menejer ham)
 let sweeping = false;
@@ -215,6 +267,7 @@ async function run(ctx) {
         try { await tg.sendMessage(u.chat_id, dmText(u, list, await canHideAll(list))); n += 1; } catch (err) { console.warn('[staff-groups] shaxsiy:', u.name, err.message); if (!err.unreachable) for (const g of list) await ident.forgetSent('staff-group-dm', `${g.id}:${g.chatId}:${u.telegram_id}`); }
         require('./botGate').invalidate();
     }
+    await showTeachers().catch(err => console.warn('[staff-groups] ustozlar:', err.message));
     // Ishdan ketganlar: bot bergan anonim adminlik olinadi
     const { rows: gone } = await pool.query(`SELECT b.telegram_id, h.id, h.name FROM bot_users b JOIN hr_employees h ON h.id = b.employee_id WHERE b.employee_id <> '' AND h.status = 'inactive'`);
     for (const r of gone) {
@@ -233,4 +286,4 @@ async function run(ctx) {
     return n;
 }
 
-module.exports = { requirements, groups, groupsFor, hide, onBotRights, onChatMember, onJoinMessage, report, sweep, run, reset, dmText, boardText, linksText };
+module.exports = { requirements, groups, groupsFor, hide, showTeachers, onBotRights, onChatMember, onJoinMessage, report, sweep, run, reset, dmText, boardText, linksText };
