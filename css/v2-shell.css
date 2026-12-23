@@ -508,3 +508,7 @@ body.v2-lite .v2-snow { display: none !important; }
 body.v2-lite *, body.v2-lite *::before, body.v2-lite *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 body.v2-lite .g, body.v2-lite .glass, body.v2-lite .v2-kpi, body.v2-lite .modal, body.v2-lite .sidebar { box-shadow: 0 1px 3px rgba(22,35,59,.10) !important; }
 body.v2-lite .g, body.v2-lite .glass { background-color: rgba(255,255,255,.96) !important; }
+/* 2026-12-23: «Darsga yozildi» lidida guruh bloki izohlarni siqib qo'yardi (24px) — izohlar doim ko'rinadi, karta o'zi aylanadi */
+#v2LeadDrawer { overflow-y: auto !important; scrollbar-width: thin; }
+#v2LeadDrawer > * { flex-shrink: 0; }
+#v2LeadDrawer .v2-dr-tl { flex: 1 0 220px; height: 220px; min-height: 220px; }
