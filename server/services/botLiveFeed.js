@@ -168,13 +168,15 @@ async function leadLive(ctx) {
     for (const r of rows) {
         await save(r);
         const events = [];
-        if (!r.seen) { if (!r.fresh) continue; events.push({ kind: 'new', text: `🆕 <b>Yangi lid</b>: ${esc(r.name)}\n📍 Turi: <b>${esc(leadType(r))}</b>${r.manager_name ? `\n👤 Menejer: <b>${esc(r.manager_name)}</b>` : "\n⚠️ Menejer biriktirilmagan"}` }); }
+        // 2026-12-23 (Abdulloh): xabar boshida — sotuv menejerining ismi (kimga aloqadorligi darhol ko'rinsin)
+        const head = r.manager_name ? `👤 <b>${esc(r.manager_name)}</b>` : r.manager_id ? '' : '⚠️ <b>Menejer biriktirilmagan</b>';
+        if (!r.seen) { if (!r.fresh) continue; events.push({ kind: 'new', text: `${head ? head + '\n' : ''}🆕 <b>Yangi lid</b>: ${esc(r.name)}\n📍 Turi: <b>${esc(leadType(r))}</b>` }); }
         else {
             if ((r.old_manager || '') !== (r.manager_id || '') && r.manager_id)
-                events.push({ kind: 'assign', text: `👤 <b>${esc(r.name)}</b> lidi <b>${esc(r.manager_name || '—')}</b>ga biriktirildi` });
+                events.push({ kind: 'assign', text: `${head ? head + '\n' : ''}📥 Lid biriktirildi: <b>${esc(r.name)}</b>` });
             if ((r.old_status || '') !== (r.status || '') && !isQuiet(r.id))
-                events.push({ kind: 'stage', text: [`${ICON[r.status] || '🔄'} <b>${esc(r.name)}</b>: ${esc(stage(r.old_status))} → <b>${esc(stage(r.status))}</b>`,
-                    `📍 ${esc(leadType(r))}`, ...(await enrollLines(r)), ...detailLines(r), r.manager_name ? `👤 ${esc(r.manager_name)}` : ''].filter(Boolean).join('\n') });
+                events.push({ kind: 'stage', text: [head, `${ICON[r.status] || '🔄'} <b>${esc(r.name)}</b>: ${esc(stage(r.old_status))} → <b>${esc(stage(r.status))}</b>`,
+                    `📍 ${esc(leadType(r))}`, ...(await enrollLines(r)), ...detailLines(r)].filter(Boolean).join('\n') });
         }
         for (const ev of events) {
             const key = `${r.id}:${ev.kind}:${r.status}:${r.manager_id}`;
@@ -346,7 +348,7 @@ function salesCard({ card, managerId = '', actorUserId = '', title = '', line = 
     b.timer = setTimeout(() => {
         CARD_BUF.delete(k);
         for (const id of b.leadIds) QUIET_LEADS.set(id, Date.now());
-        const text = `🧾 <b>{WHO}</b>\n${b.title}\n\n${b.lines.join('\n')}`;
+        const text = `👤 <b>{WHO}</b>\n${b.title.replace(/^👤 /, '🎓 ')}\n\n${b.lines.join('\n')}`;
         void salesAction(b.managerId, text, `card:${k}:${Date.now()}`, b.actorUserId);
     }, 25000);
     b.timer.unref?.();
