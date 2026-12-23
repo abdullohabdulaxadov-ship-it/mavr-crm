@@ -256,8 +256,9 @@ async function enrollFor(pool, analyzer, user, employeeId, body) {
     const emp = (await pool.query('SELECT id FROM hr_employees WHERE id=$1', [String(employeeId)])).rows[0];
     if (!emp) throw error(404, 'Xodim topilmadi');
     return withLock('face:' + emp.id, () => storeFace(pool, analyzer, { employeeId: emp.id, frames: body?.frames, state: 'approved', by: String(user.id),
-        // Rahbariyat ongli ravishda: «boshqa xodimga o'xshaydi» tekshiruvini chetlab o'tish (faqat admin/boshqaruvchi)
-        allowLookalike: body?.allowLookalike === true && ['admin', 'boshqaruvchi', 'boshliq'].includes(user?.role) }));
+        // 2026-12-23 (Abdulloh): rasmni admin/boshqaruvchi bergan bo'lsa «boshqa xodimga o'xshaydi» deb to'silmaydi —
+        // kimning rasmi ekanini rahbar biladi. HR va xodimning o'zi yuborganda tekshiruv qoladi.
+        allowLookalike: ['admin', 'boshqaruvchi', 'boshliq'].includes(user?.role) }));
 }
 
 async function reviewFace(pool, user, employeeId, decision) {
