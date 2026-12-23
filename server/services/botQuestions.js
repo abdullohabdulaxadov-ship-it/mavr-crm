@@ -32,7 +32,8 @@ function ensure() {
 }
 // CRM'dagi umumiy «Admin» nomi o'rniga odamning Telegram nomi (Abdulloh_Mavriy → Abdulloh Mavriy)
 const displayName = u => (/^admin$/i.test(String(u.name || '').trim()) && u.username ? String(u.username).replace(/^@/, '').replace(/_+/g, ' ').trim() : u.name || '');
-const questionText = (tags, body) => `❓ ${tags.map(t => `<a href="tg://user?id=${Number(t.id)}">${esc(t.name)}</a>`).join(', ')}\n\n${esc(body)}\n\n<i>↩️ Shu xabarga «Javob berish» (reply) qilib yozing — CRM'ni o'zim to'g'rilayman.</i>`;
+const mentions = tags => (tags || []).map(t => `<a href="tg://user?id=${Number(t.id)}">${esc(t.name)}</a>`).join(', ');
+const questionText = (tags, body) => `❓ ${mentions(tags)}\n\n${esc(body)}\n\n<i>↩️ Shu xabarga «Javob berish» (reply) qilib yozing — CRM'ni o'zim to'g'rilayman.</i>`;
 const view = r => ({ id: r.id, key: r.qkey, text: r.body, tags: (r.tags || []).map(t => t.name), answers: r.answers || [],
     status: r.status, createdAt: r.created_at, updatedAt: r.updated_at });
 
@@ -95,6 +96,7 @@ async function claim(id) {
     return view(rows[0]);
 }
 
+// Qo'shimcha savolda mas'ul yana belgilanadi — aks holda guruhga kirib qaramaydi (Abdulloh, 2026-12-23).
 // Claude javobi: close=true — hal bo'ldi, aks holda qo'shimcha savol (yana reply kutiladi)
 async function reply(id, { text, close } = {}) {
     await ensure();
@@ -105,7 +107,7 @@ async function reply(id, { text, close } = {}) {
     if (!q) throw fail(404, 'Savol topilmadi');
     const answers = q.answers || [];
     const to = answers.length ? answers[answers.length - 1].messageId : (q.message_ids || [])[0];
-    const msg = await tg.sendMessage(q.chat_id, `${close ? '✅' : '❓'} ${esc(body)}${close ? '' : '\n\n<i>↩️ Shu xabarga reply qilib yozing.</i>'}`,
+    const msg = await tg.sendMessage(q.chat_id, `${close ? '✅ ' : `❓ ${mentions(q.tags)}\n\n`}${esc(body)}${close ? '' : '\n\n<i>↩️ Shu xabarga reply qilib yozing.</i>'}`,
         to ? { reply_parameters: { message_id: Number(to), allow_sending_without_reply: true } } : {});
     // Shu orada yangi javob kelgan bo'lsa (answered) — holat o'zgarmaydi, u alohida ishlanadi
     const up = await pool.query(`UPDATE bot_questions SET message_ids = message_ids || $2::jsonb, updated_at = now(),

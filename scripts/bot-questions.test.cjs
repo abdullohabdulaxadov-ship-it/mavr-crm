@@ -46,6 +46,7 @@ test('savol → javob → uyg\'otish → qo\'shimcha savol → yopish', { skip }
         const f = await Q.reply(a.id, { text: 'Qaysi guruhda?' });
         assert.equal(f.status, 'open');
         assert.equal(sent.at(-1).x.reply_parameters.message_id, 204);
+        assert.match(JSON.stringify(sent.at(-1)), /tg:\/\/user\?id=1001/); // qo'shimcha savolda ham belgilanadi
         await Q.handleGroupMessage(msg(1001, 205, mid, 'A5')); // qo'shimcha savolga reply
         assert.equal((await Q.list('answered')).length, 1);
         await Q.claim(a.id);
