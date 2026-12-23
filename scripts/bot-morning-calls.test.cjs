@@ -32,7 +32,7 @@ test('kim ro\'yxatga tushadi', () => {
     assert.equal(r([], true), 'new'); assert.equal(r([]), null);
     assert.equal(r(['absent']), 'new'); assert.equal(r(['absent', 'present']), null);
     assert.equal(r(['absent', 'absent', 'present']), 'missed'); assert.equal(r(['present', 'absent', 'absent']), null);
-    assert.equal(r(['excused', 'absent', 'absent']), null);
+    assert.equal(r(['excused', 'absent', 'present']), 'missed');
     assert.match(reasonOf({ marks: ['absent', 'absent', 'absent'] }).text, /^3 dars/);
 });
 test('telefon', () => { assert.equal(phoneOf('901234567'), '+998 90 123 45 67'); assert.equal(phoneOf(''), "telefoni yo'q"); });

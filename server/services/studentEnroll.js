@@ -449,7 +449,7 @@ function createService({ pool, groups, upsertLeadWithClient, appLoginAuto = null
         const date = isDate(body.date) ? body.date : groups.todayTashkent();
         if (!validId(leadId)) throw fail('Lid noto‘g‘ri');
         const reason = String(body.reason || '').trim().slice(0, 80);
-        if (!DROP_REASONS.includes(reason)) throw fail('Sababni tanlang');
+        if (!DROP_REASONS.includes(reason) && !/^Boshqa: .{3,}/.test(reason)) throw fail('Sababni tanlang');
         const client = await pool.connect();
         let en, m, lead;
         try {

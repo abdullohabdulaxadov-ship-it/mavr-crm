@@ -316,4 +316,10 @@ router.get('/morning-calls', q(async req => {
     return { date, items: items.map(({ user, chatId, ...m }) => ({ ...m, connected: Boolean(chatId) })) };
 }));
 
+// Dars yakuni ro'yxati — yubormasdan ko'rish (botAttReport.js)
+router.get('/att-report', q(async req => {
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || '')) ? String(req.query.date) : require('../services/studyGroups').todayTashkent();
+    return { date, items: await require('../services/botAttReport').build(date) };
+}));
+
 module.exports = { router, webhookRouter };
