@@ -322,4 +322,19 @@ router.get('/att-report', q(async req => {
     return { date, items: await require('../services/botAttReport').build(date) };
 }));
 
+// Xodimlar guruhiga bitta xabar (rahbariyat): { chat: 'sotuv' | 'boshqaruv', text (Telegram HTML), key } — bir key bir marta yuboriladi
+router.post('/staff-message', q(async req => {
+    const bad = m => Object.assign(new Error(m), { status: 400 });
+    const { chat } = req.body || {}; const text = String(req.body?.text || '').trim(); const key = String(req.body?.key || '').slice(0, 80);
+    if (!['sotuv', 'boshqaruv'].includes(chat)) throw bad('Guruh tanlanmagan');
+    if (!text || text.length > 4000 || !key) throw bad('Matn (4000 belgigacha) va key kerak');
+    let id = chat === 'sotuv' ? String((await getBotSettings()).salesGroupChatId || '') : '';
+    const c = (await require('../services/botRequiredChats').resolvedChats()).find(x => x.key === chat);
+    id = id || String(c?.chatId || '');
+    if (!id) throw bad('Guruh botga bog\'lanmagan');
+    if (req.body.dryRun) return { ok: true, dryRun: true, chatId: id, title: c?.chatTitle || c?.title || '' };
+    if (!await ident.rememberSent('staff-message', `${chat}:${key}`, id)) return { ok: false, already: true };
+    try { const m = await require('../services/telegramApi').sendMessage(id, text); return { ok: true, messageId: m?.message_id || null }; } catch (e) { await ident.forgetSent('staff-message', `${chat}:${key}`); throw e; }
+}));
+
 module.exports = { router, webhookRouter };
