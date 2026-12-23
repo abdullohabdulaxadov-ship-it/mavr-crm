@@ -49,6 +49,7 @@ test('lid: birinchi marta jim; keyin bosqich — rahbar va o\'z ROP\'iga, meneje
     await feed.run(ctx());
     assert.deepEqual(sent.map(s => s.chatId).sort(), ['1', '2']);
     assert.match(sent[0].text, /Yangi lid → <b>To'lov · To'liq to'landi/);
+    assert.match(sent[0].text, /^👤 <b>Dilnoza<\/b>\n/); // sotuv menejerining ismi birinchi qatorda
     await feed.run(ctx());
     assert.equal(sent.length, 2);
 });

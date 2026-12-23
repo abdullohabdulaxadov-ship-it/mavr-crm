@@ -324,12 +324,11 @@ async function jobPayments(ctx) {
 
         if (ctx.settings.notify.paymentCreated) {
             const text = [
+                manager ? `👤 <b>${tg.escapeHtml(manager.name || '')}</b>` : '',
                 lead.status === 'tolov-yopildi' ? '💰 <b>Yangi to\'lov qabul qilindi</b>' : '💵 <b>Qisman to\'lov tushdi</b>',
-                '',
                 `Mijoz: <b>${tg.escapeHtml(lead.name || '—')}</b>`,
                 `Summa: <b>${data.money(amount)}</b>`,
                 `Yo'nalish: ${tg.escapeHtml(langLabel)}${direction ? ` · ${tg.escapeHtml(direction)}` : ''}`,
-                manager ? `Menejer: ${tg.escapeHtml(manager.name || '')}` : '',
             ].filter(Boolean).join('\n');
             for (const admin of admins) {
                 if (await sendTo(admin, text)) count += 1;
