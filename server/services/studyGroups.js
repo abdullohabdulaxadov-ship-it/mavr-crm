@@ -2440,6 +2440,32 @@ async function setMemberPriceInTx(client, groupId, memberId, { price, from, only
 }
 const setMemberPrice = (groupId, memberId, input, actor) => tx(client => setMemberPriceInTx(client, groupId, memberId, input, actor));
 
+// A'zolik boshlanish sanasini oldinroqqa to'g'rilash (Abdulloh, 2026-12-23: o'quvchi kech kiritilgan bo'lsa).
+// Shu kundan davomat ochiladi va oylik davr ham shu kundan sanaladi.
+async function setMemberStart(groupId, memberId, { date } = {}, actor) {
+    if (!isDate(date)) throw badRequest("Sana noto'g'ri");
+    return tx(async client => {
+        const row0 = await lockMember(client, groupId, memberId);
+        const m = rowToMember(row0);
+        if (m.status === 'archived') throw badRequest("O'quvchi guruhdan chiqarilgan", 409);
+        if (!m.startDate || date >= m.startDate) throw badRequest("Faqat hozirgi boshlanish sanasidan oldingi kunga o'zgartiriladi", 409);
+        if (date > todayTashkent()) throw badRequest("Sana kelajakda bo'lmasin");
+        const group = rowToGroup(await lockGroup(client, groupId));
+        if (group.startDate && date < group.startDate) throw badRequest('Guruh bu sanada hali ochilmagan', 409);
+        const { rows: busy } = await client.query(`SELECT 1 FROM study_group_members WHERE student_id = $1 AND id <> $2
+            AND start_date < $4::date AND COALESCE(end_date, 'infinity'::date) > $3::date LIMIT 1`, [m.studentId, memberId, date, m.startDate]);
+        if (busy.length) throw badRequest("Bu kunlarda o'quvchi boshqa guruhda bo'lgan", 409);
+        // Boshlanish kunidan yozilgan narx ham yangi sanadan amal qiladi
+        const discounts = Array.isArray(m.data?.discounts) ? m.data.discounts.map(d => (d && !d.removedAt && d.from === m.startDate ? { ...d, from: date } : d)) : null;
+        const { rows: [row] } = await client.query(`UPDATE study_group_members SET start_date = $2::date, data = data || $3::jsonb, updated_at = now() WHERE id = $1 RETURNING *`,
+            [memberId, date, JSON.stringify({ ...(discounts ? { discounts } : {}), startFixed: { from: m.startDate, to: date, by: actor, at: new Date().toISOString() } })]);
+        await logEvent(client, { groupId, studentId: m.studentId, kind: 'member-start', text: `${m.name}: boshlanish sanasi ${m.startDate} → ${date}`, actor });
+        const member = rowToMember({ ...row0, ...row });
+        await accrueCharges(client, [member], new Map([[group.id, group]]), await getSettings(client));
+        return { member };
+    });
+}
+
 async function repriceMember(groupId, memberId, actor) {
     return tx(async client => { const m = await lockMember(client, groupId, memberId); return { repriced: await repriceMemberCharges(client, groupId, m, '0000-01-01', '', actor) }; });
 }
@@ -3135,7 +3161,7 @@ module.exports = { getSettings, repriceMember, rowToGroup, groupStatus,
     getGrades, setGrade, listExams, createExam, saveExamResults, deleteExam, listMaterials, addMaterial, deleteMaterial,
     setParentContact, notifyParents, runAbsenceJobs, deliveryQueue, resolveDelivery, runDailyJobs, startStudyScheduler, teachersReport, importFromModme,
     PAYMENT_METHODS, PAYMENT_METHOD_LABELS, BILLING_PERIOD_DAYS, PAYMENT_MIN, PAYMENT_MAX,
-    effectivePrice, parseMonthlyPrice, priceRecord, setMemberPrice, setMemberPriceInTx, activeDiscount, billingWindow, chargeSchedule, activeDaysBetween, summarizeLedger, transferCredit,
+    effectivePrice, parseMonthlyPrice, priceRecord, setMemberStart, setMemberPrice, setMemberPriceInTx, activeDiscount, billingWindow, chargeSchedule, activeDaysBetween, summarizeLedger, transferCredit,
     dailySummary,
     accrueCharges, rowToMember,
     getBalances, getMemberLedger, recordPayment, voidEntry, voidEntryInTx, setDiscount, removeDiscount,
