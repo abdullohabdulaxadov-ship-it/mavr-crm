@@ -42,7 +42,7 @@
           <div style="${CARD}">
             <div style="width:56px;height:56px;margin:0 auto 12px;border-radius:18px;background:#E8EEF9;display:flex;align-items:center;justify-content:center;font-size:26px">✅</div>
             <h2 style="margin:0 0 6px;font-size:20px;color:#16233B">${(missing || []).every(c => c.group) ? "Guruhlarga a'zo bo'ling" : 'Bot ulandi — oxirgi qadam'}</h2>
-            <p style="margin:0 0 14px;font-size:14px;line-height:1.5;color:#4A5876">Quyidagi ${(missing || []).length} ta guruh yoki kanalga a'zo bo'ling. CRM shundan keyin o'zi ochiladi.${(missing || []).some(c => c.group) ? " O'quv guruhlarida ismingiz ko'rinmaydi — bot sizni anonim qiladi." : ''}</p>
+            <p style="margin:0 0 14px;font-size:14px;line-height:1.5;color:#4A5876">Quyidagi ${(missing || []).length} ta guruh yoki kanalga a'zo bo'ling. CRM shundan keyin o'zi ochiladi.</p>
             <div id="botLockChats" style="display:flex;flex-direction:column;gap:8px;max-height:42vh;overflow:auto">${rows}</div>
             <button type="button" id="botLockCheck" style="${GHOST};background:#27519F;color:#fff;border:0">A'zo bo'ldim — tekshirish</button>
             <p id="botLockHint" style="margin:10px 0 0;font-size:12px;color:#8592AB">Har 5 soniyada o'zi tekshiriladi.</p>
