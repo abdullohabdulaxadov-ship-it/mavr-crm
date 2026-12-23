@@ -39894,7 +39894,7 @@ async function openStudyGroupForm(groupId, preset = {}) {
             upsertGroupInCache(res.group);
             closeModal();
             const extraWarn = (res.warnings || []).filter(w => !/Telegram havolasi/.test(w));
-            showMiniToast(existing ? ['Guruh saqlandi', ...extraWarn].join('. ') : 'Guruh ochildi', extraWarn.length ? 6000 : undefined);
+            showMiniToast(existing ? ['Guruh saqlandi', ...extraWarn].join('. ') : (res.telegramLinked ? `Guruh ochildi. Telegram guruh ulandi: ${res.telegramLinked}` : 'Guruh ochildi'), extraWarn.length ? 6000 : undefined);
             if (existing && _groupsView.mode === 'profile') return openStudyGroupProfile(existing.id, { keepTab: true });
             if (!existing) return openStudyGroupProfile(res.group.id);
             paintGroups();

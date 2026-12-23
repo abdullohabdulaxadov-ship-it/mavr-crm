@@ -91,7 +91,15 @@ router.post('/members/bulk-transfer', manage, clientVersionRequired,
     handle('POST /api/groups/members/bulk-transfer', req => sg.bulkTransferMembers(req.body || {}, req.user, actorName(req))));
 
 router.post('/', manage, clientVersionRequired,
-    handle('POST /api/groups', async req => ({ ok: true, ...(await sg.saveGroup({ input: req.body?.group, actor: actorName(req), force: Boolean(req.body?.force), user: req.user })) })));
+    handle('POST /api/groups', async req => {
+        const out = await sg.saveGroup({ input: req.body?.group, actor: actorName(req), force: Boolean(req.body?.force), user: req.user });
+        // Telegram chat nomida guruh kodi bo'lsa — o'zi bog'lanadi (guruh ochilishiga xalaqit bermaydi)
+        if (sg.canLinkTelegramChat(req.user) && !out.group.telegramChatId) {
+            const link = await require('../services/botRequiredChats').autoLinkChat(out.group.id).catch(e => { console.warn('[auto-link]', e.message); return {}; });
+            if (link.chatId) { out.group.telegramChatId = link.chatId; out.telegramLinked = link.title; }
+        }
+        return { ok: true, ...out };
+    }));
 
 // Guruh oynasi: «Telegram guruh (bot)» tanlovi. Ro'yxatda bot qo'shilgan guruh/superguruhlar (kanallar va ID bo'yicha
 // xizmat chatlari kirmaydi); ?name=<guruh nomi> bo'lsa har biriga `matches` — allowlist: chat nomida guruh kodi.

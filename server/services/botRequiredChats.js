@@ -294,6 +294,28 @@ async function chatLinkProblem(chatId, groupName) {
     return null;
 }
 
+// Yangi guruh ochilganda Telegram chatini o'zi bog'lash (Abdulloh, 2026-12-23): bot admin bo'lgan, hech qaysi guruhga
+// bog'lanmagan va nomida guruh kodi bor chat AYNAN BITTA bo'lsa. PMT guruhlariga tegilmaydi. Qaytadi: { chatId, title } | { reason }
+async function autoLinkChat(groupId) {
+    const { rows: [g] } = await pool.query(`SELECT data->>'name' AS name, data->>'telegramChatId' AS chat, sales_lang FROM study_groups WHERE id = $1 AND deleted_at IS NULL`, [groupId]);
+    if (!g || g.chat || g.sales_lang === 'pmt' || /^\s*PMT/i.test(g.name || '')) return { reason: 'skip' };
+    const service = await serviceChatIds();
+    const { rows } = await pool.query(`SELECT chat_id::text AS id, title FROM bot_groups WHERE active = TRUE AND kind IS DISTINCT FROM 'channel' AND kind IS DISTINCT FROM 'private'
+        AND NOT EXISTS (SELECT 1 FROM study_groups s WHERE s.deleted_at IS NULL AND s.data->>'telegramChatId' = bot_groups.chat_id::text)`);
+    // Nomi yangi almashtirilgan chat bazada eski nom bilan turishi mumkin — nom Telegram'dan qayta olinadi
+    const found = (await Promise.all(rows.filter(r => !service.has(r.id)).map(async r => {
+        const st = await botChatStatus(r.id, { force: true });
+        const title = st.title || r.title;
+        return st.admin && chatTitleMatchesGroup(title, g.name) ? { chatId: r.id, title } : null;
+    }))).filter(Boolean);
+    if (found.length !== 1) return { reason: found.length ? 'many' : 'none' };
+    const { rowCount } = await pool.query(`UPDATE study_groups SET data = data || jsonb_build_object('telegramChatId', $2::text), updated_at = now()
+        WHERE id = $1 AND COALESCE(data->>'telegramChatId', '') = '' AND deleted_at IS NULL`, [groupId, found[0].chatId]);
+    if (!rowCount) return { reason: 'skip' };
+    require('./staffGroups').reset();
+    return found[0];
+}
+
 async function studentGroupChats(studentId) {
     if (!studentId) return [];
     const { rows } = await pool.query(`
@@ -413,4 +435,4 @@ function promptText(missing, isStudent) {
         + `\n\nA'zo bo'lgach «✅ A'zo bo'ldim — tekshirish» ni bosing. ${isStudent ? 'Ilova' : "CRM"} shundan keyin ochiladi.`;
 }
 
-module.exports = { CHATS, audiencesOf, studentGroupChats, botChatStatus, forgetChat, serviceChatIds, chatsWord, canonChatId, isServiceLink, chatTitleMatchesGroup, chatLinkProblem, revokeInvite, revokeForGroup, _botInviteFor: botInviteFor, resolvedChats, requiredFor, check, forget, saveMapping, settings, promptMarkup, promptText };
+module.exports = { CHATS, audiencesOf, studentGroupChats, botChatStatus, forgetChat, serviceChatIds, chatsWord, canonChatId, isServiceLink, chatTitleMatchesGroup, chatLinkProblem, autoLinkChat, revokeInvite, revokeForGroup, _botInviteFor: botInviteFor, resolvedChats, requiredFor, check, forget, saveMapping, settings, promptMarkup, promptText };
