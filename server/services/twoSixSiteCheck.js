@@ -220,7 +220,7 @@ async function buildMessages(missing, { date, slot, phase, settings }) {
     const dd = `${date.slice(8, 10)}.${date.slice(5, 7)}`;
     const head = { kirish: '⚠️ Darsga KIRISHDA Face IDdan o\'tmadi', chiqish: '⚠️ Darsdan CHIQISHDA Face IDdan o\'tmadi', kelmadi: '❌ Darsga kelmadi (Face ID yo\'q)' };
     const tail = phase === 'start'
-        ? 'Face ID dars boshlanganidan 15 daqiqa ichida qabul qilinadi — hoziroq bog\'laning.'
+        ? 'Face ID dars boshlanganidan 10 daqiqa ichida qabul qilinadi — hoziroq bog\'laning.'
         : 'Chiqishda ham Face ID shart — aks holda dars 2+6 platformasida hisobga olinmaydi.';
     const kinds = phase === 'start' ? ['kirish'] : ['chiqish', 'kelmadi'];
     const ids = [...new Set(missing.flatMap(m => [m.managerId, m.teacherId]).filter(Boolean))];
@@ -265,8 +265,8 @@ async function buildMessages(missing, { date, slot, phase, settings }) {
         const chatId = list[0].chatId ? rc.canonChatId(list[0].chatId) : '';
         const who = list.map(m => `• ${esc(m.name)}`).join('\n');
         const txt = phase === 'start'
-            ? `📸 <b>Face ID eslatma — ${slot} darsi</b>\n\nQuyidagi o'quvchilar hali Face IDdan o'tmadi:\n${who}\n\nDarsga kirishda Face IDdan o'ting — 15 daqiqadan keyin qabul qilinmaydi va dars hisobga olinmaydi.`
-            : `📸 <b>Face ID eslatma — ${slot} darsi</b>\n\nQuyidagi o'quvchilar darsdan chiqishda Face IDdan o'tmadi:\n${who}\n\nChiqishda ham Face IDdan o'tish shart — 15 daqiqa ichida o'ting.`;
+            ? `📸 <b>Face ID eslatma — ${slot} darsi</b>\n\nQuyidagi o'quvchilar hali Face IDdan o'tmadi:\n${who}\n\nDarsga kirishda Face IDdan o'ting — 10 daqiqadan keyin qabul qilinmaydi va dars hisobga olinmaydi.`
+            : `📸 <b>Face ID eslatma — ${slot} darsi</b>\n\nQuyidagi o'quvchilar darsdan chiqishda Face IDdan o'tmadi:\n${who}\n\nChiqishda ham Face IDdan o'tish shart — 10 daqiqa ichida o'ting.`;
         out.push({ to: `Guruh chati: ${list[0].groupName}`, key: `g:${gid}`, chatId, text: txt });
     }
     // O'quvchining o'ziga (botga ulangan bo'lsa)
@@ -277,8 +277,8 @@ async function buildMessages(missing, { date, slot, phase, settings }) {
         if (!r?.chat_id) continue;
         const first = String(m.name || '').split(/\s+/)[1] || m.name;
         const txt = phase === 'start'
-            ? `📸 <b>${esc(first)}, Face ID eslatma!</b>\n\nBugungi ${slot} darsiga kirishda hali Face IDdan o'tmadingiz. Face ID dars boshlanganidan 15 daqiqa ichida qabul qilinadi — hoziroq o'ting, aks holda dars 2+6 platformasida hisobga olinmaydi.`
-            : `📸 <b>${esc(first)}, Face ID eslatma!</b>\n\n${slot} darsidan chiqishda Face IDdan o'tmadingiz. Chiqishda ham Face ID shart — 15 daqiqa ichida o'ting, aks holda dars hisobga olinmaydi.`;
+            ? `📸 <b>${esc(first)}, Face ID eslatma!</b>\n\nBugungi ${slot} darsiga kirishda hali Face IDdan o'tmadingiz. Face ID dars boshlanganidan 10 daqiqa ichida qabul qilinadi — hoziroq o'ting, aks holda dars 2+6 platformasida hisobga olinmaydi.`
+            : `📸 <b>${esc(first)}, Face ID eslatma!</b>\n\n${slot} darsidan chiqishda Face IDdan o'tmadingiz. Chiqishda ham Face ID shart — 10 daqiqa ichida o'ting, aks holda dars hisobga olinmaydi.`;
         out.push({ to: `O'quvchi: ${m.name}`, key: `s:${m.studentId}`, chatId: r.chat_id, text: txt });
     }
     return out;
