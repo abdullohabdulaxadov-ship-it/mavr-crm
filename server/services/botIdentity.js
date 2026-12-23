@@ -361,7 +361,7 @@ async function forgetSent(kind, dedupeKey) {
 
 // 60 kundan eski yozuvlar kerak emas
 async function cleanupSent() {
-    await pool.query("DELETE FROM bot_sent WHERE sent_at < NOW() - INTERVAL '60 days'");
+    await pool.query("DELETE FROM bot_sent WHERE sent_at < NOW() - INTERVAL '60 days' AND kind NOT LIKE 'staff-group-%'");
 }
 
 module.exports = {

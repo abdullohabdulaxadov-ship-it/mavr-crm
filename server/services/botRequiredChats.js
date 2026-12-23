@@ -350,12 +350,17 @@ async function check(person, telegramId, { force = false } = {}) {
         try { chats.push(...await studentGroupChats(person.studentId)); }
         catch (err) { console.error('[bot-chats] o\'quvchi guruhlari:', err.message); }
     }
+    if (person && !audiencesOf(person).has('student')) {
+        try { chats.push(...await require('./staffGroups').requirements(person)); }
+        catch (err) { console.error('[bot-chats] xodim guruhlari:', err.message); }
+    }
     const missing = [], unknown = [];
     const state = new Map();
     await Promise.all(chats.map(async c => {
         if (!c.chatId) { unknown.push(c); return; }
         const ok = await isMember(c.chatId, telegramId, force);
         state.set(c.key, ok);
+        if (ok && c.staffGroup) require('./staffGroups').hide(c.chatId, telegramId).catch(() => {}); // a'zo bo'ldi — anonim
         if (ok === null) unknown.push(c);
         else if (!ok) missing.push(c);
     }));

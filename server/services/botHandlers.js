@@ -1182,6 +1182,7 @@ async function handleUpdate(update) {
         if (update?.chat_member) {
             const uid = update.chat_member.new_chat_member?.user?.id;
             if (uid) { reqChats.forget(uid); require('./botGate').invalidate(); }
+            await require('./staffGroups').onChatMember(update.chat_member).catch(err => console.warn('[bot] staff-groups:', err.message));
             return null;
         }
         if (update?.callback_query) return await handleCallback(update.callback_query);
@@ -1272,6 +1273,7 @@ async function handleMessage(message) {
             reqChats.forgetChat(chat.id); require('./botGate').invalidate();
             return null;
         }
+        if (message.new_chat_members?.length) { await require('./staffGroups').onJoinMessage(message).catch(err => console.warn('[bot] staff-groups:', err.message)); return null; }
         const text = String(message.text || '');
         if (/^\/id(@\w+)?$/.test(text.trim())) {
             await tg.sendMessage(chat.id, `Bu guruhning ID si: <code>${chat.id}</code>\nUni CRM → «Bot sozlamalari»ga qo'ying.`);

@@ -339,4 +339,12 @@ router.post('/staff-message', q(async req => {
     try { const m = await require('../services/telegramApi').sendMessage(id, text); return { ok: true, messageId: m?.message_id || null }; } catch (e) { await ident.forgetSent('staff-message', `${chat}:${key}`); throw e; }
 }));
 
+// Xodimlar o'quv guruhlari chatida (staffGroups.js): holat va hozirgi a'zolarni anonim qilish (fonda)
+router.get('/staff-groups', q(async req => {
+    const s = require('../services/staffGroups');
+    if (req.query.fresh === '1') s.reset();
+    return { enabled: (await getBotSettings()).notify.staffGroups === true, lastSweep: s.sweep.last || null, ...(await s.report()) };
+}));
+router.post('/staff-groups/sweep', q(async () => { const s = require('../services/staffGroups'); s.sweep().catch(e => console.error('[staff-groups] sweep', e.message)); return { ok: true, started: true }; }));
+
 module.exports = { router, webhookRouter };
