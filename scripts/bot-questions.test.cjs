@@ -11,12 +11,13 @@ test('savol → javob → uyg\'otish → qo\'shimcha savol → yopish', { skip }
     require.cache[path.resolve(__dirname, '../server/db.js')] = { id: 'db', filename: 'db', loaded: true, exports: { pool } };
     await pool.query('DROP TABLE IF EXISTS bot_questions');
     const stub = (f, e) => { const p = path.resolve(__dirname, '../server/services/' + f); require.cache[p] = { id: p, filename: p, loaded: true, exports: e }; };
-    const users = { 1001: { role: 'rop', name: 'Rop <A>' }, 1002: { role: 'admin', name: 'Boss' }, 1003: { role: 'sales', name: 'Begona' } };
+    const users = { 1001: { role: 'rop', name: 'Rop <A>' }, 1002: { role: 'admin', name: 'Admin', username: 'Abdulloh_Mavriy' }, 1003: { role: 'sales', name: 'Begona' } };
     stub('botIdentity.js', { getBotUser: async id => users[id] ? { telegram_id: String(id), active: true, blocked: false, kind: 'staff', ...users[id] } : null });
     stub('botRequiredChats.js', { resolvedChats: async () => [{ key: 'boshqaruv', chatId: '-100700000012' }] });
-    const sent = []; let mid = 50;
+    const sent = [], edits = []; let mid = 50;
     stub('telegramApi.js', { escapeHtml: s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'),
-        sendMessage: async (c, t, x) => { sent.push({ c, t, x }); return { message_id: ++mid }; } });
+        sendMessage: async (c, t, x) => { sent.push({ c, t, x }); return { message_id: ++mid }; },
+        editMessageText: async (c, m, t) => { edits.push({ m, t }); } });
     const fires = []; const realFetch = global.fetch;
     global.fetch = async (u, o) => { fires.push({ u, o }); return { ok: true, status: 200 }; };
     process.env.BOT_ANSWER_FIRE_URL = 'https://api.anthropic.com/v1/claude_code/routines/trig_x/fire'; process.env.BOT_ANSWER_FIRE_TOKEN = 't';
@@ -52,6 +53,12 @@ test('savol → javob → uyg\'otish → qo\'shimcha savol → yopish', { skip }
         assert.equal((await Q.reply(a.id, { text: 'Tuzatildi', close: true })).status, 'answered');
         await Q.claim(a.id);
         assert.equal((await Q.reply(a.id, { text: 'Tuzatildi', close: true })).status, 'done');
+        const n = await Q.ask({ key: 'q-2', text: 'Nemis', tagTelegramIds: ['1002'] });
+        assert.deepEqual(n.tags, ['Abdulloh Mavriy']);
+        await pool.query(`UPDATE bot_questions SET tags = '[{"id":"1002","name":"Admin"}]' WHERE id = $1`, [n.id]);
+        assert.deepEqual((await Q.refresh(n.id)).tags, ['Abdulloh Mavriy']);
+        assert.equal(edits[0].m, mid);
+        assert.match(edits[0].t, /id=1002">Abdulloh Mavriy<\/a>[\s\S]*Nemis/);
         await wait(60);
     } finally { global.fetch = realFetch; await pool.query('DROP TABLE IF EXISTS bot_questions'); await pool.end(); }
 });

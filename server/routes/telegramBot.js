@@ -304,6 +304,7 @@ const q = fn => async (req, res) => {
 };
 router.get('/questions', q(async req => ({ fireReady: questions.fireReady(), items: await questions.list(req.query.status) })));
 router.post('/questions', q(req => questions.ask(req.body || {})));
+router.post('/questions/:id/refresh', q(req => questions.refresh(req.params.id)));
 router.post('/questions/:id/claim', q(req => questions.claim(req.params.id)));
 router.post('/questions/:id/reply', q(req => questions.reply(req.params.id, req.body || {})));
 

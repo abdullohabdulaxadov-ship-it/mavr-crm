@@ -30,6 +30,9 @@ function ensure() {
         updated_at TIMESTAMPTZ NOT NULL DEFAULT now())`).catch(err => { ready = null; throw err; });
     return ready;
 }
+// CRM'dagi umumiy «Admin» nomi o'rniga odamning Telegram nomi (Abdulloh_Mavriy → Abdulloh Mavriy)
+const displayName = u => (/^admin$/i.test(String(u.name || '').trim()) && u.username ? String(u.username).replace(/^@/, '').replace(/_+/g, ' ').trim() : u.name || '');
+const questionText = (tags, body) => `❓ ${tags.map(t => `<a href="tg://user?id=${Number(t.id)}">${esc(t.name)}</a>`).join(', ')}\n\n${esc(body)}\n\n<i>↩️ Shu xabarga «Javob berish» (reply) qilib yozing — CRM'ni o'zim to'g'rilayman.</i>`;
 const view = r => ({ id: r.id, key: r.qkey, text: r.body, tags: (r.tags || []).map(t => t.name), answers: r.answers || [],
     status: r.status, createdAt: r.created_at, updatedAt: r.updated_at });
 
@@ -44,7 +47,7 @@ async function ask({ key, text, tagTelegramIds } = {}) {
     for (const id of ids) {
         const u = /^\d{4,20}$/.test(id) ? await ident.getBotUser(id) : null;
         if (!u || !u.active || u.blocked || u.kind === 'student') throw fail(400, 'Xodim botga ulanmagan: ' + id);
-        tags.push({ id: String(u.telegram_id), name: u.name || '' });
+        tags.push({ id: String(u.telegram_id), name: displayName(u) });
     }
     const chatId = (await rc.resolvedChats()).find(c => c.key === 'boshqaruv')?.chatId || '';
     if (!chatId) throw fail(409, "Boshqaruv guruhi botga biriktirilmagan");
@@ -52,10 +55,9 @@ async function ask({ key, text, tagTelegramIds } = {}) {
     const ins = await pool.query(`INSERT INTO bot_questions (qkey, body, tags, chat_id) VALUES ($1, $2, $3, $4)
         ON CONFLICT (qkey) DO NOTHING RETURNING *`, [qkey, body, JSON.stringify(tags), String(chatId)]);
     if (!ins.rows[0]) throw fail(409, 'Bu savol allaqachon yuborilgan');
-    const mention = tags.map(t => `<a href="tg://user?id=${Number(t.id)}">${esc(t.name)}</a>`).join(', ');
     let msg;
     try {
-        msg = await tg.sendMessage(chatId, `❓ ${mention}\n\n${esc(body)}\n\n<i>↩️ Shu xabarga «Javob berish» (reply) qilib yozing — CRM'ni o'zim to'g'rilayman.</i>`);
+        msg = await tg.sendMessage(chatId, questionText(tags, body));
     } catch (err) {
         await pool.query('DELETE FROM bot_questions WHERE id = $1', [ins.rows[0].id]);
         throw fail(502, 'Telegram: ' + err.message);
@@ -63,6 +65,19 @@ async function ask({ key, text, tagTelegramIds } = {}) {
     const { rows } = await pool.query(`UPDATE bot_questions SET message_ids = $2 WHERE id = $1 RETURNING *`,
         [ins.rows[0].id, JSON.stringify([msg.message_id])]);
     return view(rows[0]);
+}
+
+// Yuborilgan savoldagi ismlarni yangilash (xabar o'rnida tahrirlanadi)
+async function refresh(id) {
+    await ensure();
+    const { rows } = await pool.query('SELECT * FROM bot_questions WHERE id = $1', [Number(id) || 0]);
+    const q = rows[0];
+    if (!q || !(q.message_ids || [])[0]) throw fail(404, 'Savol topilmadi');
+    const tags = [];
+    for (const t of q.tags || []) { const u = await ident.getBotUser(t.id); tags.push({ id: t.id, name: u ? displayName(u) : t.name }); }
+    try { await tg.editMessageText(q.chat_id, q.message_ids[0], questionText(tags, q.body)); } catch (err) { throw fail(502, 'Telegram: ' + err.message); }
+    const up = await pool.query('UPDATE bot_questions SET tags = $2 WHERE id = $1 RETURNING *', [q.id, JSON.stringify(tags)]);
+    return view(up.rows[0]);
 }
 
 async function list(status) {
@@ -139,7 +154,7 @@ async function handleGroupMessage(message) {
     const back = { reply_parameters: { message_id: message.message_id, allow_sending_without_reply: true } };
     const text = String(message.text || message.caption || '').trim().slice(0, 3000);
     if (!text) { await tg.sendMessage(chatId, "Iltimos, javobni matn bilan yozing — ovozli xabar va rasmni o'qiy olmayman.", back); return true; }
-    const answer = { from: fromId, name: me.name || '', text, messageId: message.message_id, at: new Date().toISOString() };
+    const answer = { from: fromId, name: displayName(me), text, messageId: message.message_id, at: new Date().toISOString() };
     // Telegram bir xabarni qayta yuborsa ikkinchi marta yozilmaydi
     const up = await pool.query(`UPDATE bot_questions SET answers = answers || $2::jsonb, status = 'answered', updated_at = now()
         WHERE id = $1 AND NOT answers @> $3::jsonb RETURNING id`, [q.id, JSON.stringify([answer]), JSON.stringify([{ messageId: message.message_id }])]);
@@ -149,4 +164,4 @@ async function handleGroupMessage(message) {
     return true;
 }
 
-module.exports = { ask, list, claim, reply, handleGroupMessage, fire, fireReady: () => fireConfig().ok };
+module.exports = { ask, refresh, list, claim, reply, handleGroupMessage, fire, fireReady: () => fireConfig().ok };
