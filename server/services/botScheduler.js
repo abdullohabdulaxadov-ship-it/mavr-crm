@@ -457,6 +457,8 @@ const JOBS = [
     ['workday-end', jobWorkdayEnd],
     ['lessons', jobLessons],
     ['lead-reminders', jobLeadReminders],
+    // Menejer o'zi qo'ygan lid eslatmasi — vaqti kelganda (har daqiqa)
+    ['lead-followups', () => require('./leadFollowups').run({ sendOnce, recipient: ident.recipientByEmployeeId, escapeHtml: tg.escapeHtml })],
     ['pre-work', jobPreWork],
     ['late', jobLateArrivals],
     ['manual-penalties', jobManualPenalties],
