@@ -597,7 +597,8 @@ ${R('Ustoz', o2Staff(g?.teacher))}${R('Menejer', o2Staff(row.managerName || ((wi
         const MONU = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
         const split = () => {
             const amount = Number(am.value.replace(/\D/g, '')) || 0; const box = bg.querySelector('[data-split]'); if (!amount) { box.innerHTML = ''; return; }
-            const z = curMem(); const led = (x.ledgers.find(l => l.m.id === z.m.id)?.r?.entries || []).filter(e2 => !e2.voided);
+            const z = curMem(); const ld0 = x.ledgers.find(l => l.m.id === z.m.id)?.r; if (!ld0) { box.innerHTML = ''; return; } // tarix ko'rinmasa taxmin qilinmaydi
+            const led = (ld0.entries || []).filter(e2 => !e2.voided);
             const charges = led.filter(e2 => e2.kind === 'charge').sort((a2, b2) => String(a2.date).localeCompare(String(b2.date)));
             let pool2 = led.filter(e2 => e2.kind !== 'charge' && plus(e2)).reduce((a2, e2) => a2 + Math.abs(Number(e2.amount)), 0);
             const open = charges.map(c => { const need = Math.abs(Number(c.amount)); const take = Math.min(need, pool2); pool2 -= take; return { c, rest: need - take }; }).filter(o => o.rest > 0);
@@ -752,5 +753,9 @@ ${R('Ustoz', o2Staff(g?.teacher))}${R('Menejer', o2Staff(row.managerName || ((wi
         hist();
     }
 
-    window.V2Stu = { student, 'student-cats': categories, myStudents, openStudent: id => window.switchTab('v2page', { v2page: 'student', v2id: id }) };
+    // Lid kartasidan (Darsga yozildi → To'lov qabul qilish): profilga o'tmasdan to'lov oynasi. Ruxsatni server tekshiradi (sotuvchi — faqat o'z lidi)
+    async function payFor(id, done) {
+        try { await payModal(id, await load(id), done); } catch (e) { toast(e.message || "To'lov oynasi ochilmadi"); }
+    }
+    window.V2Stu = { payFor, student, 'student-cats': categories, myStudents, openStudent: id => window.switchTab('v2page', { v2page: 'student', v2id: id }) };
 })();

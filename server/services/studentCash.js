@@ -20,7 +20,10 @@ async function assertSalesPaymentScope(client, student, user, lock = false) {
     const { rows: [lead] } = await client.query(`SELECT l.id FROM leads l
         JOIN user_sales_manager_links link ON link.manager_id=l.manager_id
         WHERE l.id=$1 AND l.language=$2 AND l.deleted_at IS NULL
-          AND l.extra_data->>'activeStudentId'=$3 AND link.user_id=$4
+          AND (l.extra_data->>'activeStudentId'=$3
+            -- «Darsga yozildi» (vaqtinchalik): lid hali aylanmagan — to'lovning o'zi faollashtiradi
+            OR (COALESCE(l.extra_data->>'activeStudentId','')='' AND l.extra_data->'enroll'->>'studentId'=$3))
+          AND link.user_id=$4
         ${lock ? 'FOR UPDATE OF l, link' : ''}`, [leadRef.id, leadRef.lang, student.id, user.id]);
     if (!lead) throw error('Bu talaba sizning lidingizga biriktirilmagan', 403);
 }
