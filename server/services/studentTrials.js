@@ -135,15 +135,7 @@ function createService({ pool, groups, upsertLeadWithClient, ensure = () => {} }
                 throw fail('Lid boshqa oynada o‘zgargan. Sahifani yangilang.', 409, 'LEAD_VERSION_CONFLICT');
             }
             if (!unchanged) {
-                const room = Array.isArray(settings.rooms) ? settings.rooms.find(item => item?.id === group.roomId) : null;
-                if (Number.isInteger(room?.capacity) && room.capacity > 0) {
-                    const { rows: [usage] } = await client.query(`SELECT
-                        (SELECT COUNT(*)::int FROM study_group_members WHERE group_id = $1 AND status = 'active')
-                        + (SELECT COUNT(*)::int FROM study_trial_slots WHERE group_id = $1 AND trial_date = $2::date
-                            AND status = 'scheduled' AND lead_id <> $3) AS occupied`,
-                    [selection.groupId, selection.date, selection.leadId]);
-                    if (usage.occupied >= room.capacity) throw fail(`Xona sig‘imi to‘ldi (${usage.occupied}/${room.capacity})`, 409, 'ROOM_FULL');
-                }
+                // 2026-12-13 qoidasi: xona sig'imi qo'shishni to'smaydi (ekranda faqat «To'lgan» ko'rinadi)
                 if (!linked.length) {
                     await client.query(`INSERT INTO students (id, name, phone, subject, extra_data)
                         VALUES ($1,$2,$3,$4,$5::jsonb)`, [studentId, lead.name, lead.phone || '', selection.language,
