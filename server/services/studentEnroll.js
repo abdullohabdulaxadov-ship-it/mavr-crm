@@ -133,7 +133,6 @@ function createService({ pool, groups, upsertLeadWithClient, appLoginAuto = null
             await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['linked-lead-cash']);
             const lead = await lockLead(client, leadId, user);
             const extra = lead.extra_data || {};
-            if (extra.activeStudentId) throw fail('Lid allaqachon faol o‘quvchi', 409);
             if (body.expectedLeadUpdatedAt && new Date(lead.updated_at).getTime() !== new Date(body.expectedLeadUpdatedAt).getTime()) {
                 throw fail('Lid boshqa oynada o‘zgargan. Sahifani yangilang.', 409, 'LEAD_VERSION_CONFLICT');
             }
@@ -148,10 +147,16 @@ function createService({ pool, groups, upsertLeadWithClient, appLoginAuto = null
             const { rows: linked } = await client.query(`SELECT id, extra_data FROM students WHERE extra_data->'leadRef'->>'id' = $1 FOR UPDATE`, [leadId]);
             if (linked.length > 1) throw fail('Bu lidga bir nechta o‘quvchi bog‘langan', 409, 'LEAD_STUDENT_CONFLICT');
             const studentId = linked[0]?.id || `s_${randomBytes(10).toString('hex')}`;
+            // 2026-12-23: oldin faol bo'lgan, lekin hozir hech bir guruhda yo'q o'quvchi qayta yoziladi (guruhdan chiqarilganda lidda faol belgisi qoladi)
+            const again = Boolean(extra.activeStudentId);
+            if (again && extra.activeStudentId !== linked[0]?.id) throw fail('Bu lid boshqa o‘quvchiga aylantirilgan — admin tekshirsin', 409, 'LEAD_STUDENT_CONFLICT');
             if (linked.length) {
                 const { rows: live } = await client.query(`SELECT group_id FROM study_group_members WHERE student_id = $1 AND status <> 'archived'`, [studentId]);
                 if (live.some(m => m.group_id === groupId)) throw fail('O‘quvchi allaqachon shu guruhda', 409);
-                if (live.length) throw fail('O‘quvchi boshqa guruhda — ko‘chirish amalidan foydalaning', 409);
+                if (live.length) {
+                    const { rows: [lg] } = await client.query('SELECT data FROM study_groups WHERE id = $1', [live[0].group_id]);
+                    throw fail(`O‘quvchi hozir «${lg?.data?.name || 'boshqa'}» guruhida o‘qiyapti — «Guruhini o‘zgartirish» orqali ko‘chiring`, 409);
+                }
             }
             const trial = category !== 'naqd';
             const program = category === '2+6' ? { program: '2+6' } : {};
@@ -173,9 +178,9 @@ function createService({ pool, groups, upsertLeadWithClient, appLoginAuto = null
                 addedBy: actorOf(user), fromLeadId: leadId, temporary: true, enroll: enrollInfo, ...program,
                 ...(price === null ? {} : { discounts: [groups.priceRecord(price, startDate, actorOf(user))] }),
                 ...(tr ? { trialHistory: [tr], trial: tr } : {}) })]);
-            await upsertLeadWithClient(client, leadForUpsert(lead, { status: 'sinov-darsida',
+            await upsertLeadWithClient(client, leadForUpsert(lead, { status: 'sinov-darsida', ...(again ? { activeStudentId: null, activeSelection: null } : {}),
                 enroll: { studentId, memberId, groupId, groupName: group.name || '', startDate, ...enrollInfo, at: new Date().toISOString(), by: actorOf(user) } }),
-            lead.language, { actor: user });
+            lead.language, { actor: user, ...(again ? { canonicalDemotion: true } : {}) });
             await client.query(`INSERT INTO study_group_events (group_id, student_id, kind, text, data, actor)
                 VALUES ($1,$2,'member-added',$3,$4::jsonb,$5)`, [groupId, studentId,
                 `${lead.name}: darsga yozildi (vaqtinchalik · ${CATS[category]})`, JSON.stringify({ leadId, temporary: true }), actorOf(user)]);
