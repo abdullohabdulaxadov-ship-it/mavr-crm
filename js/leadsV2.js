@@ -207,6 +207,7 @@
     const MON3 = ['yan', 'fev', 'mar', 'apr', 'may', 'iyn', 'iyl', 'avg', 'sen', 'okt', 'noy', 'dek'];
     const ICON = {
         clock: '<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+        bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
         phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
         tg: '<path d="M21 4L3 11l6 2 2 6 3-4 5 4z"/>',
         sms: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8"/>',
@@ -325,11 +326,12 @@
         const SHORT_DIR = { '2+6 loyihasi': '2+6', "Naqd to'lovchi": 'Naqd', 'Kelajak kasblari': 'Kasblar' };
         const prog = SHORT_DIR[it.direction] || it.direction || it.program;
         const chips = `<span style="${CHIP_BLUE}">${esc(type)}</span>${courseChip}${prog ? `<span style="${CHIP_GREY};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:96px" title="${esc(prog)}">${esc(prog)}</span>` : ''}${ST.CANCEL_STATUSES.includes(it.status) && it.cancelReason ? `<span style="${CHIP_RED}">${esc(it.cancelReason)}</span>` : ''}`;
+        const remChip = it.reminderAt && Date.parse(it.reminderAt) > Date.now() - 864e5 ? `<div style="font-size:12px;font-weight:700;color:${Date.parse(it.reminderAt) < Date.now() ? '#B42318;background:#FEE4E2' : '#8A5A00;background:#FEF3C7'};border-radius:8px;padding:3px 8px;align-self:flex-start">🔔 ${esc(remWhen(it.reminderAt))}</div>` : '';
         const laterChip = it.laterStart ? `<div style="font-size:12px;font-weight:700;color:#6D28D9;background:#F5F3FF;border-radius:8px;padding:3px 8px;align-self:flex-start">📅 ${esc(fmtLaterD(it.laterStart))}dan boshlaydi</div>` : '';
         const picked = SEL.has(String(it.id));
         return `<article class="g v2-lcard${picked ? ' picked' : ''}" tabindex="0" draggable="${canStage()}" data-lead="${esc(it.id)}" aria-label="${esc(it.name || 'Lid')}">${canBulk() ? `<button type="button" class="v2-ck${picked ? ' on' : ''}" data-ck aria-label="Belgilash" aria-pressed="${picked}"></button>` : ''}
 <div style="display: flex; align-items: center; gap: 8px"><span style="font-weight: 700; font-size: 13.5px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">${esc(it.name || '—')}</span>${mgrAvatar(it.managerId)}</div>
-<span style="font-size: 12.5px; color: #33415C">${esc(meta)}</span>${laterChip}${it.status === 'sinov-darsida' && it.enrollStage ? enrollChip(it) : ''}
+<span style="font-size: 12.5px; color: #33415C">${esc(meta)}</span>${laterChip}${remChip}${it.status === 'sinov-darsida' && it.enrollStage ? enrollChip(it) : ''}
 <div style="display: flex; align-items: center; gap: 6px; min-width: 0">${chips}<span style="margin-left: auto; display: flex; align-items: center; gap: 4px; font-size: 12px; color: #4A5873; white-space: nowrap">${ICON.clock}${esc(cardTime(it.createdAt))}</span></div></article>`;
     }
     function column(col) {
@@ -578,6 +580,52 @@
         const lbl = dayLabel(v);
         return lbl === 'bugun' ? `bugun ${hm}` : lbl === '1 kun' ? `kecha ${hm}` : dateLong(v).replace(/(\d+)-(\w{3})\w*/, '$1-$2');
     }
+    // «Bugun 18:00» / «24-dekabr 10:00» (Toshkent vaqti)
+    function remWhen(v) {
+        const d = new Date(v); if (isNaN(d)) return '';
+        const p = x => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tashkent', dateStyle: 'short' }).format(x);
+        const hm = d.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tashkent' });
+        const day = p(d); const diff = Math.round((Date.parse(day) - Date.parse(p(new Date()))) / 864e5);
+        return `${diff === 0 ? 'bugun' : diff === 1 ? 'ertaga' : diff === -1 ? 'kecha' : dateLong(v)} ${hm}`;
+    }
+    // Eslatma oynasi — Jamoa'dagi (leadflow.js reminderSheet) bilan bir xil: tez tanlash, kun, vaqt, izoh
+    function reminderDialog(it, onSave) {
+        const at = (h, add = 0) => { const d = new Date(); d.setDate(d.getDate() + add); d.setHours(h, 0, 0, 0); return d; };
+        const quick = [['1 soatdan keyin', () => new Date(Date.now() + 3600e3)], ['Bugun 18:00', () => at(18)], ['Ertaga 10:00', () => at(10, 1)], ['Dushanba 10:00', () => at(10, ((8 - new Date().getDay()) % 7) || 7)]]
+            .filter(([, f]) => f() > new Date());
+        const loc = d => { const z = new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString(); return [z.slice(0, 10), z.slice(11, 16)]; };
+        const [d0, t0] = loc(at(10, 1));
+        const INP = 'height:44px;width:100%;box-sizing:border-box;border-radius:12px;border:1px solid rgba(22,35,59,.16);background:#fff;padding:0 12px;font:600 14px inherit;font-family:inherit;color:#16233B';
+        const bg = document.createElement('div');
+        bg.style.cssText = 'position:fixed;inset:0;z-index:1300;background:rgba(22,35,59,.36);display:flex;align-items:center;justify-content:center;padding:16px';
+        bg.innerHTML = `<form role="dialog" aria-modal="true" aria-label="Eslatma qo'yish" style="width:440px;max-width:100%;box-sizing:border-box;background:#fff;border-radius:24px;padding:22px;display:grid;gap:14px;color:#16233B;box-shadow:0 24px 60px rgba(22,35,59,.3)">
+            <div><b style="font-size:19px">Eslatma qo'yish</b><div style="font-size:13.5px;color:#4A5873;margin-top:3px">${esc([it.name, fmtPhone(it.phone)].filter(Boolean).join(' · '))}</div></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">${quick.map(([q], i) => `<button type="button" data-q="${i}" style="height:36px;padding:0 13px;border-radius:11px;border:1px solid #C7D3EA;background:#F6F9FE;color:#16233B;font-weight:600;font-size:13px;font-family:inherit;cursor:pointer">${q}</button>`).join('')}</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label style="display:grid;gap:5px;font-size:12.5px;font-weight:600;color:#4A5873">Kun<input type="date" data-rd value="${d0}" style="${INP}"></label><label style="display:grid;gap:5px;font-size:12.5px;font-weight:600;color:#4A5873">Vaqt<input type="time" data-rt value="${t0}" style="${INP}"></label></div>
+            <label style="display:grid;gap:5px;font-size:12.5px;font-weight:600;color:#4A5873">Izoh (ixtiyoriy)<input data-rn maxlength="300" placeholder="Masalan: darsga kelishini aniqlash" style="${INP}"></label>
+            <div style="font-size:12.5px;color:#4A5873;line-height:1.45">Vaqti kelganda lidning menejeriga botdan xabar keladi. Yangi eslatma oldingisini almashtiradi.</div>
+            <div data-e role="alert" style="color:#B42318;font-size:13px;font-weight:600"></div>
+            <div style="display:flex;gap:8px"><button type="button" data-c style="flex:1;height:46px;border-radius:13px;border:1px solid #C7D3EA;background:#fff;color:#16233B;font-weight:700;font-size:14px;font-family:inherit;cursor:pointer">Bekor qilish</button><button type="submit" data-ok style="flex:1.5;height:46px;border-radius:13px;border:0;background:#27519F;color:#fff;font-weight:700;font-size:14px;font-family:inherit;cursor:pointer">Eslatmani saqlash</button></div></form>`;
+        const q = s => bg.querySelector(s);
+        const close = () => { bg.remove(); document.removeEventListener('keydown', key, true); };
+        const key = e => { if (e.key === 'Escape') { e.stopImmediatePropagation(); close(); } };
+        const mark = i => bg.querySelectorAll('[data-q]').forEach(b => { const on = b.dataset.q === String(i); b.style.background = on ? '#16233B' : '#F6F9FE'; b.style.color = on ? '#fff' : '#16233B'; });
+        mark(quick.findIndex(x => x[0] === 'Ertaga 10:00'));
+        bg.querySelectorAll('[data-q]').forEach(b => { b.onclick = () => { const [d, t] = loc(quick[Number(b.dataset.q)][1]()); q('[data-rd]').value = d; q('[data-rt]').value = t; mark(b.dataset.q); }; });
+        q('[data-rd]').oninput = q('[data-rt]').oninput = () => mark(-1);
+        q('[data-c]').onclick = close; bg.onmousedown = e => { if (e.target === bg) close(); };
+        q('form').onsubmit = async e => {
+            e.preventDefault();
+            const when = new Date(`${q('[data-rd]').value}T${q('[data-rt]').value}`);
+            if (isNaN(when)) { q('[data-e]').textContent = 'Kun va vaqtni tanlang'; return; }
+            if (when <= new Date()) { q('[data-e]').textContent = "Bu vaqt o'tib ketgan — keyinroq vaqt tanlang"; return; }
+            q('[data-ok]').disabled = true; q('[data-e]').textContent = '';
+            try { await onSave(when, q('[data-rn]').value.trim()); close(); }
+            catch (err) { q('[data-e]').textContent = err.message || 'Saqlanmadi'; q('[data-ok]').disabled = false; }
+        };
+        document.addEventListener('keydown', key, true);
+        document.body.appendChild(bg);
+    }
     function nextStep(lead) {
         const now = Date.now();
         const r = (lead?.comments || []).filter(c => c?.type === 'follow-up-reminder' && c.reminderAt && Date.parse(c.reminderAt) >= now - 36e5)
@@ -602,6 +650,10 @@
             const time = c.createdAt ? new Date(c.createdAt).toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tashkent' }) : '';
             const who = String(c.author || '').split(' ')[0];
             const manual = t === 'manual' || t === 'comment';
+            if (t === 'follow-up-reminder' && c.reminderAt) {
+                const past = Date.parse(c.reminderAt) < Date.now(); const note = text.split('\n').slice(1).join(' ').trim();
+                return `${sep}<div style="border-radius:13px;padding:9px 12px;background:${past ? 'rgba(22,35,59,.05)' : '#FEF3C7'};color:${past ? '#4A5873' : '#7C4A03'};font-size:13px;line-height:1.4"><b>🔔 Eslatma: ${esc(remWhen(c.reminderAt))}</b>${note ? `<div>${esc(note)}</div>` : ''}<div style="font-size:11px;opacity:.75;margin-top:2px">${esc([who, time].filter(Boolean).join(' · '))}</div></div>`;
+            }
             if (manual) return `${sep}<div class="v2-tl-msg"><div class="b">${esc(text || '—')}</div><div class="m">${esc([who, time].filter(Boolean).join(' · '))}</div></div>`;
             // Tizim yozuvlari (bosqich, anketa, test, qo'ng'iroq) — ixcham, kulrang; ko'p qatorli bo'lsa ochiladi
             const lines = text.split('\n').filter(Boolean);
@@ -669,7 +721,7 @@
         const meta = [phone, fullManagerName(it.managerId), dateLong(it.createdAt)].filter(x => x && x !== '—');
         const next = lead ? nextStep(lead) : '';
         return `<div class="v2-dr-head"><span class="v2-dr-av">${esc(ini)}</span><div style="flex: 1; min-width: 0"><h2 class="h">${esc(it.name || 'Lid')}</h2><div class="sub">${esc(sub || courseLabel(it.language))}</div></div>
-  ${tel ? iconBtn(`href="tel:+${tel}"`, 'phone', "Qo'ng'iroq", true) + iconBtn(`href="https://t.me/+${tel}" target="_blank" rel="noopener"`, 'tg', 'Telegram') : ''}${iconBtn('data-dsms', 'sms', 'SMS')}
+  ${tel ? iconBtn(`href="tel:+${tel}"`, 'phone', "Qo'ng'iroq", true) + iconBtn(`href="https://t.me/+${tel}" target="_blank" rel="noopener"`, 'tg', 'Telegram') : ''}${iconBtn('data-dsms', 'sms', 'SMS')}${canStage() && lead && !converted ? iconBtn('data-drem', 'bell', "Eslatma qo'yish") : ''}
   <button type="button" data-dclose class="v2-dr-ib" aria-label="Yopish" title="Yopish">${ico('x', 17)}</button></div>
 <div class="v2-dr-boxes">${[['Telefon', phone || '—'], ['Menejer', fullManagerName(it.managerId)], ['Tashrif', lead?.pmtTest?.testDate ? [dateLong(lead.pmtTest.testDate), lead.pmtTest.testTime].filter(Boolean).join(' · ') : '—']].map(([l, x]) => `<div><span>${esc(l)}</span><b>${esc(x)}</b></div>`).join('')}</div>
 ${canStage() && lead && !lead.enroll?.studentId && !lead.activeStudentId ? `<div class="v2-dr-stage" style="margin-bottom:6px"><select data-dlang aria-label="Yo'nalish">${[['english', 'Ingliz tili'], ['german', 'Nemis tili'], ['korean', 'Koreys tili'], ['pmt', 'PMT']].map(([k, t]) => `<option value="${k}" ${k === it.language ? 'selected' : ''}>Yo'nalish: ${t}</option>`).join('')}</select></div>` : ''}${canStage() ? `<div class="v2-dr-stage"><select data-dstatus aria-label="Bosqich">${ST.pickFlow(it.language).map(sid => `<option value="${sid}" ${sid === colOf(it) ? 'selected' : ''}>${esc(ST.pickLabel(sid))}</option>`).join('')}${!ST.pickFlow(it.language).includes(colOf(it)) ? `<option value="" selected disabled>Boshqa: ${esc(it.status || '—')}</option>` : ''}</select>${next && next !== '—' ? `<span class="nx" title="Keyingi qadam">→ ${esc(next)}</span>` : ''}</div>` : `<div class="v2-dr-stage"><b>${esc(ST.STATUS_LABELS[it.status] || it.status || '—')}</b></div>`}
@@ -702,6 +754,19 @@ ${window.MavrEnroll && lead ? window.MavrEnroll.block(lead) : ''}<div class="v2-
             if (t.matches('[data-dclose]')) return closeDrawer();
             if (t.matches('[data-dtab]')) { DTAB = t.dataset.dtab; return paintDrawer(); }
             if (t.matches('[data-dcancel]')) { closeDrawer(); return moveToStatus(id, 'muvaffaqiyatsiz-sotuv'); }
+            if (t.matches('[data-drem]')) return reminderDialog(it, async (when, note) => {
+                if (typeof window.whenLeadsReady === 'function') await window.whenLeadsReady();
+                const author = window.getCurrentUser?.()?.name || 'Admin';
+                const text = `Bog'lanish uchun eslatma: ${remWhen(when)}${note ? '\n' + note : ''}`;
+                const saved = window.updateLeadInStorage?.(it.language, it.id, l => ({ ...l, comments: [...(l.comments || []), { ...window.createLeadComment({ text, author, type: 'follow-up-reminder' }), reminderAt: when.toISOString() }] }));
+                if (!saved) throw new Error('Lid topilmadi');
+                await window.waitForLeadPersistence?.(it.id);
+                lead = window.getLeadById?.(it.language, it.id) || lead;
+                if (lead?.updatedAt) it.updatedAt = lead.updatedAt;
+                it.reminderAt = when.toISOString();
+                if (el.isConnected) paintDrawer();
+                window.showMiniToast?.(`Eslatma qo'yildi: ${remWhen(when)}`);
+            });
             if (t.matches('[data-dsms]')) {
                 if (typeof window.openLeadSmsTemplateModal === 'function' && window.getLeadById?.(it.language, it.id)) { closeDrawer(); return window.openLeadSmsTemplateModal(it.language, it.id); }
                 const d = String(it.phone || '').replace(/\D/g, ''); if (d) location.href = `sms:+${d.length === 9 ? '998' + d : d}`; return;
