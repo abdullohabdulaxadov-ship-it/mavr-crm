@@ -339,7 +339,7 @@ export async function outcomeSheet(leadId, came, onDone = () => {}) {
         if (k === 'like') { await note("Darsga keldi — yoqdi, qoladi"); return fin('Saqlandi'); }
         if (k === 'think') { await note("Darsga keldi — o'ylayapti"); await setSt('qaror-jarayonida').catch(() => {}); return fin("«Qarorda · o'ylayapti»ga o'tdi"); }
         if (k === 'pay') { await note("Darsga keldi — to'lovga tayyor"); fin(); return activateSheet({ ...l }); }
-        if (k === 'next') { await note('Darsga kelmadi — keyingi darsga keladi'); return fin('Saqlandi'); }
+        if (k === 'next') { await note(`Darsga kelmadi${window.MavrAttReason?.tail() || ''} — keyingi darsga keladi`); return fin('Saqlandi'); }
         if (k === 'nocall') { await note('Darsga kelmadi — telefonni olmadi'); return fin('Saqlandi'); }
         if (k === 'move') { await note("Darsga kelmadi — boshqa guruhga o'tkaziladi"); fin(); return transferSheet({ ...l }); }
         // Yoqmadi / Qiziqmay qoldi → Muvaffaqiyatsiz sotuv (sabab ro'yxatdan)

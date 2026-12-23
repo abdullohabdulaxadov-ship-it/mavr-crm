@@ -472,6 +472,7 @@ const JOBS = [
     ['student-msgs', ctx => require('./botStudentMsgs').run(ctx)],
     ['live-feed', ctx => require('./botLiveFeed').run(ctx)],
     ['morning-calls', ctx => require('./botMorningCalls').run(ctx)],
+    ['att-report', ctx => require('./botAttReport').run(ctx)],
     ['sales-checklist', ctx => require('./botSalesChecklist').run(ctx)],
 ];
 

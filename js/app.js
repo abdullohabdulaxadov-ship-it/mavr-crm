@@ -41219,7 +41219,7 @@ function openGroupAttMenuV2(el) {
     const row = (k, icon, t, sub) => `<button type="button" data-k="${k}" style="display:flex;align-items:center;gap:12px;width:100%;padding:9px 6px;border:0;border-top:1px solid rgba(22,35,59,.07);background:${cur === k ? 'rgba(53,104,196,.07)' : 'transparent'};border-radius:10px;text-align:left;cursor:pointer;font-family:inherit">${icon}<span style="flex:1"><b style="display:block;font-size:13px;color:#16233B">${t}</b>${sub ? `<span style="font-size:11px;color:#8A97AE">${sub}</span>` : ''}</span>${cur === k ? '<b style="color:#1D3E7D">✓</b>' : ''}</button>`;
     const items = el.dataset.clearOnly ? [] : [
         row('present', ic('#E3F5EA', '#1F9D55', GRP_IC_OK), is26 ? `Keldi · <img src="images/v2/twosix-logo.png" alt="2+6" style="height:9px"> Face ID kutilmoqda` : 'Keldi', is26 ? 'ustoz, sotuv yoki qabulxona belgilaydi' : ''),
-        row('absent', ic('#FCE7E7', '#D64545', GRP_IC_X), 'Kelmadi', 'sabab: kasal, oilaviy, sababsiz'),
+        row('absent', ic('#FCE7E7', '#D64545', GRP_IC_X), 'Kelmadi', cur === 'absent' && mk?.note ? `sabab: ${escapeHtml(mk.note)}` : "sababi so'raladi"),
         ...(canFace ? [row('face', ic('#D6F0E0', '#137A43', GRP_IC_OK2), 'Face ID tasdiqlangan', 'admin, boshqaruvchi yoki ROP')] : []),
     ];
     if (mk) items.push(row('none', ic('#F1F4F9', '#A3AEC2', '', 'border:1px solid #D5DCE8'), 'Belgilanmagan', 'belgini olib tashlash'));
@@ -41237,8 +41237,7 @@ function openGroupAttMenuV2(el) {
     pop.querySelectorAll('[data-k]').forEach(b => b.onclick = async () => {
         const k = b.dataset.k;
         if (k === 'absent') {
-            pop.querySelector('[data-list]').innerHTML = `<div style="padding:2px 6px 8px;font-size:12px;color:#6B7A95">Kelmaganlik sababi</div>${[['excused', 'Kasal'], ['excused', 'Oilaviy'], ['absent', 'Sababsiz']].map(([st, l]) => `<button type="button" data-st="${st}" style="display:flex;align-items:center;gap:12px;width:100%;padding:9px 6px;border:0;border-top:1px solid rgba(22,35,59,.07);background:transparent;text-align:left;cursor:pointer;font-family:inherit">${ic(st === 'absent' ? '#FCE7E7' : '#FFF1CC', st === 'absent' ? '#D64545' : '#B7791F', GRP_IC_X)}<b style="font-size:13px;color:#16233B">${l}</b></button>`).join('')}`;
-            pop.querySelectorAll('[data-st]').forEach(x => x.onclick = () => { close(); setGroupAttendance(sid, date, x.dataset.st); });
+            close(); await setGroupAttendance(sid, date, 'absent'); // sabab — umumiy oynada (js/att-reason.js)
             return;
         }
         close();

@@ -24,7 +24,7 @@ function phoneOf(v) {
 // marks — yangisidan eskisiga. null = qo'ng'iroq kerak emas
 function reasonOf({ marks, isNew }) {
     const came = marks.some(s => s === 'present' || s === 'late');
-    let missed = 0; for (const s of marks) { if (s !== 'absent') break; missed += 1; }
+    let missed = 0; for (const s of marks) { if (s !== 'absent' && s !== 'excused') break; missed += 1; }
     if (!marks.length) return isNew ? { kind: 'new', text: 'birinchi darsi' } : null;
     if (missed >= 2) return { kind: 'missed', text: `${missed} dars ketma-ket kelmadi` };
     if (!came && missed === 1) return { kind: 'new', text: 'birinchi darsiga kelmadi' };
@@ -37,7 +37,8 @@ async function collect(date) {
         SELECT m.student_id, m.group_id, m.start_date::text AS start_date, (m.data->>'temporary') = 'true' AS temporary, s.name,
                COALESCE(NULLIF(l.phone, ''), s.phone) AS phone, l.status AS lead_status, g.data AS g,
                COALESCE(NULLIF(l.manager_id, ''), NULLIF(s.extra_data->>'managerId', ''), '') AS manager_id,
-               ARRAY(SELECT a.status FROM study_attendance a WHERE a.student_id = m.student_id AND a.date < $1::date ORDER BY a.date DESC LIMIT 60) AS marks
+               ARRAY(SELECT a.status FROM study_attendance a WHERE a.student_id = m.student_id AND a.date < $1::date ORDER BY a.date DESC LIMIT 60) AS marks,
+               EXISTS (SELECT 1 FROM study_attendance x WHERE x.group_id = g.id) AS held
           FROM study_group_members m
           JOIN students s ON s.id = m.student_id
           JOIN study_groups g ON g.id = m.group_id AND g.deleted_at IS NULL AND COALESCE((g.data->>'archived')::boolean, false) = false
@@ -48,6 +49,7 @@ async function collect(date) {
     for (const r of rows) {
         const g = { ...(r.g || {}), id: r.group_id };
         if (CLOSED.has(r.lead_status) || !g.timeStart || !(Array.isArray(g.weekdays) && g.weekdays.length) || !sg.isLessonDate(g, date)) continue;
+        if (g.opening && !g.startDate && r.held === false) continue; // ochilish sanasi yo'q, dars bo'lmagan — hali boshlanmagan
         const why = reasonOf({ marks: r.marks || [], isNew: Boolean(r.temporary || g.opening || (r.start_date && r.start_date >= newFrom)) });
         const k = `${r.student_id}:${r.group_id}`;
         if (!why || seen.has(k)) continue; seen.add(k);

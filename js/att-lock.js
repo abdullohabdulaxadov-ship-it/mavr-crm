@@ -29,7 +29,7 @@
         if (view.step === 'absent') return `${head}<div style="font-size:12px;font-weight:700;letter-spacing:.05em;color:#6B7A95">KELMADI — NIMA BO'LDI?</div>
             ${B('next', '📅 Keyingi darsga keladi')}${B('move', "↪ Boshqa vaqtga keladi — guruhini o'zgartirish")}${B('drop', "✕ O'qimaydigan bo'ldi", "lid «Muvaffaqiyatsiz sotuv»ga o'tadi")}${B('back', '← Orqaga', '', 'rgba(22,35,59,.06)')}`;
         if (view.step === 'drop') return `${head}<div style="font-size:14px;line-height:1.5;color:#33415C">O'quvchi guruhdan chiqadi, lid <b>«Muvaffaqiyatsiz sotuv»</b>ga o'tadi. Sababini tanlang:</div>
-            <div style="display:flex;flex-wrap:wrap;gap:6px">${REASONS.map(r => `<button type="button" data-r="${esc(r)}" style="padding:9px 12px;border-radius:11px;border:1px solid rgba(22,35,59,.14);background:${view.reason === r ? '#16233B' : '#fff'};color:${view.reason === r ? '#fff' : '#16233B'};font:600 13px inherit;cursor:pointer">${esc(r)}</button>`).join('')}</div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px">${REASONS.map(r => `<button type="button" data-r="${esc(r)}" style="padding:9px 12px;border-radius:11px;border:1px solid rgba(22,35,59,.14);background:${view.reason === r ? '#16233B' : '#fff'};color:${view.reason === r ? '#fff' : '#16233B'};font:600 13px inherit;cursor:pointer">${esc(r)}</button>`).join('')}<button type="button" data-ro style="padding:9px 12px;border-radius:11px;border:1px solid rgba(22,35,59,.14);background:${/^Boshqa:/.test(view.reason || '') ? '#16233B' : '#fff'};color:${/^Boshqa:/.test(view.reason || '') ? '#fff' : '#16233B'};font:600 13px inherit;cursor:pointer">✍️ ${/^Boshqa:/.test(view.reason || '') ? esc(view.reason) : 'Boshqa (yozish)'}</button></div>
             <div style="display:flex;gap:8px">${B('back', '← Orqaga', '', 'rgba(22,35,59,.06)')}${B('dropok', 'Ha, roziman', '', '#B91C1C', '#fff')}</div>`;
         if (view.step === 'move') {
             const gs = view.groups || [];
@@ -54,7 +54,7 @@
         bind();
     }
     const busy = async fn => { try { el?.querySelectorAll('button').forEach(b => { b.disabled = true; }); await fn(); view = { step: 'main' }; await tick(); } catch (e) { alert(e.message || 'Saqlanmadi'); render(); } };
-    const put = (it, status) => call(`/api/groups/${encodeURIComponent(it.groupId)}/attendance`, 'PUT', { studentId: it.studentId, date: it.date, status });
+    const put = (it, status, note) => call(`/api/groups/${encodeURIComponent(it.groupId)}/attendance`, 'PUT', { studentId: it.studentId, date: it.date, status, ...(note ? { note } : {}) });
     async function openMove(it) {
         const t = new Date(Date.now() + 5 * 3600e3 + 864e5).toISOString().slice(0, 10);
         view = { step: 'move', loading: true, sd: t, gid: '' }; render();
@@ -70,6 +70,7 @@
     function bind() {
         const it = items[0]; if (!el || !it) return;
         el.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { view.reason = b.dataset.r; render(); });
+        const ro = el.querySelector('[data-ro]'); if (ro) ro.onclick = async () => { const v = await window.MavrAttReason?.other(); if (v) { view.reason = v; render(); } };
         el.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { view.gid = b.dataset.g; render(); });
         const sd = el.querySelector('[data-sd]'); if (sd) sd.onchange = () => { view.sd = sd.value; };
         el.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
@@ -80,12 +81,12 @@
             if (a === 'move') return openMove(it);
             if (a === 'present') return busy(() => put(it, 'present'));
             if (a === 'late' || a === 'unknown') return busy(() => call('/api/locks/attendance-snooze', 'POST', { studentId: it.studentId, groupId: it.groupId, reason: a }));
-            if (a === 'next') return busy(async () => { await put(it, 'absent'); if (it.leadId) await call('/api/students/enroll/note', 'POST', { leadId: it.leadId, text: `${dm(it.date)} darsiga kelmadi — keyingi darsga keladi` }).catch(() => {}); });
-            if (a === 'dropok') { if (!view.reason) return alert('Avval sababni tanlang'); const r = view.reason; return busy(async () => { await put(it, 'absent'); await call('/api/students/enroll/drop', 'POST', { leadId: it.leadId, date: it.date, reason: r }); }); }
+            if (a === 'next') return busy(async () => { await put(it, 'absent'); if (it.leadId) await call('/api/students/enroll/note', 'POST', { leadId: it.leadId, text: `${dm(it.date)} darsiga kelmadi${window.MavrAttReason?.tail() || ''} — keyingi darsga keladi` }).catch(() => {}); });
+            if (a === 'dropok') { if (!view.reason) return alert('Avval sababni tanlang'); const r = view.reason; return busy(async () => { await put(it, 'absent', `O'qimaydigan bo'ldi: ${r}`); await call('/api/students/enroll/drop', 'POST', { leadId: it.leadId, date: it.date, reason: r }); }); }
             if (a === 'moveok') {
                 if (!view.gid) return alert('Guruhni tanlang');
                 const gid = view.gid, d = view.sd;
-                return busy(async () => { await put(it, 'absent').catch(() => {}); await call('/api/students/enroll/transfer', 'POST', { leadId: it.leadId, toGroupId: gid, date: d }); });
+                return busy(async () => { await put(it, 'absent', "Boshqa guruhga o'tkazildi").catch(() => {}); await call('/api/students/enroll/transfer', 'POST', { leadId: it.leadId, toGroupId: gid, date: d }); });
             }
         });
     }

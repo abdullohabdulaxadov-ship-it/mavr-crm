@@ -32,7 +32,8 @@ export class ApiError extends Error { constructor(msg, status, data) { super(msg
 export const apiMut = { n: 0 };
 export function api(path, opts = {}) {
   // Narx so'rash (js/price-ask.js): o'quvchi kiritish va narxsiz o'quvchidan to'lov
-  return window.MavrPrice ? window.MavrPrice.wrap(o => apiRaw(path, o), path, opts) : apiRaw(path, opts);
+  const go1 = o => (window.MavrPrice ? window.MavrPrice.wrap(x => apiRaw(path, x), path, o) : apiRaw(path, o));
+  return window.MavrAttReason ? window.MavrAttReason.wrap(go1, path, opts || {}) : go1(opts);
 }
 async function apiRaw(path, { method = 'GET', body, timeout = 20000, raw = false, headers: extra = {} } = {}) {
   if (method !== 'GET') apiMut.n++;

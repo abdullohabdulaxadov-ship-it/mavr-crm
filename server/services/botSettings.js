@@ -56,6 +56,8 @@ const DEFAULT_BOT_SETTINGS = {
         salesChecklist: true,
         // botMorningCalls.js: 09:00 — bugun darsi bor, kelmayotgan/yangi o'quvchilarga qo'ng'iroq ro'yxati — YOQIQ
         morningCalls: true,
+        // botAttReport.js: ochilayotgan guruh darsi tugagach — kelmaganlar va sabablari «Sotuv bo'limi» guruhiga — YOQIQ
+        attendanceReport: true,
     },
     updatedAt: '',
     updatedBy: '',
