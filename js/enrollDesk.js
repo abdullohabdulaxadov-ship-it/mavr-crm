@@ -230,13 +230,14 @@
         });
     }
     // To'lov — o'quvchi profilidagi kassa oynasi; to'lov tushgach o'quvchi o'zi faol bo'ladi
-    function pay(l) {
+    function pay(l, onDone) {
         const en = l.enroll || {};
         if (!en.studentId) return toast('Avval «Darsga yozildi» orqali guruhga yozing');
+        if (window.V2Stu?.payFor) return window.V2Stu.payFor(en.studentId, onDone); // sotuvchi ham: lid kartasi ustida ochiladi
         if (window.V2Stu?.openStudent) { window.V2Stu.payNext = en.studentId; return window.V2Stu.openStudent(en.studentId); }
         toast("O'quvchi profilidan to'lov qabul qiling");
     }
-    function activate(l) { return pay(l); }
+    function activate(l, onDone) { return pay(l, onDone); }
     function dropModal(l, onDone) {
         let rsn = '';
         modal(460, () => `${head('Bekor qildi', `${l.name || ''} · ${l.enroll?.groupName || ''}`)}<div style="font-size:14px;line-height:1.5;color:#33415C">O'quvchi guruhdan chiqadi, lid «Muvaffaqiyatsiz»ga o'tadi. Sababni tanlang:</div>
@@ -271,7 +272,7 @@
     function mount(el, l, onDone) {
         const en = l?.enroll; if (!en?.studentId) return;
         el.querySelectorAll('[data-enstep]').forEach(b => b.addEventListener('click', () => step(l, b.dataset.enstep, onDone)));
-        el.querySelector('[data-enpay]')?.addEventListener('click', () => pay(l));
+        el.querySelector('[data-enpay]')?.addEventListener('click', () => pay(l, onDone));
         el.querySelector('[data-endrop]')?.addEventListener('click', () => dropModal(l, onDone));
         el.querySelector('[data-enback]')?.addEventListener('click', () => back(l, onDone));
         el.querySelector('[data-entr]')?.addEventListener('click', () => askCame(l, onDone));
