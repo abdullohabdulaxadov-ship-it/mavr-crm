@@ -31803,10 +31803,19 @@ function openAddLeadModal() {
         addLeadPmtBlock.hidden = !leadHasSchoolInfo(nextLang);
         if (addLeadPmtBlock.hidden) return;
         const kept = collectPmtInfoFields(addLeadModalBody);
-        addLeadPmtBlock.querySelector('[data-school-info-title]').textContent = getSchoolInfoTitle(nextLang);
         addLeadPmtBlock.querySelector('[data-school-info-fields]').innerHTML = renderPmtInfoFields(kept, { lang: nextLang });
         wirePmtInfoFields(addLeadModalBody);
+        syncSchoolOptional();
     });
+    // 2026-12-23 (Abdulloh): «Target (reklama)» lidida maktab savollari ixtiyoriy — yulduzcha yo'q, saqlashni to'smaydi
+    const schoolOptional = () => document.getElementById('mLeadType').value === 'target';
+    const syncSchoolOptional = () => {
+        const opt = schoolOptional();
+        addLeadPmtBlock.classList.toggle('school-optional', opt);
+        addLeadPmtBlock.querySelector('[data-school-info-title]').textContent = getSchoolInfoTitle(addLeadLangSelect.value) + (opt ? ' (ixtiyoriy)' : '');
+        clearLeadModalValidation(addLeadModalBody);
+    };
+    document.getElementById('mLeadType').addEventListener('change', syncSchoolOptional);
 
     document.getElementById('saveLead').onclick = () => {
         const name = document.getElementById('mLeadName').value.trim();
@@ -31816,12 +31825,13 @@ function openAddLeadModal() {
         // yerda Sinf nomi / Sinf tili uchun "Ma'lum emas" ruxsat etiladi.
         let pmtInfo = null;
         if (leadHasSchoolInfo(lang)) {
-            const pmtResult = validatePmtInfo(collectPmtInfoFields(addLeadModalBody), { strict: false, lang });
-            if (!pmtResult.ok) {
+            const rawInfo = collectPmtInfoFields(addLeadModalBody);
+            const pmtResult = validatePmtInfo(rawInfo, { strict: false, lang });
+            if (pmtResult.ok) pmtInfo = pmtResult.info;
+            else if (!schoolOptional()) {
                 showPmtInfoValidation(addLeadModalBody, pmtResult);
                 return;
-            }
-            pmtInfo = pmtResult.info;
+            } else if (rawInfo.region) pmtInfo = rawInfo; // target: qisman to'ldirilgani ham saqlanadi
         }
         const leadType = document.getElementById('mLeadType').value;
         const sourceLabel = leadType === 'target' ? 'Target (reklama)'
