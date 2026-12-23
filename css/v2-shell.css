@@ -512,3 +512,6 @@ body.v2-lite .g, body.v2-lite .glass { background-color: rgba(255,255,255,.96) !
 #v2LeadDrawer { overflow-y: auto !important; scrollbar-width: thin; }
 #v2LeadDrawer > * { flex-shrink: 0; }
 #v2LeadDrawer .v2-dr-tl { flex: 1 0 220px; height: 220px; min-height: 220px; }
+
+/* Target lid: maktab savollari ixtiyoriy — yulduzcha ko'rsatilmaydi */
+.school-optional .form-group > label > span { display: none; }
