@@ -183,11 +183,11 @@ function linksText(list) {
 const HIDE_NOTE = "🔒 Guruhda ismingiz ko'rinmaydi: bot sizni anonim qiladi, yozsangiz guruh nomidan chiqadi.";
 function dmText(u, list, hidden = false) {
     return [`👥 <b>${list.length > 1 ? 'Guruhlarga' : 'Guruhga'} a'zo bo'ling</b>`, u.role === 'sales' ? "Bu yerda sizning o'quvchilaringiz bor. Guruh nomini bosib qo'shiling:" : "Guruh nomini bosib qo'shiling:", '',
-        linksText(list), '', "⚠️ A'zo bo'lmaguningizcha CRM ochilmaydi.", ...(hidden ? [HIDE_NOTE] : [])].join('\n');
+        linksText(list), '', list.length > 3 ? "⚠️ Hammasiga birdan qo'shilmang, Telegram to'xtatib qo'yadi. CRM ularni 3 tadan so'raydi." : "⚠️ CRM ochilishi uchun a'zo bo'lish shart.", ...(hidden ? [HIDE_NOTE] : [])].join('\n');
 }
 function boardText(list, hidden = false) {
     return ["👥 <b>Yangi o'quv guruhlari — a'zo bo'ling</b>", "Boshqaruv, sotuv bo'limi rahbarlari va qabulxona hammasiga qo'shilishi shart. Guruh nomini bosing:", '', linksText(list), '',
-        "Sotuv menejerlari o'quvchisi bor guruhlarga qo'shiladi, ularga havola shaxsiy boradi.", "⚠️ A'zo bo'lmaganlarda CRM ochilmaydi.", ...(hidden ? [HIDE_NOTE] : [])].join('\n');
+        "Sotuv menejerlari o'quvchisi bor guruhlarga qo'shiladi, ularga havola shaxsiy boradi.", "⚠️ CRM bularni 3 tadan bo'lib so'raydi, a'zo bo'lmaguncha ochilmaydi.", ...(hidden ? [HIDE_NOTE] : [])].join('\n');
 }
 async function run(ctx) {
     if (ctx.settings.notify.staffGroups !== true) return 0;
