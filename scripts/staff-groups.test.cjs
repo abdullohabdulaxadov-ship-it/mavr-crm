@@ -11,7 +11,7 @@ mock('../server/db', { pool: { query: async (sql, p) => {
     if (/SELECT b\.\* FROM bot_users/.test(sql)) return { rows: users.filter(u => p[0].includes(u.role)) };
     return { rows: [] };
 } } });
-mock('../server/services/telegramApi', { escapeHtml: s => String(s), deleteMessage: async (c, m) => { calls.push(['del', c, m]); }, sendMessage: async (c, t) => { sent.push([String(c), t]); },
+mock('../server/services/telegramApi', { getMe: async () => ({ id: 99 }), escapeHtml: s => String(s), deleteMessage: async (c, m) => { calls.push(['del', c, m]); }, sendMessage: async (c, t) => { sent.push([String(c), t]); },
     call: async (m, p) => { calls.push([m, p]); if (m === 'createChatInviteLink') return { invite_link: 'https://t.me/+x' + p.chat_id.slice(-1) }; if (m === 'getChatMember') return { status: member[p.chat_id + ':' + p.user_id] || 'left' }; return true; } });
 mock('../server/services/botIdentity', { getBotUser: async id => users.find(u => u.telegram_id === id), rememberSent: async (k, d) => !!log.add(`${k}|${d}`), forgetSent: async () => {}, wasSent: async () => false });
 mock('../server/services/botRequiredChats', { serviceChatIds: async () => new Set(), canonChatId: String, chatTitleMatchesGroup: () => true, botChatStatus: async () => ({ admin: true, canInvite: true }), resolvedChats: async () => [{ key: 'boshqaruv', chatId: '-9' }] });

@@ -29,6 +29,7 @@ async function load() {
     const { rows: bg } = await pool.query('SELECT chat_id::text AS id, title FROM bot_groups WHERE active = TRUE');
     const titles = new Map(bg.map(b => [b.id, b.title]));
     const out = (await Promise.all(rows.map(async r => {
+        if (r.data?.salesLang === 'pmt' || /^\s*PMT/i.test(r.data?.name || '')) return null; // PMT — hozircha tegilmaydi (Abdulloh, 2026-12-23)
         const chatId = rc().canonChatId(r.data?.telegramChatId);
         if (!chatId || service.has(chatId) || !titles.has(chatId) || !rc().chatTitleMatchesGroup(titles.get(chatId), r.data?.name)) return null;
         const st = await rc().botChatStatus(chatId);
