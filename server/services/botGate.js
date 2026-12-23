@@ -80,7 +80,7 @@ function summarize(rows) {
 // Ilova ro'yxati uchun: kanal/guruh turi va kimlar uchunligi (botRequiredChats.CHATS dan)
 const CHANNEL_KEYS = new Set(['school', 'students', 'updates']);
 const AUD_NAMES = { student: "o'quvchilar", staff: 'hamma xodim', admin: 'rahbariyat', rop: 'ROP', hr: 'HR', marketing: 'marketing',
-    sales: 'sotuv', teacher: 'ustozlar', assistant: 'yordamchilar', reception: 'qabulxona' };
+    sales: 'sotuv', teacher: 'ustozlar', assistant: 'yordamchilar', 'assistant-english': 'ingliz yordamchilari', 'assistant-german': 'nemis yordamchilari', 'assistant-korean': 'koreys yordamchilari', reception: 'qabulxona' };
 function describeChats(list) {
     let all = [];
     try { all = require('./botRequiredChats').CHATS || []; } catch { /* */ }

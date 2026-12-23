@@ -9,7 +9,8 @@
 //   • rahbariyat qo'shimcha: Sotuv bo'limi, Exchange, Yordamchi ustozlar
 //   • sotuv menejeri:      Sotuv bo'limi, Exchange
 //   • ustoz:               Ustozlar, Exchange
-//   • yordamchi ustoz:     Yordamchi ustozlar, Ustozlar, Exchange
+//   • yordamchi ustoz:     o'z tilining «Yordamchi ustozlar» guruhi, Ustozlar, Exchange
+//   • 3 ta «Yordamchi ustozlar» guruhi (ingliz, nemis, koreys): rahbariyat, ROP va sotuv menejerlari — hammasi
 //   • o'quvchi qo'shimcha (Abdulloh, 2026-12-06): o'zining HAR BIR faol guruhining Telegram guruhi —
 //     guruhga CRM'da «Telegram guruh (bot)» bog'langan bo'lsa (study_groups.data.telegramChatId).
 //     Bog'lanmagan guruh vaqtincha talab qilinmaydi.
@@ -29,7 +30,10 @@ const CHATS = [
     { key: 'exchange', title: 'Exchange', invite: 'https://t.me/+BwpZTWcpmUk1NDMy', match: ['exchange'], audience: ['admin', 'rop', 'sales', 'teacher', 'assistant'] },
     { key: 'ustozlar', title: 'Ustozlar', invite: 'https://t.me/+StBTwB32mRY5NGY1', match: ['ustozlar', 'teachers'], audience: ['rop', 'teacher', 'assistant'] },
     { key: 'qabulxona', title: 'Qabulxona', invite: 'https://t.me/+ev29eKsrHoUyNmE1', match: ['qabulxona'], audience: ['admin', 'reception'] },
-    { key: 'yordamchilar', title: 'Yordamchi ustozlar', invite: 'https://t.me/+S1cJXAMeyZpmMDBi', match: ['yordamchi ustozlar', 'yordamchi', 'assistant'], audience: ['admin', 'rop', 'assistant'] },
+// Yordamchi ustozlar — til bo'yicha 3 guruh (Abdulloh, 2026-12-23): rahbariyat, ROP, sotuv menejerlari va o'sha tilning yordamchi ustozi
+    { key: 'yordamchilar', title: 'Yordamchi ustozlar | Ingliz', invite: 'https://t.me/+S1cJXAMeyZpmMDBi', match: ['yordamchi ustozlar', 'yordamchi', 'assistant'], audience: ['admin', 'rop', 'sales', 'assistant-english'] },
+    { key: 'yordamchi_nemis', title: 'Yordamchi ustozlar | Nemis', invite: 'https://t.me/+djTy4lKd9txkMGE1', match: ['yordamchi ustozlar | nemis'], audience: ['admin', 'rop', 'sales', 'assistant-german'] },
+    { key: 'yordamchi_koreys', title: 'Yordamchi ustozlar | Koreys', invite: 'https://t.me/+QjQzVeEL5uJjNDU1', match: ['yordamchi ustozlar | koreys'], audience: ['admin', 'rop', 'sales', 'assistant-korean'] },
 ];
 
 const OK_TTL = 3 * 60 * 1000; // chat_member yangilanishi kelsa darhol tozalanadi
@@ -44,6 +48,7 @@ function audiencesOf(p) {
     if (role === 'student' || p.kind === 'student') return new Set(['student']);
     const set = new Set(['staff']);
     if (['admin', 'rop', 'sales', 'teacher', 'assistant', 'reception'].includes(role)) set.add(role);
+    if (role === 'assistant') (Array.isArray(p.langs) && p.langs.length ? p.langs : ['english']).forEach(l => set.add(`assistant-${l}`));
     if (hrRole === 'hr' || hrRole.startsWith('hr-') || userRole === 'hr') set.add('hr');
     if (['marketolog', 'targetolog', 'marketing'].includes(hrRole) || ['targetolog', 'marketing', 'marketolog'].includes(userRole)) set.add('marketing');
     return set;
@@ -75,7 +80,7 @@ async function resolvedChats(force = false) {
     const { rows: groups } = await pool.query('SELECT chat_id, title FROM bot_groups WHERE active = TRUE').catch(() => ({ rows: [] }));
     const used = new Set(Object.values(map).map(String));
     // Aniqroq nomlilar birinchi: "Assistant Teachers Group" Ustozlar emas, Yordamchi ustozlar
-    const PRIORITY = ['yordamchilar', 'qabulxona', 'students', 'school', 'updates', 'family', 'boshqaruv', 'sotuv', 'exchange', 'ustozlar'];
+    const PRIORITY = ['yordamchi_nemis', 'yordamchi_koreys', 'yordamchilar', 'qabulxona', 'students', 'school', 'updates', 'family', 'boshqaruv', 'sotuv', 'exchange', 'ustozlar'];
     const byKey = {};
     for (const c of [...CHATS].sort((a, b) => PRIORITY.indexOf(a.key) - PRIORITY.indexOf(b.key))) {
         let chatId = map[c.key] ? String(map[c.key]) : '';
@@ -345,6 +350,11 @@ async function isMember(chatId, telegramId, force) {
 // → { required:[...], missing:[{key,title,invite}], unknown:[...] }
 async function check(person, telegramId, { force = false } = {}) {
     if (!tg.isConfigured() || !telegramId) return { required: [], missing: [], unknown: [] };
+    if (person?.role === 'assistant' && !person.langs) {
+        const { rows } = await pool.query('SELECT lang, langs FROM hr_employees WHERE id = $1', [String(person.employeeId || person.employee_id || '')]).catch(() => ({ rows: [] }));
+        const langs = String(rows[0]?.langs || rows[0]?.lang || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+        person = { ...person, langs };
+    }
     const chats = requiredFor(person, await resolvedChats());
     if (person?.studentId && audiencesOf(person).has('student')) {
         try { chats.push(...await studentGroupChats(person.studentId)); }
