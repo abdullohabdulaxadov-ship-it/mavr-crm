@@ -119,7 +119,14 @@ async function showTeacher(chatId, telegramId, member = null) {
             const rights = Object.fromEntries([...new Set([...keep, ...TEACHER_RIGHTS])].filter(k => k === 'can_manage_chat' || me?.[k] === true).map(k => [k, true]));
             await tg.call('promoteChatMember', { ...id, ...rights, is_anonymous: false });
         }
-        if (!m.custom_title) await tg.call('setChatAdministratorCustomTitle', { ...id, custom_title: TEACHER_TITLE }).catch(err => console.warn('[staff-groups] yorliq:', chatId, err.message));
+        // Adminlik berilgandan so'ng Telegram uni bir necha soniyada ko'radi — yorliq kutib, qayta urinib qo'yiladi
+        for (let i = 0; !m.custom_title && i < 3; i += 1) {
+            try { await tg.call('setChatAdministratorCustomTitle', { ...id, custom_title: TEACHER_TITLE }); break; }
+            catch (err) {
+                if (i === 2 || !/not an administrator/i.test(err.message)) { console.warn('[staff-groups] yorliq:', chatId, err.message); return save({ ok: false, state: 'yorliqsiz', error: err.message }); }
+                await new Promise(r => setTimeout(r, 2500));
+            }
+        }
         return save({ ok: true, state: 'ustoz-admin', now: !isAdmin || Boolean(m.is_anonymous) });
     } catch (err) { console.warn('[staff-groups] ustoz:', chatId, telegramId, err.message); return save({ ok: false, state: 'xato', error: err.message }); }
 }
