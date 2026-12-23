@@ -3,6 +3,8 @@
 import { route, store, api, esc, toast, sheet, go, back, fmt, dateLabel, iso, monthKey, monthName, loadState } from '../core.js';
 import { tophead, iconbtn, pickRow, backhead, card, seg, wirehead, sect, row, pill, empty, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, bar } from '../ui.js';
 import { groupsList, staffName } from './teach.js';
+// Ishdan bo'shaganlar tanlash ro'yxatida chiqmaydi
+const activeMgrs = () => (store.state.salesManagers || []).filter(m => !(store.state.hrEmployees || []).some(x => x.id === m.id && (x.status === 'inactive' || x.archived)));
 
 const refresh = () => dispatchEvent(new HashChangeEvent('hashchange'));
 const foot = (ok = 'Saqlash') => `<div class="grid2">${btn('Bekor qilish', '', 's', 'data-x')}${btn(ok, 'check', 'p', 'data-ok')}</div>`;
@@ -46,7 +48,7 @@ route('/sales/stats', async ({ q }) => {
   return { html: `${wirehead('Sotuv voronkasi', "Lidlarning bosqichdan bosqichga o'tish tahlili", iconbtn('cal', 'Sana', '', false, 'data-cal'))}
     <div style="display:flex;gap:8px"><a href="#/sales/stats" class="chip on">Voronka</a><a href="#/team" class="chip">Jamoalar</a><a href="#/sales/target" class="chip">Target</a></div>
     <div class="hs" style="flex-shrink:0">${LG.map(([k, l]) => chip(k, l)).join('')}</div>
-    <div style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:${C.muted}">Menejer<button type="button" data-mgp style="display:flex;align-items:center;gap:10px;height:50px;padding:0 14px;border-radius:16px;background:rgba(255,255,255,.85);border:1px solid rgba(22,35,59,.10);font-size:15px;font-weight:500;color:${C.navy};text-align:left"><span style="flex:1">${esc((store.state.salesManagers || []).find(m => m.id === mg)?.name || 'Barcha menejerlar')}</span><span style="color:${C.muted};display:flex">${svg('right', 18)}</span></button></div>
+    <div style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:${C.muted}">Menejer<button type="button" data-mgp style="display:flex;align-items:center;gap:10px;height:50px;padding:0 14px;border-radius:16px;background:rgba(255,255,255,.85);border:1px solid rgba(22,35,59,.10);font-size:15px;font-weight:500;color:${C.navy};text-align:left"><span style="flex:1">${esc(activeMgrs().find(m => m.id === mg)?.name || 'Barcha menejerlar')}</span><span style="color:${C.muted};display:flex">${svg('right', 18)}</span></button></div>
     ${seg([['assigned', 'Biriktirilgan kun'], ['crm', "CRM'ga tushgan kun"]], basis, 'bs')}
     ${f.error ? empty(f.error) : `<div class="card g" style="border-radius:24px;padding:14px;gap:6px"><div style="text-align:center;font-size:12px;font-weight:800;letter-spacing:.4px;color:${C.muted}">${esc(FULL[lang].toUpperCase())} — JAMI ${total} TA · KONVERSIYA ${conv}%</div>
       ${steps.map((st, i) => `<div style="display:flex;align-items:center;gap:10px"><div style="flex:1;display:flex;justify-content:center"><div style="width:${W[i] || 50}%;height:34px;border-radius:8px;background:${BG[i] || C.brand};color:#fff;font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center">${st.count}</div></div><span style="width:120px;font-size:12px;font-weight:600">${esc(st.label)}</span></div>`).join('')}</div>
@@ -54,7 +56,7 @@ route('/sales/stats', async ({ q }) => {
       ${others.length ? `<button type="button" data-more style="padding-top:6px;font-size:12px;color:${C.brand};font-weight:600">+ boshqa sabablar ›</button>` : ''}</div>`}`,
     mount(el) { const nav = p => go('/sales/stats?' + new URLSearchParams({ lang, mg, b: basis, f: from, t: to, ...p }), true);
       el.querySelectorAll('[data-lg]').forEach(b => b.onclick = () => nav({ lang: b.dataset.lg }));
-      el.querySelector('[data-mgp]').onclick = () => sheet(`<h3>Menejer</h3>${[['', 'Barcha menejerlar'], ...(store.state.salesManagers || []).map(m => [m.id, m.name])].map(([k, l]) => `<button type="button" class="opt ${k === mg ? 'on' : ''}" data-mp="${esc(k)}">${esc(l)}</button>`).join('')}`, { onMount: (s2, c) => s2.querySelectorAll('[data-mp]').forEach(x => x.onclick = () => { c(); nav({ mg: x.dataset.mp }); }) });
+      el.querySelector('[data-mgp]').onclick = () => sheet(`<h3>Menejer</h3>${[['', 'Barcha menejerlar'], ...activeMgrs().map(m => [m.id, m.name])].map(([k, l]) => `<button type="button" class="opt ${k === mg ? 'on' : ''}" data-mp="${esc(k)}">${esc(l)}</button>`).join('')}`, { onMount: (s2, c) => s2.querySelectorAll('[data-mp]').forEach(x => x.onclick = () => { c(); nav({ mg: x.dataset.mp }); }) });
       el.querySelector('[data-more]') && (el.querySelector('[data-more]').onclick = () => sheet(`<h3>Boshqa sabablar</h3>${others.map(([k, n]) => dr(k, n)).join('')}`));
       el.querySelector('[data-cal]').onclick = () => sheet(`<h3>Davr</h3><div class="grid2">${field('Boshlanish', `id="f" type="date" value="${from}"`)}${field('Tugash', `id="t" type="date" value="${to}"`)}</div>${btn("Ko'rish", 'check', 'p', 'data-ok')}`, { onMount: (s2, c) => s2.querySelector('[data-ok]').onclick = () => { c(); nav({ f: s2.querySelector('#f').value, t: s2.querySelector('#t').value }); } });
       el.querySelectorAll('[data-bs]').forEach(b => b.onclick = () => nav({ b: b.dataset.bs })); } };
@@ -62,7 +64,7 @@ route('/sales/stats', async ({ q }) => {
 
 // ── J-SalesPlanParams: individual reja ─────────────────────────────────────
 export function planParams(mgId = '') {
-  const ms = store.state.salesManagers || []; const plans = store.state.individualSalesPlans || {};
+  const ms = activeMgrs(); const plans = store.state.individualSalesPlans || {};
   open(`<h3>Individual reja</h3>${select('Menejer', ms.map(m => [m.id, m.name]), mgId || ms[0]?.id || '', 'id="mg"')}${select('Oy', months(), monthKey(), 'id="mo"')}
     ${field("Jami sotuv summasi (so'm)", 'id="ta" type="number" inputmode="numeric"')}<div class="grid2">${field('Sotuvlar soni', 'id="dc" type="number"')}${field("O'rtacha chek", 'id="ac" type="number" readonly')}</div>
     <div style="font-size:12.5px;color:${C.muted}">Reja shu menejerga aynan tanlangan oy uchun qo'llaniladi</div>${foot()}`, (s, close) => {
@@ -111,9 +113,9 @@ const BSTAGES = [['yangi-oquvchi', "Yangi o'quvchi"], ['manzil-olindi', 'Manzil 
 export function bookCard(i) {
   const list = store.state.bookRoadmap || []; const b = list[i] || {};
   open(`<h3>Kitob yetkazish</h3>${field('Ism familiya', 'id="nm"', b.studentName || b.name || '')}${field('Student ID', 'id="sid"', b.studentId || b.studentCode || '')}${field('Telefon', 'id="ph" inputmode="tel"', b.phone || '')}${area('Manzil', 'id="ad" rows="2"', b.address || '')}
-    ${select('Menejer', [['', '—'], ...(store.state.salesManagers || []).map(m => [m.id, m.name])], b.managerId || '', 'id="mg"')}${select('Lid turi', [['organic', 'Organik'], ['target', 'Target'], ['promo', 'Promo'], ['sorovnoma', "So'rovnoma"]], b.leadType || 'organic', 'id="lt"')}${select('Bosqich', BSTAGES, BSTAGES.some(x => x[0] === b.status) ? b.status : 'yangi-oquvchi', 'id="st"')}${foot()}`, (s, close) => {
+    ${select('Menejer', [['', '—'], ...activeMgrs().map(m => [m.id, m.name])], b.managerId || '', 'id="mg"')}${select('Lid turi', [['organic', 'Organik'], ['target', 'Target'], ['promo', 'Promo'], ['sorovnoma', "So'rovnoma"]], b.leadType || 'organic', 'id="lt"')}${select('Bosqich', BSTAGES, BSTAGES.some(x => x[0] === b.status) ? b.status : 'yangi-oquvchi', 'id="st"')}${foot()}`, (s, close) => {
     s.querySelector('[data-ok]').onclick = ev => { const v = q => s.querySelector(q).value.trim();
-      const item = { ...b, studentName: v('#nm'), name: v('#nm'), studentId: v('#sid'), phone: v('#ph'), address: v('#ad'), managerId: v('#mg'), managerName: (store.state.salesManagers || []).find(m => m.id === v('#mg'))?.name || '', leadType: v('#lt'), status: v('#st'), updatedAt: new Date().toISOString() };
+      const item = { ...b, studentName: v('#nm'), name: v('#nm'), studentId: v('#sid'), phone: v('#ph'), address: v('#ad'), managerId: v('#mg'), managerName: activeMgrs().find(m => m.id === v('#mg'))?.name || '', leadType: v('#lt'), status: v('#st'), updatedAt: new Date().toISOString() };
       saveBtn(ev, () => patchState('bookRoadmap', list.map((x, k) => k === i ? item : x)), 'Saqlandi', close); };
   });
 }

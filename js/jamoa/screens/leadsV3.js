@@ -258,7 +258,7 @@ function sortSheet() {
 // ── Menejerga biriktirish (ROP — faqat o'z jamoasi). Bot xabari: server botLiveFeed (menejer almashganini ko'radi) ──
 async function managersForMe() {
   const emps = (store.state?.hrEmployees || []).filter(e => /^sotuv[-_]menejeri$|^rop$/.test(String(e.role || '')) && !e.archived && e.status !== 'inactive');
-  const extra = (store.state?.salesManagers || []).filter(m => !emps.some(e => e.id === m.id));
+  const extra = (store.state?.salesManagers || []).filter(m => !(store.state?.hrEmployees || []).some(e => e.id === m.id));
   let list = [...emps, ...extra].filter(m => m.name);
   if (roleKey() === 'rop') {
     const t = await api('/api/leads/teams').catch(() => ({ teams: {} }));

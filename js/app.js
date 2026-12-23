@@ -29502,7 +29502,7 @@ function renderLeadsManagerFilter() {
     }
     // 13-ish: joriy til bo'yicha menejerlarni filtrlash
     // m.lang maydoni bo'lmasa — lidlar orqali tilni aniqlaymiz
-    const _allMgrs = getItem(STORAGE_KEYS.salesManagers, []);
+    const _allMgrs = activeSalesManagers();
     const _ttLang = leadLangKey(_leadsLangFilter);
     const _allLeads = getLeadBuckets();
     // menejerId -> lidi bor yo'nalishlar to'plami
@@ -30354,6 +30354,12 @@ function createLeadComment({ text, author, type, reason }) {
         reason: reason || null,
         createdAt: new Date().toISOString()
     };
+}
+
+// Tanlash ro'yxatlari uchun: ishdan bo'shagan (inactive) menejerlar chiqmaydi. keepId — hozir biriktirilgani (bo'shagan bo'lsa ham)
+// ko'rinib tursin. Ism/rasm topishda esa to'liq ro'yxat ishlatiladi (eski lidlarda ism yo'qolmasin).
+function activeSalesManagers(keepId = '') {
+    return (getItem(STORAGE_KEYS.salesManagers, []) || []).filter(m => m && ((m.status !== 'inactive' && !m.archived) || (keepId && m.id === keepId)));
 }
 
 function openLeadFollowUpReminderModal(lang, leadId, leadName, author) {
@@ -31227,7 +31233,7 @@ function renderLeads() {
                 bulkBar.style.display = 'flex';
                 bulkCount.textContent = `${checked.length} ta lid tanlandi`;
                 if (!bulkSelect.dataset.populated) {
-                    const allManagers = getItem(STORAGE_KEYS.salesManagers, []);
+                    const allManagers = activeSalesManagers();
                     const bulkLang = leadLangKey(_leadsLangFilter);
                     const managers = allManagers.filter(m => employeeHasLang(m, bulkLang));
                     bulkSelect.innerHTML = '<option value="">— Menejerni tanlang —</option>' + managers.map(m => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)}</option>`).join('');
@@ -31670,7 +31676,7 @@ function openTeacherWorkScheduleModal(initialTeacherId, subject) {
 function openAssignManagerModal(lang, leadId) {
     const lead = getLeadById(lang, leadId);
     if (!lead) return;
-    const allManagers = getItem(STORAGE_KEYS.salesManagers, []);
+    const allManagers = activeSalesManagers(lead.managerId);
     const managers = allManagers.filter(m => employeeHasLang(m, lang));
     const options = `<option value="">— Biriktirilmagan —</option>
         ${managers.map(m => `<option value="${escapeHtml(m.id)}"${lead.managerId === m.id ? ' selected' : ''}>${escapeHtml(m.name)}</option>`).join('')}`;
@@ -31698,7 +31704,7 @@ function openAddLeadModal() {
     const defaultLang = leadLangKey(_leadsLangFilter);
     const _cuModal = getCurrentUser();
     const _isSmModal = _cuModal && _cuModal.role === 'sales_manager';
-    const allManagers = getItem(STORAGE_KEYS.salesManagers, []);
+    const allManagers = activeSalesManagers();
     const managers = allManagers.filter(m => employeeHasLang(m, defaultLang));
     const autoManagerId = _isSmModal ? (_cuModal.linkedManagerId || '') : '';
     const managerOptions = `<option value="">— Biriktirilmagan —</option>
@@ -32236,7 +32242,7 @@ function renderLeadImportReport(analysis) {
 function openLeadImportModal() {
     const currentUser = getCurrentUser();
     const isSalesManager = currentUser?.role === 'sales_manager';
-    const allManagers = getItem(STORAGE_KEYS.salesManagers, []);
+    const allManagers = activeSalesManagers();
     let lang = leadLangKey(_leadsLangFilter);
     let analysis = null;
     let file = null;
@@ -33865,7 +33871,7 @@ function renderBrManagerFilter() {
     // 2-ish: ROP faqat joriy yo'nalishdagi menejerlarni ko'radi — Kitob
     // yetkazish ro'yxati _leadsLangFilter bo'yicha ajratilgan, ROP uchun esa
     // u doim o'z yo'nalishlaridan biri (syncLeadsLangTabs).
-    const allManagers = getItem(STORAGE_KEYS.salesManagers, []);
+    const allManagers = activeSalesManagers();
     const _brLang = leadLangKey(_leadsLangFilter);
     const managers = user && user.role === 'rop'
         ? (getCurrentUserLangs(user).includes(_brLang) ? allManagers.filter(m => employeeHasLang(m, _brLang)) : [])
@@ -34236,7 +34242,7 @@ function updateBrInStorage(id, updater) {
 }
 
 function openBookRoadmapModal(existing = null) {
-    const allManagers = getItem(STORAGE_KEYS.salesManagers, []);
+    const allManagers = activeSalesManagers(existing?.managerId);
     const isEdit = !!existing;
     const defaultLang = leadLangKey(_leadsLangFilter);
     const d = existing || { name: '', studentId: '', phone: '', region: '', managerId: '', kind: 'organik', date: new Date().toLocaleDateString('uz-UZ'), status: 'yangi-oquvchi', lang: defaultLang };
