@@ -370,7 +370,8 @@ async function isMember(chatId, telegramId, force) {
 }
 
 // → { required:[...], missing:[{key,title,invite}], unknown:[...] }
-async function check(person, telegramId, { force = false } = {}) {
+// all: true — hisobot uchun hammasi (navbatga bo'linmaydi)
+async function check(person, telegramId, { force = false, all = false } = {}) {
     if (!tg.isConfigured() || !telegramId) return { required: [], missing: [], unknown: [] };
     if (person?.role === 'assistant' && !person.langs) {
         const { rows } = await pool.query('SELECT lang, langs FROM hr_employees WHERE id = $1', [String(person.employeeId || person.employee_id || '')]).catch(() => ({ rows: [] }));
@@ -399,6 +400,12 @@ async function check(person, telegramId, { force = false } = {}) {
     // Tartib: avval kanallar (CHATS tartibida), keyin o'quvchi guruhlari
     const order = c => { const i = CHATS.findIndex(x => x.key === c.key); return i < 0 ? CHATS.length + chats.indexOf(c) : i; };
     missing.sort((a, b) => order(a) - order(b));
+    // Xodim guruhlari bo'lib so'raladi: bir safar 3 ta, keyingisi 1 soatdan so'ng (staffJoinStage.js)
+    if (!all && person && !audiencesOf(person).has('student')) {
+        const staged = c => c.staffGroup || /^yordamchi/.test(c.key);
+        const now = new Set(await require('./staffJoinStage').pick(telegramId, missing.filter(staged)).catch(err => { console.error('[bot-chats] navbat:', err.message); return []; }));
+        for (let i = missing.length - 1; i >= 0; i -= 1) if (staged(missing[i]) && !now.has(missing[i])) missing.splice(i, 1);
+    }
     const pub = c => ({ key: c.key, title: c.title, invite: c.invite || '', ...(c.group ? { kind: 'guruh', group: true } : {}) });
     // Tekshirib bo'lmaydigan (bot admin emas / chat noma'lum) talab ro'yxatda ko'rsatilmaydi — qulflamaydi
     const required = chats.filter(c => state.get(c.key) !== null && state.has(c.key)).map(c => ({ ...pub(c), member: state.get(c.key) === true }));

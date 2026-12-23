@@ -224,7 +224,7 @@ router.get('/connection-report', async (req, res) => {
             let missing = [];
             if (status === 'linked') {
                 const person = await ident2.findPersonByUserId(r.id).catch(() => null);
-                if (person) missing = (await reqChats.check(person, r.telegram_id).catch(() => ({ missing: [] }))).missing;
+                if (person) missing = (await reqChats.check(person, r.telegram_id, { all: true }).catch(() => ({ missing: [] }))).missing;
                 if (missing.length) status = 'chats';
             }
             people.push(mapPerson(r, status, missing));
