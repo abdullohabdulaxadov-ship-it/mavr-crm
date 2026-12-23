@@ -308,4 +308,12 @@ router.post('/questions/:id/refresh', q(req => questions.refresh(req.params.id))
 router.post('/questions/:id/claim', q(req => questions.claim(req.params.id)));
 router.post('/questions/:id/reply', q(req => questions.reply(req.params.id, req.body || {})));
 
+// Ertalabki qo'ng'iroq ro'yxati — yubormasdan ko'rish (botMorningCalls.js)
+router.get('/morning-calls', q(async req => {
+    const sg = require('../services/studyGroups');
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || '')) ? String(req.query.date) : sg.todayTashkent();
+    const items = await require('../services/botMorningCalls').build(date, await getBotSettings());
+    return { date, items: items.map(({ user, chatId, ...m }) => ({ ...m, connected: Boolean(chatId) })) };
+}));
+
 module.exports = { router, webhookRouter };

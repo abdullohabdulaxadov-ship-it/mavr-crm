@@ -54,6 +54,8 @@ const DEFAULT_BOT_SETTINGS = {
         teachersNewStudent: false, teachersAttendance: false, groupWatch: false, offboard: false, salesCoach: false, ropLive: false,
         // botSalesChecklist.js: sotuv menejeriga kunlik nazorat (reja 5, tasdiq, to'lov, guruh davomati) — YOQIQ
         salesChecklist: true,
+        // botMorningCalls.js: 09:00 — bugun darsi bor, kelmayotgan/yangi o'quvchilarga qo'ng'iroq ro'yxati — YOQIQ
+        morningCalls: true,
     },
     updatedAt: '',
     updatedBy: '',
