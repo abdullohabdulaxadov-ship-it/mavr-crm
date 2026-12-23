@@ -1275,7 +1275,9 @@ async function handleMessage(message) {
         const text = String(message.text || '');
         if (/^\/id(@\w+)?$/.test(text.trim())) {
             await tg.sendMessage(chat.id, `Bu guruhning ID si: <code>${chat.id}</code>\nUni CRM → «Bot sozlamalari»ga qo'ying.`);
+            return null;
         }
+        await require('./botQuestions').handleGroupMessage(message); // Boshqaruv guruhidagi savolga reply
         return null;
     }
 

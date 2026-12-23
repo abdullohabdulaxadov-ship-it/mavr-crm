@@ -294,4 +294,17 @@ router.get('/groups', async (req, res) => {
     }
 });
 
+// Boshqaruv guruhidagi savol-javob (botQuestions.js)
+const questions = require('../services/botQuestions');
+const q = fn => async (req, res) => {
+    try { res.json(await fn(req)); } catch (err) {
+        if (!err.status) console.error('/api/bot/questions', err);
+        res.status(err.status || 500).json({ error: err.status ? err.message : 'Xatolik' });
+    }
+};
+router.get('/questions', q(async req => ({ fireReady: questions.fireReady(), items: await questions.list(req.query.status) })));
+router.post('/questions', q(req => questions.ask(req.body || {})));
+router.post('/questions/:id/claim', q(req => questions.claim(req.params.id)));
+router.post('/questions/:id/reply', q(req => questions.reply(req.params.id, req.body || {})));
+
 module.exports = { router, webhookRouter };
