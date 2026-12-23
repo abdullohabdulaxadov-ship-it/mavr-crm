@@ -106,15 +106,7 @@ function createService({ pool, groups, upsertLeadWithClient, ensure = () => {}, 
             const { rows: [trial] } = await client.query(`SELECT student_id, group_id FROM study_trial_slots
                 WHERE lead_id = $1 FOR UPDATE`, [input.leadId]);
             if (trial && trial.student_id !== studentId) throw fail('Sinov boshqa talabaga bog‘langan', 409);
-            const room = Array.isArray(settings.rooms) ? settings.rooms.find(item => item?.id === group.roomId) : null;
-            if (Number.isInteger(room?.capacity) && room.capacity > 0) {
-                const { rows: [usage] } = await client.query(`SELECT
-                    (SELECT COUNT(*)::int FROM study_group_members WHERE group_id = $1 AND status = 'active')
-                    + (SELECT COUNT(*)::int FROM study_trial_slots WHERE group_id = $1 AND trial_date = $2::date
-                        AND status = 'scheduled' AND lead_id <> $3) AS occupied`,
-                [input.groupId, input.startDate, input.leadId]);
-                if (usage.occupied >= room.capacity) throw fail(`Xona sig‘imi to‘ldi (${usage.occupied}/${room.capacity})`, 409, 'ROOM_FULL');
-            }
+            // 2026-12-13 qoidasi: xona sig'imi qo'shishni to'smaydi (ekranda faqat «To'lgan» ko'rinadi)
             const serialCode = linked[0]?.extra_data?.serialCode || lead.extra_data?.serialCode || studentId;
             const program26 = leadIsTwoSix(lead) ? { program: '2+6' } : {};
             if (!linked.length) {
