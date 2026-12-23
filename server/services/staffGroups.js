@@ -132,7 +132,11 @@ async function report() {
         need.forEach((g, i) => { const m = st[i]; if (!m) return; if (['left', 'kicked'].includes(m.status)) row.missing.push(g.name); else if (!m.is_anonymous) row.notHidden.push(`${g.name}${m.status === 'member' ? '' : m.status === 'creator' ? ' (egasi)' : m.can_be_edited ? ' (admin)' : ' (boshqa admin qilgan)'}`); });
         out.push(row);
     }
-    return { groups: all.map(g => g.name), staff: out };
+    // Botning o'z huquqlari: anonim qila olishi uchun «Adminlar qo'shish» va «Anonim qolish» bo'lishi shart
+    const me = Number((await tg.getMe().catch(() => null))?.id) || 0;
+    const bot = await Promise.all(all.map(async g => { const m = await tg.call('getChatMember', { chat_id: g.chatId, user_id: me }).catch(() => null);
+        return { name: g.name, promote: Boolean(m?.can_promote_members), anonymous: Boolean(m?.is_anonymous), del: Boolean(m?.can_delete_messages), invite: Boolean(m?.can_invite_users) }; }));
+    return { groups: all.map(g => g.name), bot, staff: out };
 }
 // Hozir a'zo bo'lganlarni ham anonim qilish — hamma bog'langan guruhlar bo'yicha (o'quvchisi yo'q guruhdagi menejer ham)
 let sweeping = false;
