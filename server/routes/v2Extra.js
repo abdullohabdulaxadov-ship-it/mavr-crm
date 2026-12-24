@@ -28,6 +28,11 @@ r.get('/textbook/:part', authRequired, (req, res) => {
     if (!/^en-part\d$/.test(req.params.part)) return res.status(404).json({ error: 'Topilmadi' });
     res.sendFile(require('path').join(__dirname, '..', 'data', 'textbook', req.params.part + '.json'), err => { if (err && !res.headersSent) res.status(404).json({ error: 'Topilmadi' }); });
 });
+// Ustoz darsligi (kanvas U-Darslik / D3-Darslik): har ustoz faqat o'z fanining kitobi
+const tb = require('../services/textbooks');
+r.get('/darslik', authRequired, h('GET darslik', req => tb.mine(req.user)));
+r.get('/darslik/:book/:n', authRequired, h('GET darslik dars', req => tb.lesson(req.user, req.params.book, req.params.n)));
+r.get('/darslik/:book/:n/homework', authRequired, h('GET darslik vazifa', req => tb.homework(req.user, req.params.book, req.params.n, req.query.group)));
 // D-F0: kirim usullari — oy to'lovlari (study_ledger payment) usul bo'yicha
 r.get('/finance/methods', authRequired, h('GET fin methods', async req => {
     const inc = await require('../services/revenue').month(pool, req.query.month);

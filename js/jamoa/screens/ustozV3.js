@@ -112,21 +112,39 @@ route('/u/students', async ({ q }) => {
   return { html, mount(el) { const i = el.querySelector('[data-q]'); i.onchange = () => go('/u/students?' + new URLSearchParams(Object.entries({ g: f, s: i.value.trim() }).filter(([, v]) => v)), true); } };
 });
 
-// ── Darslik (Mavr English · Student App bilan bir xil) ───────────────────────
+// ── Darslik (kanvas U-Darslik, U-Dars*): faqat ustozning o'z fani, boshdan oxirgacha ──
+const D = () => window.Darslik;
+const books = () => cached('u:darslik', () => api('/api/v2/darslik'), 60000);
+const pickBook = (r, id) => r.books.find(b => b.id === id) || r.books[0];
+const LFLAG = { en: 'english', de: 'german', ko: 'korean' };
+const bflag = b => flag({ salesLang: LFLAG[b.course] });
+const dhref = (b, n, x = '') => `#/u/dars?b=${b.id}&n=${n}${x}`;
 route('/u/darslik', async ({ q }) => {
-  const [gs, tb] = await Promise.all([mine(), api('/api/v2/textbook/en-part1').catch(() => null)]);
-  const lessons = tb?.lessons || []; const t0 = T0();
-  const eg = gs.filter(g => glang(g) === 'english');
-  const done = g => { if (!g.startDate || g.startDate > t0) return 0; let n = 0; const wd = (g.weekdays || []).map(Number); for (let d = new Date(g.startDate + 'T00:00:00Z'); d.toISOString().slice(0, 10) <= t0; d.setUTCDate(d.getUTCDate() + 1)) { const w = d.getUTCDay() || 7; if (wd.includes(w)) n++; } return n; };
-  const g = eg.find(x => x.id === q.g) || eg[0];
-  const n = g ? done(g) : 0; const total = lessons.length || 24;
-  const L = (l, i) => { const st = i < n - 1 ? 'done' : i === n - 1 ? 'now' : 'next';
-    return `<div class="g" style="border-radius:16px;padding:11px 12px;display:flex;align-items:center;gap:12px;${st === 'now' ? 'box-shadow:0 0 0 2px #27519F' : ''}"><span style="width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;${st === 'done' ? 'background:#E3F5EA;color:#1F8A5B' : st === 'now' ? 'background:#27519F;color:#fff' : 'background:rgba(22,35,59,.05);color:#4A5873'}">${i + 1}</span><div style="flex:1;min-width:0"><b style="font-size:13.5px">${esc(l.title || l.id)}</b><div style="font-size:11.5px;color:#6B7A95">${esc(l.grammar || l.note || '')}</div></div>${st === 'done' ? pill('✓', '#1F8A5B', '#E3F5EA') : st === 'now' ? pill('Oxirgi dars', '#fff', '#27519F') : ''}</div>`; };
-  const html = `${CSS}<style>.scr{gap:12px}</style>${head('Darslik', `${esc(tb?.course || 'Mavr English')} · ${esc(tb?.part ? tb.part + '-qism' : '1-qism')} · ${total} dars`)}
-    ${eg.length ? `<div class="ak-chips">${eg.map(x => `<a class="ak-chip ${x === g ? 'on' : ''}" href="#/u/darslik?g=${encodeURIComponent(x.id)}">${esc(x.name)} · ${Math.min(done(x), total)}-dars</a>`).join('')}</div>` : ''}
-    ${g ? `<section class="g" style="border-radius:20px;padding:12px 14px;display:flex;flex-direction:column;gap:8px"><div style="display:flex;justify-content:space-between"><b style="font-size:13px">${esc(g.name)} guruhi yo'li</b><b style="font-size:13px;color:#27519F">${Math.min(n, total)}/${total}</b></div><span style="height:7px;border-radius:4px;background:rgba(22,35,59,.08);overflow:hidden"><i style="display:block;height:100%;width:${Math.min(100, Math.round(n / total * 100))}%;background:#3568C4"></i></span><div style="font-size:11.5px;color:#4A5873">Student App'da o'quvchilar shu dars materiallarini ko'radi</div></section>` : `<div class="g" style="border-radius:18px;padding:16px;text-align:center;color:#4A5873">Ingliz tili guruhingiz yo'q — darslik hozircha faqat Mavr English uchun</div>`}
-    ${lessons.map(L).join('')}`;
-  return { html };
+  const r = await books(); const X = D(); X.stop();
+  if (!r.books.length) return { html: `${CSS}${X.CSS}<style>.scr{gap:12px}</style>${head('Darslik', '')}<div class="dl">${X.none(r)}</div>` };
+  const b = pickBook(r, q.b);
+  const html = `${CSS}${X.CSS}<style>.scr{gap:12px}</style>${head('Darslik', `<span style="display:inline-flex;align-items:center;gap:7px">${bflag(b)}${esc(b.name)}</span>`)}
+    <div class="dl">${X.editions(r.books, b.id)}${X.groups(b, n => dhref(b, n))}${X.partTabs(b, 1)}${X.list(b, n => dhref(b, n))}</div>`;
+  return { html, mount(el) {
+    el.querySelectorAll('[data-book]').forEach(x => x.onclick = () => go('/u/darslik?b=' + x.dataset.book, true));
+    el.querySelectorAll('[data-part]').forEach(x => x.onclick = () => { el.querySelectorAll('[data-part]').forEach(y => y.setAttribute('aria-selected', y === x)); el.querySelector('#dl-p' + x.dataset.part)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  } };
+});
+route('/u/dars', async ({ q }) => {
+  const r = await books(); const X = D(); X.stop(); const b = pickBook(r, q.b); const n = Number(q.n) || 1; const l = b?.lessons.find(x => x.n === n);
+  const back = (href, sub, t, im) => `<div class="ak-h"><a href="${href}" class="ib g" aria-label="Orqaga">${svg('back', 20)}</a><div style="flex:1;min-width:0"><div style="font-size:12.5px;color:#4A5873;font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap">${sub}</div><h1 class="h" style="margin:0;font-size:22px;line-height:1.15">${t}</h1></div>${im}</div>`;
+  if (!l) return { html: `${CSS}${X.CSS}${back('#/u/darslik', '', 'Darslik', '')}<div class="dl">${X.empty('Bu dars topilmadi')}</div>` };
+  const d = await cached(`u:dars:${b.id}:${n}`, () => api(`/api/v2/darslik/${b.id}/${n}`), 600000);
+  const im = X.img(X.pic(b.id, l), 'width:54px;height:54px;flex:none'); const gs = b.groups.filter(g => g.n === n).map(g => X.pill(g.name)).join('');
+  const S = q.s != null && d.secs?.[Number(q.s)] ? Number(q.s) : null;
+  if (S != null) return { html: `${CSS}${X.CSS}<style>.scr{gap:12px}</style>${back(dhref(b, n), `${bflag(b)}${n}-dars`, X.plain(d.secs[S].t), im)}<div class="dl">${X.section(d, S)}</div>` };
+  const T = [['dars', 'Dars'], ['audio', 'Audio'], ['kalit', 'Kalit'], ['vazifa', 'Vazifa']]; const t = T.some(x => x[0] === q.t) ? q.t : 'dars';
+  const body = !l.ready ? X.empty('Bu darsning materiallari tayyorlanmoqda') + X.prevNext(b, n, m => dhref(b, m)) : t === 'audio' ? X.audio(d) : t === 'kalit' ? X.key(d) : t === 'vazifa' ? X.homeworkBox(b, n) : X.body(d, i => dhref(b, n, '&s=' + i)) + X.prevNext(b, n, m => dhref(b, m));
+  const html = `${CSS}${X.CSS}<style>.scr{gap:12px}</style>${back(`#/u/darslik?b=${b.id}`, `${bflag(b)}${n}-dars`, `<span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${esc(l.t)}${gs}</span>`, im)}<div class="dl">${l.ready ? X.seg(T, t, 'data-t') : ''}${body}</div>`;
+  return { html, mount(el) {
+    el.querySelectorAll('[data-t]').forEach(x => x.onclick = () => go(`/u/dars?b=${b.id}&n=${n}${x.dataset.t === 'dars' ? '' : '&t=' + x.dataset.t}`, true));
+    if (t === 'audio') X.bindAudio(el, d); if (t === 'vazifa') X.bindHomework(el, api, b, n);
+  } };
 });
 
 // ── Maoshim (stavka × o'quvchi × davomat · 2+6 Face ID) ──────────────────────
