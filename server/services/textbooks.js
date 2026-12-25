@@ -94,7 +94,6 @@ async function lesson(user, book, n) { await check(user, book); return cachedApp
 async function homework(user, book, n, groupId) {
     const groups = await check(user, book); const no = num(n);
     const g = groups.find(x => x.id === String(groupId || '')); if (!g) throw err('Guruh topilmadi', 404);
-    if (book === 'en2') return { group: g.name, linked: false, reason: 'book', tasks: [], students: [] };
     if (g.n < no) return { group: g.name, linked: false, reason: 'ahead', tasks: [], students: [] };
     const { rows } = await pool.query(`SELECT m.student_id AS id, COALESCE(NULLIF(s.name,''), '—') AS name, s.extra_data AS extra
         FROM study_group_members m LEFT JOIN students s ON s.id = m.student_id WHERE m.group_id=$1 AND m.status='active' ORDER BY s.name`, [g.id]);
