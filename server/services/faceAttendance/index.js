@@ -355,7 +355,8 @@ async function checkLocked(pool, analyzer, emp, kind, body, meta) {
     const today = t.tashkentDate(now);
     const settings = await getSettings(pool);
     const tries = (await pool.query('SELECT COUNT(*)::int AS n FROM face_att_marks WHERE employee_id=$1 AND local_date=$2', [emp.id, today])).rows[0].n;
-    if (tries >= MAX_CHECKS_PER_DAY) throw error(429, 'Bugungi urinishlar soni tugadi. Rahbariyat bilan bog‘laning');
+    const easy = require('../faceTempExempt').isEasyFace(emp.id, today); // yengil rejim — lokatsiya/yuz sababli rad etilmaydi
+    if (!easy && tries >= MAX_CHECKS_PER_DAY) throw error(429, 'Bugungi urinishlar soni tugadi. Rahbariyat bilan bog‘laning');
     // O'z vaqtini kiritish (flagsiz xodim yuborsa — 403). reported: { date, minutes, clock } | null
     const reported = await resolveReported(pool, emp, kind, body, now);
     const date = reported ? reported.date : today;
@@ -406,6 +407,8 @@ async function checkLocked(pool, analyzer, emp, kind, body, meta) {
         else if (!(analyzer.bestDistance(turned.descriptor, face.descriptors) <= TURNED_MATCH_THRESHOLD)) reason = 'mismatch';
     }
 
+    let easyNote = '';
+    if (easy && reason && reason !== 'outside') { easyNote = `Yengil rejim: ${rules.reasonText(reason)}`.slice(0, 300); reason = ''; }
     const id = randomUUID();
     await transaction(pool, async db => {
         await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['face_att:' + emp.id]);
@@ -420,15 +423,15 @@ async function checkLocked(pool, analyzer, emp, kind, body, meta) {
         const verifiedAt = tashkentDatetime(now);
         const markDatetime = reported && !reason ? `${date}T${reported.clock}:00+05:00` : verifiedAt;
         // Dalil rasmi — tekshirilgan kadrning o'zi (2 barobar kichraytirilgan). Bino tashqarisida rasm saqlanmaydi.
-        const photoId = locOk ? await savePhoto(db, emp.id, 'check', png.encodePng(png.halve(front.img))) : null;
+        const photoId = locOk || easyNote ? await savePhoto(db, emp.id, 'check', png.encodePng(png.halve(front.img))) : null;
         await db.query(`INSERT INTO face_att_marks(id,employee_id,local_date,datetime,status,ok,reason,lat,lng,accuracy,distance_m,location_method,
-            face_distance,yaw_delta,descriptor,frame_hash,photo_id,source,created_by,ip,user_agent,self_reported,reported_time,verified_at)
-            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'faceid',$18,$19,$20,$21,$22,$23)`,
+            face_distance,yaw_delta,descriptor,frame_hash,photo_id,source,created_by,ip,user_agent,self_reported,reported_time,verified_at,note)
+            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'faceid',$18,$19,$20,$21,$22,$23,$24)`,
             [id, emp.id, reason ? today : date, reason ? verifiedAt : markDatetime, kind, !reason, reason, record.lat, record.lng, record.accuracy, record.distance, record.method,
                 Number.isFinite(record.faceDistance) ? record.faceDistance : null, record.yawDelta,
                 record.descriptor ? JSON.stringify(record.descriptor) : null, locOk ? frameHash : null, photoId, String(meta.userId || ''),
                 String(meta.ip || '').slice(0, 64), String(meta.userAgent || '').slice(0, 300),
-                Boolean(reported) && !reason, reported ? reported.clock : null, verifiedAt]);
+                Boolean(reported) && !reason, reported ? reported.clock : null, verifiedAt, easyNote]);
     });
     if (reason) {
         bus.emit('event', { type: 'attempt', employeeId: emp.id, kind, reason });

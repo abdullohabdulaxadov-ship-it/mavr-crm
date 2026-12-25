@@ -86,6 +86,14 @@ function yawOf(landmarks) {
     return (nose.x - (leftEye.x + rightEye.x) / 2) / eyeDist;
 }
 
+// Rasm atrofiga kulrang hoshiya
+function padded(rgb, w, h, k) {
+    const px = Math.round(w * k), py = Math.round(h * k), W = w + 2 * px, H = h + 2 * py;
+    const out = new Uint8Array(W * H * 3).fill(128);
+    for (let y = 0; y < h; y++) out.set(rgb.subarray(y * w * 3, (y + 1) * w * 3), ((y + py) * W + px) * 3);
+    return { rgb: out, width: W, height: H };
+}
+
 // PNG buffer → { faces, descriptor?: number[128], yaw, score, box }.
 // opts.descriptor=false — faqat yuz va bosh burilishi (tirik ekanini tekshirish kadri uchun, tezroq).
 async function analyzeLocal(pngBuffer, opts = {}) {
@@ -93,13 +101,20 @@ async function analyzeLocal(pngBuffer, opts = {}) {
     const withDescriptor = opts.descriptor !== false;
     const run = queue.then(async () => {
         const { width, height, rgb } = decodePng(pngBuffer);
-        const input = faceapi.tf.tensor3d(rgb, [height, width, 3], 'int32');
+        let input = null;
         try {
-            // 320 — aniqlik va tezlik muvozanati (CPU'da ~2-3 s).
-            const det = new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.25 });
-            let q = faceapi.detectAllFaces(input, det).withFaceLandmarks();
-            if (withDescriptor) q = q.withFaceDescriptors();
-            const all = await q;
+            // 416 kameraga juda yaqin (kadrni to'ldirgan) yuzni ba'zan topmaydi (2026-12-25, iPhone old kamerasi) —
+            // topilmasa kichik o'lchamda, keyin atrofiga hoshiya qo'shib qayta qidiriladi.
+            let all = [];
+            for (const [size, pad] of [[416, 0], [160, 0], [416, 0.25]]) {
+                input?.dispose();
+                const f = pad ? padded(rgb, width, height, pad) : { rgb, width, height };
+                input = faceapi.tf.tensor3d(f.rgb, [f.height, f.width, 3], 'int32');
+                let q = faceapi.detectAllFaces(input, new faceapi.TinyFaceDetectorOptions({ inputSize: size, scoreThreshold: 0.25 })).withFaceLandmarks();
+                if (withDescriptor) q = q.withFaceDescriptors();
+                all = await q;
+                if (all.length) break;
+            }
             if (!all.length) return { faces: 0 };
             const best = all.reduce((x, y) => (y.detection.box.area > x.detection.box.area ? y : x));
             const box = best.detection.box;
@@ -109,7 +124,7 @@ async function analyzeLocal(pngBuffer, opts = {}) {
                 box: { x: box.x, y: box.y, width: box.width, height: box.height },
                 imageWidth: width, imageHeight: height };
         } finally {
-            input.dispose();
+            input?.dispose();
         }
     });
     queue = run.catch(() => {}); // bir vaqtda faqat bitta rasm (CPU'ni bo'g'maslik uchun)
