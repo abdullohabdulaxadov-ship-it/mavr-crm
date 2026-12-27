@@ -83,7 +83,35 @@ async function studentAppSunday() {
     return { groups: report, overall: all, newDevices: dev };
 }
 
-const JOBS = [{ id: 'student-app-nudge-2026-12-18', run: studentAppNudge }, { id: 'student-app-sunday-2026-12-20', run: studentAppSunday }];
+// 2026-12-28 (Abdulloh): qishki dam olish kunlari e'loni — barcha bog'langan o'quv guruhlari + Mavr Family (rasm bilan, tungi — ovozsiz)
+async function winterHolidays2026() {
+    const PHOTO = 'https://mavr-insta-bot-production.up.railway.app/m/233.jpg';
+    const STUDENTS = "❄️ <b>Qishki dam olish kunlari</b>\n\nHurmatli o'quvchilar!\n\n📚 <b>28, 29, 30-dekabr</b> (dushanba, seshanba, chorshanba) — darslar <b>bo'ladi</b>, jadval bo'yicha. Darsga keling!\n🏖 <b>31-dekabr – 3-yanvar</b> (payshanba – yakshanba) — dam olamiz\n🚀 <b>4-yanvar, dushanba</b> — darslar o'z vaqtida davom etadi\n\n«Bayram yaqin» degan gap dars qoldirishga bahona bo'lmasin. Ko'pchilik aynan shu kunlarda bo'shashadi, maqsadi borlar esa oxirgi darsgacha keladi. Bugun qoldirilgan bitta dars ertaga ikki barobar mehnat so'raydi.\n\nDavomatni qoldirmang, yilni kuchli yakunlang! 💪\nDarsda ko'rishamiz 💙";
+    const STAFF = "❄️ <b>Qishki dam olish kunlari</b>\n\nHurmatli jamoa!\n\n💼 <b>28, 29, 30-dekabr</b> (dushanba, seshanba, chorshanba) — odatdagi ish kunlari. Oxirgi ish kunimiz — <b>30-dekabr, chorshanba</b>\n🏖 <b>31-dekabr – 3-yanvar</b> (payshanba – yakshanba) — dam olamiz\n🚀 <b>4-yanvar, dushanba</b> — hammamiz o'z vaqtida ishga qaytamiz\n\nBayram yaqinligi ishga kelmaslik yoki bo'shashishga bahona bo'lmasin. O'quvchilarimiz bizga qaraydi: biz oxirgi kungacha safda bo'lsak, ular ham darsga keladi.\n\nYil davomidagi mehnatingiz uchun rahmat! Qolgan uch kunni ham shu kuch bilan yakunlaymiz, keyin maza qilib dam olamiz 💙";
+    const rc = require('../services/botRequiredChats');
+    const { rows } = await pool.query(`SELECT data->>'name' AS name, data->>'telegramChatId' AS chat FROM study_groups WHERE deleted_at IS NULL
+        AND COALESCE(data->>'telegramChatId','') <> '' AND COALESCE((data->>'archived')::boolean, false) = false ORDER BY 1`);
+    const service = await rc.serviceChatIds();
+    const seen = new Set(), list = [];
+    for (const r of rows) {
+        const chat = rc.canonChatId(r.chat);
+        if (!chat || service.has(chat) || seen.has(chat)) continue;
+        seen.add(chat); list.push({ name: r.name, chat, text: STUDENTS });
+    }
+    const family = (await rc.resolvedChats()).find(c => c.key === 'family');
+    const out = [];
+    if (family?.chatId) list.unshift({ name: 'Mavr Family', chat: family.chatId, text: STAFF }); else out.push({ name: 'Mavr Family', error: 'chat topilmadi' });
+    for (const x of list) {
+        // attempts: 1 — aloqa uzilsa takror yuborilmasin
+        try { await tg.call('sendPhoto', { chat_id: x.chat, photo: PHOTO, caption: x.text, parse_mode: 'HTML', disable_notification: true }, { attempts: 1, timeoutMs: 60000 }); out.push({ name: x.name, sent: true }); }
+        catch (e) { out.push({ name: x.name, error: String(e.message || e) }); }
+        await new Promise(r => setTimeout(r, 1200));
+    }
+    return out;
+}
+
+const JOBS = [{ id: 'student-app-nudge-2026-12-18', run: studentAppNudge }, { id: 'student-app-sunday-2026-12-20', run: studentAppSunday },
+    { id: 'winter-holidays-2026-12-28', run: winterHolidays2026 }];
 
 async function runAll() {
     if (!tg.isConfigured()) return;
