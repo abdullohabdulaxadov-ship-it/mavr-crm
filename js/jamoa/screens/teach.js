@@ -1,5 +1,5 @@
 // Akademik: guruhlar, guruh kartasi, davomat, baholar, imtihonlar, materiallar, dars jadvali, yordamchi ustoz
-import { route, store, api, esc, toast, sheet, go, debounce, fmt, dateLabel, phoneMask, iso, cached, dropCache, monthKey, monthName, todayStr } from '../core.js';
+import { route, store, api, esc, toast, sheet, go, debounce, fmt, dateLabel, phoneMask, iso, cached, dropCache, monthKey, monthName, todayStr, holidayName } from '../core.js';
 import { subhead, pickRow, tophead, backhead, card, sect, row, pill, kpi, grid, chips, seg, search, empty, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, iconbtn, bar, STU_G, IMG, wirehead } from '../ui.js';
 import { balPill } from './students.js';
 
@@ -7,7 +7,7 @@ const WD = ['', 'Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya'];
 const WDF = ['', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba', 'Yakshanba'];
 export const daysLabel = g => g.days === 'toq' ? 'Du-Chor-Ju' : g.days === 'juft' ? 'Se-Pay-Sha' : g.days === 'daily' ? 'Har kuni' : (g.weekdays || []).map(d => WD[d]).join('-');
 export const staffName = id => { const S = store.state; return (S.hrEmployees || []).find(e => e.id === id)?.name || (S.teachers || []).find(t => t.id === id)?.name || ''; };
-const todayWd = () => { const w = new Date().getDay(); return w === 0 ? 7 : w; };
+const todayWd = () => { if (holidayName(iso())) return 0; const w = new Date().getDay(); return w === 0 ? 7 : w; };
 const endTime = (t, d) => { if (!t) return ''; const m = Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) + (d || 90); return `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
 export async function groupsList(force = false) { if (force) dropCache('groups'); return cached('groups', () => api('/api/groups'), 45000); }
 const ATT = [['present', 'Bor edi', 'p'], ['late', 'Kechikdi', 'l'], ['excused', 'Sababli', 'e'], ['absent', "Yo'q", 'a']];
@@ -245,7 +245,7 @@ async function groupTimetable(q) {
   const tid = store.cab === 'teacher' ? (d.groups || []).find(g => g.teacherId && (store.state.teachers || []).some(t => t.id === g.teacherId && String(t.login || '').toLowerCase() === String(store.user?.email || '').toLowerCase()))?.teacherId || '' : '';
   const langOf = g => { const c = String(g.courseId || g.salesLang || g.courseName || '').toLowerCase(); return LG.find(([k]) => c.includes(k.slice(0, 4)))?.[0] || (c.includes('ingliz') || c.includes('engl') ? 'english' : 'english'); };
   const base = new Date(); const mon = new Date(base); mon.setDate(base.getDate() - ((base.getDay() + 6) % 7));
-  const wd = Number(q.d || Math.min(todayWd(), 6));
+  const wd = Number(q.d || Math.min(new Date().getDay() || 7, 6));
   const wdS = ['', 'Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh'];
   const gs = (d.groups || []).filter(g => g.status === 'active' && (g.weekdays || []).map(Number).includes(wd) && langOf(g) === lang && (!tid || g.teacherId === tid || g.secondTeacherId === tid));
   const room = g => (rm.rooms || []).find(r => r.id === g.roomId || r.id === `room-${g.roomId}`)?.name?.replace('-xona', '') || '—';
@@ -277,7 +277,7 @@ route('/timetable', async ({ q }) => {
   const t = tsL.find(x => x.id === q.t) || tsL[0];
   const base = new Date(); const mon = new Date(base); mon.setDate(base.getDate() - ((base.getDay() + 6) % 7));
   const week = Array.from({ length: 6 }, (_, i) => { const d = new Date(mon); d.setDate(mon.getDate() + i); return { wd: i + 1, d, key: iso(d) }; });
-  const wd = Number(q.d || Math.min(todayWd(), 6));
+  const wd = Number(q.d || Math.min(new Date().getDay() || 7, 6));
   const expand = d => { d = Number(d); return [1, 3, 5].includes(d) ? [1, 3, 5] : [2, 4, 6].includes(d) ? [2, 4, 6] : [d]; };
   const wdShort = ['', 'Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya'];
   const workDays0 = t ? [...new Set((t.workSlots || []).map(k => Number(String(k).split('_')[0])).concat(Object.keys(t.workHours || {}).map(Number)))].filter(Boolean).sort() : [];

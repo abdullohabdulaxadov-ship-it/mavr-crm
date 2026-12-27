@@ -317,12 +317,12 @@ function weekdayOfKey(dayKey) {
 
 // Bugungi darslar: guruhlar + shu ustozga biriktirilgan o'quvchilarning shaxsiy darslari
 async function teacherDay(employeeId, dayKey = todayKey()) {
-    const dow = weekdayOfKey(dayKey);
+    const dow = require('./holidays').isHoliday(dayKey) ? 0 : weekdayOfKey(dayKey); // 0 — dam olish kuni: dars yo'q
     const [groups, students] = await Promise.all([teacherGroups(employeeId), teacherStudents(employeeId)]);
     const todayGroups = groups.filter(g => groupDays(g.days).includes(dow));
     const personal = students.filter(s => Number(s.lesson_day_of_week) === dow && s.lesson_time);
     const marked = await attendanceMarkedToday(employeeId, dayKey, students.map(s => s.id));
-    return { date: dayKey, weekday: WEEKDAY_NAMES[dow], groups, todayGroups, personal, students, marked };
+    return { date: dayKey, weekday: WEEKDAY_NAMES[weekdayOfKey(dayKey)], groups, todayGroups, personal, students, marked };
 }
 
 // Shu kunda davomat belgilanganmi (main_attendance / assistant_attendance)
@@ -342,7 +342,7 @@ async function attendanceMarkedToday(employeeId, dayKey, studentIds) {
 
 // ── Qabulxona: bugungi akademik holat ───────────────────────────────────────
 async function academicToday(dayKey = todayKey()) {
-    const dow = weekdayOfKey(dayKey);
+    const dow = require('./holidays').isHoliday(dayKey) ? 0 : weekdayOfKey(dayKey);
     const { rows: groups } = await pool.query(`
         SELECT g.id, g.data,
                (SELECT COUNT(*)::int FROM study_group_members m WHERE m.group_id = g.id AND m.status = 'active') AS members,

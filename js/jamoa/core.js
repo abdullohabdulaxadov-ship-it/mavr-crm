@@ -232,6 +232,9 @@ const WD = ['Yakshanba', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Jum
 export const tk = (v = new Date()) => { const d = new Date(v); if (isNaN(d)) return d; const u = new Date(d.getTime() + 5 * 3600e3); return new Date(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate(), u.getUTCHours(), u.getUTCMinutes(), u.getUTCSeconds()); };
 export const todayStr = () => { const d = tk(); return `${WD[d.getDay()]}, ${d.getDate()}-${MONTHS[d.getMonth()]}`; };
 export const iso = (d = new Date()) => { const t = tk(d); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
+// Markaz dam olish kunlari — server/services/holidays.js bilan bir xil ro'yxat
+const HOLIDAYS = [['2026-12-31', '2027-01-03', 'Qishki dam olish']];
+export const holidayName = d => (HOLIDAYS.find(h => h[0] <= d && d <= h[1]) || [])[2] || '';
 export const monthKey = (d = new Date()) => iso(d).slice(0, 7);
 export const monthName = (m = new Date().getMonth()) => MONTHS[m];
 export function dateLabel(v) {

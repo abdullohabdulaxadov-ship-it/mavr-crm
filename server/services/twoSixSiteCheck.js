@@ -152,6 +152,7 @@ async function check(user, body = {}) {
     const rows = (Array.isArray(body.rows) ? body.rows : []).slice(0, 2000)
         .map(r => ({ name: String(r?.name || '').trim(), time: hm(r?.time), status: String(r?.status || '').trim(), checkIn: String(r?.checkIn || '') }))
         .filter(r => r.name);
+    if (!rows.length && require('./holidays').isHoliday(date)) return { ok: true, holiday: true, dryRun, date, slot, phase, siteRows: 0, matched: 0, unmatched: [], came: 0, faceAdded: 0, presentAdded: 0, markErrors: [], missing: [], sent: 0 };
     if (!rows.length) throw httpError(400, "rows bo'sh");
 
     const people = await loadPeople(date);
@@ -178,7 +179,8 @@ async function check(user, body = {}) {
     // 2) Shu dars vaqtidagi o'tmaganlar
     const inSlot = rows.filter(r => r.time === slot);
     const missing = [];
-    for (const r of inSlot) {
+    const holiday = require('./holidays').isHoliday(date); // dam olish kuni — «o'tmadi» ogohlantirishlari yo'q
+    for (const r of holiday ? [] : inSlot) {
         const sid = map.get(siteKey(r.name));
         const person = sid ? people.get(sid) : null;
         let kind = null;

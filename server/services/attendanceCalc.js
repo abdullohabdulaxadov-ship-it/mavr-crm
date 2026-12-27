@@ -199,6 +199,7 @@ function resolveSchedule(settings, departmentKey, employeeId) {
 }
 
 function isDayOff(schedule, dateKey) {
+    if (require('./holidays').isHoliday(dateKey)) return true; // markazning dam olish kuni — hammaga
     if (schedule?.rotation) {
         const { anchor, workDays, offDays } = schedule.rotation;
         const diff = daysBetween(anchor, dateKey);

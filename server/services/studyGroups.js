@@ -1821,7 +1821,8 @@ async function getAttendance(groupId, month, user) {
             face = fr.map(r => ({ studentId: r.student_id, date: r.date, source: r.source }));
         } catch (e) { if (e.code !== '42P01') throw e; }
     }
-    const lessons = lessonDates(group, month);
+    // Markaz dam olish kunlari davomat jadvalida ko'rinmaydi (hisob-kitob lessonDates bo'yicha qoladi)
+    const lessons = lessonDates(group, month).filter(d => !require('./holidays').isHoliday(d));
     const marks = rows.map(rowToMark);
     // Dars kuni bo'lmagan sanadagi MAVJUD belgilar (masalan kunlar o'zgarishidan yoki sinxrondan) — oynada alohida, o'chirish/o'zgartirish uchun
     const offDays = [...new Set(marks.map(m => m.date).filter(d => !lessons.includes(d)))].sort();
@@ -2234,7 +2235,7 @@ async function dailySummary(date = todayTashkent()) {
     ]);
     const groups = groupsRes.rows.map(r => rowToGroup(r));
     const lessonOn = day => groups.filter(g => g.status === 'active'
-        && isLessonDate(g, day)
+        && isLessonDate(g, day) && !require('./holidays').isHoliday(day)
         // kunlari belgilanmagan guruh kunlik hisobotga kirmaydi (eski xulq)
         && (daysOn(g, day).length > 0 || Boolean(lessonDateOverride(g, day.slice(0, 7)))));
     const todayGroups = lessonOn(date);

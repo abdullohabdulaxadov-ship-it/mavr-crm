@@ -477,6 +477,10 @@ const JOBS = [
     ['sales-checklist', ctx => require('./botSalesChecklist').run(ctx)],
 ];
 
+// Markaz dam olish kunlari (services/holidays.js) yuborilmaydigan ishlar: dars, davomat, ish kuni va lid eslatmalari
+const HOLIDAY_OFF = new Set(['workday-start', 'workday-end', 'lessons', 'lead-reminders', 'pre-work', 'late', 'daily-groups', 'group-motivation',
+    'team-vibes', 'morning-calls', 'att-report', 'sales-checklist']);
+
 // Bitta tsikl. `options.now` — sinov uchun ({date, minutes}); `options.only` — bitta ish nomi.
 async function runTick(options = {}) {
     if (state.running) return { skipped: true, reason: 'busy' };
@@ -487,9 +491,11 @@ async function runTick(options = {}) {
     const now = options.now || davomat.localNow();
     const ctx = { settings, now };
     const actions = [];
+    const holiday = require('./holidays').isHoliday(now.date);
     try {
         for (const [name, job] of JOBS) {
             if (options.only && options.only !== name) continue;
+            if (holiday && HOLIDAY_OFF.has(name)) continue;
             try {
                 const sent = await job(ctx);
                 if (sent) actions.push({ job: name, sent });
@@ -518,7 +524,7 @@ function start() {
     state.timer = setInterval(() => {
         runTick().catch(err => console.error('[bot] rejalashtiruvchi xatosi:', err.message));
         require('./metaSheetLeads').dailySummary().catch(err => console.error('[metaSheetLeads] yakun:', err.message));
-        require('./metaSheetLeads').remindUntaken().catch(err => console.error('[metaSheetLeads] eslatma:', err.message));
+        if (!require('./holidays').isHoliday(davomat.localNow().date)) require('./metaSheetLeads').remindUntaken().catch(err => console.error('[metaSheetLeads] eslatma:', err.message));
         const today = davomat.localNow().date;
         if (cleanupDay !== today) {
             cleanupDay = today;

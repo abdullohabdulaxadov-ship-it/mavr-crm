@@ -1,6 +1,6 @@
 // Qo'shimcha oynalar: J-SalesStats, SalesPlanParams, ScriptEdit, SmsTemplates, SchoolAdd, BookCard, TargetPlan, ManualMetric,
 // TeacherSchedule, TimetableMonth, TimetableEdit, ClosedTime, AsstSession, AsstAttendanceMonth
-import { route, store, api, esc, toast, sheet, go, back, fmt, dateLabel, iso, monthKey, monthName, loadState } from '../core.js';
+import { route, store, api, esc, toast, sheet, go, back, fmt, dateLabel, iso, monthKey, monthName, loadState, holidayName } from '../core.js';
 import { tophead, iconbtn, pickRow, backhead, card, seg, wirehead, sect, row, pill, empty, avatar, tile, svg, C, T, btn, field, area, select, kv, chev, bar } from '../ui.js';
 import { groupsList, staffName } from './teach.js';
 // Ishdan bo'shaganlar tanlash ro'yxatida chiqmaydi
@@ -187,7 +187,7 @@ route('/timetable/month', async ({ q }) => {
   const TOQ = [1, 3, 5], JUFT = [2, 4, 6]; const hasT = has(TOQ), hasJ = has(JUFT);
   const days = new Date(y, m, 0).getDate(); const first = (new Date(y, m - 1, 1).getDay() + 6) % 7;
   const WDS = ['yakshanba', 'dushanba', 'seshanba', 'chorshanba', 'payshanba', 'juma', 'shanba'];
-  const hol = d => HOLI[`${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`];
+  const hol = d => HOLI[`${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`] || holidayName(`${mk}-${String(d).padStart(2, '0')}`);
   let nT = 0, nJ = 0; const hols = [];
   const cell = d => { const wd = new Date(y, m - 1, d).getDay() || 7; const ds = `${mk}-${String(d).padStart(2, '0')}`; const h = hol(d); const today = ds === iso();
     if (h) hols.push([d, h]);

@@ -146,7 +146,7 @@ async function grades(ctx) {
 }
 
 async function trial(ctx) {
-    if (!inWindow(ctx.now.minutes, 8, 30, 90)) return 0;
+    if (!inWindow(ctx.now.minutes, 8, 30, 90) || require('./holidays').isHoliday(ctx.now.date)) return 0;
     const { rows } = await pool.query(`SELECT t.lead_id, t.student_id, t.time_start, s.name, g.data AS g FROM study_trial_slots t
         JOIN students s ON s.id = t.student_id JOIN study_groups g ON g.id = t.group_id
         WHERE t.status = 'scheduled' AND t.trial_date = $1::date`, [ctx.now.date]).catch(() => ({ rows: [] }));

@@ -178,7 +178,7 @@
         if (r === 'teacher') {
             const [gr, ov] = await Promise.all([api('/api/groups').catch(() => null), api('/api/v2/attendance-overview').catch(() => null)]);
             const gs = (gr?.groups || gr || []).filter(g => g.status === 'active' && !g.archived);
-            const wd = d0.getDay() === 0 ? 7 : d0.getDay();
+            const wd = today >= '2026-12-31' && today <= '2027-01-03' ? 0 : d0.getDay() === 0 ? 7 : d0.getDay(); // dam olish kunlari — server/services/holidays.js
             const td = gs.filter(g => (g.weekdays || []).map(Number).includes(wd) && g.timeStart).sort((a, b) => String(a.timeStart).localeCompare(String(b.timeStart)));
             if (gr) {
                 vals = [String(td.length), String(gs.reduce((a, g) => a + (g.counts?.active || 0), 0)), ov?.avg == null ? '—' : `${ov.avg}%`, sal];

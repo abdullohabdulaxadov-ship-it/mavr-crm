@@ -30,6 +30,7 @@ async function pending(pool, managerId = null, now = new Date()) {
     const sg = require('./studyGroups');
     await ensure(pool);
     const today = sg.todayTashkent(now);
+    if (require('./holidays').isHoliday(today)) return [];
     const nowMin = tashkentNow(now);
     const { rows } = await pool.query(`
         SELECT m.student_id, m.group_id, m.start_date, s.name, s.phone, g.data AS g,

@@ -48,6 +48,7 @@ function activeOn(g, dayKey) {
     return true;
 }
 function lessonToday(g, dayKey) {
+    if (require('./holidays').isHoliday(dayKey)) return false;
     const days = Array.isArray(g.data.weekdays) ? g.data.weekdays.map(Number) : [];
     return activeOn(g, dayKey) && days.includes(weekdayOf(dayKey)) && toMinutes(g.data.timeStart) !== null;
 }

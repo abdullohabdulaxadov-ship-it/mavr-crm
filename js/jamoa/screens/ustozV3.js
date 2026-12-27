@@ -1,6 +1,6 @@
 // Ustoz kabineti v3 (kanvas «Jamoa App v3» · U-*), 2026-12-17 (Abdulloh: «Kodla»)
 // Menyu: Asosiy · Davomat · Guruhlar · O'quvchilar · Darslik · Profil
-import { route, store, api, esc, fmt, go, toast, monthKey, cached } from '../core.js';
+import { route, store, api, esc, fmt, go, toast, monthKey, cached, holidayName } from '../core.js';
 import { svg, avatar, iconbtn } from '../ui.js';
 import { groupsList, endTime } from './teach.js';
 import { FLAG } from './leadsV3.js';
@@ -20,7 +20,7 @@ const stat = (k, v, red) => `<div style="flex:1;display:flex;flex-direction:colu
 const head = (t, sub, right = '') => `<div class="ak-h"><div style="flex:1;min-width:0">${sub ? `<div style="font-size:12.5px;color:#4A5873;font-weight:600">${sub}</div>` : ''}<h1 class="h" style="margin:0">${t}</h1></div>${right}</div>`;
 const pc = p => p == null ? '#8A97AE' : p >= 80 ? '#1F8A5B' : p >= 60 ? '#B7791F' : '#D14343';
 const mine = async () => ((await groupsList()).groups || []).filter(g => !g.archived && g.status !== 'finished');
-const todays = gs => { const wd = wdOf(T0()); return gs.filter(g => (g.weekdays || []).map(Number).includes(wd) && g.timeStart).sort((a, b) => a.timeStart.localeCompare(b.timeStart)); };
+const todays = gs => { const wd = holidayName(T0()) ? 0 : wdOf(T0()); return gs.filter(g => (g.weekdays || []).map(Number).includes(wd) && g.timeStart).sort((a, b) => a.timeStart.localeCompare(b.timeStart)); };
 const det = id => cached('u:det:' + id, () => api(`/api/groups/${encodeURIComponent(id)}`), 30000);
 const attM = (id, m) => cached(`u:att:${id}:${m}`, () => api(`/api/groups/${encodeURIComponent(id)}/attendance?month=${m}`), 30000);
 
@@ -60,7 +60,7 @@ route('/attendance', async ({ q }) => {
   if (!g) return { html: `${CSS}<style>.scr{gap:12px}</style>${head('Davomat', 'Bugun')}${seg}<div class="g" style="border-radius:18px;padding:16px;text-align:center;color:#4A5873">Bu kunlarda guruhingiz yo'q</div>` };
   const [d, a] = await Promise.all([api(`/api/groups/${encodeURIComponent(g.id)}`), api(`/api/groups/${encodeURIComponent(g.id)}/attendance?month=${t0.slice(0, 7)}`)]);
   // Sana: bugun dars kuni bo'lsa — bugun; bo'lmasa oxirgi dars kuni. Ochilayotgan guruh boshlanish sanasisiz ham davomat qilinadi.
-  const isToday = (g.weekdays || []).map(Number).includes(wdOf(t0));
+  const isToday = !holidayName(t0) && (g.weekdays || []).map(Number).includes(wdOf(t0));
   const date = q.d && /^\d{4}-\d{2}-\d{2}$/.test(q.d) ? q.d : isToday ? t0 : ((a.lessons || []).filter(x => x <= t0).pop() || t0);
   const mem = (d.members || []).filter(m => m.status !== 'archived' && m.status !== 'frozen' && (!m.endDate || m.endDate >= date));
   const ts = new Set(a.twoSix?.studentIds || []); const is26 = m => ts.has(m.studentId) || m.twoSix;

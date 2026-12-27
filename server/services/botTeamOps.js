@@ -144,6 +144,7 @@ async function attendanceMissing(ctx) {
     }
     // Eski (1 kundan oshgan) eslatma yozuvlari tozalanadi — xabarlarning o'zi chatda qoladi
     await pool.query("DELETE FROM bot_reminder_msgs WHERE created_at < now() - interval '1 day'").catch(() => {});
+    if (require('./holidays').isHoliday(ctx.now.date)) return 0;
     const dow = weekdayOf(ctx.now.date);
     let n = 0;
     for (const g of await activeGroups()) {
@@ -287,7 +288,7 @@ const PARTS = [
 ];
 async function run(ctx) {
     const f = ctx.settings.notify;
-    const sunday = weekdayOf(ctx.now.date) === 7;
+    const sunday = weekdayOf(ctx.now.date) === 7 || require('./holidays').isHoliday(ctx.now.date);
     let n = 0;
     for (const [flag, fn, restOnSunday] of PARTS) {
         if (!f[flag] || (sunday && restOnSunday)) continue;
